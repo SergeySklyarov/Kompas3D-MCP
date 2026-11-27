@@ -334,6 +334,42 @@
 - Решения - `docs/decisions/adapter-api7.md#plane-mode`, `docs/decisions/kompas-v25.md#plane-mode`;
   отчёт - `V25_PLANE_MODE_REPORT_20261127.md`.
 
+**27.11.2026 - v25: отказ геометрии не зависит от кода ядра, состояние признака названо** (`V25_FEATURE_ERROR_FLAG`,
+попытка 1). Второй наряд очереди 0.16 (поправка 119); причина A прогона v25.
+
+- **Измерение (до правки).** Восемь строк A-семьи разобраны по уже записанным зачётным `--all` обеих версий
+  одного кода продукта (`d20dc76`, `docs/acceptance/evidence/20261127-plane-mode-d20dc76/`): по полю
+  `detail` и окну вызовов у каждой. Проваливалось ожидание «отказ несёт ненулевой код ядра» - свойство
+  версии, а не требование к продукту; класса (б) (ложный успех, изменение модели без упоминания) нет ни в
+  одной строке. Таблица - `docs/decisions/kompas-v25.md#feature-error`.
+- **Продукт.** `FeatureErrorRule.IsRefusal(objectError, changed)` (Domain): отказ при коде ядра ИЛИ
+  измеренном отсутствии изменения, `changed = null` - не отказ. Отказ выдавливания по отсутствию изменения
+  называет `object_error` ВСЕГДА (`0` - «ядро кода не ставило», а не пропуск поля); добавлена ветка
+  `no_body_changed` для выдавливания без заявленного тела - там единственным наблюдаемым оставался код
+  ядра. На v24 порядок не изменился: ненулевой код отказывает первым, `GEOMETRY_FAILED`/`feature_error`.
+- **Прибор.** Общий помощник `feature_effect_refusal` выражает требование (отказ назван, причина названа,
+  `object_error` назван числом), перевыведены восемь строк; `HO.26t` и `SR.*.suppressed_invalid` спрашивают
+  НАЗВАННОЕ состояние признака (`is_valid` булевым, `excluded`), а не значение, которого одна версия не
+  ставит (справка `ksentity_excluded.html` обещает `is_valid=false`, ядро v25 даёт `true`). FAIL в PASS не
+  переписан: изменена формулировка требования.
+- **Тесты.** `FeatureErrorRuleTests` +8 фактов (в том числе `(0, false)` и `(null, false)`); тесты Release -
+  2113/2113 PASS; `mcp-smoke.py --self-test` - 120 проверок, 0 FAIL.
+- **Приёмка на группах** (Release `a9a7d79`, дерево чистое): v24 - `vertical` PASS 1353 / NAMED 3 / FAIL 0,
+  `--client-bugs-20261010` 51/0, `--suppress-repeat 3` 46 PASS / NAMED 1 / FAIL 0; v25 - `vertical` PASS
+  1351 / NAMED 3 / FAIL 2 (причины C и D), остальные две группы как на v24. Все восемь целевых строк PASS
+  на обеих версиях.
+- **Зачётный `--all`** (`full_run.py`, не из сессии, Release-сборка чистого `a9a7d79`, каталог
+  `docs/acceptance/evidence/20261127-feature-error-a9a7d79/`): v24 - PASS 2356 / NAMED 9 / UNKNOWN 3 / FAIL 0
+  (83 мин); v25 - PASS 2351 / NAMED 11 / UNKNOWN 3 / **FAIL 3** (89 мин): `MANIA.12.edit` (причина C),
+  `IMG.23.negative_tests` (D) и `CH29` - класс «Отказ ядра КОМПАС» (08.11.2026): `GEOMETRY_FAILED`/
+  `feature_error`, `object_error=54`, признак назван оставшимся в дереве, снимок сверки `67980 -> 68000`
+  (фаска применена при создании и снята контрольными перестроениями) - тот же отказ, что поймала серия
+  `--chamfer-only` 08.11.2026; строка, прогон и снимок названы в §6 отчёта. Два NAMED на v25 сверх v24
+  (`DRW-07.rebuild`, `OPS.07.budget_from_config`) - те же, что в прогоне v25 26.11, наряд их не касается.
+- **COM возвращён на v24** (машина приёмки), `ApplicationName` = «КОМПАС-3D v24».
+- Решения - `docs/decisions/kompas-v25.md#feature-error`, `docs/decisions/adapter-features.md#feature-error-refusal`;
+  отчёт - `V25_FEATURE_ERROR_FLAG_REPORT_20261127.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

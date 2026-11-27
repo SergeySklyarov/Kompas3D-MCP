@@ -308,6 +308,29 @@
 - **COM возвращён на v24** (машина приёмки), `ApplicationName` = «КОМПАС-3D v24». Отчёт -
   `KOMPAS_V25_RESEARCH_0_16_REPORT_20261126.md`.
 
+**27.11.2026 - v25: способ построения плоскости читается по нативному типу** (`V25_PLANE_MODE`,
+попытка 1). Первый наряд реализации по поправке 119; других причин прогона (A, C, D) не касается.
+
+- **Механизм измерен, а не выведен.** Проба `tools/KompasMcp.Api7Probe --plane-mode`: на v25 `25.0.5.2780`
+  и смещённая плоскость (нативный тип 14 `o3d_planeOffset`), и плоскость под углом (15 `o3d_planeAngle`)
+  отвечают ОБОИМ интерфейсам `IPlane3DByOffset`/`IPlane3DByAngle`, и член чужого интерфейса читает 0,
+  а не отказывает; на v24 `24.0.7.2919` отвечает по одному интерфейсу на каждый вид. Контроли:
+  `Offset=45` через `IPlane3DByOffset` сдвинул поверхность z=20 → z=45, `Angle=15` через
+  `IPlane3DByAngle` прочитался обратно. Evidence - `docs/acceptance/evidence/20261127-plane-mode-d20dc76/`.
+- **Правило по типу, не по порядку приведений.** `AuxPlaneBuildMode.Of` (Domain) по документированному
+  `ksObj3dTypeEnum` (`obj3dtype.html`); `ReadPlane` читает интерфейс своего типа; в `UpdatePlane`
+  `Direction` и `BasePlane` тоже пишутся через свой интерфейс (на v25 иначе запись ушла бы в чужой,
+  читающий 0). `IPlane3D1.PlaneType` из справки v25 не использован: в `Interop.KompasAPI7.dll` поставки
+  обеих версий этого члена нет (сверено отражением), маршрут недостижим без пересборки обёртки.
+- **Приёмка.** v25: отдельный вертикальный сценарий - PASS 1347 / FAIL 6 / NAMED 3, `R40.07` PASS
+  (был FAIL); `--dep-only` - 93 PASS, `CB.02.aux_roundtrip`, `DEP.DPL.02.create`, `DEP.DPL.04.edit`,
+  `DEP.DPL.05.save_reopen` PASS. v24: `--release-040` - 37 PASS (`R40.01`…`R40.09`), `--dep-only` -
+  93 PASS. Шесть FAIL на v25 - причины A (4 строки), C и D по одной, занаряд не их.
+- **Модульный тест** держит правило: `AuxPlaneBuildModeTests` (3 факта), всего 2105 PASS в Debug и Release.
+- **Зачётный `--all`** на Release чистого коммита `531675e`: v25 и v24, итоги - в отчёте наряда.
+- Решения - `docs/decisions/adapter-api7.md#plane-mode`, `docs/decisions/kompas-v25.md#plane-mode`;
+  отчёт - `V25_PLANE_MODE_REPORT_20261127.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

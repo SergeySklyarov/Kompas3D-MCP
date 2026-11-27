@@ -112,6 +112,22 @@ public class HostSessionLifecycleTests : IDisposable
             "диагностический health не занимает CAD-владение");
     }
 
+    /// <summary>INVARIANT: the application block is present even when nothing was read, and it names the
+    /// ABSENCE instead of a version: this Host has not connected to KOMPAS, so it cannot know one.</summary>
+    /// <remarks>History: docs/decisions/kompas-v25.md#report-version</remarks>
+    [Fact]
+    public async Task Health_WithoutConnect_NamesTheApplicationAsUnreadWithReason()
+    {
+        await using var session = Session();
+
+        var envelope = await session.InvokeAsync(HostSession.HealthTool, new JsonObject(), CancellationToken.None);
+
+        var application = Body(envelope)["application"]!;
+        Assert.Null(application["application_name"]);
+        Assert.Null(application["application_version"]);
+        Assert.NotEmpty(application["unavailable_reason"]!.GetValue<string>());
+    }
+
     // Configuration problems: an error blocks every call but health, a warning blocks nothing.
 
     /// <summary>INVARIANT: a configuration ERROR refuses every tool but <c>kompas_health</c> with

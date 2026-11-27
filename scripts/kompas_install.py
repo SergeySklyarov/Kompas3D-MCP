@@ -102,6 +102,89 @@ def tlb_path(root=None):
     return os.path.join(root or install_root(), "Bin", "kAPI7.tlb")
 
 
+# The ProgID the server connects through; its CLSID is what COM serves.
+KOMPAS_PROGID = "KOMPAS.Application.5"
+
+
+def registered_exe(progid=KOMPAS_PROGID):
+    """The local server COM actually serves for `progid`, or None when it is not registered.
+
+    INVARIANT: the registered path, not the props file, decides WHICH installation a live session
+    uses - two versions can be installed side by side, and only the last registered one answers.
+    The 64-bit view is read on purpose: a 32-bit view would name a different registration.
+    """
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, progid + r"\CLSID", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            clsid = winreg.QueryValueEx(key, "")[0]
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"CLSID" + "\\" + clsid + r"\LocalServer32", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            raw = winreg.QueryValueEx(key, "")[0]
+    except OSError:
+        return None
+    return (raw or "").strip().strip('"') or None
+
+
+def registered_root(progid=KOMPAS_PROGID):
+    """The installation root behind the registered local server (`<root>/Bin/KOMPAS.exe`), or None."""
+    exe = registered_exe(progid)
+    if not exe:
+        return None
+    return os.path.dirname(os.path.dirname(os.path.abspath(exe)))
+
+
+def file_version(path):
+    """The four numbers of a Windows file version (`(25, 0, 5, 2780)`), or None.
+
+    Read from the version resource, not from the file name: the acceptance row compares the version
+    the PRODUCT reports with the version of the INSTALLED executable, and only the resource is that
+    number. None means "not read" - a missing file, a file without a version resource, or a failed
+    Win32 call are all reported the same way and never as zero.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    try:
+        version = ctypes.WinDLL("version", use_last_error=True)
+        version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+        version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+        version.GetFileVersionInfoW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD,
+                                               wintypes.DWORD, wintypes.LPVOID]
+        version.GetFileVersionInfoW.restype = wintypes.BOOL
+        version.VerQueryValueW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR,
+                                           ctypes.POINTER(wintypes.LPVOID),
+                                           ctypes.POINTER(wintypes.UINT)]
+        version.VerQueryValueW.restype = wintypes.BOOL
+
+        ignored = wintypes.DWORD(0)
+        size = version.GetFileVersionInfoSizeW(str(path), ctypes.byref(ignored))
+        if not size:
+            return None
+        buffer = ctypes.create_string_buffer(size)
+        if not version.GetFileVersionInfoW(str(path), 0, size, buffer):
+            return None
+        pointer = wintypes.LPVOID()
+        length = wintypes.UINT()
+        if not version.VerQueryValueW(buffer, "\\", ctypes.byref(pointer), ctypes.byref(length)):
+            return None
+        # VS_FIXEDFILEINFO: signature, structure version, then file version MS and LS words.
+        fixed = ctypes.cast(pointer, ctypes.POINTER(ctypes.c_uint32 * 13)).contents
+        if fixed[0] != 0xFEEF04BD:
+            return None
+        ms, ls = fixed[2], fixed[3]
+        return (ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def version_string(numbers):
+    """`(25, 0, 5, 2780)` as `25.0.5.2780`; None stays None (never "empty")."""
+    return None if numbers is None else ".".join(str(number) for number in numbers)
+
+
 def self_test():
     """Every branch of the order, on temporary files and a passed-in environment.
 
@@ -157,6 +240,18 @@ def self_test():
               kompas_exe("R") == os.path.join("R", "Bin", "KOMPAS.Exe")
               and interop_dir("R") == os.path.join("R", "Libs", "PolynomLib", "Bin", "Client")
               and tlb_path("R") == os.path.join("R", "Bin", "kAPI7.tlb"))
+
+        # A missing file and a file without a version resource both mean "not read", never zero:
+        # the acceptance row compares this number with the product's answer, and a zero would make a
+        # wrong answer look measured.
+        check("версия отсутствующего файла не читается и не выдумывается",
+              file_version(os.path.join(tmp, "absent.exe")) is None)
+        with open(os.path.join(tmp, "not-pe.txt"), "w", encoding="utf-8") as handle:
+            handle.write("not an executable")
+        check("версия файла без ресурса версии не читается",
+              file_version(os.path.join(tmp, "not-pe.txt")) is None)
+        check("версия печатается через точку",
+              version_string((25, 0, 5, 2780)) == "25.0.5.2780" and version_string(None) is None)
 
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" - {failures}" if failures else ""))

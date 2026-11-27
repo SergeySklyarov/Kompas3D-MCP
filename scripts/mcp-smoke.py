@@ -21927,6 +21927,32 @@ def main():
         if not app_id:
             return finish(rep, client)
 
+        # ── C01b: имя и версию КОМПАС называет сам продукт, и версия сверяется с установкой ────────
+        # INVARIANT: имя и версию приложения читает ПРОДУКТ (ksGetSystemVersion и
+        # IApplication.ApplicationName), а строка сверяет их с версией исполняемого файла
+        # ЗАРЕГИСТРИРОВАННОЙ установки: литерал в продукте и корень из props-файла прошли бы сверку
+        # сами с собой. История: docs/decisions/kompas-v25.md#report-version
+        registered_exe = kompas_install.registered_exe()
+        registered_root = kompas_install.registered_root()
+        installed_version = kompas_install.version_string(
+            kompas_install.file_version(registered_exe) if registered_exe else None)
+        connect_block = ((c_env or {}).get("result") or {}).get("application") or {}
+        health_env, _health_code = client.tool("kompas_health", {"detail": "minimal"})
+        health_block = ((health_env or {}).get("result") or {}).get("application") or {}
+        connect_version = connect_block.get("application_version")
+        named = connect_block.get("application_name")
+        rep.add("C01b",
+                "kompas_connect и kompas_health называют имя и версию приложения, и версия совпадает "
+                "с версией зарегистрированной установки",
+                "PASS" if (installed_version and named
+                           and connect_version == installed_version
+                           and health_block.get("application_version") == installed_version) else "FAIL",
+                f"зарегистрировано={installed_version} ({registered_root}); "
+                f"connect: version={connect_version!r} name={named!r} install_root="
+                f"{connect_block.get('install_root')!r}; "
+                f"health: version={health_block.get('application_version')!r} "
+                f"reason={health_block.get('unavailable_reason')!r}")
+
         # Часы сеанса прибора стартуют здесь — там же, где продукт регистрирует сеанс.
         global SESSION_CLOCK_START
         SESSION_CLOCK_START = time.time()

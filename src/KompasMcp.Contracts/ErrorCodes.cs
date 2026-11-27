@@ -167,7 +167,10 @@ public static class ErrorMessages
     {
         [ErrorCodes.InvalidArgument] = "Аргумент не прошёл валидацию; обращение к КОМПАС не выполнялось.",
         [ErrorCodes.CapabilityUnavailable] = "Инструмент или тип операции не поддерживается в текущей сборке сервера.",
-        [ErrorCodes.KompasNotInstalled] = "КОМПАС-3D v24 не найден по зарегистрированному пути установки.",
+        // INVARIANT: the version number is not named here - one build serves both v24 and v25, and the
+        // answer a client needs is the version of the installation that IS there, which this refusal
+        // cannot know. History: docs/decisions/kompas-v25.md#report-version
+        [ErrorCodes.KompasNotInstalled] = "КОМПАС-3D не найден по зарегистрированному пути установки.",
         [ErrorCodes.ComRegistrationError] = "COM-класс КОМПАС не зарегистрирован или зарегистрирован неоднозначно.",
         [ErrorCodes.BitnessMismatch] = "Разрядность процесса сервера не совпадает с разрядностью КОМПАС.",
         [ErrorCodes.LicenseUnavailable] = "Лицензия КОМПАС недоступна; операция не может быть выполнена.",

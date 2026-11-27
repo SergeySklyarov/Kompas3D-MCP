@@ -204,6 +204,45 @@ public class DiagnosticPackageTests : IDisposable
         Assert.DoesNotContain(_root, manifest, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>INVARIANT: the package names the KOMPAS version THIS Host was told at
+    /// <c>kompas_connect</c>, with its source; a package built by a Host that never connected keeps the
+    /// field <c>null</c> AND a named reason instead of guessing.</summary>
+    /// <remarks>History: docs/decisions/kompas-v25.md#report-version</remarks>
+    [Fact]
+    public void KompasVersion_IsTakenFromTheConnectsAnswer_OrNullWithReason()
+    {
+        var journal = WriteJournal(JournalLine());
+        var options = new HostOptions
+        {
+            WritableRoots = new[] { _root },
+            JournalPath = journal,
+            LogPath = Path.Combine(_root, "host.jsonl"),
+        };
+
+        var known = Path.Combine(_root, "known.zip");
+        DiagnosticPackage.Build(options, known, allowOverwrite: false, new ApplicationBlockDto
+        {
+            ApplicationName = "КОМПАС-3D v25",
+            ApplicationVersion = "25.0.5.2780",
+            Source = "kompas_connect этого Хоста, прочитано 2026-11-27T18:00:00.0000000+00:00",
+        });
+        var unknown = Path.Combine(_root, "unknown.zip");
+        DiagnosticPackage.Build(options, unknown, allowOverwrite: false);
+
+        using var knownZip = ZipFile.OpenRead(known);
+        var knownEnvironment = JsonNode.Parse(Read(knownZip, "environment.json"))!;
+        Assert.Equal("25.0.5.2780", knownEnvironment["kompas_version"]!.GetValue<string>());
+        Assert.Contains("kompas_connect", knownEnvironment["kompas_version_source"]!.GetValue<string>(),
+            StringComparison.Ordinal);
+        Assert.Null(knownEnvironment["kompas_version_reason"]);
+
+        using var unknownZip = ZipFile.OpenRead(unknown);
+        var unknownEnvironment = JsonNode.Parse(Read(unknownZip, "environment.json"))!;
+        Assert.Null(unknownEnvironment["kompas_version"]);
+        Assert.Null(unknownEnvironment["kompas_version_source"]);
+        Assert.NotEmpty(unknownEnvironment["kompas_version_reason"]!.GetValue<string>());
+    }
+
     [Fact]
     public void ExistingFile_WithoutOverwrite_IsRefused()
     {

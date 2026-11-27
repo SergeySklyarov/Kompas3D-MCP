@@ -204,10 +204,44 @@ public sealed record BomRowDto
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
 }
 
+/// <summary>Which KOMPAS the server actually runs against: the name and version the application itself
+/// reports, and where its interop assemblies were taken from.</summary>
+/// <remarks>INVARIANT: the name and the version are READ from the application
+/// (<c>ksGetSystemVersion</c>, <c>IApplication.ApplicationName</c>), never taken from a constant: one
+/// build serves both v24 and v25, so a literal would name the wrong version. INVARIANT: an unread value
+/// is null WITH <see cref="UnavailableReason"/>, never an empty string or a guess.
+/// DOC: kompasobject_ksgetsystemversion.html, iapplication_applicationname.html - both pages are
+/// identical in the installed v24 and v25 help. History: docs/decisions/kompas-v25.md#report-version</remarks>
+public sealed record ApplicationBlockDto
+{
+    /// <summary><c>IApplication.ApplicationName(true)</c>: the full displayed application name.</summary>
+    public string? ApplicationName { get; init; }
+
+    /// <summary><c>ksGetSystemVersion</c> as <c>major.minor.build.revision</c>.</summary>
+    public string? ApplicationVersion { get; init; }
+
+    /// <summary>Directory the interop assemblies were resolved from (empty when none was found).</summary>
+    public string? InteropDirectory { get; init; }
+
+    /// <summary>KOMPAS installation the resolved interop belongs to; null when it does not follow the
+    /// installed layout.</summary>
+    public string? InstallRoot { get; init; }
+
+    /// <summary>Why the name and the version are absent; null when both are present.</summary>
+    public string? UnavailableReason { get; init; }
+
+    /// <summary>Where the values came from and when they were read, so a cached value is not mistaken
+    /// for a fresh observation.</summary>
+    public string? Source { get; init; }
+}
+
 /// <summary>Session-level facts about one KOMPAS instance (spec 1.6).</summary>
 public sealed record ApplicationInfoDto
 {
     public required string ApplicationId { get; init; }
+
+    /// <summary>The application behind this instance: name, version and the interop it loaded.</summary>
+    public ApplicationBlockDto? Application { get; init; }
 
     public required int ProcessId { get; init; }
 

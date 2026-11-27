@@ -2195,6 +2195,9 @@ internal static class EnvironmentSnapshot
             machineBitness = Environment.Is64BitOperatingSystem ? "x64" : "x86",
             os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
             interopDirectory = KompasInteropResolver.ResolvedDirectory,
+            // The installation the resolved interop belongs to: the client needs the root, not a path it
+            // would have to strip by hand. Null when the layout does not follow the installed one.
+            installRoot = KompasInteropResolver.InstallRoot,
             interopProbed = KompasInteropResolver.ProbedDirectories,
             interopLoaded = KompasInteropResolver.LoadedAssemblies,
             localServer = KompasInteropResolver.LocalServerPath(Api5Session.KompasProgId),

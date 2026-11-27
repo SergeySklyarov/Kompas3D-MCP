@@ -183,17 +183,80 @@ public sealed class ToolInvoker : IAsyncDisposable
     /// addressed; a pid learnt by an EARLIER Host process is not carried over, and the evidence says so.</summary>
     private readonly Dictionary<string, int> _instanceProcessIds = new(StringComparer.Ordinal);
 
+    /// <summary>What each connected instance reported about itself (name, version, interop, install
+    /// root), and when — the Host cannot ask COM, so this is the only version it can publish.</summary>
+    /// <remarks>INVARIANT: the values come from the <c>kompas_connect</c> ANSWER, i.e. from
+    /// <c>ksGetSystemVersion</c> and <c>IApplication.ApplicationName</c> read by the Worker, never from a
+    /// constant. LIMIT: an instance connected by ANOTHER Host is not known here, and the field is then
+    /// absent with a reason instead of guessed. History: docs/decisions/kompas-v25.md#report-version</remarks>
+    private readonly Dictionary<string, (JsonObject Block, DateTimeOffset ReadAt)> _instanceIdentities =
+        new(StringComparer.Ordinal);
+
+    private readonly object _identityGate = new();
+    private string? _lastConnectedApplicationId;
+
+    /// <summary>The instance this Host connected to most recently and has not disconnected, with what it
+    /// reported about itself; null when there is none.</summary>
+    internal (JsonObject Block, DateTimeOffset ReadAt)? LastApplicationIdentity
+    {
+        get
+        {
+            lock (_identityGate)
+            {
+                return _lastConnectedApplicationId is { } id && _instanceIdentities.TryGetValue(id, out var known)
+                    ? known
+                    : null;
+            }
+        }
+    }
+
     private void RememberInstance(ToolDefinition tool, ResultEnvelope<JsonNode?> envelope)
     {
-        if (tool.Name != "kompas_connect" || envelope.Status != OperationStatus.Succeeded)
+        if (envelope.Status != OperationStatus.Succeeded)
         {
             return;
         }
 
-        if (ReadString(envelope.Result, "application_id") is { Length: > 0 } applicationId
-            && ReadInt(envelope.Result, "process_id") is int processId)
+        if (tool.Name == "kompas_connect")
         {
-            _instanceProcessIds[applicationId] = processId;
+            if (ReadString(envelope.Result, "application_id") is not { Length: > 0 } applicationId)
+            {
+                return;
+            }
+
+            if (ReadInt(envelope.Result, "process_id") is int processId)
+            {
+                _instanceProcessIds[applicationId] = processId;
+            }
+
+            if (envelope.Result?["application"] is JsonObject block)
+            {
+                lock (_identityGate)
+                {
+                    _instanceIdentities[applicationId] = ((JsonObject)block.DeepClone(), DateTimeOffset.UtcNow);
+                    _lastConnectedApplicationId = applicationId;
+                }
+            }
+
+            return;
+        }
+
+        if (tool.Name == "kompas_disconnect")
+        {
+            var applicationId = ReadString(envelope.Result, "application_id");
+            if (applicationId is null)
+            {
+                return;
+            }
+
+            lock (_identityGate)
+            {
+                _instanceIdentities.Remove(applicationId);
+                if (string.Equals(_lastConnectedApplicationId, applicationId, StringComparison.Ordinal))
+                {
+                    _lastConnectedApplicationId = _instanceIdentities.Keys.LastOrDefault();
+                }
+            }
         }
     }
 

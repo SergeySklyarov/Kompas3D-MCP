@@ -118,7 +118,10 @@ public static class DiagnosticPackage
         "log_path", "journal_path", "control_copy_directory",
     };
 
-    public static DiagnosticPackageResult Build(HostOptions options, string destination, bool allowOverwrite)
+    /// <param name="kompas">What this Host knows about the KOMPAS application (name, version, where it
+    /// came from); <c>null</c> - it knows nothing, and the package says so instead of guessing.</param>
+    public static DiagnosticPackageResult Build(
+        HostOptions options, string destination, bool allowOverwrite, ApplicationBlockDto? kompas = null)
     {
         var policy = new PathPolicy(options.ReadOnlyRoots, options.WritableRoots.Concat(options.ExportRoots));
         var decision = policy.Evaluate(destination, intendToWrite: true);
@@ -148,7 +151,7 @@ public static class DiagnosticPackage
         var files = new List<DiagnosticFile>();
         var salt = RandomNumberGenerator.GetBytes(16);
 
-        var environment = EnvironmentNode(options, notes);
+        var environment = EnvironmentNode(options, notes, kompas);
         var processes = ProcessesNode(notes);
         var environmentBytes = Utf8(environment.ToJsonString(JsonOptions));
         var processBytes = Utf8(processes.ToJsonString(JsonOptions));
@@ -415,10 +418,16 @@ public static class DiagnosticPackage
         return (output.Count == 0 ? null : output, dropped);
     }
 
-    private static JsonObject EnvironmentNode(HostOptions options, List<string> notes)
+    private static JsonObject EnvironmentNode(
+        HostOptions options, List<string> notes, ApplicationBlockDto? kompas = null)
     {
-        notes.Add("версия КОМПАС в пакет не попадает: Хост её не знает, её читает Worker "
-            + "(kompas_capabilities), а отдельный запуск КОМПАС ради пакета запрещён");
+        // INVARIANT: the version is the one THIS Host was told at kompas_connect and its source is
+        // named; a package built by a Host that never connected says so instead of reading KOMPAS,
+        // which would break "the package answers while the CAD lane is dead".
+        // History: docs/decisions/kompas-v25.md#report-version
+        var version = kompas?.ApplicationVersion;
+        notes.Add("версия КОМПАС в пакете - последняя, прочитанная ЭТИМ Хостом при kompas_connect; "
+            + "свежее чтение потребовало бы обращения к КОМПАС, а пакет собирается и при мёртвом Worker");
 
         return new JsonObject
         {
@@ -432,9 +441,12 @@ public static class DiagnosticPackage
                 ["64_bit_os"] = Environment.Is64BitOperatingSystem,
             },
             ["dotnet"] = Environment.Version.ToString(),
-            ["kompas_version"] = null,
-            ["kompas_version_reason"] = "Хост версию КОМПАС не знает: её называет Worker "
-                + "(kompas_capabilities); отдельный запуск КОМПАС ради пакета запрещён.",
+            ["kompas_version"] = version,
+            ["kompas_version_source"] = version is null ? null : kompas?.Source,
+            ["kompas_version_reason"] = version is null
+                ? kompas?.UnavailableReason ?? "Хост версию КОМПАС не знает: этот процесс не подключался "
+                    + "к КОМПАС, а отдельный запуск КОМПАС ради пакета запрещён"
+                : null,
             ["config"] = new JsonObject
             {
                 ["allow_unc_paths"] = options.AllowUncPaths,

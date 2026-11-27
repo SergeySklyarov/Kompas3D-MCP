@@ -165,7 +165,9 @@ public static class ToolCatalog
                 + "Поля config_errors и config_warnings называют проблемы конфигурации: при непустом config_errors любой "
                 + "вызов, кроме этого, отвечает CONFIG_INVALID до журнала и до COM; config_warnings вызовы не блокирует. "
                 + "needs_reconciliation — о ТЕКУЩЕМ сеансе; операции прежних процессов называет "
-                + "reconciliation_history (unresolved_count, oldest_started_utc, oldest_age_s, host_pid).",
+                + "reconciliation_history (unresolved_count, oldest_started_utc, oldest_age_s, host_pid). "
+                + "Объект application: имя и версия приложения от самого КОМПАС "
+                + "(application_name, application_version).",
                 Sch.Props(("detail", Sch.Enum("minimal — только состояния; diagnostic — добавает статистику COM-фильтра и окружение.", "minimal", "diagnostic"))),
                 WorkerCommands.Ping),
 
@@ -179,7 +181,8 @@ public static class ToolCatalog
                 + "переменные окружения, буфер обмена и окна не читаются. Любой путь заменяется меткой "
                 + "path:… с солью пакета. Хвост - не больше 2000 записей на файл, пакет - не больше 8 МиБ; "
                 + "срезанное названо в манифесте полем truncated. Ответ называет путь, размер, sha256 и "
-                + "числа по каждому файлу; сам пакет в ответ не вкладывается. "
+                + "числа по каждому файлу; сам пакет в ответ не вкладывается. kompas_version в "
+                + "environment.json — версия из ответа kompas_connect, иначе null с причиной. "
                 + "LIMIT: режима «с содержимым моделей» нет: это отдельная граница безопасности.",
                 Sch.Props(
                     ("output_path", Sch.Str("Абсолютный путь файла .zip внутри разрешённого корня экспорта.")),
@@ -296,7 +299,7 @@ public static class ToolCatalog
                 HostSession.OperationReconcileCommand),
 
             Mutation("kompas_connect", "Подключиться к КОМПАС",
-                "attach — подключиться к уже запущенному экземпляру (нужен однозначный выбор, иначе AMBIGUOUS_APPLICATION; при НУЛЕ кандидатов код APPLICATION_DISCONNECTED с причиной reason: kompas_process_not_running — процесс не запущен, kompas_process_not_in_rot — запущен, но не зарегистрирован в ROT, rot_empty — перечисление ROT пусто; в details приходят kompas_process_ids, rot_entries_matching_kompas, rot_total_entries и rot_other_entries — СЧЁТЧИК прочих записей ROT; имена чужих документов в отказе не выдаются вовсе); launch — запустить собственный. Обычные инструменты новое приложение не создают. КАНДИДАТЫ attach — экземпляры, зарегистрированные в Running Object Table (ROT) под ProgID КОМПАС, а НЕ все процессы KOMPAS.exe: процесс без записи в ROT кандидатом не является, поэтому running_instances и rot_kompas_entries в kompas_capabilities — разные числа. При нескольких кандидатах нужен явный process_id: выбор «первого попавшегося» запрещён.",
+                "attach — подключиться к уже запущенному экземпляру (нужен однозначный выбор, иначе AMBIGUOUS_APPLICATION; при НУЛЕ кандидатов код APPLICATION_DISCONNECTED с причиной reason: kompas_process_not_running — процесс не запущен, kompas_process_not_in_rot — запущен, но не зарегистрирован в ROT, rot_empty — перечисление ROT пусто; в details приходят kompas_process_ids, rot_entries_matching_kompas, rot_total_entries и rot_other_entries — СЧЁТЧИК прочих записей ROT; имена чужих документов в отказе не выдаются вовсе); launch — запустить собственный. Обычные инструменты новое приложение не создают. Ответ называет приложение объектом application (application_name, application_version). КАНДИДАТЫ attach — экземпляры, зарегистрированные в Running Object Table (ROT) под ProgID КОМПАС, а НЕ все процессы KOMPAS.exe: процесс без записи в ROT кандидатом не является, поэтому running_instances и rot_kompas_entries в kompas_capabilities — разные числа. При нескольких кандидатах нужен явный process_id: выбор «первого попавшегося» запрещён.",
                 Sch.Props(
                     ("mode", Sch.Enum("Способ получения экземпляра.", "attach", "launch")),
                     ("process_id", Sch.Nullable(Sch.Int("Явный PID экземпляра КОМПАС для attach."))),

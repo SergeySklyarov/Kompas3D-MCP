@@ -177,7 +177,7 @@ public sealed class HostSession : IAsyncDisposable
             // History: docs/decisions/host.md#capabilities-catalog
             return string.Equals(tool.Name, CapabilitiesTool, StringComparison.Ordinal)
                 ? WithCapabilitiesCatalog(answer, _options)
-                : WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(answer)));
+                : WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(WithApplicationBlock(answer))));
         }
 
         if (!_ownership.IsOwner)
@@ -607,7 +607,8 @@ public sealed class HostSession : IAsyncDisposable
         try
         {
             var package = Diagnostics.DiagnosticPackage.Build(
-                _options, outputPath, JsonScalars.ReadBool(arguments["overwrite"]) ?? false);
+                _options, outputPath, JsonScalars.ReadBool(arguments["overwrite"]) ?? false,
+                ApplicationBlockOf(interopDirectory: null, installRoot: null));
             _log.Write("info", "diagnostic package built", new { size_bytes = package.SizeBytes, files = package.Files.Count });
             return Succeeded(package.ToJson(), caveats: new[] { "no_effect_on_model", "server_state_only" });
         }
@@ -1716,6 +1717,59 @@ public sealed class HostSession : IAsyncDisposable
         var node = (JsonObject)result.DeepClone();
         node["update"] = _update.ToJson();
         return envelope with { Result = node };
+    }
+
+    /// <summary>Adds the KOMPAS application block to a <c>kompas_health</c> answer: the name and version
+    /// the instance reported, plus the interop and installation it was taken from.</summary>
+    /// <remarks>INVARIANT: the name and the version are the values the Worker READ from the application at
+    /// <c>kompas_connect</c> (<c>ksGetSystemVersion</c>, <c>IApplication.ApplicationName</c>); the Host
+    /// cannot ask COM (ADR-001) and composes no version of its own. INVARIANT: the block is ALWAYS
+    /// present — an absent one would read as "not checked"; when this Host has connected to no instance
+    /// the name and version are null WITH the reason. History: docs/decisions/kompas-v25.md#report-version
+    /// </remarks>
+    private ResultEnvelope<JsonNode?> WithApplicationBlock(ResultEnvelope<JsonNode?> envelope)
+    {
+        if (envelope.Result is not JsonObject result)
+        {
+            return envelope;
+        }
+
+        var node = (JsonObject)result.DeepClone();
+        node["application"] = KompJson.ToNode(ApplicationBlockOf(
+            JsonScalars.ReadString(result["interop_directory"]),
+            JsonScalars.ReadString(result["install_root"])));
+        return envelope with { Result = node };
+    }
+
+    /// <summary>What this Host knows about the KOMPAS application, from the last <c>kompas_connect</c> of
+    /// this process; an unknown name and version are null with a NAMED reason, never a guess.</summary>
+    /// <remarks>LIMIT: an instance connected by ANOTHER Host is not known here, and neither is one that was
+    /// disconnected: this Host cannot ask COM, and a version it no longer serves would be a stale claim.
+    /// History: docs/decisions/kompas-v25.md#report-version</remarks>
+    private ApplicationBlockDto ApplicationBlockOf(string? interopDirectory, string? installRoot)
+    {
+        if (_invoker?.LastApplicationIdentity is not { } known)
+        {
+            return new ApplicationBlockDto
+            {
+                InteropDirectory = interopDirectory,
+                InstallRoot = installRoot,
+                UnavailableReason =
+                    "этот Хост не подключался к КОМПАС: имя и версию приложения называет kompas_connect, "
+                    + "их читает Worker; у другого Хоста версия этому неизвестна",
+            };
+        }
+
+        var block = known.Block;
+        return new ApplicationBlockDto
+        {
+            ApplicationName = JsonScalars.ReadString(block["application_name"]),
+            ApplicationVersion = JsonScalars.ReadString(block["application_version"]),
+            InteropDirectory = interopDirectory ?? JsonScalars.ReadString(block["interop_directory"]),
+            InstallRoot = installRoot ?? JsonScalars.ReadString(block["install_root"]),
+            UnavailableReason = JsonScalars.ReadString(block["unavailable_reason"]),
+            Source = "kompas_connect этого Хоста, прочитано " + known.ReadAt.ToString("O"),
+        };
     }
 
     /// <summary>Names the unresolved outcomes of EARLIER Host processes, next to the current-session flag.</summary>

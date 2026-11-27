@@ -328,14 +328,29 @@ public sealed partial class Api5Session : IDisposable
                 "Объект не приводитесь к KompasObject — версия или разрядность не те.");
         }
 
-        var version = ReadVersion(app);
+        var (version, versionReason) = ReadVersion(app);
+        var (name, nameReason) = ReadApplicationName(app);
+        var identity = new ApplicationBlockDto
+        {
+            ApplicationName = name,
+            ApplicationVersion = version,
+            InteropDirectory = KompasInteropResolver.ResolvedDirectory,
+            InstallRoot = KompasInteropResolver.InstallRoot,
+            // INVARIANT: a value that was not read is null WITH its reason - "unknown" is not a version.
+            UnavailableReason = version is not null && name is not null
+                ? null
+                : string.Join("; ", new[] { versionReason, nameReason }.Where(r => r is not null)),
+            Source = "ksGetSystemVersion + IApplication.ApplicationName, прочитано при kompas_connect",
+        };
+
         var entry = new ApplicationEntry(
             Guid.NewGuid().ToString("N"),
             app,
             processId,
             ownership,
             connectedAs,
-            version);
+            version ?? "unknown",
+            identity);
 
         _applications[entry.Id] = entry;
         return entry;
@@ -343,17 +358,45 @@ public sealed partial class Api5Session : IDisposable
 
     public const string KompasProgId = "KOMPAS.Application.5";
 
-    private static string ReadVersion(KompasObject app)
+    private static (string? Version, string? Reason) ReadVersion(KompasObject app)
     {
         try
         {
             int major = 0, minor = 0, build = 0, revision = 0;
             app.ksGetSystemVersion(out major, out minor, out build, out revision);
-            return $"{major}.{minor}.{build}.{revision}";
+            return ($"{major}.{minor}.{build}.{revision}", null);
         }
         catch (Exception ex) when (ex is COMException or MissingMethodException)
         {
-            return "unknown";
+            return (null, "ksGetSystemVersion не прочитался: " + ex.Message);
+        }
+    }
+
+    /// <summary>The application name the product itself reports, or null with the reason it could not be
+    /// read.</summary>
+    /// <remarks>DOC: <c>iapplication_applicationname.html</c> - «ApplicationName = Object.ApplicationName(
+    /// FullName )», FullName TRUE is «полное отображаемое имя приложения в заголовке окна Компас»; the
+    /// route from API5 is the documented <c>KompasObject.ksGetApplication7()</c>
+    /// (<c>kompasobject_ksgetapplication7.html</c>). INVARIANT: the name is READ, never composed from a
+    /// literal - one build serves both v24 and v25, and a constant would name the wrong version.
+    /// History: docs/decisions/kompas-v25.md#report-version</remarks>
+    private static (string? Name, string? Reason) ReadApplicationName(KompasObject app)
+    {
+        try
+        {
+            if (app.ksGetApplication7() is not IApplication application7)
+            {
+                return (null, "ksGetApplication7() не дал IApplication: имя приложения читать нечем");
+            }
+
+            var name = application7.get_ApplicationName(true);
+            return string.IsNullOrWhiteSpace(name)
+                ? (null, "IApplication.ApplicationName вернул пустую строку")
+                : (name, null);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or FileNotFoundException)
+        {
+            return (null, "IApplication.ApplicationName не прочитался: " + ex.Message);
         }
     }
 
@@ -2405,7 +2448,8 @@ public sealed record ApplicationEntry(
     int ProcessId,
     ApplicationOwnership Ownership,
     string ConnectedAs,
-    string Version)
+    string Version,
+    ApplicationBlockDto? Identity = null)
 {
     /// <summary>The mode in which this instance should create and open documents. Derived from the observed
     /// application visibility after make_visible is applied, not from what was requested: showing the
@@ -2428,6 +2472,7 @@ public sealed record ApplicationEntry(
             ApplicationId = Id,
             ProcessId = ProcessId,
             Version = Version,
+            Application = Identity,
             Ownership = Ownership,
             ConnectedAs = ConnectedAs,
             ExecutablePath = KompasInteropResolver.LocalServerPath(Api5Session.KompasProgId),

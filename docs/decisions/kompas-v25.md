@@ -276,7 +276,7 @@ v25 обязателен для наряда, который меняет код
 | `V25_INSTALL_GATE` | установщик принимает 24 и 25, а также 25 Study без блокировки (решение заказчика 27.11.2026, `#customer-questions` п. 1: Study не проверяется, недоступные в ней функции отказывают честно); сообщения называют обе; interop ищется от найденного корня; инструкция называет требование v25 к OpenGL 2.0 и путь для машины без видеокарты (решение заказчика 27.11.2026, `#customer-questions` п. 2) | `scripts/Install-KompasMcp.ps1`, `docs/operator-guide/install.md` | `install` на v25, `-WhatIf`-прогон, `scripts/package-release.py --self-test` | нет | малый |
 | `V25_CONTRACT_TEXTS` | требования, паспорт выпуска, `requirements`, названия профилей и `scope` без «v24», каталог MCP, описания инструментов | `packaging/*`, `scripts/make-delivery-passport.py`, `Catalog/*`, `README.md`, `docs/project-status.md` | `contract-diff.py` до/после, `update-tool-listing.py`, `--emit-schemas` | нет | малый |
 | `V25_PROBES_AND_MATRIX` | приборы берут установку из `KOMPAS_MCP_INSTALL`/`Directory.Build.props.local` (уже умеют), матрица называет версию, на которой сняты доказательства | `scripts/*`, `coverage/solid-v24/*.md`, `docs/TOOLS.md` | `--self-test` приборов, `check-evidence-links.py` | нет | малый |
-| `V25_NEW_MEMBERS` (по решению заказчика, не обязателен) | использовать документированные впервые в v25 члены (`IDimensionText.SignText`, `IThreadsParameters.Designation/Standard`, `IStamp.TablesGabarits`, `IThread.GetLimitPoints`) под проверкой версии | `Api5Adapter`, `Catalog`, схемы | группы `drawings`/`threads` на обеих версиях | да, на обеих | средний |
+| `V25_NEW_MEMBERS` (решение заказчика 27.11.2026: выпуск 0.17.0, не 0.16.0) | использовать документированные впервые в v25 члены (`IDimensionText.SignText`, `IThreadsParameters.Designation/Standard`, `IStamp.TablesGabarits`, `IThread.GetLimitPoints`) под проверкой версии | `Api5Adapter`, `Catalog`, схемы | группы `drawings`/`threads` на обеих версиях | да, на обеих | средний |
 
 **что взять из PR #3** (`SergeySklyarov/Kompas3D-MCP#3`, ветка `feature/antigravity-support`; не
 сливать и не комментировать):
@@ -308,3 +308,5 @@ v25 обязателен для наряда, который меняет код
    клиента после её задания. Делается в наряде `V25_INSTALL_GATE`.
 3. Нужен ли наряд `V25_NEW_MEMBERS` (использовать новые члены v25) или достаточно работы на обеих
    версиях без новых возможностей.
+   **Решение заказчика 27.11.2026:** в 0.16.0 не делать - 0.16.0 выпускает поддержку v25 без новых
+   возможностей. Наряд `V25_NEW_MEMBERS` переносится в выпуск 0.17.0.

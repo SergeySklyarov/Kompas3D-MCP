@@ -2,7 +2,8 @@
 
 [На главную](../README.md)
 
-Целевая версия: КОМПАС-3D v24.0.0.2799 x64. Текущий выпуск - `v0.15.0`, заметки:
+Целевые версии: КОМПАС-3D v24 (24.0.0.2799) и v25 (25.0.5.2780), x64; полный прогон
+(`scripts/mcp-smoke.py --all`) снят на обеих без FAIL. Текущий выпуск - `v0.15.0`, заметки:
 [distribution/v0.15.0.md](distribution/v0.15.0.md); предыдущий -
 [`v0.14.0`](https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.14.0), его заметки:
 [distribution/v0.14.0.md](distribution/v0.14.0.md). Теги выпусков - версия продукта

@@ -1,10 +1,10 @@
 {
   "manifest_version": "0.3",
   "name": "kompas3d-mcp",
-  "display_name": "KompasMCP - KOMPAS-3D v24",
+  "display_name": "KompasMCP - KOMPAS-3D v24/v25",
   "version": "@VERSION@",
-  "description": "MCP server that drives a licensed KOMPAS-3D v24 x64 via its COM API: parts, assemblies, drawings, export.",
-  "long_description": "An MCP server that lets an AI agent drive a real, licensed KOMPAS-3D v24 (x64): parts, sketches, features, assemblies and mates, bill of materials, specifications, drawings, sheet metal, STEP/DXF/IGES export. Every mutating call reports a measured verification level, is journaled for safe retries and is confined to configured disk roots. Requires Windows x64, an installed and licensed KOMPAS-3D v24 x64 and the .NET 10 Runtime x64. Documentation is in Russian.",
+  "description": "MCP server that drives a licensed KOMPAS-3D v24 or v25 x64 via its COM API: parts, assemblies, drawings, export.",
+  "long_description": "An MCP server that lets an AI agent drive a real, licensed KOMPAS-3D v24 or v25 (x64): parts, sketches, features, assemblies and mates, bill of materials, specifications, drawings, sheet metal, STEP/DXF/IGES export. Every mutating call reports a measured verification level, is journaled for safe retries and is confined to configured disk roots. Requires Windows x64, an installed and licensed KOMPAS-3D v24 or v25 x64 and the .NET 10 Runtime x64. Documentation is in Russian.",
   "author": { "name": "KompasMCP", "url": "https://github.com/SergeySklyarov" },
   "repository": { "type": "git", "url": "https://github.com/SergeySklyarov/Kompas3D-MCP" },
   "homepage": "https://github.com/SergeySklyarov/Kompas3D-MCP",

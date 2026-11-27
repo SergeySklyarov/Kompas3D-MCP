@@ -271,7 +271,7 @@ public static class CompactCatalog
     public static string Instructions => InstructionsText;
 
     private const string InstructionsText = """
-        Сервер управляет одним экземпляром КОМПАС-3D v24 через COM. Каталог здесь короткий и не растёт:
+        Сервер управляет одним экземпляром КОМПАС-3D v24 или v25 через COM. Каталог здесь короткий и не растёт:
         операции вызываются по id, а не отдельными инструментами. Порядок работы:
         kompas_find_operations (найти по русскому слову или группе) → kompas_describe_operation
         (полная схема входа, оговорки, коды отказа) → kompas_run (id и args). Аргументы проверяются по

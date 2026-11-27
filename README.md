@@ -1,11 +1,11 @@
 # Kompas3D MCP
 
-**MCP-сервер для КОМПАС-3D v24: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
+**MCP-сервер для КОМПАС-3D v24 и v25: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
 отвечает тем, что измерил на модели, а не тем, что вызов «прошёл».**
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
-![KOMPAS-3D](https://img.shields.io/badge/%D0%9A%D0%9E%D0%9C%D0%9F%D0%90%D0%A1--3D-v24-0a5eb0)
+![KOMPAS-3D](https://img.shields.io/badge/%D0%9A%D0%9E%D0%9C%D0%9F%D0%90%D0%A1--3D-v24%2Fv25-0a5eb0)
 ![.NET](https://img.shields.io/badge/.NET-10-512bd4)
 ![MCP](https://img.shields.io/badge/MCP-stdio-black)
 
@@ -16,7 +16,7 @@
 выгружать STEP и DXF. После каждого шага сервер перечитывает модель и сообщает, что именно
 подтверждено измерением.
 
-> *English summary.* An MCP server that lets an AI agent drive a real, licensed KOMPAS-3D v24 (x64):
+> *English summary.* An MCP server that lets an AI agent drive a real, licensed KOMPAS-3D v24 or v25 (x64):
 > parts, sketches, features, assemblies and mates (including component patterns and nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
 > (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
@@ -28,7 +28,7 @@
 
 ## Быстрая установка
 
-Нужны Windows x64, установленный и лицензированный **КОМПАС-3D v24 x64** и **.NET 10 Runtime x64**.
+Нужны Windows x64, установленный и лицензированный **КОМПАС-3D v24 или v25 x64** и **.NET 10 Runtime x64**.
 Скопируйте агенту одну фразу - он сам скачает пакет из Releases, сверит контрольную сумму, создаст
 конфигурацию и подключит сервер. Разрешите ему скачивание и запуск установщика, когда он спросит.
 

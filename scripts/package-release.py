@@ -67,7 +67,8 @@ OWN_ASSEMBLIES = [
 # release stopped because a hand-kept list missed one profile; here a profile present in
 # coverage/solid-v24/release-profiles/ cannot be omitted, and its ratio is measured, not claimed.
 # Only the wording below is editorial: a release title cannot be measured. A profile without wording
-# is NOT dropped - it falls back to its own meta.title and is still named in the manifest.
+# is NOT dropped - it falls back to its own meta.title and is still named in the manifest. A title
+# here names a capability, not a KOMPAS version: one delivery serves every version the installer takes.
 PROFILE_TEXT = {
     "mechanical-core-v1": {"title": "Детали: твердотельное моделирование", "scope": "детали"},
     "assemblies-minimal-v1": {"title": "Сборки", "scope": "сборки"},
@@ -82,6 +83,24 @@ PROFILE_TEXT = {
     "sketch-bulk-minimal-v1": {
         "title": "Массовая геометрия эскиза: нативная полилиния, сплайн",
         "scope": "массовая геометрия эскиза"},
+    "variables-bind-minimal-v1": {"title": "Создание переменных и привязка параметров"},
+    "assembly-ext-v1": {
+        "title": "Массивы компонентов, вложенный компонент, симметрия и зависимое положение"},
+    "bom-minimal-v1": {"title": "Состав изделия"},
+    "direct-faces-v1": {"title": "Прямая правка граней"},
+    "dismantle-minimal-v1": {"title": "Разнесённый вид сборки"},
+    "drafts-minimal-v1": {"title": "Уклоны граней"},
+    "export-inertia-minimal-v1": {"title": "Экспорт STL и моменты инерции"},
+    "master-geometry-minimal-v1": {"title": "Мастер-геометрия"},
+    "material-toward-minimal-v1": {"title": "Сторона материала"},
+    "mechanical-mates-minimal-v1": {"title": "Механические сопряжения: передача"},
+    "rib-v1": {"title": "Рёбра жёсткости"},
+    "sections-minimal-v1": {"title": "Динамическое сечение модели"},
+    "sheet-metal-minimal-v1": {"title": "Листовой металл"},
+    "sketch-constraints-minimal-v1": {"title": "Ограничения и размеры эскиза"},
+    "spec-ext-v1": {"title": "Документ-спецификация и строки спецификации модели"},
+    "spec-spw-v1": {"title": "Документ-спецификация (.spw): строки и дополнительные колонки"},
+    "threads-minimal-v1": {"title": "Резьба: условное изображение"},
 }
 
 # Spelled-out count of profiles for the release text; the noun agrees with the numeral. Beyond the
@@ -827,7 +846,7 @@ def main():
         "server_info": {"name": "kompas-mcp", "version": version, "protocol": "2025-06-18"},
         "requirements": [
             "Windows x64",
-            "КОМПАС-3D v24 x64, установленный, лицензированный и зарегистрированный для COM у текущего пользователя",
+            "КОМПАС-3D v24 или v25 x64, установленный, лицензированный и зарегистрированный для COM у текущего пользователя",
             ".NET 10 Runtime x64 (Microsoft.NETCore.App 10.x); подходит и .NET 10 Desktop Runtime x64. .NET SDK не нужен",
         ],
         "build_source_commit": build_commit,

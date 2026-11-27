@@ -473,6 +473,25 @@
 - **COM возвращён на v24** (машина приёмки), `ApplicationName` = «КОМПАС-3D v24».
 - Решения - `docs/decisions/kompas-v25.md#install-gate`; отчёт - `V25_INSTALL_GATE_REPORT_20261128.md`.
 
+**28.11.2026 - требования и тексты поставки называют обе версии** (`V25_CONTRACT_TEXTS`, попытка 1).
+Седьмой наряд очереди 0.16, только тексты: поведение, схемы, коды ошибок и имена не менялись, полный
+`--all` не требуется.
+
+- **Каталог и пакет.** `packaging/mcpb/manifest.json` и `packaging/registry/server.json`: «v24/v25» в
+  названии, «v24 or v25» в описании и требовании; `description` каталога - 98 символов, предел 100
+  (вариант с « or v25» - 101, `package-release.py --self-test` отказал).
+- **Паспорт поставки.** `scripts/package-release.py`: `requirements` - «v24 или v25 x64»; `PROFILE_TEXT`
+  называет все 24 профиля без версии, поэтому `scope` и `profiles` манифеста больше не берут «… v24» из
+  `meta.title` профилей (сами профили и `matrix.md` не тронуты - `V25_PROBES_AND_MATRIX`).
+- **Инструкции сервера.** `CompactCatalog`: «управляет одним экземпляром КОМПАС-3D v24 или v25 через COM»;
+  живая проба `initialize` собранного Host подтвердила строку.
+- **Главная страница.** `README.md` - заголовок, значок («КОМПАС-3D v24/v25»), `English summary`,
+  требование; `docs/project-status.md` - целевые версии обе, полный прогон снят на обеих без FAIL.
+- **Проверки.** `contract-diff.py` - 0 (14 инструментов `OK`, размеры описаний те же), `--emit-schemas` -
+  134 схемы, изменённых файлов 0; `update-tool-listing.py --check` - 0; Debug-сборка и 2117 тестов - 0
+  FAIL; `package-release.py --self-test` и `mcp-smoke.py --self-test` (120 проверок) - 0; стражи - 0.
+- Решения - `docs/decisions/kompas-v25.md#contract-texts`; отчёт - `V25_CONTRACT_TEXTS_REPORT_20261128.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

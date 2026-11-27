@@ -4,7 +4,7 @@ Installs a released KompasMCP binary package on this Windows machine and, on req
 in Codex as a stdio MCP server.
 
 .DESCRIPTION
-Steps, each one checked before the next: dependencies (Windows x64, KOMPAS-3D v24 COM registration,
+Steps, each one checked before the next: dependencies (Windows x64, KOMPAS-3D v24/v25 COM registration,
 vendor interop, .NET 10 runtime x64) -> release selection (GitHub Releases, stable only) -> download
 -> SHA-256 check -> unpack into versions\<tag> -> local server config -> self-test over MCP stdio ->
 optional Codex registration with a backup of config.toml.
@@ -53,6 +53,7 @@ $ErrorActionPreference = "Stop"
 function Say([string]$text) { Write-Host $text }
 function Ok([string]$text) { Write-Host "  [OK]   $text" -ForegroundColor Green }
 function Bad([string]$text) { Write-Host "  [FAIL] $text" -ForegroundColor Red }
+function Warn([string]$text) { Write-Host "  [WARN] $text" -ForegroundColor Yellow }
 function Stop-Install([string]$text) { Write-Host ""; Write-Host "ОСТАНОВЛЕНО: $text" -ForegroundColor Red; exit 1 }
 
 function Get-Sha256([string]$path) {
@@ -89,20 +90,34 @@ function Test-Dependencies {
         }
     } catch { $exe = $null }
 
+    # INVARIANT: the gate admits exactly the KOMPAS majors the release was checked on - v24 and v25
+    # (docs/decisions/kompas-v25.md#plan). The number comes from the found file, never from a literal:
+    # a new supported major is one edit here, and every message below is built from the same list.
+    $majors = @(24, 25)
+    $names = "v" + ($majors -join " и v")
+
     if (-not $exe) {
         Bad "КОМПАС-3D не зарегистрирован для COM (нет HKCR\KOMPAS.Application.5)"
-        $problems.Add("Установите лицензированный КОМПАС-3D v24 x64 и запустите его один раз от имени этого пользователя, чтобы он зарегистрировался для COM. Скрипт КОМПАС не ставит и реестр не меняет.")
+        $problems.Add("Установите лицензированный КОМПАС-3D $names x64 и запустите его один раз от имени этого пользователя, чтобы он зарегистрировался для COM. Скрипт КОМПАС не ставит и реестр не меняет.")
     } elseif (-not (Test-Path -LiteralPath $exe)) {
         Bad "LocalServer32 указывает на несуществующий файл: $exe"
-        $problems.Add("Регистрация КОМПАС указывает на отсутствующий KOMPAS.Exe. Переустановите или восстановите КОМПАС-3D v24.")
+        $problems.Add("Регистрация КОМПАС указывает на отсутствующий $exe. Переустановите или восстановите КОМПАС-3D $names.")
     } else {
         $ver = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
         $result.KompasExe = $exe
         $result.KompasVersion = $ver
-        if ($ver -and $ver.StartsWith("24.")) { Ok "КОМПАС-3D $ver ($exe)" }
-        else {
-            Bad "КОМПАС найден, но версия $ver, а выпуск проверен на v24"
-            $problems.Add("Нужен КОМПАС-3D v24 x64; найдена версия $ver.")
+        $major = $null
+        if ($ver -match '^\s*(\d+)\.') { $major = [int]$Matches[1] }
+        if ($major -and ($majors -contains $major)) {
+            Ok "КОМПАС-3D $ver ($exe)"
+            # DOC: ksIsStudyVersion (v25 SDK help) names the study edition's executable kStudy.exe. The
+            # edition is accepted, not checked: a missing library fails with its own named error.
+            if ([IO.Path]::GetFileNameWithoutExtension($exe) -ieq "kStudy") {
+                Warn "Study: не проверена, часть функций может быть недоступна ($exe)"
+            }
+        } else {
+            Bad "КОМПАС найден, но версия $ver, а выпуск проверен на $names"
+            $problems.Add("Нужен КОМПАС-3D $names x64; найдена версия $ver.")
         }
         $root = Split-Path -Parent (Split-Path -Parent $exe)
         $interop = @(
@@ -112,8 +127,8 @@ function Test-Dependencies {
         ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         if ($interop) { Ok "interop КОМПАС: $interop" }
         else {
-            Bad "Interop.Kompas6API5.dll не найден в каталоге установки КОМПАС"
-            $problems.Add("В установке КОМПАС нет Interop.Kompas6API5.dll (ожидался Libs\PolynomLib\Bin\Client). Проверьте полноту установки КОМПАС-3D v24.")
+            Bad "Interop.Kompas6API5.dll не найден в каталоге установки КОМПАС: $root"
+            $problems.Add("В установке КОМПАС нет Interop.Kompas6API5.dll (корень установки: $root; ожидался Libs\PolynomLib\Bin\Client). Проверьте полноту установки.")
         }
     }
 

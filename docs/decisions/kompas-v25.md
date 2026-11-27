@@ -273,7 +273,7 @@ v25 обязателен для наряда, который меняет код
 | `V25_DEPENDENT_UPDATE` | исследование: почему на v25 зависимое обновление после правки глубины даёт 130220.046 вместо 131332.501; маршрут документирован, менять нечего - решает заказчик по результату | `docs/research/`, `docs/decisions/kompas-v25.md` | измерение на обеих версиях, решение | нет | малый |
 | `V25_SMOKE_PREMISES` | строки прибора, посылка которых верна только для v24 (`IMG.23`): выразить так, чтобы вердикт не зависел от того, читается ли вид в этом состоянии окна | `scripts/mcp-smoke.py`, `--self-test` | `--self-test`, группа `vertical` на обеих | нет | малый |
 | `V25_REPORT_VERSION` | опубликовать версию и имя приложения в `kompas_connect`/`kompas_health`/`kompas_diagnostic_package` из уже прочитанного `ApplicationEntry.Version`; убрать номер версии из текста `КОМПАС не найден` | `Api5Adapter`, `Worker/CommandDispatcher.cs`, `Host/Diagnostics/DiagnosticPackage.cs`, `Contracts/ErrorCodes.cs`, схемы | группа `session` на v24 и на v25; модульные тесты | да, на обеих | малый |
-| `V25_INSTALL_GATE` | установщик принимает 24 и 25 (и, по решению заказчика, 25 Study); сообщения называют обе; interop ищется от найденного корня | `scripts/Install-KompasMcp.ps1`, `docs/operator-guide/install.md` | `install` на v25, `-WhatIf`-прогон, `scripts/package-release.py --self-test` | нет | малый |
+| `V25_INSTALL_GATE` | установщик принимает 24 и 25 (и, по решению заказчика, 25 Study); сообщения называют обе; interop ищется от найденного корня; инструкция называет требование v25 к OpenGL 2.0 и путь для машины без видеокарты (решение заказчика 27.11.2026, `#customer-questions` п. 2) | `scripts/Install-KompasMcp.ps1`, `docs/operator-guide/install.md` | `install` на v25, `-WhatIf`-прогон, `scripts/package-release.py --self-test` | нет | малый |
 | `V25_CONTRACT_TEXTS` | требования, паспорт выпуска, `requirements`, названия профилей и `scope` без «v24», каталог MCP, описания инструментов | `packaging/*`, `scripts/make-delivery-passport.py`, `Catalog/*`, `README.md`, `docs/project-status.md` | `contract-diff.py` до/после, `update-tool-listing.py`, `--emit-schemas` | нет | малый |
 | `V25_PROBES_AND_MATRIX` | приборы берут установку из `KOMPAS_MCP_INSTALL`/`Directory.Build.props.local` (уже умеют), матрица называет версию, на которой сняты доказательства | `scripts/*`, `coverage/solid-v24/*.md`, `docs/TOOLS.md` | `--self-test` приборов, `check-evidence-links.py` | нет | малый |
 | `V25_NEW_MEMBERS` (по решению заказчика, не обязателен) | использовать документированные впервые в v25 члены (`IDimensionText.SignText`, `IThreadsParameters.Designation/Standard`, `IStamp.TablesGabarits`, `IThread.GetLimitPoints`) под проверкой версии | `Api5Adapter`, `Catalog`, схемы | группы `drawings`/`threads` на обеих версиях | да, на обеих | средний |
@@ -297,5 +297,9 @@ v25 обязателен для наряда, который меняет код
    не иметь части библиотек (экспорт DXF/STEP); поддержка расширяет матрицу приёмки.
 2. Менять ли требования к OpenGL в документах оператора: на v25 без OpenGL 2.0 создание детали
    падает, но это свойство ВМ без видеокарты, а не продукта.
+   **Решение заказчика 27.11.2026: да.** `docs/operator-guide/install.md` называет, что КОМПАС v25 требует
+   OpenGL 2.0 (v24 - нет), и как поступить на машине без видеокарты: признак отказа (падение при создании
+   детали), программный OpenGL рядом с `KOMPAS.exe` v25 и переменная `GALLIUM_DRIVER=llvmpipe`, перезапуск
+   клиента после её задания. Делается в наряде `V25_INSTALL_GATE`.
 3. Нужен ли наряд `V25_NEW_MEMBERS` (использовать новые члены v25) или достаточно работы на обеих
    версиях без новых возможностей.

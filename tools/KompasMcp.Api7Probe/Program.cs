@@ -612,6 +612,7 @@ public static class Program
             : options.MechanicalMates ? "mechanical-mates"
             : options.Drafts ? "drafts"
             : options.SketchPlane ? "sketch-plane"
+            : options.PlaneMode ? "plane-mode"
             : options.VmDensityMci ? "vm-density-mci"
             : options.RepositionRead ? "reposition-read"
             : options.RepositionParams ? "reposition-params"

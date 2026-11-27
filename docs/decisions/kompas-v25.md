@@ -386,6 +386,55 @@ ProgID (`Libs\PolynomLib\Bin\Client`, `Libs\Interop`, каталог `Bin`), з�
 воспроизводится. Код продукта не менялся: описание инструмента и отказ `VIEW_UNAVAILABLE` остались
 прежними.
 
+### <a id="report-version"></a>Версия КОМПАС называется клиенту (наряд `V25_REPORT_VERSION`, 27.11.2026)
+
+**что было.** Версию не называл ни один ответ: `kompas_connect` отдавал поле `version`, но никто не
+читал его как «какой КОМПАС обслуживает сеанс», `kompas_health` - только пути interop и `LocalServer32`,
+`kompas_diagnostic_package` - `null` с причиной. При двух установках клиент не мог сказать, на какой
+версии он работает.
+
+**что изменено.**
+
+| ответ | что названо |
+|---|---|
+| `kompas_connect` | объект `application`: `application_name`, `application_version`, `interop_directory`, `install_root`, `unavailable_reason`, `source`; прежнее поле `version` сохранено |
+| `kompas_health` | тот же объект; Хост собирает его из ответа `kompas_connect` ЭТОГО Хоста, а без подключения ставит `null` с причиной |
+| `kompas_diagnostic_package` | `kompas_version` и `kompas_version_source` из того же ответа; без подключения - `null` и `kompas_version_reason` |
+| отказ `KOMPAS_NOT_INSTALLED` | текст без номера версии: одна сборка служит обеим установкам, и литерал называл бы не ту |
+
+**ИЗМЕРЕНО** (проба `scratch/probe-c01b.py`, Release-сборка, COM переключён прибором стенда):
+
+| что | v24 | v25 |
+|---|---|---|
+| `IApplication.ApplicationName(true)` | «КОМПАС-3D v24» | «КОМПАС-3D v25» |
+| `ksGetSystemVersion` (major.minor.release.build) | `24.0.7.0` | `25.0.5.0` |
+| версия файла `KOMPAS.exe` | `24.0.7.2919` | `25.0.5.2780` |
+| `IApplication.BuildNumber` (позднее связывание) | - | `2780` |
+
+**почему четвёртое число нулевое.** `ksGetSystemVersion` документирован как major/minor/RELEASE/**BUILD**
+(`kompasobject_ksgetsystemversion.html`: «iRelease - номер выпуска внутри одной версии, iBuild - номер
+сборки внутри одного выпуска»), и ядро отдаёт `iBuild = 0`. Номер сборки `2780` отдаёт ДРУГОЙ
+документированный член - `IApplication.BuildNumber` (`iapplication_buildnumber.html`, есть в справке обеих
+версий), но его НЕТ в `Interop.KompasAPI7.dll`, которую поставляют обе установки: сверено отражением по
+типу `KompasAPI7.IApplication` (объявлены `ApplicationName`, `GetSystemVersion`, `CheckSum`; `BuildNumber`
+не объявлен). Позднее связывание запрещено правилом адаптера (IDispatch в общем процессе), а наряд
+запрещает новое чтение, поэтому публикуется ответ `ksGetSystemVersion`. Пример `25.0.5.2780` из проекта
+поддержки - версия ФАЙЛА; строка приёмки поэтому сверяет три первых числа с версией файла
+зарегистрированной установки и печатает обе строки.
+
+**где держится.** Строка `C01b` в вертикальном сценарии `scripts/mcp-smoke.py` (прогонной группы `session`
+в приборе нет: `session` - группа ИНСТРУМЕНТОВ каталога, а строки о сеансе живут в вертикали рядом с
+`C01`); версия для сверки читается из версии файла `KOMPAS.exe` ЗАРЕГИСТРИРОВАННОЙ установки
+(`kompas_install.registered_exe` + `file_version` через ресурс версии, без PowerShell). Модульные тесты:
+форма ответа (`ApplicationBlockTests`), пакет (`DiagnosticPackageTests`), health без подключения
+(`HostSessionLifecycleTests`).
+
+**чего это не доказывает** (`LIMIT`). Хост не вправе обращаться к COM, поэтому `kompas_health` называет
+версию, прочитанную ЭТИМ Хостом при `kompas_connect`; экземпляр, к которому подключился другой чат, этому
+Хосту неизвестен - имя и версия тогда `null` с причиной, а не догадка. Пакет диагностики называет
+последнюю известную версию с источником и временем чтения: свежее чтение потребовало бы обращения к
+КОМПАС, а пакет обязан собираться и при мёртвом Worker.
+
 ## <a id="plan"></a>Проект поддержки двух версий
 
 **принцип.** Версию определяет COM-регистрация; продукт её не меняет и не выбирает. Продукт обязан

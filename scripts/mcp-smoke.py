@@ -21931,7 +21931,9 @@ def main():
         # INVARIANT: имя и версию приложения читает ПРОДУКТ (ksGetSystemVersion и
         # IApplication.ApplicationName), а строка сверяет их с версией исполняемого файла
         # ЗАРЕГИСТРИРОВАННОЙ установки: литерал в продукте и корень из props-файла прошли бы сверку
-        # сами с собой. История: docs/decisions/kompas-v25.md#report-version
+        # сами с собой. Сверяются ТРИ первых числа: ksGetSystemVersion отвечает
+        # major.minor.release.build, и четвёртое (iBuild) ядро отдаёт нулём, тогда как в версии файла
+        # на этом месте стоит номер сборки (измерено). История: docs/decisions/kompas-v25.md#report-version
         registered_exe = kompas_install.registered_exe()
         registered_root = kompas_install.registered_root()
         installed_version = kompas_install.version_string(
@@ -21939,19 +21941,20 @@ def main():
         connect_block = ((c_env or {}).get("result") or {}).get("application") or {}
         health_env, _health_code = client.tool("kompas_health", {"detail": "minimal"})
         health_block = ((health_env or {}).get("result") or {}).get("application") or {}
-        connect_version = connect_block.get("application_version")
+        connect_version = connect_block.get("application_version") or ""
+        health_version = health_block.get("application_version") or ""
         named = connect_block.get("application_name")
+        installed_head = ".".join((installed_version or "").split(".")[:3])
+        same_product = (bool(installed_head) and connect_version
+                        and ".".join(connect_version.split(".")[:3]) == installed_head)
         rep.add("C01b",
                 "kompas_connect и kompas_health называют имя и версию приложения, и версия совпадает "
                 "с версией зарегистрированной установки",
-                "PASS" if (installed_version and named
-                           and connect_version == installed_version
-                           and health_block.get("application_version") == installed_version) else "FAIL",
+                "PASS" if (named and same_product and health_version == connect_version) else "FAIL",
                 f"зарегистрировано={installed_version} ({registered_root}); "
                 f"connect: version={connect_version!r} name={named!r} install_root="
-                f"{connect_block.get('install_root')!r}; "
-                f"health: version={health_block.get('application_version')!r} "
-                f"reason={health_block.get('unavailable_reason')!r}")
+                f"{connect_block.get('install_root')!r}; health: version={health_version!r}; "
+                f"совпали три первых числа={bool(same_product)}")
 
         # Часы сеанса прибора стартуют здесь — там же, где продукт регистрирует сеанс.
         global SESSION_CLOCK_START

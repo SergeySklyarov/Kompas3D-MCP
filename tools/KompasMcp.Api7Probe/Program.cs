@@ -71,6 +71,8 @@ public static class Program
                                                                 ? "Проба RO — порядок и адрес признаков изменения положения с одинаковыми именами, и что читается с переоткрытого файла"
                                                             : options.SketchPlane
                                                                 ? "Проба SP — смена опорной плоскости существующего эскиза: документированный SetPlane/GetPlane на поставленной сборке"
+                                                                : options.PlaneMode
+                                                                    ? "Проба PM — способ построения вспомогательной плоскости: нативный type против отвечающих интерфейсов"
                                                             : "Проба API7 — родное «Отверстие» в КОМПАС-3D v24 (ADR-003 §3)",
         };
         var clock = Stopwatch.StartNew();
@@ -408,6 +410,11 @@ public static class Program
                         SketchPlaneProbe.Flush(report, options);
                     }
                 });
+            }
+            else if (options.PlaneMode)
+            {
+                var planeMode = new PlaneModeProbe(report, options);
+                pump.Run(() => planeMode.Run());
             }
             else if (options.RepositionParams)
             {
@@ -786,6 +793,12 @@ public sealed class Options
     /// it cannot be measured with the product. History: docs/decisions/probes.md#sp-plane</summary>
     public bool SketchPlane { get; private set; }
 
+    /// <summary><c>--plane-mode</c>: how an auxiliary plane was BUILT — the native
+    /// <c>ksObj3dTypeEnum</c> value against the interfaces it answers, for an offset plane and an angled
+    /// one, with a control that writes through the interface of its own type. History:
+    /// docs/decisions/adapter-api7.md#plane-mode</summary>
+    public bool PlaneMode { get; private set; }
+
     /// <summary><c>--sketch-copy</c>: the two documented routes that move geometry between sketches —
     /// objects through <c>IDrawingGroup::CopyToDocument</c> on the sketch's edit document, and a model
     /// object into a sketch through <c>ISketch::AddProjectionOf</c> (order
@@ -984,6 +997,7 @@ public sealed class Options
         var sectionRoute = false;
         var repositionOrder = false;
         var sketchPlane = false;
+        var planeMode = false;
         string? vmReference = null;
         var vmVariableRoute = false;
         var g3ParameterRoute = false;
@@ -1126,6 +1140,9 @@ public sealed class Options
                 case "--sketch-plane":
                     sketchPlane = true;
                     break;
+                case "--plane-mode":
+                    planeMode = true;
+                    break;
                 case "--vm-reference" when i + 1 < args.Length:
                     vmReference = args[++i];
                     break;
@@ -1177,7 +1194,7 @@ public sealed class Options
                     i++;
                     break;
                 case "--help":
-                    Console.WriteLine("KompasMcp.Api7Probe [--passport] [--controls] [--lifecycle] [--extrusion] [--chamfer] [--sketch-reopen] [--fillet-edge-set] [--fillet-base-objects] [--boolean] [--split] [--reposition] [--tree] [--rotation] [--full-turn] [--boss-fuse] [--verify-m3d PATH] [--hole-modes] [--hole-tree] [--sketch-definition] [--identity] [--union] [--b5] [--reposition-read] [--reposition-params] [--cut-area] [--section-route] [--reposition-order] [--sketch-plane] [--vm-reference PATH] [--vm-variable-route] [--vm-control-expression] [--vm-density-units] [--vm-density-mci] [--vm-open PATH] [--shutdown-orphans SCENARIO] [--shutdown-visible] [--fillet-rebuild KIND] [--mech-mates] [--draft-base-edit] [--visible] [--iterations N] [--step-budget SEC] [--work DIR] [--keep]");
+                    Console.WriteLine("KompasMcp.Api7Probe [--passport] [--controls] [--lifecycle] [--extrusion] [--chamfer] [--sketch-reopen] [--fillet-edge-set] [--fillet-base-objects] [--boolean] [--split] [--reposition] [--tree] [--rotation] [--full-turn] [--boss-fuse] [--verify-m3d PATH] [--hole-modes] [--hole-tree] [--sketch-definition] [--identity] [--union] [--b5] [--reposition-read] [--reposition-params] [--cut-area] [--section-route] [--reposition-order] [--sketch-plane] [--plane-mode] [--vm-reference PATH] [--vm-variable-route] [--vm-control-expression] [--vm-density-units] [--vm-density-mci] [--vm-open PATH] [--shutdown-orphans SCENARIO] [--shutdown-visible] [--fillet-rebuild KIND] [--mech-mates] [--draft-base-edit] [--visible] [--iterations N] [--step-budget SEC] [--work DIR] [--keep]");
                     Environment.Exit(0);
                     break;
             }
@@ -1209,6 +1226,7 @@ public sealed class Options
             : cutArea ? "cut-area"
             : repositionOrder ? "reposition-order"
             : sketchPlane ? "sketch-plane"
+            : planeMode ? "plane-mode"
             : vmReference is not null ? "vm-reference"
             : vmVariableRoute ? "vm-variable-route"
             : g3ParameterRoute ? "g3-parameter-route"
@@ -1271,6 +1289,7 @@ public sealed class Options
             SectionRoute = sectionRoute,
             RepositionOrder = repositionOrder,
             SketchPlane = sketchPlane,
+            PlaneMode = planeMode,
             VmReference = vmReference,
             VmVariableRoute = vmVariableRoute,
             G3ParameterRoute = g3ParameterRoute,

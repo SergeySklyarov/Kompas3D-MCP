@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Kompas6Constants3D;
 using KompasAPI7;
+using KompasMcp.Domain.Geometry;
 
 namespace KompasMcp.Api5Adapter.Api7;
 
@@ -312,28 +313,30 @@ internal static class Api7AuxGeometry
     // FindBasePlane was REMOVED (GetPlanes3D holds no standard planes: Count = 0 on a finished body).
     // History: docs/decisions/adapter-api7.md#aux-geometry
 
-    /// <summary>Read a plane: kind, angle or offset, direction, reference and a SIGNED NORMAL. DOC: the
-    /// normal is taken from the mathematical surface at the START of the parametric domain
-    /// (<c>ParamUMin</c>, <c>ParamVMin</c>), not at an arbitrary point — <c>GetNormal(u, v, …)</c> is
-    /// documented as a function of the surface parameters (<c>IMathSurface3D.GetNormal</c>), and
-    /// "take u = 0" would be a guess about the valid domain.</summary>
+    /// <summary>Read a plane: kind, angle or offset, direction, reference and a SIGNED NORMAL, taken from the
+    /// surface at the START of its parametric domain (<c>ParamUMin</c>, <c>ParamVMin</c>), not at a guessed
+    /// point — <c>IMathSurface3D.GetNormal</c> is documented as a function of the surface parameters.</summary>
+    /// <remarks>INVARIANT: the build mode comes from the native <c>ModelObjectType</c>, never from the order
+    /// of QI casts: MEASURED that on one supported version both plane types answer both
+    /// <c>IPlane3DByOffset</c> and <c>IPlane3DByAngle</c>, and the foreign member reads 0 instead of failing.
+    /// History: docs/decisions/adapter-api7.md#plane-mode</remarks>
     public static AuxGeomRow ReadPlane(IPlane3D plane, int index)
     {
         var notes = new List<string>();
         var name = SafeS(() => plane.Name);
         var subKind = SafeS(() => plane.ModelObjectType.ToString());
+        var mode = BuildModeOf(plane);
         const string kind = "plane";
-        string? mode = null;
         double? angle = null;
         double? offset = null;
         bool? direction = null;
         string? baseName = null;
         string? lineName = null;
 
-        switch (plane)
+        if (mode == AuxPlaneBuildMode.Angle)
         {
-            case IPlane3DByAngle byAngle:
-                mode = "angle";
+            if (plane is IPlane3DByAngle byAngle)
+            {
                 angle = SafeD(() => byAngle.Angle);
                 direction = SafeB(() => byAngle.Direction);
                 baseName = SafeS(() => byAngle.BasePlane?.Name);
@@ -347,10 +350,17 @@ internal static class Api7AuxGeometry
                 {
                     notes.Add("базовая прямая (ось наклона) у плоскости не задана");
                 }
-
-                break;
-            case IPlane3DByOffset byOffset:
-                mode = "offset";
+            }
+            else
+            {
+                notes.Add($"нативный тип {subKind} называет плоскость под углом, но QI(IPlane3DByAngle) " +
+                    "не отвечает — угол и опора не прочитаны");
+            }
+        }
+        else if (mode == AuxPlaneBuildMode.Offset)
+        {
+            if (plane is IPlane3DByOffset byOffset)
+            {
                 offset = SafeD(() => byOffset.Offset);
                 direction = SafeB(() => byOffset.Direction);
                 baseName = SafeS(() => byOffset.BasePlane?.Name);
@@ -358,19 +368,32 @@ internal static class Api7AuxGeometry
                 {
                     notes.Add("смещение не прочитано");
                 }
-
-                break;
-            default:
-                // Mode stays null: the native type is not in the request vocabulary, and calling it
-                // "offset" or "angle" would be a guess about the model.
-                notes.Add($"способ построения не выражается словарём запроса: нативный тип " +
-                    $"{subKind}; mode=null, параметры построения этим маршрутом не читаются");
-                break;
+            }
+            else
+            {
+                notes.Add($"нативный тип {subKind} называет смещённую плоскость, но QI(IPlane3DByOffset) " +
+                    "не отвечает — смещение и опора не прочитаны");
+            }
+        }
+        else
+        {
+            // Mode stays null: the native type is not in the request vocabulary, and calling it
+            // "offset" or "angle" would be a guess about the model.
+            notes.Add($"способ построения не выражается словарём запроса: нативный тип " +
+                $"{subKind}; mode=null, параметры построения этим маршрутом не читаются");
         }
 
         var (origin, normal) = ReadPlaneSurface(plane, notes);
         return new AuxGeomRow(kind, mode, index, name, subKind, origin, normal, angle, offset, direction,
             baseName, lineName, notes, plane);
+    }
+
+    /// <summary>The build mode of a plane by its NATIVE type (<see cref="AuxPlaneBuildMode"/>); <c>null</c>
+    /// when the type is outside the request vocabulary or the type itself is unreadable.</summary>
+    private static string? BuildModeOf(IPlane3D plane)
+    {
+        var nativeType = SafeI(() => (int)plane.ModelObjectType);
+        return nativeType is { } value ? AuxPlaneBuildMode.Of(value) : null;
     }
 
     private static (double[]? Origin, double[]? Normal) ReadPlaneSurface(IPlane3D plane, List<string> notes)
@@ -449,17 +472,20 @@ internal static class Api7AuxGeometry
 
             if (direction is { } newDirection)
             {
-                switch (plane)
+                // The SIGN and the SUPPORT belong to both modes, so which interface carries them follows
+                // the NATIVE type: MEASURED that both interfaces answer on both plane types, and the
+                // foreign one then reads 0 instead of failing — the write would be silently unapplied.
+                switch (BuildModeOf(plane))
                 {
-                    case IPlane3DByOffset offsetPlane:
+                    case AuxPlaneBuildMode.Offset when plane is IPlane3DByOffset offsetPlane:
                         offsetPlane.Direction = newDirection;
                         break;
-                    case IPlane3DByAngle anglePlane:
+                    case AuxPlaneBuildMode.Angle when plane is IPlane3DByAngle anglePlane:
                         anglePlane.Direction = newDirection;
                         break;
                     default:
-                        return "знак направления не записан: вид плоскости не отвечает ни " +
-                            "IPlane3DByOffset, ни IPlane3DByAngle";
+                        return $"знак направления не записан: нативный тип " +
+                            $"{SafeS(() => plane.ModelObjectType.ToString())} не выражается словарём запроса";
                 }
 
                 changed.Add($"direction={newDirection}");
@@ -467,17 +493,17 @@ internal static class Api7AuxGeometry
 
             if (basePlane is not null)
             {
-                switch (plane)
+                switch (BuildModeOf(plane))
                 {
-                    case IPlane3DByOffset offsetPlane:
+                    case AuxPlaneBuildMode.Offset when plane is IPlane3DByOffset offsetPlane:
                         offsetPlane.BasePlane = basePlane;
                         break;
-                    case IPlane3DByAngle anglePlane:
+                    case AuxPlaneBuildMode.Angle when plane is IPlane3DByAngle anglePlane:
                         anglePlane.BasePlane = basePlane;
                         break;
                     default:
-                        return "опора не записана: вид плоскости не отвечает ни IPlane3DByOffset, " +
-                            "ни IPlane3DByAngle";
+                        return "опора не записана: нативный тип " +
+                            $"{SafeS(() => plane.ModelObjectType.ToString())} не выражается словарём запроса";
                 }
 
                 changed.Add("base_plane");

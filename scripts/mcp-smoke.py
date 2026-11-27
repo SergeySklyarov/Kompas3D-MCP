@@ -21939,7 +21939,7 @@ def main():
         installed_version = kompas_install.version_string(
             kompas_install.file_version(registered_exe) if registered_exe else None)
         connect_block = ((c_env or {}).get("result") or {}).get("application") or {}
-        health_env, _health_code = client.tool("kompas_health", {"detail": "minimal"})
+        _health_err, health_env, _health_raw = client.tool("kompas_health", {"detail": "minimal"})
         health_block = ((health_env or {}).get("result") or {}).get("application") or {}
         connect_version = connect_block.get("application_version") or ""
         health_version = health_block.get("application_version") or ""

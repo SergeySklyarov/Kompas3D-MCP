@@ -49842,35 +49842,34 @@ def image_checks(client, rep, app_id, workdir):
                 "прочитан обратно — окно не сдвинуто",
                 "FAIL", "второй документ не создан — случай п. 1 не проверен")
 
-    # IMG.23 — отказ `VIEW_UNAVAILABLE` ДО SetCurrent, когда ни одна проекция не текущая.
+    # IMG.23 - the visible window has TWO named states, and the PRODUCT's answer picks the branch.
     #
-    # ЧТО ИМЕННО ПРОВЕРЯЕТСЯ И ПОЧЕМУ ОТДЕЛЬНЫМ СЕАНСОМ. В ВИДИМОМ окне сразу после показа документа
-    # НИ ОДНА проекция не отвечает `IsCurrent=true` (измерено пробой `--suite view --view-visible`,
-    # строка VIEW.2 `[unknown]`). Тогда прежний вид прочитать нечем, и `ViewSwap.Apply` отказывает
-    # `VIEW_UNAVAILABLE` ДО первого `SetCurrent`, НЕ трогая вид окна. Это независимая ветка того же
-    # решения, которое IMG.22 проверяет С ДРУГОЙ стороны: там прежний вид читается (диметрия
-    # восстановима), здесь он НЕ читается вовсе.
-    #
-    # ДОСТИЖИМО ЛИ ЭТО ЧЕРЕЗ ДОКУМЕНТИРОВАННЫЕ ВЫЗОВЫ — измерено, а не выведено. Условие «видимый
-    # документ в видимом окне» достигается РОВНО `kompas_connect(mode="launch", make_visible=true)`:
-    # документы наследуют НАБЛЮДЁННУЮ видимость приложения (у create_document/open_document параметра
-    # видимости нет и не должно быть). Общая группа IMG подключается `make_visible=False`, поэтому
-    # здесь поднимается СОБСТВЕННОЕ окно — иначе случай недостижим и строка была бы ложной.
-    #
-    # ДВА ИСХОДА НАЗВАНЫ ЗАРАНЕЕ, и оба обязательны: (1) без `keep_view` — отказ `VIEW_UNAVAILABLE` с
-    # `keep_view_required_without_previous_view=true` и `previous_view=null`; (2) с `keep_view=true` —
-    # УСПЕХ, `previous_view=null` и `view_restored=null`. Один исход без другого ничего не доказывает:
-    # отказ без успеха означал бы, что не работает весь маршрут, а успех без отказа — что ветка
-    # отказа недостижима. Вид окна при отказе НЕ двигается: это утверждается отдельным чтением
-    # (`view_restored=null` и `applied_view=null` в отказе) и тем, что контрольный вызов с
-    # `keep_view=true` сработал на ТОМ ЖЕ документе.
+    # INVARIANT: the requirement is self-consistency, not one engine's state. Before the first
+    # SetCurrent in a visible window the product either reads the current projection and names it
+    # (then a snapshot without keep_view must succeed and put it back), or it cannot (then the call
+    # without keep_view must refuse VIEW_UNAVAILABLE with the named remedy, while keep_view=true still
+    # takes the picture). An answer of one branch carrying the other branch's details is a FAIL, and so
+    # is an outcome that neither branch names.
+
+    # MEASURED: two engine versions reach the two different branches from the same probe, so a row
+    # keyed on the engine version passes one of them falsely; the branch follows the answer's
+    # `view_cause` - what the product READ through the documented projection route - and nothing else.
+    # LIMIT: the readable branch confirms the restored view by reading the window with a keep_view=true
+    # call of another view; the third state - a named projection not restorable by name - is IMG.22's.
+
+    # The visible window is reached ONLY by kompas_connect(launch, make_visible=true): documents inherit
+    # the OBSERVED visibility of the application. The IMG group connects with make_visible=false, so this
+    # case raises its own window; otherwise it is unreachable and the row would be a false claim.
+    img23_title = ("AUX-IMAGE.raster_export: видимое окно после показа документа — ветка по ответу "
+                   "продукта: отказ VIEW_UNAVAILABLE до SetCurrent без читаемой проекции, иначе снимок "
+                   "с возвратом прежнего вида и чтением окна")
     vis_app = None
     _ve, vc_env, _vr = client.tool("kompas_connect", {
         "mode": "launch", "make_visible": True,
         "operation_id": str(uuid.uuid4())}, timeout=300)
     vis_app = (vc_env or {}).get("application_id")
     if vis_app:
-        # Документ наследует видимость ПРИЛОЖЕНИЯ — параметра у create_document нет.
+        # INVARIANT: the document inherits the APPLICATION's visibility; create_document has no field.
         vis_doc, vis_rev = None, 1
         _e, vd_env, _r = client.tool("kompas_create_document", {
             "application_id": vis_app, "kind": "part", "name": "IMG23VIS",
@@ -49882,7 +49881,8 @@ def image_checks(client, rep, app_id, workdir):
             vis_result = (vd_env or {}).get("result") or {}
             refusals = {"connect": (vc_env or {}).get("result"),
                         "document": {"visible": vis_result.get("document_visible")}}
-            # Тело, чтобы снимку было что показать (и чтобы отказ не спутать с пустым документом).
+            # The body gives the snapshot something to show and keeps "empty document" from passing
+            # for it.
             _e, vs_env, _r = client.tool("kompas_create_sketch", {
                 "document_id": vis_doc, "expected_revision": vis_rev,
                 "plane": {"base": "xy", "offset_mm": 0.0}, "name": "IMG23VIS-plate",
@@ -49905,55 +49905,93 @@ def image_checks(client, rep, app_id, workdir):
                 "operation_id": str(uuid.uuid4())}, timeout=180)
             vis_rev = (vx_env or {}).get("revision_after") or vis_rev
 
+            # CONTROL PROBE: the FIRST view call in this window. The product reads the projection
+            # collection before any SetCurrent and names what it found in `view_cause`, so its answer
+            # - not the engine version - decides which branch this window state reaches.
             without_keep = export(vis_doc, vis_rev, format="png", resolution=100, view="up")
-            with_keep = export(vis_doc, vis_rev, format="png", resolution=100, view="up",
-                               keep_view=True)
             wo_err = (without_keep["env"] or {}).get("error") or {}
             wo_details = wo_err.get("details") or {}
-            wk_res = with_keep["result"]
-            # Названные условия обоих исходов. `previous_view is None` в обоих — и в отказе, и в
-            # успехе: прежняя проекция НЕ прочитана, это и есть причина ветки. `applied_view` в отказе
-            # `None` — вид окна НЕ сдвинут; в успехе — `up`, вид применён по согласию.
-            passed = (without_keep["code"] == "VIEW_UNAVAILABLE"
-                      and without_keep["block"] is None
-                      and wo_details.get("keep_view_required_without_previous_view") is True
-                      and wo_details.get("previous_view") is None
-                      and wo_details.get("previous_type") is None
-                      and wo_details.get("requested_view") == "up"
-                      and with_keep["code"] is None
-                      and wk_res.get("applied_view") == "up"
-                      and wk_res.get("previous_view") is None
-                      and wk_res.get("view_restored") is None)
-            refusals["without_keep"] = {"error": wo_err, "result": without_keep["result"]}
-            refusals["with_keep"] = wk_res
-            rep.add("IMG.23.negative_tests",
-                    "AUX-IMAGE.raster_export: в видимом окне без читаемой проекции вызов без "
-                    "keep_view отвергнут VIEW_UNAVAILABLE до SetCurrent, а с keep_view — снят",
-                    "PASS" if passed else "FAIL",
-                    f"без_keep код={without_keep['code']} "
-                    f"keep_required={wo_details.get('keep_view_required_without_previous_view')} "
-                    f"прежнее={wo_details.get('previous_view')!r} "
-                    f"вид_не_сдвинут={without_keep['result'].get('applied_view') is None} | "
-                    f"с_keep код={with_keep['code']} применено={wk_res.get('applied_view')} "
-                    f"прежнее={wk_res.get('previous_view')!r} возвращено={wk_res.get('view_restored')}",
-                    details=refusals)
+            wo_res = without_keep["result"]
+            wo_prev = wo_res.get("previous_view") or wo_details.get("previous_view")
+            if without_keep["code"] is None and without_keep["block"] is not None:
+                branch = "readable"
+            elif (without_keep["code"] == "VIEW_UNAVAILABLE"
+                  and wo_details.get("view_cause") == "no_current_projection"):
+                branch = "unreadable"
+            else:
+                branch = None
+            refusals["branch"] = branch
+            refusals["without_keep"] = {"error": wo_err, "result": wo_res}
+            with_keep = None
+            window_read = None
+            if branch == "readable":
+                # The window is back on the projection the first call restored; a keep_view=true call
+                # of ANOTHER view reads it back, so the restore is confirmed by the window itself.
+                window_read = export(vis_doc, vis_rev, format="png", resolution=100,
+                                     view="front", keep_view=True)
+                wr_res = window_read["result"]
+                window_prev = wr_res.get("previous_view")
+                refusals["window_read"] = wr_res
+                passed = (wo_res.get("applied_view") == "up"
+                          and wo_res.get("requested_view") == "up"
+                          and wo_prev is not None and wo_prev != ""
+                          and wo_res.get("view_restored") is True
+                          and window_read["code"] is None
+                          and window_prev is not None and window_prev != ""
+                          and window_prev == wo_prev)
+                measure = (f"ветка=читаемая прежнее={wo_prev!r} "
+                           f"возвращено={wo_res.get('view_restored')} "
+                           f"окно_после_возврата={window_prev!r} "
+                           f"(обязано быть НЕПУСТЫМ и равно {wo_prev!r})")
+            elif branch == "unreadable":
+                with_keep = export(vis_doc, vis_rev, format="png", resolution=100, view="up",
+                                   keep_view=True)
+                wk_res = with_keep["result"]
+                refusals["with_keep"] = wk_res
+                # Named conditions of the refusal, plus its second half: the SAME document still takes
+                # the picture under keep_view=true, so the refusal did not break the route.
+                passed = (without_keep["block"] is None
+                          and wo_details.get("keep_view_required_without_previous_view") is True
+                          and wo_details.get("previous_view") is None
+                          and wo_details.get("previous_type") is None
+                          and wo_details.get("requested_view") == "up"
+                          and wo_details.get("view_cause") == "no_current_projection"
+                          and (wo_details.get("read_attempts") or 0) > 0
+                          and wo_details.get("read_failures") == 0
+                          and wo_details.get("view_switch_attempted") is False
+                          and wo_res.get("applied_view") is None
+                          and with_keep["code"] is None
+                          and wk_res.get("applied_view") == "up"
+                          and wk_res.get("previous_view") is None
+                          and wk_res.get("view_restored") is None)
+                measure = (f"ветка=нечитаемая причина={wo_details.get('view_cause')!r} "
+                           f"чтений={wo_details.get('read_attempts')} "
+                           f"отказов_чтения={wo_details.get('read_failures')} "
+                           f"прежнее={wo_details.get('previous_view')!r} "
+                           f"вид_не_сдвинут={wo_res.get('applied_view') is None} | "
+                           f"с_keep код={with_keep['code']} применено={wk_res.get('applied_view')} "
+                           f"прежнее={wk_res.get('previous_view')!r} "
+                           f"возвращено={wk_res.get('view_restored')}")
+            else:
+                passed = False
+                measure = (f"ветка не названа: без_keep код={without_keep['code']} "
+                           f"причина={wo_details.get('view_cause')!r} прежнее={wo_prev!r} — исход не "
+                           f"подходит ни одной ветке")
+            rep.add("IMG.23.negative_tests", img23_title,
+                    "PASS" if passed else "FAIL", measure, details=refusals)
             client.tool("kompas_close_document",
                         {"document_id": vis_doc, "dirty_policy": "discard"}, timeout=180)
         else:
-            rep.add("IMG.23.negative_tests",
-                    "AUX-IMAGE.raster_export: в видимом окне без читаемой проекции вызов без "
-                    "keep_view отвергнут VIEW_UNAVAILABLE до SetCurrent, а с keep_view — снят",
-                    "FAIL", "документ в видимом окне не создан — случай не проверен")
+            rep.add("IMG.23.negative_tests", img23_title, "FAIL",
+                    "документ в видимом окне не создан — случай не проверен")
         client.tool("kompas_disconnect", {
             "application_id": vis_app, "close_owned_application": True,
             "operation_id": str(uuid.uuid4())}, timeout=180)
     else:
-        # Молчание прибора — тоже утверждение: без видимого окна случай недостижим, и это названо,
-        # а не замаскировано PASS.
-        rep.add("IMG.23.negative_tests",
-                "AUX-IMAGE.raster_export: в видимом окне без читаемой проекции вызов без "
-                "keep_view отвергнут VIEW_UNAVAILABLE до SetCurrent, а с keep_view — снят",
-                "FAIL", "видимое окно не поднято — случай п. 4 не проверен")
+        # INVARIANT: silence is a claim too: without a visible window the case is unreachable, and the
+        # row says that instead of passing silently.
+        rep.add("IMG.23.negative_tests", img23_title, "FAIL",
+                "видимое окно не поднято — случай п. 4 не проверен")
 
     # ══ negative_tests: проекция ════════════════════════════════════════════════════════════════
     # IMG.20 — проекция вне перечня отвергается ДО COM, как и формат.

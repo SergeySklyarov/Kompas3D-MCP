@@ -47953,8 +47953,6 @@ def mania_scenario_checks(client, rep, app_id, workdir):
              details={"junction_edges": len(junction), "other_edges": len(others),
                       "added": added, "expected_added": ref["fillet_added"],
                       "refusal": c10b, "volume_after_split": v10b, "candidates": cand10})
-        v_after_fillet = v10a if v10a is not None else mv()
-
         # ── 11: чтение дерева и параметров признака ──────────────────────────────────────────
         env, _ = call("kompas_list_features", {"document_id": doc})
         feats = result(env)
@@ -47983,25 +47981,44 @@ def mania_scenario_checks(client, rep, app_id, workdir):
              details={"features": list(params.values()), "boss_feature": boss_feat})
 
         # ── 12: правка поддержанного признака с зависимым обновлением ────────────────────────
+        # INVARIANT: the row requires the GROWTH by the junction ring π·(30²−25²)·5, not an absolute
+        # volume. MEASURED: the absolute volume derived from the drawing (ref["v_edit"]) holds only
+        # where the 13-edge set of step 10 is REFUSED; v24 refuses it, v25 builds it, and on v25 the
+        # base is 1112.4546 mm³ smaller, so the absolute number describes no model. The growth IS the
+        # dependent update: without the extension of the Ø50 hole it would be +π·30²·5, without the
+        # boss growth 0.
+        # History: docs/decisions/kompas-v25.md#dependent-update
         c12 = "признак ступицы не найден в дереве"
+        v_before_edit = None
         if boss_feat:
-            # ОБЪЯВЛЕННОЕ ОЖИДАНИЕ — СУММА ПО ДОКУМЕНТУ: на многотельной детали (главное тело +
-            # сохранённый инструмент пропила) продукт сверяет сумму, а не объём главного тела
-            # (наряд PRE_RELEASE_0_6_0 П1.1). Правка глубины инструмент не трогает, поэтому к
-            # ожидаемому объёму главного тела прибавляется тот же `sawcut_tool`.
+            # The declared expectation is the SUM over the document (the saved sawcut tool is a
+            # second body, order PRE_RELEASE_0_6_0 П1.1), derived from the volume read right BEFORE
+            # the edit: the edit does not touch the tool, so only the boss ring is added to it.
+            v_before_edit = mv()
+            declared12 = None if v_before_edit is None else (
+                v_before_edit + ref["sawcut_tool"] + ref["boss_grow"])
             env, c12 = call("kompas_update_feature", {
                 "feature_ref": boss_feat, "expected_revision": revision(),
                 "depth_mm": (MANIA_PART_H - MANIA_PLATE_T) + 5.0, "end_condition": "blind",
-                "expected_volume_mm3": ref["v_edit"] + ref["sawcut_tool"]})
+                "expected_volume_mm3": declared12})
         v12 = mv()
+        grow12 = (v12 - v_before_edit) if (v12 is not None and v_before_edit is not None) else None
+        grow_txt = "не читается" if grow12 is None else "%.6f" % grow12
+        miss_txt = "не читается" if grow12 is None else "%.3e" % abs(grow12 - ref["boss_grow"])
+        before_txt = "не читается" if v_before_edit is None else "%.6f" % v_before_edit
+        after_txt = "не читается" if v12 is None else "%.6f" % v12
         emit(12, "edit", "правка глубины ступицы 40→45 с зависимым обновлением",
-             "PASS" if (c12 is None and near(v12, ref["v_edit"])) else "FAIL",
-             "V=%.6f ожидание %.6f (+π·(30²−25²)·5=%.6f; расхождение %.3e); err=%s; "
-             "отверстие Ø50 объявлено насквозь и обязано было удлиниться само — иначе вышло бы "
-             "+π·30²·5=%.6f" % (v12, ref["v_edit"], ref["boss_grow"],
-                                abs((v12 or 0) - ref["v_edit"]), c12,
-                                math.pi * boss_r ** 2 * 5.0),
-             details={"volume": v12, "expected": ref["v_edit"], "boss_grow": ref["boss_grow"]})
+             "PASS" if (c12 is None and grow12 is not None
+                        and near(grow12, ref["boss_grow"], 1e-4)) else "FAIL",
+             "прирост V=%s ожидание +π·(30²−25²)·5=%.6f (расхождение %s); основание до правки %s, "
+             "после %s; абсолютное ожидание по чертежу %.6f верно только там, где набор из 13 рёбер "
+             "шага 10 отвергнут (причина C, docs/decisions/kompas-v25.md); err=%s; отверстие Ø50 "
+             "объявлено насквозь и обязано было удлиниться само — иначе прирост был бы +π·30²·5=%.6f"
+             % (grow_txt, ref["boss_grow"], miss_txt, before_txt, after_txt, ref["v_edit"], c12,
+                math.pi * boss_r ** 2 * 5.0),
+             details={"volume": v12, "volume_before": v_before_edit, "growth": grow12,
+                      "expected_growth": ref["boss_grow"], "expected_absolute": ref["v_edit"],
+                      "boss_grow": ref["boss_grow"]})
 
         # ── 13: save → close → reopen ────────────────────────────────────────────────────────
         path = os.path.join(workdir, "mania-%s.m3d" % uuid.uuid4().hex[:8])

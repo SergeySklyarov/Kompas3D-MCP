@@ -38,10 +38,16 @@
   (**150/150** режимов, **82/82** зависимостей, `problems []`; профиль `spec-spw-v1` из пяти строк
   `SPEC-05`..`SPEC-09` заведён нарядом `SPEC_SPW_LINK_ROW_0_15`, связь строки с компонентом в него не
   входит - `docs/decisions/bom.md#spec-spw-link-row`).
-- **Последний полный прогон:** **PASS 2356 / NAMED 9 / UNKNOWN 3 / FAIL 0**, 2368 строк, 41 группа, на
-  чистом дереве коммита `5a5584d`, Release-сборка той же поставки, каталог
-  `scratch/mcp-smoke/runs/20261126-120820-all-5a5584d` (этот отчёт - основание паспорта). Второй прогон
-  той же поставки (`20261126-133223-all-5a5584d`) дал 2355 PASS и единственный FAIL `CH29` - отказ ядра
+- **Последний полный прогон:** `--all` на чистом дереве `03819cc`, Release, на КАЖДОЙ версии: **v24 -
+  PASS 2357 / NAMED 9 / UNKNOWN 3 / FAIL 0** (`scratch/mcp-smoke/runs/20261127-193955-all-03819cc`),
+  **v25 - PASS 2355 / NAMED 11 / UNKNOWN 3 / FAIL 0**
+  (`scratch/mcp-smoke/runs/20261127-210530-all-03819cc`); по 2369 строк и 41 группе, доказательства -
+  `docs/acceptance/evidence/20261127-v24-03819cc/` и `docs/acceptance/evidence/20261127-v25-03819cc/`.
+  На v25 NAMED на две строки больше (`DRW-07.rebuild`, `OPS.07.budget_from_config` - на v24 они PASS),
+  FAIL нет ни на одной версии.
+- **Зачёт поставки 0.15.0:** `5a5584d` - PASS 2356 / NAMED 9 / UNKNOWN 3 / FAIL 0, 2368 строк, каталог
+  `scratch/mcp-smoke/runs/20261126-120820-all-5a5584d` (основание паспорта). Второй прогон той же
+  поставки (`20261126-133223-all-5a5584d`) дал 2355 PASS и единственный FAIL `CH29` - отказ ядра
   КОМПАС под класс решения 08.11.2026 (снимок в ответе, изменение модели названо), выпуск не блокирует.
   Прежние зачёты: `f3f7431` - PASS 2356 (`scratch/mcp-smoke/runs/20261126-100832-all-f3f7431`),
   `0bd4ef7` - PASS 2353 (2365 строк, `scratch/mcp-smoke/runs/20261117-111456-all-0bd4ef7`), `bdce5e1` -
@@ -415,6 +421,34 @@
   менялся, правка - одна строка группы (`AGENTS.md`, «когда нужен полный прогон»).
 - **COM возвращён на v24** (машина приёмки), `ApplicationName` = «КОМПАС-3D v24».
 - Решения - `docs/decisions/kompas-v25.md#smoke-premises`; отчёт - `V25_SMOKE_PREMISES_REPORT_20261127.md`.
+
+**27.11.2026 - v25: клиенту называется версия КОМПАС** (`V25_REPORT_VERSION`, попытка 1). Пятый наряд
+очереди 0.16 (поправка 119); исполняет требование проекта поддержки двух версий: продукт обязан
+назвать клиенту версию, с которой работает.
+
+- **Что названо.** `kompas_connect` и `kompas_health` отдают объект `application`:
+  `application_name`, `application_version` (ответ `ksGetSystemVersion`), `interop_directory`,
+  `install_root`, `unavailable_reason`, `source`. Значения читает адаптер при подключении
+  (`ksGetSystemVersion`, `IApplication.ApplicationName(true)` через `ksGetApplication7()`); плоское
+  `version` сохранено. `kompas_diagnostic_package` заполняет `kompas_version` из того же ответа, без
+  подключения - `null` с причиной. Из текста отказа `КОМПАС не найден` убран номер версии: одна
+  сборка служит обеим установкам.
+- **Чего это не доказывает** (`LIMIT`). Хост не вправе обращаться к COM: `kompas_health` называет
+  версию, прочитанную ЭТИМ Хостом при `kompas_connect`, а экземпляр, к которому подключился другой
+  чат, ему неизвестен - там `null` с причиной. Номер сборки не публикуется: `iBuild` ядра нулевой, а
+  документированный `IApplication.BuildNumber` отсутствует в `Interop.KompasAPI7.dll` обеих
+  установок; строка приёмки сверяет три первых числа и печатает обе строки.
+- **Проверки.** Сборка и тесты Debug - 0 (`Passed 2117`); стражи `lint-dashes.py`,
+  `check-evidence-links.py`, `long-comment-blocks.py` - 0; `contract-diff` базового коммита против
+  `HEAD` - 0 структурных ломок (только рост описаний `kompas_connect` и `kompas_health`); `schemas/` и
+  `docs/TOOLS.md` - байт в байт. Полный `--all` на чистом `03819cc` на КАЖДОЙ версии: v24 - PASS 2357
+  / NAMED 9 / UNKNOWN 3 / FAIL 0; v25 - PASS 2355 / NAMED 11 / UNKNOWN 3 / FAIL 0. Строка `C01b` (имя
+  и версия совпадают с версией файла зарегистрированной установки) - PASS на обеих версиях.
+  Доказательства - `docs/acceptance/evidence/20261127-v24-03819cc/`,
+  `docs/acceptance/evidence/20261127-v25-03819cc/`.
+- **COM возвращён на v24** (машина приёмки), `ApplicationName` = «КОМПАС-3D v24».
+- Решения - `docs/decisions/kompas-v25.md#report-version`; отчёт -
+  `V25_REPORT_VERSION_REPORT_20261127.md`.
 
 ## Архив журнала
 

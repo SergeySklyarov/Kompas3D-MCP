@@ -24,10 +24,18 @@ namespace KompasMcp.Api5Adapter;
 public sealed partial class Api5Session
 {
     /// <summary>Refuse when the feature that was just created or edited carries a kernel error, read from
-    /// the API5 tree handle.</summary>
-    private void RequireNoFeatureError(
-        DocumentEntry document, ksEntity entity, string? featureRefId, string operation) =>
-        RefuseFeatureError(document, ReadFeatureState(entity).ObjectError, featureRefId, operation);
+    /// the API5 tree handle; otherwise answer the error as it was read, so a caller whose refusal rests on
+    /// a measured no-change can NAME it instead of leaving the field out.</summary>
+    /// <remarks>INVARIANT: 0 is a statement ("the kernel set none") and a missing field is not — a client
+    /// cannot tell "no error" from "not reported" unless the number travels.
+    /// History: docs/decisions/adapter-features.md#feature-error-refusal</remarks>
+    private int? RequireNoFeatureError(
+        DocumentEntry document, ksEntity entity, string? featureRefId, string operation)
+    {
+        var objectError = ReadFeatureState(entity).ObjectError;
+        RefuseFeatureError(document, objectError, featureRefId, operation);
+        return objectError;
+    }
 
     /// <summary>Refuse when the feature that was just created or edited carries a kernel error, read from
     /// the API7 view of it — for families whose only handle is the API7 object.</summary>

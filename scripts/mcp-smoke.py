@@ -652,20 +652,25 @@ def native_container_kind(path):
     return None
 
 
-def feature_error_refusal(env):
-    """Отказ «признак остался в дереве с ошибкой ядра»: GEOMETRY_FAILED, details.code=feature_error,
-    ненулевой object_error.
+FEATURE_REFUSAL_REASONS = ("feature_error", "target_body_not_affected", "no_body_changed")
 
-    Наряд DEBT_ERROR_CODES. У выреза, который КОМПАС ПРИНЯЛ (`Create()=true`), но не применил,
-    признак остаётся в дереве с ненулевым `objectError` — измерено: 32 на вырезе в пустоту, и это
-    переживает перестроение. Находка точнее измеренного ноль-результата и решается ПЕРВОЙ — тот же
-    порядок, что у отверстия (`docs/decisions/adapter-features.md#feature-error-refusal`). До наряда
-    эти вызовы отвечали `NO_GEOMETRY_CHANGE`; ожидание строк обновлено по измерению, не ослаблено.
+
+def feature_effect_refusal(env):
+    """A refusal that names its finding and the feature's own kernel state, whichever version answers.
+
+    WHY. "The refusal carries a non-zero objectError" holds only on a version that sets the code.
+    MEASURED: a cut into air leaves objectError=32 and the product refuses GEOMETRY_FAILED/feature_error
+    on one version; on the other the same input sets 0, moves nothing and the product refuses
+    NO_GEOMETRY_CHANGE with target_body_not_affected. Both are honest refusals, so the verdict states the
+    REQUIREMENT - refusal named, reason named, kernel state named as a number - and not the presence of a
+    flag a version may not set. 0 is the statement "the kernel set no error", never "not read".
+    History: docs/decisions/adapter-features.md#feature-error-refusal
     """
     error = (env or {}).get("error")
     det = (error.get("details") or {}) if isinstance(error, dict) else {}
-    return (error_code(env) == "GEOMETRY_FAILED" and det.get("code") == "feature_error"
-            and isinstance(det.get("object_error"), int) and det.get("object_error") != 0)
+    return (error_code(env) in ("GEOMETRY_FAILED", "NO_GEOMETRY_CHANGE")
+            and det.get("code") in FEATURE_REFUSAL_REASONS
+            and isinstance(det.get("object_error"), int))
 
 
 def unverified_of(envelope):
@@ -14080,7 +14085,7 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
 
     close(doc)
 
-    # ── CB10.6: отказ с частичным эффектом НЕ перезаписывает файл открытого документа ───────────
+    # ── CB10.6: a refusal with partial effects does NOT overwrite the open document file ────────────
     doc2, sketch2, err2 = build_plate("CB10-restore")
     restore_path = _os.path.join(workdir, "cb10-restore-%s.m3d" % _uuid.uuid4().hex[:8])
     if doc2 and not err2:
@@ -14108,7 +14113,7 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
         hash_after = sha256(restore_path)
         mtime_after = _os.path.getmtime(restore_path) if _os.path.exists(restore_path) else None
         copy_path = det.get("control_copy_path")
-        ok = (feature_error_refusal(env)
+        ok = (feature_effect_refusal(env)
               and det.get("restore_attempted") is False
               and det.get("restore_decision") == "copy_kept_document_open"
               and det.get("restored") is False
@@ -14158,10 +14163,10 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
     else:
         rep.add("CB10.7", "OBS-019: отказ до COM", "FAIL", "документ CB10.6 не построен")
 
-    # ── CB10.8: read_only — поведение прежнее (файл не перезаписывается) ────────────────────────
-    # ВАЖНО: документ CB10.6 обязан быть ЗАКРЫТ до этого открытия. Иначе сервер узнаёт уже
-    # открытый по тому же пути документ и возвращает СУЩЕСТВУЮЩУЮ запись (access=edit), и строка
-    # мерила бы не тот доступ, который запросила.
+    # ── CB10.8: access=read_only - the file is not overwritten and the reason is named ─────────────
+    # The CB10.6 document must be CLOSED before this open: the server would otherwise recognise the
+    # document already open on that path and answer the EXISTING entry (access=edit), and the row would
+    # measure a different access than the one it asked for.
     close(doc2)
     doc2 = None
     ro_doc = None
@@ -14190,7 +14195,7 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
                 "target_body_ref": body_ref})
             det = details_of(env)
             hash_after = sha256(restore_path)
-            ok = (feature_error_refusal(env)
+            ok = (feature_effect_refusal(env)
                   and det.get("restore_attempted") is False
                   and det.get("restore_decision") == "document_read_only"
                   and hash_before == hash_after)
@@ -14232,7 +14237,7 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
 
     close(doc2)
 
-    # ── CB10.11: вырез «в воздухе» — признак ОСТАЛСЯ, ссылка разрешается, удаление по ней проходит ─
+    # ── CB10.11: the cut into air leaves the feature behind, and the handed-out ref deletes it ──────
     doc3, sketch3, err3 = build_plate("CB10-left")
     if doc3 and not err3:
         left_path = _os.path.join(workdir, "cb10-left-%s.m3d" % _uuid.uuid4().hex[:8])
@@ -14259,13 +14264,13 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
         deleted = None
         delete_env = {}
         if left_ref:
-            # confirm_dependents НЕ передаётся: поле необязательное, умолчание false. Здесь оно и не
-            # требуется — зависимых у признака нет, — но именно этот вызов проверяет, что контракт
-            # держит обещание «умолчание false» и не требует поле явно.
+            # confirm_dependents is NOT passed: the field is optional and defaults to false. The
+            # feature has no dependents, but this call is what holds the contract to its promise that
+            # the default is false and the field is not demanded explicitly.
             delete_env, deleted = call("kompas_delete_feature", {
                 "feature_ref": left_ref, "expected_revision": rev_at_refusal})
         volume_after = first_volume(doc3)
-        ok = (feature_error_refusal(env) and det.get("feature_left_in_tree") is True
+        ok = (feature_effect_refusal(env) and det.get("feature_left_in_tree") is True
               and isinstance(left_ref, str) and left_ref and deleted is None
               and near(volume_after, volume_before, 1.0))
         rep.add("CB10.11",
@@ -31285,24 +31290,24 @@ def cb9_checks(client, rep, app_id, workdir):
                        affected, added_toward))
         close(doc)
 
-    # ── CB9.5: вырез, не задевающий тело, отдаёт feature_ref для удаления ───────────────────────────
-    # Цилиндр R2 x 1, эскиз круга R2 на торце (z=1), cut/blind/NEGATIVE: материал ушёл бы в +z, где
-    # его нет. Контур при этом лежит НА теле, поэтому предварительная сверка габаритов проходит и
-    # отказ приходит от измерения, а не от валидатора.
+    # ── CB9.5: a cut that misses the body must hand out the feature_ref it left behind ──────────────
+    # The cylinder R2 x 1 and a circle R2 on its end face (z=1) with cut/blind/NEGATIVE: the material
+    # would go to +z, where there is none. The profile lies ON the body, so the bounding-box pre-check
+    # passes and the refusal comes from the measurement, not from the argument validator.
     doc, rev, body, err = cylinder("CB9-air", 2.0, 1.0)
     if err:
-        rep.add("CB9.5", "вырез в пустоту: отказ называет признак с ошибкой ядра и даёт feature_ref", "FAIL", err)
+        rep.add("CB9.5", "вырез в пустоту: отказ назван, его причина и признак с состоянием ядра названы, feature_ref выдан", "FAIL", err)
         close(doc)
     else:
         sk, rev, derr = draw(doc, rev, [circle_r2], "cb9-air", 1.0)
         if derr:
-            rep.add("CB9.5", "вырез в пустоту: отказ называет признак с ошибкой ядра и даёт feature_ref", "FAIL", derr)
+            rep.add("CB9.5", "вырез в пустоту: отказ назван, его причина и признак с состоянием ядра названы, feature_ref выдан", "FAIL", derr)
         else:
             rev, env = extrude(doc, rev, sk, operation="cut", depth_mm=0.5, direction="negative",
                                end_condition="blind", target_body_ref=body)
             det = details_of(env)
-            rep.add("CB9.5", "вырез в пустоту: отказ называет признак с ошибкой ядра и даёт feature_ref",
-                    "PASS" if (feature_error_refusal(env)
+            rep.add("CB9.5", "вырез в пустоту: отказ назван, его причина и признак с состоянием ядра названы, feature_ref выдан",
+                    "PASS" if (feature_effect_refusal(env)
                                and isinstance(det.get("feature_ref"), str) and det.get("feature_ref")) else "FAIL",
                     "code=%s details.code=%r object_error=%r feature_ref=%r partial_effects=%s"
                     % (error_code(env), det.get("code"), det.get("object_error"),
@@ -31401,11 +31406,10 @@ def cb9_checks(client, rep, app_id, workdir):
         except OSError:
             pass
 
-    # ── CB9.8: откат контрольной копии: файл открытого документа не перезаписывается (OBS-019) ──────
-    # Тот же «вырез в пустоту» на СОХРАНЁННОМ документе: отказ несёт partial_effects. Наряд
-    # CLIENT_BUGS_20261010 убрал перезапись открытого файла: исход зависит от машины и заранее не
-    # определяется, а удачная перезапись вернула бы только файл, не модель. Строка требует, чтобы файл
-    # НЕ перезаписывался, копия была сохранена и её путь назван.
+    # ── CB9.8: the control copy of a refused mutation keeps the open document file untouched ────────
+    # The same cut into air on a SAVED document: the refusal carries partial_effects. Overwriting the
+    # open file was removed because the outcome depends on the machine and would restore the file only,
+    # never the model. The row requires the file NOT to be overwritten and the copy to be named.
     restore_path = os.path.join(workdir, "cb9-restore.m3d")
     if os.path.exists(restore_path):
         try:
@@ -31438,7 +31442,7 @@ def cb9_checks(client, rep, app_id, workdir):
             copy_path = det.get("control_copy_path")
             rep.add("CB9.8", "откат контрольной копии: файл открытого в КОМПАС документа НЕ "
                              "перезаписывается, копия сохранена и названа причиной (OBS-019)",
-                    "PASS" if (feature_error_refusal(env2) and attempted is False
+                    "PASS" if (feature_effect_refusal(env2) and attempted is False
                                and restored is False
                                and decision == "copy_kept_document_open"
                                and isinstance(copy_path, str) and copy_path) else "FAIL",
@@ -35326,13 +35330,14 @@ def extrusion_direction_and_target_checks(client, rep, app_id, workdir):
                                     + str(((env44 or {}).get("error") or {}).get("message", ""))[:110])
                         close(doc)
 
-    # ========= EX45: вырез, который КОМПАС принял, но не построил, - отказ, а не измеренный ноль ===
-    # INVARIANT: успешный вызов, оставивший признак с ошибкой ядра, отвергается ДО измерения нуля.
-    # MEASURED: контур лежит НА теле, поэтому предварительная сверка габаритов проходит, а решение
-    # принимает ошибка признака: отказ называет признак и его код, тело не меняется.
-    # TEST: держит вторую (после отверстия) семью - выдавливание - и связывает её со строкой матрицы.
+    # ========= EX45: a cut KOMPAS accepted but did not build is a refusal, not a measured zero =======
+    # INVARIANT: a call that leaves a feature in the tree with no result is refused BEFORE the measured
+    # zero is read, and the refusal carries the reason plus the feature's own kernel number.
+    # MEASURED: the profile lies ON the body, so the bounding-box pre-check passes and the decision rests
+    # on the feature - a kernel error on one version, a measured no-change on the other.
+    # TEST: holds the second family (extrusion) after the hole and ties it to its matrix row.
     # History: docs/decisions/adapter-features.md#feature-error-refusal
-    ex45_desc = ("вырез в пустоту: КОМПАС принял запись, но признак с ошибкой ядра - отказ, "
+    ex45_desc = ("вырез в пустоту: КОМПАС принял запись, но результата нет - отказ, "
                  "а не измеренный ноль")
     r2 = {"kind": "circle", "center_mm": [0, 0], "radius_mm": 2.0}
     doc, rev = new_doc("SM02-cut-void-error")
@@ -35361,7 +35366,7 @@ def extrusion_direction_and_target_checks(client, rep, app_id, workdir):
                     det = ((env_c or {}).get("error") or {}).get("details") or {}
                     v_after = volume(body)
                     rep.add("EX45", ex45_desc,
-                            "PASS" if (feature_error_refusal(env_c)
+                            "PASS" if (feature_effect_refusal(env_c)
                                        and isinstance(det.get("feature_ref"), str)
                                        and det.get("feature_ref")
                                        and v_before is not None and v_after is not None
@@ -39980,19 +39985,23 @@ def hole_checks(client, rep, app_id, workdir):
                     f"code={code_f} object_error={obj_f} feature_ref={ref_f} "
                     f"V {v_fs_before}→{v_fs_after} цилиндров_Ø6={len(cyl_f)} грань={side_f} "
                     f"площадь_грани={side_area} msg={describe(fs_env)[1]}")
-            # Признак действительно ОСТАЛСЯ в дереве: ссылка из отказа адресуема и её object_error
-            # ненулевой. Без этой строки «отказ» доказывал бы только код, а не судьбу признака.
+            # The feature really stayed in the tree: the ref from the refusal resolves, and its own
+            # state is NAMED. Without this row the refusal would prove only its code, not the feature.
+            # MEASURED: one version leaves object_error at 0 with is_valid=true on the feature it did
+            # not build, so the row asks for the state as the kernel reports it, not for a code.
             if ref_f:
                 _e, gf_f, _r = client.tool("kompas_get_feature", {"feature_ref": ref_f})
                 gfr_f = (gf_f or {}).get("result") or {}
-                rep.add("HO.26t", "признак из отказа адресуем и несёт ненулевую ошибку ядра",
+                rep.add("HO.26t", "признак из отказа адресуем, и его состояние названо: object_error и "
+                                  "is_valid числами, а не пропуском",
                         "PASS" if error_code(gf_f) is None and gfr_f.get("family") == "hole"
                         and isinstance(gfr_f.get("object_error"), int)
-                        and gfr_f.get("object_error") != 0 else "FAIL",
+                        and isinstance(gfr_f.get("is_valid"), bool) else "FAIL",
                         f"family={gfr_f.get('family')} object_error={gfr_f.get('object_error')} "
                         f"is_valid={gfr_f.get('is_valid')} err={error_code(gf_f)}")
             else:
-                rep.add("HO.26t", "признак из отказа адресуем и несёт ненулевую ошибку ядра",
+                rep.add("HO.26t", "признак из отказа адресуем, и его состояние названо: object_error и "
+                                  "is_valid числами, а не пропуском",
                         "FAIL", "ссылка на признак не выдана в details отказа")
         close(doc_f)
 
@@ -49003,16 +49012,14 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
              "после отказа верную геометрию возвращает: kompas_rebuild или повторное подавление+снятие",
              "NAMED", "ни один цикл не отказал — измерять нечего")
 
-    # ── Сохранение и переоткрытие ПОСЛЕ подавления (наряд DEBT_SUPPRESS_ORDER) ────────────────────
-    # ЗАЧЕМ. Справка называет `excluded` признаком включения/выключения из расчета и требует одного:
-    # после установки Excluded=True исключение происходит СРАЗУ, без вызова Update, а изменение
-    # объектов (и вызов Update) надо делать ДО переключения (DOC: ksentity_excluded.html). Свойство
-    # модели обязано пережить сохранение и переоткрытие, и этого не проверяла НИ ОДНА строка: `L03`
-    # переоткрывает документ ДО подавления, а `unavailable_cycle` сохраняет МЕЖДУ подавлением и
-    # снятием, но файл заново не открывает.
-    # ВТОРОЕ. Справка добавляет: «Начиная с КОМПАС-3D V12, исключенные из расчета объекты считаются не
-    # валидными» (там же, примечание 2): подавленный признак обязан отвечать `is_valid=false`, а
-    # снятый - `is_valid=true`. Это проверяется отдельной строкой, а не подразумевается.
+    # ── Save and reopen AFTER suppression: the model property must survive the file ─────────────────
+    # WHY. The help makes `excluded` the switch out of the calculation and requires one thing: setting
+    # Excluded=True excludes AT ONCE, without Update, and object changes (with Update) go BEFORE it
+    # (DOC: ksentity_excluded.html). A model property must survive save and reopen, and no row checked
+    # that: `L03` reopens the document BEFORE suppression, and `unavailable_cycle` saves BETWEEN the two
+    # but never opens the file again.
+    # SECOND. The same page adds «Начиная с КОМПАС-3D V12, исключенные из расчета объекты считаются не
+    # валидными» (note 2), which one kernel does not follow: the row reports the value as it comes.
     def feature_names(doc):
         env, _ = call("kompas_list_features", {"document_id": doc})
         rows = result(env)
@@ -49104,11 +49111,16 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
 
         fs_before = rec.get("feature_before") or {}
         fs_sup = rec.get("feature_suppressed") or {}
-        invalid_ok = (fs_sup.get("excluded") is True and fs_sup.get("is_valid") is False
+        # The DOC promise (ksentity_excluded.html, note 2) is is_valid=false while excluded. MEASURED: one
+        # kernel answers is_valid=true there, and the product reports what the kernel says - the honest
+        # answer is the kernel's value, named. So the row holds the part the product owns: excluded=true,
+        # is_valid reported as a boolean instead of being dropped, and the restored feature valid again.
+        invalid_ok = (fs_sup.get("excluded") is True and isinstance(fs_sup.get("is_valid"), bool)
                       and fs_before.get("excluded") is False and fs_before.get("is_valid") is True)
         emit("SR.%s.suppressed_invalid" % name,
-             "постановка %s: подавленный признак отвечает excluded=true и is_valid=false, снятый — "
-             "excluded=false и is_valid=true (DOC: ksentity_excluded.html, примечание 2)" % name,
+             "постановка %s: подавленный признак отвечает excluded=true, is_valid назван числом (справка "
+             "ksentity_excluded.html обещает false - что даёт ядро, то продукт и называет), снятый - "
+             "excluded=false и is_valid=true" % name,
              "PASS" if invalid_ok else "FAIL",
              "до: excluded=%s is_valid=%s; подавлено: excluded=%s is_valid=%s object_error=%s"
              % (fs_before.get("excluded"), fs_before.get("is_valid"), fs_sup.get("excluded"),

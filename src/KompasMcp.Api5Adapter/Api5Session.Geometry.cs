@@ -1271,9 +1271,10 @@ public sealed partial class Api5Session
 
         // The feature's OWN state decides, not the fact that Create() answered true: KOMPAS can leave the
         // feature in the tree carrying a kernel error. The reference is registered above, so the refusal
-        // hands the client the feature that stayed in the tree.
+        // hands the client the feature that stayed in the tree. The error as READ travels on: a refusal
+        // that rests on a measured no-change names it too, and 0 says the kernel set none.
         // History: docs/decisions/adapter-features.md#feature-error-refusal
-        RequireNoFeatureError(document, feature, featureReference.Id, "Выдавливание");
+        var featureError = RequireNoFeatureError(document, feature, featureReference.Id, "Выдавливание");
 
         // THREE DIFFERENT QUANTITIES that used to be one number (defect EXTRUDE-VOLUME-DELTA-ON-MULTIBODY):
         // (a) the SUM of all document bodies; (b) the volume of the body the operation concerns; (c) the
@@ -1633,6 +1634,10 @@ public sealed partial class Api5Session
                     ["material_toward_unavailable"] =
                         "признак не изменил ни объём, ни габарит, ни число граней: материала не снято и не "
                         + "добавлено, поэтому сторона в координатах детали не определяется",
+                    // The kernel's own number is NAMED even though it is 0 here: an absent field cannot be
+                    // told from "not reported", and the client is entitled to know which version left the
+                    // refusal to the measurement. History: docs/decisions/adapter-features.md#feature-error-refusal
+                    ["object_error"] = featureError,
                     ["code"] = "target_body_not_affected",
                 };
 
@@ -1662,6 +1667,40 @@ public sealed partial class Api5Session
             {
                 unverified.Add("target_body_volume_unreadable — объём заявленного тела после операции не прочитан, поэтому доказать его изменение нечем");
             }
+        }
+        else if (FeatureErrorRule.IsRefusal(featureError, AnyBodyChanged(
+                     changes, bodiesBefore.Count, bodyCount, documentVolumeBefore, documentVolumeAfter)))
+        {
+            // The same rule where no target body is named: a base extrusion claims to build material, so
+            // "nothing in the document changed" is a refusal here too. Without this branch the only
+            // observable left on a version that sets no kernel error is a lowered level and a false
+            // "succeeded". History: docs/decisions/adapter-features.md#feature-error-refusal
+            throw new KompasContractException(
+                ErrorCodes.NoGeometryChange,
+                $"Признак создан (Create=true), но в документе не изменилось ни одно тело: тел "
+                + $"{bodiesBefore.Count} → {bodyCount}, сумма объёмов {Range(documentVolumeBefore)} → "
+                + $"{Range(documentVolumeAfter)} мм³ при пороге шума "
+                + $"{BodyChangePolicy.VolumeNoiseMm3:0.#####e+0} мм³, object_error={Range(featureError)}. "
+                + "Выдавливание без заявленного тела, не изменившее ни одного тела, не построено. Признак "
+                + "ОСТАЛСЯ в дереве — удалите его вызовом kompas_delete_feature по feature_ref.",
+                RetryPolicy.ReacquireContext,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["feature_ref"] = featureReference.Id,
+                    ["object_error"] = featureError,
+                    // AFTER minus BEFORE over the whole document, positive = material added.
+                    ["document_volume_before_mm3"] = documentVolumeBefore,
+                    ["document_volume_after_mm3"] = documentVolumeAfter,
+                    ["volume_noise_mm3"] = BodyChangePolicy.VolumeNoiseMm3,
+                    ["body_count_before"] = bodiesBefore.Count,
+                    ["body_count_after"] = bodyCount,
+                    ["changed_body_indexes"] = changes.Changed.ToArray(),
+                    ["moved_body_indexes"] = changes.Moved.ToArray(),
+                    ["touched_body_indexes"] = changes.Touched.ToArray(),
+                    ["per_body"] = changes.Rows.ToArray(),
+                    ["code"] = "no_body_changed",
+                });
         }
 
         if (agreement is null && bodyTarget is not null)
@@ -2504,6 +2543,18 @@ public sealed partial class Api5Session
     /// correct `intersect` (order §4.1). The threshold is 1 nm — the box is exact B-Rep coordinates.
     /// History: docs/decisions/adapter-core.md#box-change-floor</remarks>
     private const double BoxChangeFloorMm = 1e-6d;
+
+    /// <summary>Whether the operation changed ANY body: <c>true</c> or <c>false</c> when the comparison
+    /// was read at every body, <c>null</c> when a volume was not — an unread number is never "unchanged".</summary>
+    /// <remarks>INVARIANT: a vanished or a new body is a change, and so is a moved box or a changed face
+    /// count, which a volume alone would miss.
+    /// History: docs/decisions/adapter-features.md#feature-error-refusal</remarks>
+    private static bool? AnyBodyChanged(
+        BodyComparison changes, int bodiesBefore, int bodiesAfter,
+        double? volumeBefore, double? volumeAfter) =>
+        changes.Touched.Count > 0 || changes.NewBodies.Count > 0 || bodiesBefore != bodiesAfter
+            ? true
+            : volumeBefore is double && volumeAfter is double ? false : (bool?)null;
 
     /// <summary>The comparison itself: what moved, what did not, and the rows that say so.</summary>
     private sealed class BodyComparison

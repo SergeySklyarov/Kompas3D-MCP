@@ -46,4 +46,38 @@ public class FeatureErrorRuleTests
             FeatureErrorRule.IsRefusal(code),
             effect.Verdict == HoleEffectVerdict.FeatureError);
     }
+
+    /// <summary>A version that sets NO kernel error must still refuse a measured no-change: the second
+    /// observable is decisive on its own, and that is the shape the shared rule is asked about.</summary>
+    /// <remarks>TEST: the rule the extrusion family asks before answering a created feature.
+    /// History: docs/decisions/adapter-features.md#feature-error-refusal</remarks>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(null)]
+    public void NoKernelErrorButNoChange_IsARefusal(int? code)
+    {
+        Assert.True(FeatureErrorRule.IsRefusal(code, changed: false));
+    }
+
+    /// <summary>A measured change is not a refusal, and an unread change stays a named gap — the number
+    /// of the kernel error decides neither of those.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(null, true)]
+    [InlineData(0, null)]
+    [InlineData(null, null)]
+    public void MeasuredChangeAndUnreadChange_AreNotRefusals(int? code, bool? changed)
+    {
+        Assert.False(FeatureErrorRule.IsRefusal(code, changed));
+    }
+
+    /// <summary>A kernel error refuses even when the body was measured to have moved: the feature is
+    /// broken, and the movement is not evidence about the feature that claims it.</summary>
+    [Theory]
+    [InlineData(32, true)]
+    [InlineData(145, null)]
+    public void KernelError_RefusesWhateverTheChangeSays(int code, bool? changed)
+    {
+        Assert.True(FeatureErrorRule.IsRefusal(code, changed));
+    }
 }

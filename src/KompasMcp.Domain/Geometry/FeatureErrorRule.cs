@@ -17,4 +17,14 @@ public static class FeatureErrorRule
     /// <summary>Whether the feature's own error makes the call a refusal. <c>null</c> — the state was not
     /// read, which is a named gap and never a refusal.</summary>
     public static bool IsRefusal(int? objectError) => objectError is int code && code != 0;
+
+    /// <summary>Whether the call is a refusal, from BOTH observables: the feature's own kernel error and
+    /// whether its effect on the body was MEASURED to have happened.</summary>
+    /// <remarks>INVARIANT: a version that sets no kernel error cannot turn a measured no-change into a
+    /// success, and a measured change cannot excuse a kernel error. <c>changed</c> is <c>null</c> when the
+    /// effect was not measured — a named gap, never a refusal.
+    /// MEASURED: one version leaves <c>objectError</c> at 0 on a feature that built nothing, so there the
+    /// measurement is the only observable left.
+    /// History: docs/decisions/adapter-features.md#feature-error-refusal</remarks>
+    public static bool IsRefusal(int? objectError, bool? changed) => IsRefusal(objectError) || changed is false;
 }

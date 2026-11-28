@@ -129,7 +129,7 @@ public sealed partial class Api5Session : IDisposable
         {
             return document.Document.GetPart(-1) is not null;
         }
-        catch (Exception ex) when (ex is NullReferenceException or InvalidCastException or COMException)
+        catch (Exception ex) when (ex is InvalidCastException or COMException)
         {
             return false;
         }
@@ -2703,19 +2703,9 @@ public sealed class DocumentEntry
     /// History: docs/decisions/adapter-core.md#stale-document-id</remarks>
     public ksPart PartNow()
     {
-        ksPart? part;
-        try
-        {
-            // The CAST is explicit on purpose: `GetPart` answers a COM object the interop coerces to
-            // `ksPart`, while `as` would answer null for every live document that is not already wrapped.
-            part = (ksPart)Require3D().GetPart(-1);
-        }
-        catch (NullReferenceException)
-        {
-            part = null;
-        }
-
-        if (part is not null)
+        // The CAST is explicit on purpose: `GetPart` answers a COM object the interop coerces to `ksPart`,
+        // while `as` would answer null for every live document that is not already wrapped.
+        if ((ksPart)Require3D().GetPart(-1) is { } part)
         {
             return part;
         }

@@ -3,6 +3,7 @@ using Kompas6API5;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.References;
 
 namespace KompasMcp.Api5Adapter;
@@ -62,7 +63,7 @@ public sealed partial class Api5Session
         var diagnostics = new List<string>();
 
         var sketch = ResolveSketchForPlaneChange(document, command.SketchRef, diagnostics);
-        var support = ResolveSupportPlane(document, command.Plane, diagnostics);
+        var support = ResolveSupportPlane(document, command.Plane, diagnostics, reanchor: true);
         var planeEntity = support.Entity;
 
         if (sketch.GetDefinition() is not ksSketchDefinition definition)
@@ -75,6 +76,10 @@ public sealed partial class Api5Session
 
         var supportBefore = TryGetPlaneType(definition);
         var before = DescribeBody(document);
+        // HEALTH BEFORE: the refusal below rests on a NEW breakage, so a document that already carries a
+        // kernel-marked feature is not blamed for it.
+        // History: docs/decisions/adapter-sketch.md#sketch-plane-order
+        var healthBefore = ReadModelHealth(document, sketch);
         diagnostics.Add("Опора до правки: " + supportBefore);
 
         if (!definition.SetPlane(planeEntity))
@@ -127,6 +132,33 @@ public sealed partial class Api5Session
         var after = DescribeBody(document);
         var geometryChanged = !string.Equals(before.Gabarit, after.Gabarit, StringComparison.Ordinal)
             || !SameVolume(before.Volume, after.Volume);
+
+        // INVARIANT: a re-anchor is not a success until the sketch AND every feature it rebuilt are read
+        // back WITHOUT a kernel error — the same rule the feature-creating mutations follow, because the
+        // kernel answers "accepted" for a support change that leaves the sketch without its base plane.
+        // A new breakage is a refusal with the state named, and the control copy restores the file.
+        // History: docs/decisions/adapter-sketch.md#sketch-plane-order
+        var healthAfter = ReadModelHealth(document, sketch);
+        var broken = FeatureHealthChange.BrokenBy(healthBefore, healthAfter);
+        if (broken.Count > 0)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "Опора записана, но перестроение оставило признаки с ошибкой ядра: "
+                + string.Join(", ", broken) + ". Модель возвращается по контрольной копии; опора после "
+                + "правки — " + supportAfter + ". Проверьте, что опора стоит РАНЬШЕ эскиза: опора, "
+                + "созданная ниже эскиза, теряется при перестроении.",
+                RetryPolicy.ReacquireContext,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["code"] = "support_change_broke_features",
+                    ["broken"] = broken.ToArray(),
+                    ["sketch_ref"] = command.SketchRef,
+                    ["support_after"] = supportAfter,
+                    ["revision_after"] = document.Revision,
+                });
+        }
 
         diagnostics.Add("Опора после правки: " + supportAfter);
         diagnostics.Add("Зависимое тело: " + before.Gabarit + " V=" + DescribeVolume(before.Volume)
@@ -186,7 +218,7 @@ public sealed partial class Api5Session
     /// sketch on the wrong frame. There is one check because there is one question.
     /// History: docs/decisions/adapter-sketch.md#sketch-plane-reference</remarks>
     private SketchSupport ResolveSupportPlane(
-        DocumentEntry document, PlaneRefDto plane, List<string> diagnostics)
+        DocumentEntry document, PlaneRefDto plane, List<string> diagnostics, bool reanchor = false)
     {
         var hasReference = plane.Reference is { Length: > 0 };
         var hasBase = plane.Base is not null;
@@ -219,14 +251,21 @@ public sealed partial class Api5Session
             {
                 diagnostics.Add("Опора: базовая плоскость «" + plane.Base + "» со смещением "
                     + plane.OffsetMm.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
-                    + " мм (смещённая плоскость создаётся этим же маршрутом, как при создании эскиза).");
+                    + " мм");
             }
             else
             {
                 diagnostics.Add("Опора: стандартная плоскость «" + plane.Base + "».");
             }
 
-            return new SketchSupport(ResolvePlaneEntity(document, plane), plane.Base);
+            // A RE-ANCHOR must not create the plane it moves onto: the new plane would be appended after
+            // the sketch that now depends on it (MEASURED, the "lost base plane" state). The other tool
+            // creates the sketch itself, so its plane is earlier by construction — the rule differs
+            // because the QUESTION differs, not because the argument is judged twice.
+            // History: docs/decisions/adapter-sketch.md#sketch-plane-order
+            return reanchor
+                ? new SketchSupport(RequireExistingOffsetPlane(document, plane, diagnostics), plane.Base)
+                : new SketchSupport(ResolvePlaneEntity(document, plane), plane.Base);
         }
 
         // The offset belongs to the BASE plane, not to a ready reference. When a sketch is created such
@@ -496,6 +535,49 @@ public sealed partial class Api5Session
     private static string DescribeVolume(double? volume) =>
         volume is null ? "не прочитан" : volume.Value.ToString("0.####",
             System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Kernel health of the sketch and of every operation in the tree, keyed by NAME so the
+    /// before/after comparison survives a rebuild that moves positions.</summary>
+    /// <remarks>LIMIT: a tree whose collection refuses leaves the sketch as the only witness; the note is
+    /// not invented as health, and the refusal that rests on the comparison names only what was read.
+    /// History: docs/decisions/adapter-sketch.md#sketch-plane-order</remarks>
+    private static List<FeatureHealth> ReadModelHealth(DocumentEntry document, ksEntity sketch)
+    {
+        var sketchState = ReadFeatureState(sketch);
+        var rows = new List<FeatureHealth>
+        {
+            new("sketch", sketchState.ObjectError, sketchState.IsValid),
+        };
+        try
+        {
+            if (document.PartNow().EntityCollection(
+                    KompasObjectTypes.Of(KompasObjectTypes.OperationElement)) is ksEntityCollection collection)
+            {
+                for (var i = 0; i < collection.GetCount(); i++)
+                {
+                    if (collection.GetByIndex(i) is not ksEntity entity)
+                    {
+                        continue;
+                    }
+
+                    var state = ReadFeatureState(entity);
+                    // An unnamed feature is keyed by its position, and the LAST name wins for a repeated
+                    // one: the list is a diagnosis, and two entries with one name are one entry there.
+                    var key = string.IsNullOrEmpty(state.Name)
+                        ? "feature:" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        : state.Name;
+                    rows.RemoveAll(row => string.Equals(row.Key, key, StringComparison.Ordinal));
+                    rows.Add(new FeatureHealth(key, state.ObjectError, state.IsValid));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            // The tree did not answer: the sketch stays the only witness of this edit.
+        }
+
+        return rows;
+    }
 
     /// <summary>Bounding box and volume of the main body — what distinguishes "accepted" from
     /// "applied".</summary>

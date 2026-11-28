@@ -121,12 +121,20 @@ public sealed partial class Api5Session
         // keeps the refusal from claiming a clean session it does not have.
         var leftOpen = new List<string>();
 
-        // Route 1 — LoadFromAdditionFormat on a fresh document, with the read-side selector.
-        var attempt = TryRouteLoadIntoNewDocument(application, command, trace, leftOpen, useReadSelector: true);
-        if (attempt is null)
+        // The loader keeps whatever it built in the document it is given: a STEP with an assembly puts
+        // COMPONENTS into a part document as well. Such a document reopens as a detail and its component
+        // collection refuses to enumerate (MEASURED), so the type is NOT taken from the request — each
+        // route is tried with both document types and what the kernel built decides which one survives.
+        // History: docs/decisions/adapter-core.md#import-step-assembly-kind
+        ImportAttempt? attempt = null;
+        foreach (var (asAssembly, useReadSelector) in ImportRoutes())
         {
-            // Route 2 — the same call with the parameter left at vendor defaults.
-            attempt = TryRouteLoadIntoNewDocument(application, command, trace, leftOpen, useReadSelector: false);
+            attempt = TryRouteLoadIntoNewDocument(
+                application, command, trace, leftOpen, useReadSelector, asAssembly);
+            if (attempt is not null)
+            {
+                break;
+            }
         }
 
         var created = ImportStepContract.CreatedDocumentIds(registeredBefore, RegisteredDocumentIds());
@@ -220,6 +228,20 @@ public sealed partial class Api5Session
 
     private sealed record ImportAttempt(string DocumentId, DocumentKind Kind, int BodyCount, int ComponentCount, string Summary);
 
+    /// <summary>The document types and parameter variants an import route is tried with, in order.</summary>
+    /// <remarks>INVARIANT: both document types are tried for BOTH parameter variants, and the assembly
+    /// document is tried BEFORE the vendor-default variant of the part one — a STEP that carries an
+    /// assembly only becomes a kernel ASSEMBLY in an assembly document, and reaching that attempt through
+    /// the part route first would cost the default-parameter attempt of a wrong type.
+    /// History: docs/decisions/adapter-core.md#import-step-assembly-kind</remarks>
+    private static IEnumerable<(bool AsAssembly, bool UseReadSelector)> ImportRoutes()
+    {
+        yield return (false, true);
+        yield return (true, true);
+        yield return (false, false);
+        yield return (true, false);
+    }
+
     /// <summary>Try one documented route. On SUCCESS the created document is the answer and stays
     /// registered. On ANY failure — including an exception after the document was created — what this
     /// route opened is closed and unregistered here, BEFORE the next attempt, and what could not be
@@ -233,16 +255,20 @@ public sealed partial class Api5Session
         ImportStepCommand command,
         List<string> trace,
         List<string> leftOpen,
-        bool useReadSelector = true)
+        bool useReadSelector = true,
+        bool asAssembly = false)
     {
-        var route = useReadSelector ? "load_format_STEP=-3" : "параметр по умолчанию";
+        var route = (useReadSelector ? "load_format_STEP=-3" : "параметр по умолчанию")
+                    + (asAssembly ? ", документ-сборка" : ", документ-деталь");
         ksDocument3D? target = null;
         DocumentEntry? entry = null;
         var keep = false;
         try
         {
             target = (ksDocument3D)application.Application.Document3D();
-            var createdDocument = target.Create(true, true);
+            // DOC: ksdocument3d_create.html — Create(invisible, typeDoc), typeDoc TRUE is a detail and
+            // FALSE an assembly. The type is the KERNEL's own creation route, not a registration branch.
+            var createdDocument = target.Create(true, !asAssembly);
             trace.Add($"маршрут «{route}»: Create → {createdDocument}");
 
             var parameter = (ksAdditionFormatParam)target.AdditionFormatParam();
@@ -257,7 +283,7 @@ public sealed partial class Api5Session
             target.RebuildDocument();
             target.UpdateDocumentParam();
 
-            var documentId = RegisterImportedDocument(target, application, trace);
+            var documentId = RegisterImportedDocument(target, application, trace, asAssembly);
             entry = RequireDocument(documentId);
             // A model just built by an import is a state of the BUILT model only if its own rebuild
             // applied every feature: the counts below must not describe a half-built model.
@@ -265,6 +291,16 @@ public sealed partial class Api5Session
             var bodies = CountBodies(entry);
             var components = CountComponents(entry);
             trace.Add($"  тел={bodies}, компонентов={components}");
+
+            // MEASURED: a part document loaded with an assembly STEP holds the components but answers
+            // IsDetail = true and refuses PartCollection; reopened, the file is a detail. That is not the
+            // document the client asked about, so this attempt is dropped and the assembly type tried.
+            if (!asAssembly && ImportStepContract.IsAssemblyStructure(bodies, components))
+            {
+                trace.Add($"  в документе-детали появились компоненты ({components}): это сборка, " +
+                          "маршрут повторяется с документом-сборкой");
+                return null;
+            }
 
             if (bodies > 0 || components > 0)
             {
@@ -414,13 +450,24 @@ public sealed partial class Api5Session
         }
     }
 
-    private string RegisterImportedDocument(ksDocument3D document, ApplicationEntry application, List<string> trace)
+    private string RegisterImportedDocument(
+        ksDocument3D document, ApplicationEntry application, List<string> trace, bool asAssembly = false)
     {
         var part = (ksPart)document.GetPart(-1);
         var isDetail = CallIsDetail(document);
-        var kind = isDetail == false ? DocumentKind.Assembly : DocumentKind.Part;
+        // INVARIANT: the kind is the document's OWN answer (ksDocument3D.IsDetail), never the branch that
+        // created it. An unreadable answer stays unverified and falls back to the type the kernel was
+        // asked to create — a component structure is not re-labelled a part on that fallback.
+        // History: docs/decisions/adapter-core.md#import-step-assembly-kind
+        var kind = isDetail switch
+        {
+            true => DocumentKind.Part,
+            false => DocumentKind.Assembly,
+            null => asAssembly ? DocumentKind.Assembly : DocumentKind.Part,
+        };
         var entry = RegisterDocument(document, part, application, kind, path: null, kindVerified: isDetail is not null);
-        trace.Add($"  документ зарегистрирован как {kind} (id={entry.Id})");
+        trace.Add($"  документ зарегистрирован как {kind} (id={entry.Id})"
+                  + (isDetail is null ? " — тип документа НЕ ПРОЧИТАН, взят по запрошенному созданию" : ""));
         return entry.Id;
     }
 

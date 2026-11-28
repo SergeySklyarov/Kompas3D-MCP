@@ -99,13 +99,40 @@ public sealed partial class Api5Session : IDisposable
     {
         foreach (var document in _documents.Values)
         {
-            if (document.Path is not null && PathsEqual(document.Path, normalizedPath))
+            if (document.Path is not null && PathsEqual(document.Path, normalizedPath)
+                && StillOpenInKompas(document))
             {
                 return document;
             }
         }
 
         return null!;
+    }
+
+    /// <summary>Whether the document the registry holds is still open in KOMPAS.</summary>
+    /// <remarks>INVARIANT: a registry entry outlives the document itself — a file closed by another client
+    /// or in the KOMPAS window keeps its id, and only the kernel's answer tells the two apart. MEASURED: a
+    /// closed document answers <c>GetPart(-1) = null</c> (and <c>IsDetail() = false</c>), so the root part
+    /// is the probe. Treating such an entry as "already open" is what answered a re-open of the same path
+    /// with a dead document instead of opening the file.
+    /// History: docs/decisions/adapter-core.md#stale-document-id</remarks>
+    private static bool StillOpenInKompas(DocumentEntry document)
+    {
+        if (document.Document is null)
+        {
+            // A drawing or a specification carries its own handle; no root part exists to ask.
+            return document.Drawing is not null || document.Drawing7 is not null
+                || document.SpecificationDocument is not null;
+        }
+
+        try
+        {
+            return document.Document.GetPart(-1) is not null;
+        }
+        catch (Exception ex) when (ex is NullReferenceException or InvalidCastException or COMException)
+        {
+            return false;
+        }
     }
 
     private static bool PathsEqual(string left, string right) =>
@@ -1510,6 +1537,33 @@ public sealed partial class Api5Session : IDisposable
 
     public bool IsDirty(DocumentEntry document) => DocumentSaveTracking.IsDirty(SaveStateOf(document));
 
+    /// <summary>A context row for a document this session could not read at all: what the registry knows,
+    /// with every counter null and the reason named.</summary>
+    /// <remarks>INVARIANT: one unreadable entry never takes the whole list down — the other documents are
+    /// still enumerated, and this row says why it carries no numbers instead of disappearing.
+    /// INVARIANT: <c>Dirty</c> is the LAST TRACKED savedness, not a fresh read: the document just refused
+    /// to answer, and pretending it is clean would be the one claim this row cannot support.
+    /// History: docs/decisions/adapter-core.md#stale-document-id</remarks>
+    public DocumentContextDto UnreadableContext(DocumentEntry document, string reason) =>
+        new()
+        {
+            Id = document.Id,
+            ApplicationId = document.ApplicationId,
+            Kind = document.Kind,
+            Path = document.Path,
+            Dirty = DocumentSaveTracking.IsDirty(document.SaveState),
+            Revision = document.Revision,
+            FeatureCount = null,
+            BodyCount = null,
+            ComponentCount = null,
+            UnverifiedAspects = new[] { "document_unreadable — " + reason },
+            UnitSystem = "mm",
+            DocumentVisible = null,
+            DocumentsVisibleMode = document.DocumentsVisible,
+            DocumentActiveReported = null,
+            ExternalChangeDetection = document.ExternalChangeDetection,
+        };
+
     /// <summary>Move the revision and the baseline when the LIVE model diverged from the last observation.</summary>
     /// <remarks>INVARIANT: a context read publishes the state it just measured. MEASURED: a foreign process
     /// changed the body's height through COM, the box read 60x40x30, and the answer still carried the OLD
@@ -2008,7 +2062,10 @@ public sealed partial class Api5Session : IDisposable
         {
             if (document.Document is not null)
             {
-                ComApartment.Release(document.PartNow());
+                // BOOKKEEPING, not a read: the CACHED part handle is released. Re-acquiring it through
+                // `PartNow()` after the close above asked a closed document for its root part and threw
+                // out of a `finally` — the registry entry then survived the close it had just performed.
+                ComApartment.Release(document.Part);
             }
 
             ComApartment.Release(document.Document);
@@ -2638,11 +2695,45 @@ public sealed class DocumentEntry
 
     /// <summary>Current root part of the document.</summary>
     /// <remarks>The handle captured at creation goes stale once a feature is created: a cached <c>ksPart</c>
-    /// returns an empty <c>BodyCollection</c> and a null <c>GetMainBody()</c> for a document that has a solid
-    /// body. Re-acquiring per operation is what makes reads agree with what KOMPAS holds; <see cref="Part"/>
-    /// is kept for identity checks and release bookkeeping only.
-    /// History: docs/decisions/adapter-core.md#part-now-reacquire</remarks>
-    public ksPart PartNow() => (ksPart)Require3D().GetPart(-1);
+    /// returns an empty <c>BodyCollection</c> and a null <c>GetMainBody()</c>, so it is re-acquired per
+    /// operation; <see cref="Part"/> stays for identity checks and release bookkeeping only.
+    /// INVARIANT: a document CLOSED outside this session answers <c>GetPart(-1) = null</c> (MEASURED), so a
+    /// null root part is a refusal naming the closed document — never a null dereference three calls later.
+    /// History: docs/decisions/adapter-core.md#part-now-reacquire
+    /// History: docs/decisions/adapter-core.md#stale-document-id</remarks>
+    public ksPart PartNow()
+    {
+        ksPart? part;
+        try
+        {
+            // The CAST is explicit on purpose: `GetPart` answers a COM object the interop coerces to
+            // `ksPart`, while `as` would answer null for every live document that is not already wrapped.
+            part = (ksPart)Require3D().GetPart(-1);
+        }
+        catch (NullReferenceException)
+        {
+            part = null;
+        }
+
+        if (part is not null)
+        {
+            return part;
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.DocumentNotFound,
+            $"Документ «{Id}» больше не отдаёт корневую деталь: он закрыт вне этого сеанса (другой клиент, " +
+            "окно КОМПАС или конец пакетной обработки). Чтение и правка этого id невозможны: переоткройте " +
+            "файл и возьмите новый document_id.",
+            RetryPolicy.ReacquireContext,
+            partialEffects: false,
+            details: new Dictionary<string, object?>
+            {
+                ["document_id"] = Id,
+                ["reason"] = "document_closed_outside_session",
+                ["path"] = Path,
+            });
+    }
 
     public long Revision { get; set; }
 

@@ -164,6 +164,128 @@ public sealed partial class Api5Session
         return References.Register(kind, document.Id, document.Revision, payload, identity: identity);
     }
 
+    /// <summary>The EXISTING offset plane at the requested base and offset — the only support a re-anchor uses.</summary>
+    /// <remarks>MEASURED: <c>NewEntity(o3d_planeOffset).Create()</c> appends the plane to the END of the tree,
+    /// and an earlier sketch cannot depend on a later plane: KOMPAS keeps answering success while the sketch
+    /// and the part get the "lost base plane" state. Documented remedy for a new offset: change an EARLY
+    /// plane (<c>kompas_update_plane</c>) and re-anchor by <c>plane.reference</c> — the refusal points there.
+    /// INVARIANT: match by base plane, offset AND direction; zero matches is a named refusal before any
+    /// mutation, several are refused rather than guessed. DOC: <c>ksplaneoffsetdefinition_props.html</c>.
+    /// History: docs/decisions/adapter-sketch.md#sketch-plane-order</remarks>
+    private ksEntity RequireExistingOffsetPlane(DocumentEntry document, PlaneRefDto plane, List<string> diagnostics)
+    {
+        var baseType = plane.Base switch
+        {
+            PlaneBase.Xy => KompasObjectTypes.PlaneXoy,
+            PlaneBase.Xz => KompasObjectTypes.PlaneXoz,
+            PlaneBase.Yz => KompasObjectTypes.PlaneYoz,
+            _ => throw new KompasContractException(ErrorCodes.InvalidArgument, "Не указана базовая плоскость эскиза."),
+        };
+
+        // A zero offset needs no plane of its own: the standard plane is a model object already, and it
+        // stands in the tree from the start.
+        if (Math.Abs(plane.OffsetMm) < 1e-9)
+        {
+            return (ksEntity)document.PartNow().GetDefaultEntity(KompasObjectTypes.Of(baseType));
+        }
+
+        var wanted = Math.Abs(plane.OffsetMm);
+        var wantedDirection = plane.OffsetMm >= 0;
+        var matches = new List<ksEntity>();
+        try
+        {
+            if (document.PartNow().EntityCollection(
+                    KompasObjectTypes.Of(KompasObjectTypes.PlaneOffset)) is ksEntityCollection collection)
+            {
+                for (var i = 0; i < collection.GetCount(); i++)
+                {
+                    if (collection.GetByIndex(i) is not ksEntity candidate
+                        || candidate.type != KompasObjectTypes.PlaneOffset
+                        || candidate.GetDefinition() is not ksPlaneOffsetDefinition definition)
+                    {
+                        continue;
+                    }
+
+                    if (definition.GetPlane() is not ksEntity support
+                        || support.type != baseType
+                        || Math.Abs(definition.offset - wanted) > 1e-6
+                        || definition.direction != wantedDirection)
+                    {
+                        continue;
+                    }
+
+                    matches.Add(candidate);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                $"Перечисление смещённых плоскостей недоступно ({ex.GetType().Name}), поэтому существующая " +
+                "опора с таким смещением не найдена. Новая плоскость не создаётся: она встала бы ниже эскиза.",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?> { ["base"] = plane.Base?.ToString(), ["offset_mm"] = plane.OffsetMm });
+        }
+
+        if (matches.Count == 1)
+        {
+            diagnostics.Add($"Опора: существующая смещённая плоскость «{SafeName(matches[0])}» с базой "
+                + $"«{plane.Base}» и смещением {plane.OffsetMm.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} мм "
+                + "переиспользована — новая плоскость НЕ создавалась, положение её в дереве не менялось.");
+            return matches[0];
+        }
+
+        if (matches.Count > 1)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                $"В модели {matches.Count} смещённых плоскости с базой «{plane.Base}» и смещением "
+                + $"{plane.OffsetMm.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} мм: "
+                + "по нескольким совпадениям сервер не выбирает опору за вызывающего. Назовите нужную " +
+                "плоскость ссылкой (plane.reference).",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?>
+                {
+                    ["base"] = plane.Base?.ToString(),
+                    ["offset_mm"] = plane.OffsetMm,
+                    ["matches"] = matches.Count,
+                });
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.CapabilityUnavailable,
+            "Существующей плоскости с базой «" + plane.Base + "» и смещением "
+            + plane.OffsetMm.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)
+            + " мм в модели нет, а создавать новую при перепривязке эскиза нельзя: КОМПАС добавляет её В " +
+            "КОНЕЦ дерева, ниже эскиза и операций, которые от неё зависят, — эскиз теряет базовую " +
+            "плоскость, хотя перестроение отвечает успехом. Модель не изменена. Маршрут, который " +
+            "документирован: kompas_update_plane существующей РАННЕЙ плоскости (нужное смещение и " +
+            "направление), затем kompas_set_sketch_plane с plane.reference на эту плоскость.",
+            RetryPolicy.Never,
+            partialEffects: false,
+            details: new Dictionary<string, object?>
+            {
+                ["code"] = "plane_would_stand_after_sketch",
+                ["base"] = plane.Base?.ToString(),
+                ["offset_mm"] = plane.OffsetMm,
+                ["hint"] = "kompas_update_plane ранней плоскости + kompas_set_sketch_plane с plane.reference",
+                ["history"] = "docs/decisions/adapter-sketch.md#sketch-plane-order",
+            });
+    }
+
+    private static string? SafeName(ksEntity entity)
+    {
+        try
+        {
+            return entity.name;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
     private ksEntity ResolvePlaneEntity(DocumentEntry document, PlaneRefDto plane)
     {
         if (plane.Reference is not null)

@@ -121,4 +121,35 @@ public class ImportStepContractTests
         Assert.Null(ImportStepContract.DesiredKindCheck("auto", DocumentKind.Part));
         Assert.Null(ImportStepContract.DesiredKindCheck(null, DocumentKind.Part));
     }
+
+    /// <summary>A document with components and no bodies of its own is an ASSEMBLY structure, and asking
+    /// for a part is then a FAILED check that names the assembly — never a passed "it matched".</summary>
+    /// <remarks>MEASURED: `kompas_import_step` with `desired_kind=part` on a STEP that carries an assembly
+    /// answered `passed = true` for a document holding 35 components; the check compared the request with
+    /// the creation branch instead of the document. History:
+    /// docs/decisions/adapter-core.md#import-step-assembly-kind</remarks>
+    [Fact]
+    public void DesiredKindCheck_OnAnAssemblyStructureFailsForAPartRequest()
+    {
+        Assert.True(ImportStepContract.IsAssemblyStructure(bodyCount: 0, componentCount: 35));
+
+        var check = ImportStepContract.DesiredKindCheck("part", DocumentKind.Assembly);
+
+        Assert.NotNull(check);
+        Assert.False(check.Passed);
+        Assert.Equal("assembly", check.Observed);
+        Assert.Equal("part", check.Expected);
+    }
+
+    /// <summary>A document with bodies of its own is a part even when it also holds inserted components:
+    /// the bodies are what the caller asked to import.</summary>
+    [Theory]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 3, false)]
+    [InlineData(0, 1, true)]
+    [InlineData(0, 0, false)]
+    public void IsAssemblyStructure_NeedsComponentsAndNoBodies(int bodies, int components, bool expected)
+    {
+        Assert.Equal(expected, ImportStepContract.IsAssemblyStructure(bodies, components));
+    }
 }

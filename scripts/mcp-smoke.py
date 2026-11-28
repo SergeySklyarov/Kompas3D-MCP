@@ -996,6 +996,10 @@ RUN_GROUPS = (
      "Приёмка CB13: дефекты пользователя MCP на 0.13.0 (клиент Codex) - отпечаток пустой детали, "
      "знак expected_volume_delta_mm3 у выреза, изометрия сразу после сохранения сборки, открытие "
      "после потери экземпляра"),
+    ("client_bugs_aurender", "client-bugs-aurender", "client-bugs-aurender-acceptance.json",
+     "Приёмка AUR: дефекты заказчика Aurender CM5 на 0.15.0 - тип документа при импорте STEP со "
+     "сборкой (карточка 02), устаревший document_id и список документов (карточка 08), опора "
+     "эскиза ниже эскиза при перепривязке (карточка 15)"),
     ("pattern_orientation", "pattern-orientation", "pattern-orientation-acceptance.json",
      "Приёмка PO: ориентация экземпляров кругового массива через MCP (наряд MCP-015)"),
     ("release_040", "release-040", "release-040-acceptance.json",
@@ -1142,6 +1146,7 @@ ALL_GROUPS_EXTRA = (
     # Группа CB13 завершает СВОЙ экземпляр КОМПАС (строки §4 проверяют открытие после потери
     # экземпляра), поэтому идёт в своём свежем сеансе, как DC. Внутри группы это ПОСЛЕДНИЕ строки.
     ("client_bugs_20261107", ["--client-bugs-20261107"]),
+    ("client_bugs_aurender", ["--aurender-bugs-only"]),
     ("suppress", ["--suppress-repeat", "3"]),
     # Группа DC ЗАВЕРШАЕТ процесс своего КОМПАС: общий сеанс после неё недействителен, поэтому идёт
     # в своём свежем сеансе, как `client_bugs_20261010` (см. run_extra_group_fresh).
@@ -2548,6 +2553,9 @@ FLAGS = (
     ("--client-bugs-20261010", False, "группа CB10: дефекты клиента на 0.6.0"),
     ("--client-bugs-20261027", False, "группа CB27: дефекты клиента на 0.11.0"),
     ("--client-bugs-20261107", False, "группа CB13: дефекты пользователя MCP на 0.13.0"),
+    ("--aurender-bugs-only", False,
+     "группа AUR: дефекты заказчика Aurender - тип импортированного STEP, устаревший id, "
+     "порядок опоры эскиза"),
     ("--disconnect-only", False, "группа DC: чтение при потерянной связи с КОМПАС"),
     ("--shutdown-only", False, "группа SD: завершение сеанса без висящего КОМПАСа"),
     ("--catalog-only", False, "группа CT: механизм каталога инструментов"),
@@ -15001,6 +15009,459 @@ CB13_REFERENCE = {
 }
 
 
+def client_bugs_aurender_checks(client, rep, app_id, workdir):
+    """AUR.02 / AUR.08 / AUR.15 - дефекты заказчика Aurender CM5 на 0.15.0 (наряд
+    `CLIENT_BUGS_AURENDER_A`, карточки 02, 08 и 15 отчёта заказчика).
+
+    ЧТО ДОКАЗЫВАЮТ ЭТИ СТРОКИ. Три утверждения о ПРОДУКТЕ, каждое на СВОЕЙ синтетической геометрии:
+    модели и журналы заказчика в репозиторий не попадают, поэтому STEP со сборкой, документы и
+    кронштейн строятся здесь же через MCP.
+
+    AUR.02 - STEP, несущий СБОРКУ, импортируется как СБОРКА: `created_document_kinds = ["assembly"]`,
+    проверка `desired_kind_matched` ПРОВАЛЕНА (observed = assembly при desired_kind = part), а
+    `kompas_get_context` того же id отвечает kind = assembly и ненулевым числом компонентов.
+    Карточка 02: продукт называл такой документ деталью и подтверждал «совпало».
+
+    AUR.08 - чтение по ЗАКРЫТОМУ id отвечает названным кодом (`DOCUMENT_NOT_FOUND`), список
+    документов переживает закрытие одного из них, а повторное открытие того же файла - в том числе
+    записанного ДРУГИМ написанием пути (короткое имя 8.3) - называет исход, а не «неизвестен».
+    Карточка 08: `VERIFICATION_FAILED` с `NullReferenceException` наружу.
+
+    AUR.15 - перепривязка эскиза не создаёт опору НИЖЕ эскиза: либо переиспользуется существующая
+    плоскость с тем же основанием и смещением, либо отказ ДО мутации с подсказкой, и модель при
+    отказе не изменена. Карточка 15: `succeeded` при опоре, созданной в конце дерева.
+
+    ЧЕГО ЗДЕСЬ НЕТ. Документ, закрытый ВНЕ сеанса (человеком в окне КОМПАС или другим клиентом),
+    прибором не создаётся: единственные способы закрыть документ здесь - вызовы продукта. Эта ветка
+    (регистрация, пережившая свой документ) доказывается живым измерением в отчёте наряда, а не
+    строкой; строка AUR.08.open_other_spelling создаёт максимально близкую постановку - тот же файл
+    под другим написанием пути.
+    """
+    import ctypes
+    import os as _os
+
+    folder = _os.path.join(workdir, "aurender")
+    _os.makedirs(folder, exist_ok=True)
+
+    def call(tool, args, timeout=300):
+        payload = dict(args)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return env, error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def emsg(env):
+        err = (env or {}).get("error") or {}
+        return err.get("message") if isinstance(err, dict) else None
+
+    def edetails(env):
+        err = (env or {}).get("error") or {}
+        details = err.get("details") if isinstance(err, dict) else None
+        return details if isinstance(details, dict) else {}
+
+    def status(env):
+        return (env or {}).get("status")
+
+    def ctx(doc, detail="minimal"):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": detail})
+        return result(env), error_code(env)
+
+    def rev(doc):
+        return ctx(doc)[0].get("revision") or 1
+
+    def bodies(doc):
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": doc})
+        rows = result(env)
+        return rows if isinstance(rows, list) else []
+
+    def features(doc):
+        _e, env, _r = client.tool("kompas_list_features", {"document_id": doc})
+        rows = result(env)
+        return rows if isinstance(rows, list) else []
+
+    def volume(doc):
+        rows = bodies(doc)
+        if not rows:
+            return None
+        _e, env, _r = client.tool("kompas_measure",
+                                  {"target_ref": rows[0].get("body_ref"), "properties": ["volume"]})
+        return result(env).get("volume_mm3")
+
+    def documents():
+        _e, env, _r = client.tool("kompas_list_documents", {"application_id": app_id})
+        rows = result(env)
+        return rows if isinstance(rows, list) else [], error_code(env)
+
+    def close(doc):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
+    def make_part(name, path, width, height, depth):
+        """A one-body part saved to `path`: a source file for the assembly and for the re-open rows."""
+        env, code = call("kompas_create_document",
+                         {"application_id": app_id, "kind": "part", "name": name})
+        doc = result(env).get("id")
+        if not doc:
+            return None, "create_document: %s %s" % (code, emsg(env))
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev(doc),
+            "plane": {"base": "xy", "offset_mm": 0}, "name": name + "-profile"})
+        sketch = result(env).get("id")
+        if not sketch:
+            return doc, "create_sketch: %s %s" % (code, emsg(env))
+        call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev(doc), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [0.0, 0.0],
+                          "width_mm": width, "height_mm": height}]})
+        call("kompas_finish_sketch", {"sketch_ref": sketch, "require_closed_profile": False})
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev(doc),
+            "operation": "base", "depth_mm": depth, "direction": "positive"})
+        if code:
+            return doc, "extrude: %s %s" % (code, emsg(env))
+        env, code = call("kompas_save_document", {
+            "document_id": doc, "expected_revision": rev(doc), "target_path": path})
+        if code:
+            return doc, "save: %s %s" % (code, emsg(env))
+        return doc, None
+
+    def short_path(path):
+        """The same file written by its 8.3 name: a DIFFERENT string for the same document."""
+        try:
+            buffer = ctypes.create_unicode_buffer(512)
+            length = ctypes.windll.kernel32.GetShortPathNameW(path, buffer, 512)
+            return buffer.value if 0 < length < 512 else path
+        except Exception:
+            return path
+
+    # ── AUR.02.setup: деталь + деталь + сборка + STEP сборки ────────────────────────────────────
+    part_a_path = _os.path.join(folder, "aur-part-a.m3d")
+    part_b_path = _os.path.join(folder, "aur-part-b.m3d")
+    asm_path = _os.path.join(folder, "aur-asm.a3d")
+    step_path = _os.path.join(folder, "aur-asm.step")
+    setup_error = None
+    part_a, error = make_part("AUR-A", part_a_path, 30.0, 20.0, 10.0)
+    if error:
+        setup_error = "деталь A: " + error
+    part_b, error = make_part("AUR-B", part_b_path, 10.0, 10.0, 5.0)
+    if error and not setup_error:
+        setup_error = "деталь B: " + error
+    asm = None
+    if not setup_error:
+        env, code = call("kompas_create_document",
+                         {"application_id": app_id, "kind": "assembly", "name": "AUR-ASM"})
+        asm = result(env).get("id")
+        if not asm:
+            setup_error = "create_document(assembly): %s %s" % (code, emsg(env))
+    if asm and not setup_error:
+        for path in (part_a_path, part_b_path):
+            env, code = call("kompas_insert_component", {
+                "document_id": asm, "expected_revision": rev(asm),
+                "source_path": path, "fixed": True})
+            if code:
+                setup_error = "insert_component(%s): %s %s" % (path, code, emsg(env))
+                break
+    if asm and not setup_error:
+        env, code = call("kompas_save_document", {
+            "document_id": asm, "expected_revision": rev(asm), "target_path": asm_path})
+        if code:
+            setup_error = "save(assembly): %s %s" % (code, emsg(env))
+    if asm and not setup_error:
+        env, code = call("kompas_export_step", {
+            "document_id": asm, "expected_revision": rev(asm), "output_path": step_path})
+        if code or not _os.path.isfile(step_path):
+            setup_error = "export_step: %s %s file=%s" % (code, emsg(env), _os.path.isfile(step_path))
+    rep.add("AUR.02.setup",
+            "эталон карточки 02 собран через MCP: две детали с телами сохранены, сборка из двух "
+            "компонентов сохранена, STEP сборки выгружен нативным конвертером",
+            "PASS" if (not setup_error and _os.path.isfile(step_path)) else "FAIL",
+            "part_a=%r part_b=%r asm=%r step=%s(файл=%s) error=%s"
+            % (part_a, part_b, asm, step_path, _os.path.isfile(step_path), setup_error))
+
+    # ── AUR.02.import_assembly_kind: тип документа - тот, что создал КОМПАС ────────────────────
+    created_ids = []
+    import_res = {}
+    import_code = None
+    import_env = None
+    import_ctx = {}
+    if not setup_error:
+        import_env, import_code = call("kompas_import_step", {
+            "application_id": app_id, "input_path": step_path, "desired_kind": "part"}, timeout=600)
+        import_res = result(import_env)
+        created_ids = import_res.get("created_document_ids") or []
+        if created_ids:
+            import_ctx, _c = ctx(created_ids[0])
+    kind_check = import_res.get("desired_kind_check") or {}
+    component_count = import_ctx.get("component_count")
+    assembly_kind_ok = (
+        import_code is None
+        and status(import_env) == "succeeded"
+        and import_res.get("created_document_kinds") == ["assembly"]
+        and kind_check.get("passed") is False
+        and kind_check.get("observed") == "assembly"
+        and kind_check.get("expected") == "part"
+        and import_ctx.get("kind") == "assembly"
+        and isinstance(component_count, int) and component_count > 0
+    )
+    rep.add("AUR.02.import_assembly_kind",
+            "STEP со сборкой: `created_document_kinds` называет assembly, проверка "
+            "`desired_kind_matched` ПРОВАЛЕНА (запрошена деталь, создана сборка), "
+            "kompas_get_context того же id - kind=assembly и ненулевое число компонентов",
+            "PASS" if assembly_kind_ok else "FAIL",
+            "err=%s status=%r kinds=%r check=%r контекст: kind=%r components=%r msg=%s"
+            % (import_code, status(import_env), import_res.get("created_document_kinds"), kind_check,
+               import_ctx.get("kind"), component_count, emsg(import_env)),
+            details={"created_document_ids": created_ids,
+                     "created_document_kinds": import_res.get("created_document_kinds"),
+                     "desired_kind_check": kind_check,
+                     "component_count": component_count,
+                     "trace": import_res.get("trace")})
+    for doc in created_ids:
+        close(doc)
+
+    # ── AUR.08.list_and_stale_read: список переживает закрытие, чтение по закрытому id - код ───
+    #
+    # ЧТО ЗДЕСЬ ПРОВЕРЯЕТСЯ. Требование карточки: `kompas_list_documents` не обрушивается из-за
+    # одной недоступной записи, а устаревший/закрытый `document_id` отвечает НАЗВАННЫМ кодом, а не
+    # необработанным исключением. На постановке видно и то, что прежде вылетало наружу.
+    live_doc, live_error = make_part("AUR-LIVE", _os.path.join(folder, "aur-live.m3d"),
+                                     20.0, 10.0, 4.0)
+    stale_doc, stale_error = make_part("AUR-STALE", _os.path.join(folder, "aur-stale.m3d"),
+                                       20.0, 10.0, 4.0)
+    stale_volume = volume(stale_doc) if stale_doc else None
+    close(stale_doc)
+    if stale_doc:
+        _e, stale_ctx_env, _r = client.tool("kompas_get_context",
+                                            {"document_id": stale_doc, "detail": "minimal"})
+    else:
+        stale_ctx_env = None
+    stale_ctx = result(stale_ctx_env)
+    stale_ctx_code = error_code(stale_ctx_env)
+    _e, stale_sketch_env, _r = client.tool("kompas_list_sketches", {"document_id": stale_doc})
+    stale_sketch_code = error_code(stale_sketch_env)
+    listed_after_close, list_code = documents()
+    stale_messages = " ".join(str(text or "") for text in (emsg(stale_ctx_env), emsg(stale_sketch_env)))
+    stale_named = (stale_ctx_code == "DOCUMENT_NOT_FOUND"
+                   and stale_sketch_code == "DOCUMENT_NOT_FOUND"
+                   and "Object reference not set" not in stale_messages)
+    list_survives = (list_code is None and isinstance(listed_after_close, list)
+                     and all(isinstance(row.get("id"), str) for row in listed_after_close)
+                     and not any(row.get("id") == stale_doc for row in listed_after_close))
+    rep.add("AUR.08.list_and_stale_read",
+            "после закрытия документа: `kompas_list_documents` отвечает списком (без исключения, "
+            "закрытой записи в нём нет), а `kompas_get_context` и `kompas_list_sketches` по "
+            "ЗАКРЫТОМУ id отвечают DOCUMENT_NOT_FOUND, а не VERIFICATION_FAILED",
+            "PASS" if (not live_error and not stale_error and list_survives and stale_named) else "FAIL",
+            "live=%r stale=%r объём_до_закрытия=%r list_code=%r документов=%d get_context=%r "
+            "list_sketches=%r ошибки_постановки=%s/%s"
+            % (live_doc, stale_doc, stale_volume, list_code, len(listed_after_close),
+               stale_ctx_code, stale_sketch_code, live_error, stale_error),
+            details={"stale_document_id": stale_doc, "get_context_code": stale_ctx_code,
+                     "list_sketches_code": stale_sketch_code})
+
+    # ── AUR.08.open_other_spelling: повторное открытие того же файла другим написанием пути ─────
+    #
+    # ЗАЧЕМ ТАК. Карточка 08 воспроизводится, когда продукт не узнаёт уже открытый файл и зовёт
+    # `Open` по тому же файлу: КОМПАС при этом закрывает прежний документ, и регистрация остаётся без
+    # документа. Здесь тот же файл подаётся коротким именем 8.3 - другой строкой для того же файла.
+    # Требование: исход НАЗВАН, `kompas_list_documents` отвечает, а чтение по ПРЕЖНЕМУ id либо
+    # проходит, либо отвечает DOCUMENT_NOT_FOUND - но не необработанным исключением.
+    open_error = _os.path.join(folder, "aur-open.m3d")
+    opened_doc, open_setup_error = make_part("AUR-OPEN", open_error, 15.0, 15.0, 3.0)
+    first_id = None
+    second_id = None
+    second_code = None
+    second_status = None
+    after_read_code = None
+    after_list_code = None
+    after_list_len = 0
+    if opened_doc and not open_setup_error:
+        close(opened_doc)
+        env, code = call("kompas_open_document", {
+            "application_id": app_id, "path": open_error, "access": "edit"})
+        first_id = result(env).get("id")
+        alias = short_path(open_error)
+        env2, second_code = call("kompas_open_document", {
+            "application_id": app_id, "path": alias, "access": "edit"})
+        second_id = result(env2).get("id")
+        second_status = status(env2)
+        _c, after_read_code = ctx(first_id) if first_id else (None, "no_first_id")
+        listed, after_list_code = documents()
+        after_list_len = len(listed)
+    named_outcome = (second_status == "succeeded"
+                     or second_code in ("DOCUMENT_NOT_FOUND", "STALE_REFERENCE", "INVALID_ARGUMENT"))
+    read_named = after_read_code is None or after_read_code == "DOCUMENT_NOT_FOUND"
+    open_twice_ok = (first_id is not None
+                     and second_status != "outcome_unknown"
+                     and named_outcome
+                     and read_named
+                     and after_list_code is None)
+    rep.add("AUR.08.open_other_spelling",
+            "тот же файл, поданный ДРУГИМ написанием пути, открывается НАЗВАННЫМ исходом "
+            "(succeeded или отказ с кодом, не outcome_unknown); чтение по прежнему id проходит или "
+            "отвечает DOCUMENT_NOT_FOUND; kompas_list_documents отвечает списком",
+            "PASS" if open_twice_ok else "FAIL",
+            "first=%r second=%r status=%r code=%r чтение_прежнего_id=%r список=%r(документов=%d) "
+            "постановка=%s" % (first_id, second_id, second_status, second_code, after_read_code,
+                               after_list_code, after_list_len, open_setup_error),
+            details={"first_id": first_id, "second_id": second_id,
+                     "alias_path": short_path(open_error) if opened_doc else None,
+                     "second_status": second_status, "second_code": second_code,
+                     "read_old_id_code": after_read_code})
+    if first_id:
+        close(first_id)
+    if second_id and second_id != first_id:
+        close(second_id)
+    close(live_doc)
+
+    # ── AUR.15.setup: деталь с эскизом на смещённой плоскости и операцией по нему ──────────────
+    bracket_path = _os.path.join(folder, "aur-bracket.m3d")
+    bracket = None
+    plate_sketch = None
+    offset_sketch = None
+    offset_mm = 8.0
+    bracket_error = None
+    env, code = call("kompas_create_document",
+                     {"application_id": app_id, "kind": "part", "name": "AUR-BRACKET"})
+    bracket = result(env).get("id")
+    if not bracket:
+        bracket_error = "create_document: %s %s" % (code, emsg(env))
+    if bracket:
+        env, code = call("kompas_create_sketch", {
+            "document_id": bracket, "expected_revision": rev(bracket),
+            "plane": {"base": "xy", "offset_mm": 0}, "name": "AUR-plate"})
+        plate_sketch = result(env).get("id")
+        if not plate_sketch:
+            bracket_error = "create_sketch(plate): %s %s" % (code, emsg(env))
+    if plate_sketch:
+        call("kompas_edit_sketch", {
+            "sketch_ref": plate_sketch, "expected_revision": rev(bracket), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [0.0, 0.0],
+                          "width_mm": 80.0, "height_mm": 40.0}]})
+        call("kompas_finish_sketch", {"sketch_ref": plate_sketch, "require_closed_profile": False})
+        env, code = call("kompas_extrude", {
+            "sketch_ref": plate_sketch, "expected_revision": rev(bracket),
+            "operation": "base", "depth_mm": 10.0, "direction": "positive"})
+        if code:
+            bracket_error = "extrude(plate): %s %s" % (code, emsg(env))
+    if plate_sketch and not bracket_error:
+        env, code = call("kompas_create_sketch", {
+            "document_id": bracket, "expected_revision": rev(bracket),
+            "plane": {"base": "xy", "offset_mm": offset_mm}, "name": "AUR-pocket"})
+        offset_sketch = result(env).get("id")
+        if not offset_sketch:
+            bracket_error = "create_sketch(offset): %s %s" % (code, emsg(env))
+    if offset_sketch:
+        call("kompas_edit_sketch", {
+            "sketch_ref": offset_sketch, "expected_revision": rev(bracket), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [20.0, 10.0],
+                          "width_mm": 20.0, "height_mm": 20.0}]})
+        call("kompas_finish_sketch", {"sketch_ref": offset_sketch, "require_closed_profile": False})
+        # A CUT must name the body it removes material from: without target_body_ref the call is refused
+        # before COM, and the row would measure the refusal instead of the plane order.
+        plate_body = bodies(bracket)
+        env, code = call("kompas_extrude", {
+            "sketch_ref": offset_sketch, "expected_revision": rev(bracket),
+            "operation": "cut", "depth_mm": 4.0, "direction": "negative",
+            "target_body_ref": plate_body[0].get("body_ref") if plate_body else None})
+        if code:
+            bracket_error = "extrude(cut): %s %s" % (code, emsg(env))
+    bracket_volume = volume(bracket) if bracket and not bracket_error else None
+    bracket_features = len(features(bracket)) if bracket and not bracket_error else 0
+    if bracket and not bracket_error:
+        call("kompas_save_document", {
+            "document_id": bracket, "expected_revision": rev(bracket), "target_path": bracket_path})
+    rep.add("AUR.15.setup",
+            "эталон карточки 15 собран через MCP: плита 80x40x10, на ней вырез по эскизу на "
+            "СМЕЩЁННОЙ плоскости (+8 мм по XY), деталь сохранена",
+            "PASS" if (bracket and not bracket_error and bracket_volume) else "FAIL",
+            "document_id=%r volume=%r признаков=%d эскиз_смещения=%r error=%s"
+            % (bracket, bracket_volume, bracket_features, offset_sketch, bracket_error))
+
+    # ── AUR.15.plane_order: перепривязка на base+СМЕЩЕНИЕ не создаёт опору ниже эскиза ─────────
+    #
+    # ТРЕБОВАНИЕ КАРТОЧКИ. Успех объявляется только тогда, когда эскиз и зависимые признаки после
+    # перестроения прочитаны БЕЗ ошибки, а опора не оказывается ниже эскиза в дереве. Документированный
+    # маршрут для нового смещения - правка РАННЕЙ плоскости (kompas_update_plane) и перепривязка
+    # plane.reference; создавать новую плоскость при перепривязке нельзя (она встаёт в конец дерева).
+    # Поэтому строка принимает ОБА честных исхода: отказ ДО мутации с подсказкой (модель не изменена)
+    # либо успех, в котором опора - существующая плоскость и признаки без ошибки.
+    order_res = {}
+    order_code = None
+    order_details = {}
+    volume_after_order = None
+    features_after_order = 0
+    if bracket and not bracket_error:
+        env, order_code = call("kompas_set_sketch_plane", {
+            "document_id": bracket, "sketch_ref": offset_sketch,
+            "expected_revision": rev(bracket),
+            "plane": {"base": "xy", "offset_mm": -137.0}})
+        order_res = result(env)
+        order_details = edetails(env)
+        volume_after_order = volume(bracket)
+        features_after_order = len(features(bracket))
+    refusal_ok = (order_code == "CAPABILITY_UNAVAILABLE"
+                  and order_details.get("code") == "plane_would_stand_after_sketch"
+                  and bool(order_details.get("hint")))
+    unchanged = (isinstance(volume_after_order, (int, float))
+                 and isinstance(bracket_volume, (int, float))
+                 and abs(volume_after_order - bracket_volume) <= 1e-6
+                 and features_after_order == bracket_features)
+    reuse_ok = (order_code is None
+                and order_res.get("geometry_changed") is not True
+                and isinstance(order_res.get("support_type_after"), str)
+                and any("переиспользована" in str(line) for line in (order_res.get("diagnostics") or [])))
+    rep.add("AUR.15.plane_order",
+            "перепривязка на base=xy со смещением -137 мм: отказ ДО мутации с подсказкой "
+            "(kompas_update_plane + plane.reference) и НЕИЗМЕНЁННОЙ моделью, либо успех на "
+            "СУЩЕСТВУЮЩЕЙ плоскости с признаками без ошибки - но не новая опора ниже эскиза",
+            "PASS" if (bracket and not bracket_error and (refusal_ok and unchanged or reuse_ok))
+            else "FAIL",
+            "код=%r details.code=%r объём %r->%r признаков %d->%d отказ_с_подсказкой=%s "
+            "переиспользование=%s"
+            % (order_code, order_details.get("code"), bracket_volume, volume_after_order,
+               bracket_features, features_after_order, refusal_ok, reuse_ok),
+            details={"error": order_code, "details": order_details, "result": order_res,
+                     "volume_before": bracket_volume, "volume_after": volume_after_order})
+
+    # ── AUR.15.plane_reuse: то же смещение, что у существующей опоры - переиспользование ───────
+    reuse_res = {}
+    reuse_code = None
+    volume_after_reuse = None
+    features_after_reuse = 0
+    if bracket and not bracket_error:
+        env, reuse_code = call("kompas_set_sketch_plane", {
+            "document_id": bracket, "sketch_ref": offset_sketch,
+            "expected_revision": rev(bracket),
+            "plane": {"base": "xy", "offset_mm": offset_mm}})
+        reuse_res = result(env)
+        volume_after_reuse = volume(bracket)
+        features_after_reuse = len(features(bracket))
+    reuse_action_ok = (reuse_code is None
+                       and reuse_res.get("geometry_changed") is not True
+                       and any("переиспользована" in str(line)
+                               for line in (reuse_res.get("diagnostics") or []))
+                       and features_after_reuse == bracket_features)
+    rep.add("AUR.15.plane_reuse",
+            "перепривязка эскиза на ТО ЖЕ основание и смещение, что у его существующей плоскости: "
+            "плоскость ПЕРЕИСПОЛЬЗОВАНА (новая не создана), геометрия не изменилась, число "
+            "признаков дерева не выросло",
+            "PASS" if (bracket and not bracket_error and reuse_action_ok) else "FAIL",
+            "код=%r geometry_changed=%r опора_после=%r признаков %d->%d диагностика=%r"
+            % (reuse_code, reuse_res.get("geometry_changed"), reuse_res.get("support_name_after"),
+               bracket_features, features_after_reuse,
+               [line for line in (reuse_res.get("diagnostics") or [])
+                if "переиспользована" in str(line)]),
+            details={"error": reuse_code, "result": reuse_res,
+                     "features_before": bracket_features, "features_after": features_after_reuse})
+
+    for doc in (bracket, part_a, part_b, asm):
+        close(doc)
+
+
 def client_bugs_20261107_checks(client, rep, app_id, workdir, process_id=None):
     """CB13.* - дефекты пользователя MCP на выпуске 0.13.0 (наряд CLIENT_BUGS_0_13_0_CODEX).
 
@@ -21341,6 +21802,7 @@ def main():
 
     # Наряд CLIENT_BUGS_20261027: дефекты клиента на выпуске 0.11.0 (MCP-01..04). Своя группа, свой
     # сеанс, своя синтетическая геометрия; данные клиента не используются (наряд §5).
+    client_bugs_aurender_only = "--aurender-bugs-only" in sys.argv
     client_bugs_20261027_only = "--client-bugs-20261027" in sys.argv
 
     # Наряд CLIENT_BUGS_0_13_0_CODEX: дефекты пользователя MCP на выпуске 0.13.0 (клиент Codex).
@@ -21430,6 +21892,7 @@ def main():
         "variables_bind": variables_bind_only,
         "export_inertia": export_inertia_only,
         "client_bugs_20261010": client_bugs_20261010_only,
+        "client_bugs_aurender": client_bugs_aurender_only,
         "client_bugs_20261027": client_bugs_20261027_only,
         "client_bugs_20261107": client_bugs_20261107_only,
         "pattern_orientation": pattern_orientation_only,
@@ -22442,6 +22905,15 @@ def main():
             # Последние строки группы завершают экземпляр КОМПАС намеренно (постановка §4 наряда
             # CLIENT_BUGS_0_13_0_CODEX), поэтому штатное гашение после группы уже не подтвердится.
             client_bugs_20261107_checks(client, rep, app_id, workdir, process_id=app_pid)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if client_bugs_aurender_only:
+            # Карточка 08 закрывает и переоткрывает свои документы: строки группы ведут их сами.
+            client_bugs_aurender_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -67844,6 +68316,7 @@ EXTRA_GROUP_CHECKS = {
     "variables_bind": lambda c, r, a, w, v, p: variables_bind_checks(c, r, a, w),
     "export_inertia": lambda c, r, a, w, v, p: export_inertia_checks(c, r, a, w),
     "client_bugs_20261010": lambda c, r, a, w, v, p: client_bugs_20261010_checks(c, r, a, w),
+    "client_bugs_aurender": lambda c, r, a, w, v, p: client_bugs_aurender_checks(c, r, a, w),
     "client_bugs_20261027": lambda c, r, a, w, v, p: client_bugs_20261027_checks(c, r, a, w),
     # `p` - PID экземпляра, поднятого общим запуском группы: строки §4 завершают ИМЕННО его, чтобы
     # воспроизвести открытие после потери экземпляра (чужие PID сюда не попадают).

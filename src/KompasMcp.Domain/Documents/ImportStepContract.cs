@@ -41,6 +41,17 @@ public static class ImportStepContract
             .ToArray();
     }
 
+    /// <summary>Whether what a STEP loader built into a document is an ASSEMBLY structure: components and
+    /// no bodies of its own.</summary>
+    /// <remarks>MEASURED: the loader keeps an assembly's components in whatever document it is given, and a
+    /// PART document created for it still answers <c>IsDetail = true</c>, refuses <c>PartCollection</c> and
+    /// reopens as a detail — so the structure, not the request and not the creation branch, is the fact
+    /// that says the type was wrong. A document with bodies of its own stays a part even when it also holds
+    /// inserted components: those bodies are what the caller asked to import.
+    /// History: docs/decisions/adapter-core.md#import-step-assembly-kind</remarks>
+    public static bool IsAssemblyStructure(int bodyCount, int componentCount) =>
+        bodyCount == 0 && componentCount > 0;
+
     /// <summary>The read document kind checked against the caller's <c>desired_kind</c>. <c>auto</c>
     /// declares no expectation, so no check is published; a mismatch is a FAILED check, never a refusal
     /// — the imported document exists, stays open and is named.</summary>

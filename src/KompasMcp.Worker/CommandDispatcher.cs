@@ -187,16 +187,26 @@ public sealed class CommandDispatcher
 
             // An unexpected exception during a mutation means the outcome is unknown, not "failed
             // cleanly": saying so is what stops the client from repeating a half-applied change.
+            // MEASURED: a NullReferenceException escaping a READ is a dead CAD object (a document closed
+            // outside the session answers null instead of a part), so repeating the same call answers the
+            // same null. The remedy is a fresh context, and the refusal says so.
+            // History: docs/decisions/adapter-core.md#stale-document-id
+            var retry = changesModel
+                ? RetryPolicy.AfterReconciliation
+                : ex is NullReferenceException ? RetryPolicy.ReacquireContext : RetryPolicy.SameOperationId;
             return Failure(request, new ErrorDto(
                 changesModel ? ErrorCodes.OutcomeUnknown : Classify(ex, hresult),
                 ex.Message,
-                changesModel ? RetryPolicy.AfterReconciliation : RetryPolicy.SameOperationId,
+                retry,
                 hresult,
                 changesModel,
                 new JsonObject
                 {
                     ["exception"] = ex.GetType().Name,
                     ["changes_model"] = changesModel,
+                    ["remedy"] = ex is NullReferenceException && !changesModel
+                        ? "объект модели больше не отвечает: перечитайте контекст и возьмите свежие ссылки"
+                        : null,
                 }));
         }
         finally
@@ -987,10 +997,37 @@ public sealed class CommandDispatcher
         // asks a named refusal here (docs/distribution/v0.8.0.md, "Чтение при потерянной связи").
         // History: docs/decisions/adapter-core.md#list-documents-disconnected
         _session.RequireApplication(command.ApplicationId, RetryPolicy.ReacquireContext);
+        // INVARIANT: ONE unreadable document does not take the list down. MEASURED: a document closed
+        // outside the session kept its registry entry and made every `kompas_list_documents` fail with an
+        // unhandled NullReferenceException — the client learned nothing about the other documents. The
+        // broken entry is named with its reason instead of disappearing.
+        // History: docs/decisions/adapter-core.md#stale-document-id
         return _session.Documents
             .Where(d => d.ApplicationId == command.ApplicationId)
-            .Select(d => _session.Context(d, includeTopology: false))
+            .Select(d => ReadRow(d))
             .ToList();
+    }
+
+    private DocumentContextDto ReadRow(DocumentEntry document)
+    {
+        try
+        {
+            return _session.Context(document, includeTopology: false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Write("warn", "document not listed: unreadable", new
+            {
+                document_id = document.Id,
+                type = ex.GetType().Name,
+                message = ex.Message,
+            });
+
+            var reason = ex is KompasContractException contract
+                ? contract.Code + ": " + contract.Message
+                : ex.GetType().Name + ": " + ex.Message;
+            return _session.UnreadableContext(document, reason);
+        }
     }
 
     /// <summary>Owning document of every reference the Host names. A control command: the registry is

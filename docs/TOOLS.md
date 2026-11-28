@@ -28,7 +28,7 @@
 | `kompas_list_documents` | run | Список документов | Документы, зарегистрированные сервером в этом экземпляре. |
 | `kompas_get_context` | direct | Контекст документа | Тип, путь, признак изменения, ревизия, число тел и признаков. feature_count считает ТЕ ЖЕ операции дерева (o3d_operationElement = 110), что и kompas_list_features, и эскизы в него НЕ входят - их перечисляет kompas_list_sketches. |
 | `kompas_save_document` | run | Сохранить документ | Save без пути или SaveAs с путём. |
-| `kompas_close_document` | direct | Закрыть документ | По умолчанию отказывается закрыть изменённый документ (DOCUMENT_DIRTY). |
+| `kompas_close_document` | direct | Закрыть документ | Без явной dirty_policy изменённый документ - DOCUMENT_DIRTY; неподтверждённое закрытие - OUTCOME_UNKNOWN, а не успех. |
 | `kompas_list_features` | run | Признаки | ОПЕРАЦИИ дерева модели с непрозрачными ссылками, привязанными к ревизии: перечисляется коллекция типа o3d_operationElement = 110 - по obj3dtype.html «Операции (от o3d_baseExtrusion до o3d_cylindricSpiral)». |
 | `kompas_list_sketches` | run | Эскизы | Перечисляет ЭСКИЗЫ детали с непрозрачными ссылками, привязанными к текущей ревизии. |
 | `kompas_list_bodies` | run | Тела | Тела документа: тип, габарит, число граней и уникальных рёбер. |

@@ -145,9 +145,10 @@ public sealed partial class Api5Session
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Опора записана, но перестроение оставило признаки с ошибкой ядра: "
-                + string.Join(", ", broken) + ". Модель возвращается по контрольной копии; опора после "
-                + "правки — " + supportAfter + ". Проверьте, что опора стоит РАНЬШЕ эскиза: опора, "
-                + "созданная ниже эскиза, теряется при перестроении.",
+                + string.Join(", ", broken) + ". Опора после правки — " + supportAfter + ". Проверьте, что "
+                + "опора стоит РАНЬШЕ эскиза: опора, созданная ниже эскиза, теряется при перестроении. "
+                + "Что именно откачено (файл по контрольной копии, а не память КОМПАСа) — поле "
+                + "rollback_scope в details.",
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
                 details: new Dictionary<string, object?>

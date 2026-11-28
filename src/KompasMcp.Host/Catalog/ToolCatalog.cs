@@ -432,7 +432,7 @@ public static class ToolCatalog
                 requiresRevision: true),
 
             Mutation("kompas_close_document", "Закрыть документ",
-                "По умолчанию отказывается закрыть изменённый документ (DOCUMENT_DIRTY). Сохранение или отказ от изменений задаются явно.",
+                "Без явной dirty_policy изменённый документ — DOCUMENT_DIRTY; неподтверждённое закрытие — OUTCOME_UNKNOWN, а не успех.",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("dirty_policy", Sch.Enum("refuse — отказать; save — сохранить и закрыть; discard — закрыть без сохранения.", "refuse", "save", "discard"))),

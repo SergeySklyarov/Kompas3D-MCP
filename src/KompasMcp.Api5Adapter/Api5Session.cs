@@ -568,10 +568,10 @@ public sealed partial class Api5Session : IDisposable
                 continue;
             }
 
-            var problem = CloseDiscarding(document);
-            if (problem is not null)
+            var close = CloseDiscarding(document);
+            if (close.Note is not null)
             {
-                problems.Add($"документ {document.Id}: {problem}");
+                problems.Add($"документ {document.Id}: {close.Note}");
             }
 
             DropDocument(document, alreadyClosed: true);
@@ -700,13 +700,13 @@ public sealed partial class Api5Session : IDisposable
     }
 
     /// <summary>Close a document WITHOUT saving through the documented route, so KOMPAS has nothing to
-    /// ask about at <c>Quit()</c>. Returns <c>null</c> on success or the named reason it could not be
-    /// done that way (the fallback is named, never silent).</summary>
+    /// ask about at <c>Quit()</c>. <see cref="DocumentClose.Confirmed"/> says whether the kernel confirmed
+    /// the close; the note names the route when a weaker one was used, or why it was not done.</summary>
     /// <remarks>DOC: ikompasdocument_close.html — <c>Close(kdDoNotSaveChanges)</c> closes an edited
     /// document without saving and without a prompt; the API5 <c>ksDocument3D.close()</c> carries no
     /// option at all, so it is the fallback and its weakness is reported.
     /// History: docs/decisions/host.md#shutdown-no-orphans</remarks>
-    private string? CloseDiscarding(DocumentEntry document)
+    private DocumentClose CloseDiscarding(DocumentEntry document)
     {
         try
         {
@@ -714,29 +714,38 @@ public sealed partial class Api5Session : IDisposable
             if (doc7 is not null)
             {
                 return doc7.Close(DocumentCloseOptions.kdDoNotSaveChanges)
-                    ? null
-                    : "IKompasDocument.Close(kdDoNotSaveChanges) вернул false";
+                    ? new DocumentClose(true, null)
+                    : new DocumentClose(false, "IKompasDocument.Close(kdDoNotSaveChanges) вернул false");
             }
 
             if (document.Document is not null)
             {
                 document.Document.close();
-                return "закрыт через API5 ksDocument3D.close(): у него нет выбора «не сохранять»";
+                return new DocumentClose(true,
+                    "закрыт через API5 ksDocument3D.close(): у него нет выбора «не сохранять»");
             }
 
             if (document.Drawing is not null)
             {
                 document.Drawing.ksCloseDocument();
-                return "закрыт через API5 ksDocument2D.ksCloseDocument(): у него нет выбора «не сохранять»";
+                return new DocumentClose(true,
+                    "закрыт через API5 ksDocument2D.ksCloseDocument(): у него нет выбора «не сохранять»");
             }
 
-            return "у документа нет ни одного дескриптора для закрытия";
+            return new DocumentClose(false, "у документа нет ни одного дескриптора для закрытия");
         }
-        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return "закрытие бросило: " + Describe(ex);
+            // INVARIANT: EVERY failure of the close route is an UNCONFIRMED close, named — including the
+            // dead-CAD null dereference. A close whose effect was not observed is never reported as done.
+            // History: docs/decisions/adapter-core.md#stale-document-id
+            return new DocumentClose(false, "закрытие бросило: " + Describe(ex));
         }
     }
+
+    /// <summary>Whether one close attempt was CONFIRMED by the kernel, plus the note that travels with a
+    /// confirmed close made by a weaker route (and with every unconfirmed one).</summary>
+    private readonly record struct DocumentClose(bool Confirmed, string? Note);
 
     /// <summary>The document as an API7 <see cref="IKompasDocument"/>, or <c>null</c> when the transfer
     /// does not yield one. A 3D document reaches it by transferring the API5 handle; a drawing created
@@ -2000,7 +2009,30 @@ public sealed partial class Api5Session : IDisposable
         // Close through the DOCUMENTED route with an explicit "what happens to unsaved changes": the
         // option-less API5 close() puts the question back to a user who is not there. DOC:
         // ikompasdocument_close.html. History: docs/decisions/host.md#shutdown-no-orphans
-        CloseDiscarding(document);
+        var close = CloseDiscarding(document);
+        if (!close.Confirmed)
+        {
+            // INVARIANT: a close the kernel did not confirm is a MUTATION with an UNKNOWN outcome, not a
+            // success. MEASURED: with the CAD connection lost the close route answers a COM failure, and
+            // reporting "closed" would claim the one thing this session cannot observe. The entry stays
+            // registered and the refusal names the reason and the revision to continue from.
+            // History: docs/decisions/adapter-core.md#stale-document-id
+            throw new KompasContractException(
+                ErrorCodes.OutcomeUnknown,
+                "Закрытие документа НЕ подтверждено: " + close.Note + ". Исход неизвестен: КОМПАС мог "
+                + "закрыть документ и мог не закрыть. Документ остаётся зарегистрированным, повтор того "
+                + "же вызова не гарантирует исхода — перечитайте контекст (kompas_get_context) и решите "
+                + "заново.",
+                RetryPolicy.AfterReconciliation,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["reason"] = close.Note,
+                    ["revision_after"] = document.Revision,
+                });
+        }
+
         DropDocument(document, alreadyClosed: true);
     }
 

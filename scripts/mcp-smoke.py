@@ -13979,12 +13979,26 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
         return None
 
     def build_plate(name):
-        """Плита 100×80×10 = 80000 мм³ на XY: эскиз, прямоугольник, выдавливание base."""
+        """Плита 100×80×10 = 80000 мм³ на XY: эскиз, прямоугольник, выдавливание base.
+
+        РАННЯЯ СМЕЩЁННАЯ ОПОРА СТРОИТСЯ ДО ЭСКИЗА, и это часть постановки. Карточка 15 (наряд
+        CLIENT_BUGS_AURENDER_A) запретила создавать плоскость при перепривязке: `base+offset_mm` теперь
+        переиспользует СУЩЕСТВУЮЩУЮ раннюю плоскость, а без неё отвечает отказом до мутации. Прежняя
+        редакция строк CB10.1/CB10.3 проверяла «принятую смену опоры» на плоскости, которой в модели не
+        было; после правки они падали бы не по существу. Плоскость здесь стоит до эскиза, поэтому
+        принятая смена доказывается документированным маршрутом, а не побочным эффектом.
+        """
         env, code = call("kompas_create_document",
                          {"application_id": app_id, "kind": "part", "name": name})
         doc = result(env).get("id")
         if not doc:
             return None, None, f"create_document: {code}"
+        env, code = call("kompas_create_aux_geometry", {
+            "document_id": doc, "expected_revision": current_rev(doc), "kind": "plane",
+            "mode": "offset", "base_plane": "xy", "offset_mm": ref["support_offset_mm"],
+            "name": name + "-support"})
+        if code:
+            return doc, None, f"create_aux_geometry: {code} {emsg(env)}"
         env, code = call("kompas_create_sketch", {
             "document_id": doc, "expected_revision": current_rev(doc),
             "plane": {"base": "xy", "offset_mm": 0}, "name": name + "-s"})
@@ -47356,40 +47370,49 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
                     problems_b.append("эскиз-потребитель после reopen не найден")
 
                 # ОПОРА ЧИТАЕТСЯ ОБРАТНО ИЗ МОДЕЛИ — и читается ДОСТИЖИМОЙ формой. Ссылки прежнего
-                # сеанса после закрытия мертвы, поэтому плоскость строится ЗАНОВО от той же грани, и
-                # ответ называет опору, прочитанную GetPlane ДО правки: если бы опора не пережила
-                # reopen, support_type_before был бы не 14, а опора сменилась бы вместе с геометрией.
-                face2 = top_face(doc2, body2) if body2 else None
-                b["face_ref_after_reopen"] = face2
-                if face2:
-                    env, code = call("kompas_create_aux_geometry", {
-                        "document_id": doc2, "expected_revision": ctx(doc2), "kind": "plane",
-                        "mode": "offset", "base_face_ref": face2, "offset_mm": 0.0,
-                        "name": "AUXS05-plane"})
-                    ref2 = result(env).get("reference_id")
-                    b["aux_plane_after_reopen"] = ref2
-                    if code is None and ref2:
-                        env, code = call("kompas_set_sketch_plane", {
-                            "document_id": doc2, "sketch_ref": sk_from_tree,
-                            "expected_revision": ctx(doc2), "plane": {"reference": ref2}})
-                        res2 = result(env) or {}
-                        b["support_type_before"] = res2.get("support_type_before")
-                        b["geometry_changed"] = res2.get("geometry_changed")
-                        b["apply_route"] = res2.get("apply_route")
-                        b["set_plane_error"] = code
-                        if not (code is None and "14" in str(res2.get("support_type_before"))):
-                            problems_b.append(
-                                f"опора из модели не прочитана: err={code} "
-                                f"support_type_before={res2.get('support_type_before')!r} "
-                                f"(ожидание типа 14)")
-                        if res2.get("geometry_changed") is not False:
-                            problems_b.append(
-                                f"перепривязка на ТУ ЖЕ плоскость изменила геометрию: "
-                                f"geometry_changed={res2.get('geometry_changed')!r}")
-                    else:
-                        problems_b.append(f"плоскость после reopen не создана: err={code}")
+                # сеанса после закрытия мертвы, поэтому плоскость НАХОДИТСЯ В МОДЕЛИ перечислением
+                # (`kompas_list_aux_geometry`, include=planes) по её имени, и ответ называет опору,
+                # прочитанную GetPlane ДО правки: если бы опора не пережила reopen, support_type_before
+                # был бы не 14, а опора сменилась бы вместе с геометрией.
+                #
+                # НОВАЯ ПЛОСКОСТЬ ЗДЕСЬ НЕ СТРОИТСЯ, и это требование карточки 15: плоскость,
+                # созданная ПОСЛЕ эскиза, стоит ниже него и оставляет его без базовой плоскости —
+                # продукт обязан на такой постановке отказать, а строка доказывает переживание опоры,
+                # а не отказ. Прежняя редакция строила плоскость заново и проверяла запрещённый сценарий.
+                aux_rows = []
+                _e, aux_env, _r = client.tool("kompas_list_aux_geometry", {
+                    "document_id": doc2, "include": "planes"})
+                for row in (result(aux_env).get("rows") or []):
+                    if isinstance(row, dict):
+                        aux_rows.append({"kind": row.get("kind"), "name": row.get("name"),
+                                         "reference_id": row.get("reference_id")})
+                b["aux_planes_after_reopen"] = aux_rows
+                ref2 = next((row["reference_id"] for row in aux_rows
+                             if row.get("kind") == "plane" and row.get("name") == "AUXS03-plane"
+                             and row.get("reference_id")), None)
+                b["support_reference_after_reopen"] = ref2
+                if ref2:
+                    env, code = call("kompas_set_sketch_plane", {
+                        "document_id": doc2, "sketch_ref": sk_from_tree,
+                        "expected_revision": ctx(doc2), "plane": {"reference": ref2}})
+                    res2 = result(env) or {}
+                    b["support_type_before"] = res2.get("support_type_before")
+                    b["geometry_changed"] = res2.get("geometry_changed")
+                    b["apply_route"] = res2.get("apply_route")
+                    b["set_plane_error"] = code
+                    if not (code is None and "14" in str(res2.get("support_type_before"))):
+                        problems_b.append(
+                            f"опора из модели не прочитана: err={code} "
+                            f"support_type_before={res2.get('support_type_before')!r} "
+                            f"(ожидание типа 14)")
+                    if res2.get("geometry_changed") is not False:
+                        problems_b.append(
+                            f"перепривязка на ТУ ЖЕ плоскость изменила геометрию: "
+                            f"geometry_changed={res2.get('geometry_changed')!r}")
                 else:
-                    problems_b.append("верхняя грань после reopen не найдена")
+                    problems_b.append(
+                        "плоскость опоры «AUXS03-plane» после reopen не найдена в модели: перечислено "
+                        f"{[row.get('name') for row in aux_rows]!r}")
 
                 # ПРАВКА ЭСКИЗА НА ССЫЛОЧНОЙ ПЛОСКОСТИ — ТЕПЕРЬ ПРОХОДИТ, А НЕ ОТКАЗЫВАЕТ. Прежняя
                 # редакция требовала отказа CAPABILITY_UNAVAILABLE/plane_not_xy: координату для
@@ -47450,31 +47473,37 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
         # ── C: set_sketch_plane ТОЛЬКО с reference — опора МЕНЯЕТСЯ, геометрия ЕДЕТ ─────────────
         # Отличающая величина та же, что в AUXS.01: у эскиза на xy+15 десятимиллиметровое протяжение
         # лежит по Z, а после перепривязки на плоскость XZ обязано перейти на Y при сохранённом объёме.
+        #
+        # ПЛОСКОСТЬ СТРОИТСЯ ДО ЭСКИЗА, И ЭТО ЧАСТЬ ПОСТАНОВКИ, А НЕ УДОБСТВО. Карточка 15 (наряд
+        # CLIENT_BUGS_AURENDER_A) требует, чтобы опора не оказывалась НИЖЕ эскиза: опора, созданная
+        # после эскиза, оставляет его без базовой плоскости, и продукт обязан ответить отказом.
+        # Прежняя редакция строила XZ-плоскость после тела и потому проверяла ровно тот сценарий,
+        # который теперь запрещён; здесь повторяется ЗАКОННАЯ постановка — ранняя опора.
         c = {"expected_volume": 60.0 * 40.0 * 10.0, "expected_thin_axis": "y"}
         problems_c = []
         doc3, rev3 = new_doc("AUXS-ref-edit")
         try:
-            sk3, rev3, err = sketch(doc3, rev3, [small_rect], "AUXS04-s", offset=15.0, plane="xy")
+            env, code2 = call("kompas_create_aux_geometry", {
+                "document_id": doc3, "expected_revision": rev3, "kind": "plane",
+                "mode": "offset", "base_plane": "xz", "offset_mm": 0.0, "name": "AUXS04-xz"})
+            ref3 = result(env).get("reference_id")
+            c["aux_plane"] = {"error": code2, "reference_id": ref3}
             rev3 = ctx(doc3)
-            if err:
-                problems_c.append(f"эскиз на xy+15 не создан: {err}")
+            if code2 is not None or not ref3:
+                problems_c.append(f"плоскость XZ не создана: err={code2}")
             else:
-                rev3, body3, _r3, code = extrude(doc3, rev3, sk3, operation="base", depth_mm=10,
-                                                 direction="positive", end_condition="blind")
+                sk3, rev3, err = sketch(doc3, rev3, [small_rect], "AUXS04-s", offset=15.0, plane="xy")
                 rev3 = ctx(doc3)
-                g3 = state(doc3)
-                box3 = g3["boxes"][0] if g3["boxes"] else None
-                c["before"] = {"volume": (g3["volumes"] or [None])[0], "thin_axis": thin_axis(box3),
-                               "box": box3}
-                env, code2 = call("kompas_create_aux_geometry", {
-                    "document_id": doc3, "expected_revision": rev3, "kind": "plane",
-                    "mode": "offset", "base_plane": "xz", "offset_mm": 0.0, "name": "AUXS04-xz"})
-                ref3 = result(env).get("reference_id")
-                c["aux_plane"] = {"error": code2, "reference_id": ref3}
-                rev3 = ctx(doc3)
-                if code2 is not None or not ref3:
-                    problems_c.append(f"плоскость XZ не создана: err={code2}")
+                if err:
+                    problems_c.append(f"эскиз на xy+15 не создан: {err}")
                 else:
+                    rev3, body3, _r3, code = extrude(doc3, rev3, sk3, operation="base", depth_mm=10,
+                                                     direction="positive", end_condition="blind")
+                    rev3 = ctx(doc3)
+                    g3 = state(doc3)
+                    box3 = g3["boxes"][0] if g3["boxes"] else None
+                    c["before"] = {"volume": (g3["volumes"] or [None])[0], "thin_axis": thin_axis(box3),
+                                   "box": box3}
                     env, code3 = call("kompas_set_sketch_plane", {
                         "document_id": doc3, "sketch_ref": sk3, "expected_revision": rev3,
                         "plane": {"reference": ref3}})

@@ -330,10 +330,10 @@ def target_block(run_version, installed_version):
         "product": f"КОМПАС-3D v{major}" if major else "не измерена",
         "build": build or "не измерена",
         "build_source": "версия файла зарегистрированной установки" if build
-                        else "не измерена: зарегистрированная установка не прочитана",
+                        else "зарегистрированная установка не прочитана",
         "version": version or "не измерена",
         "version_source": "поле `kompas_version` отчёта приёмки" if version
-                          else "не измерена: отчёт приёмки версии не несёт",
+                          else "отчёт приёмки версии не несёт",
     }
 
 

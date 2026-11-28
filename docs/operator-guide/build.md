@@ -1,7 +1,7 @@
 # Сборка
 
 Требования: Windows x64, .NET SDK 10 (`global.json` закрепляет 10.0.401 с
-`rollForward: latestFeature`), установленный КОМПАС-3D v24 x64, Windows SDK.
+`rollForward: latestFeature`), установленный КОМПАС-3D v24 или v25 x64, Windows SDK.
 
 **Windows SDK нужен не для сборки, а для тестов.** Модульный тест
 `ComDisconnectClassificationTests.EveryCodeTheClassifierRecognisesMatchesTheWindowsSdkHeader`

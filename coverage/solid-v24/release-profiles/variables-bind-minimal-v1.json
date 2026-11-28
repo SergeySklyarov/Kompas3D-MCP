@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "coverage/solid-v24/release-profiles/variables-bind-minimal-v1.json",
   "profile_id": "variables-bind-minimal-v1",
-  "title": "Создание переменных детали и привязка параметров операций v24",
+  "title": "Создание переменных детали и привязка параметров операций",
   "revision": "1.0",
   "created_utc": "2026-10-10T09:30:00Z",
   "decision": "Наряд OMEGA_G3_VARIABLES_DEVELOPER_PROMPT.md от 08.10.2026 (уточнение 10.10.2026): G3 - первый наряд выпуска 0.7.0 и поднимает номер версии; основание - отчёт docs/research/OMEGA_GAPS_RESEARCH_20261008.md раздел G3 и план coverage/solid-v24/implementation-plan.md, шаг D, очередь #3",

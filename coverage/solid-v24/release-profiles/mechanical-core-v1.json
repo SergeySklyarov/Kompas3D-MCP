@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "coverage/solid-v24/release-profiles/mechanical-core-v1.json",
   "profile_id": "mechanical-core-v1",
-  "title": "Практическое твердотельное моделирование v24",
+  "title": "Практическое твердотельное моделирование",
   "revision": "1.2",
   "created_utc": "2026-09-12",
   "decision": "Решение заказчика 12.09.2026: сначала полезный набор твердотельного моделирования, полное покрытие P6 продолжается позже",

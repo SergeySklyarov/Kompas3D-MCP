@@ -26,6 +26,15 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+# INVARIANT: the instrument prints its own Russian messages on any console, including the cp1252 one
+# `-I` leaves under a captured stdout. MEASURED: without this, `--self-test` died on the first check
+# with UnicodeEncodeError, so the instrument reported a Python traceback instead of its 15 checks.
+for stream in (sys.stdout, sys.stderr):
+    try:
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_VAR = "KOMPAS_MCP_INSTALL"
 LOCAL_PROPS = "Directory.Build.props.local"

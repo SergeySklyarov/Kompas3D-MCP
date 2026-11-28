@@ -36,105 +36,105 @@
     "profiles": {
       "mechanical-core-v1": {
         "artifact": "coverage/solid-v24/release-profiles/mechanical-core-v1.json",
-        "title": "Практическое твердотельное моделирование v24",
+        "title": "Практическое твердотельное моделирование",
         "plan": "coverage/solid-v24/implementation-plan.md (редакция 2.0)"
       },
       "drawings-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/drawings-minimal-v1.json",
-        "title": "Минимальные чертежи v24",
+        "title": "Минимальные чертежи",
         "plan": "coverage/solid-v24/implementation-plan.md (редакция 2.0) §3 Шаг C"
       },
       "export-inertia-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/export-inertia-minimal-v1.json",
-        "title": "Экспорт STL и моменты инерции тела v24",
+        "title": "Экспорт STL и моменты инерции тела",
         "plan": "coverage/solid-v24/implementation-plan.md, шаг D, очередь #4 (G5+G7)"
       },
       "sketch-constraints-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/sketch-constraints-minimal-v1.json",
-        "title": "Ограничения эскиза и управляющие размеры v24",
+        "title": "Ограничения эскиза и управляющие размеры",
         "plan": "coverage/solid-v24/implementation-plan.md, шаг D, очередь G6"
       },
       "assemblies-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/assemblies-minimal-v1.json",
-        "title": "Минимальные сборки v24",
+        "title": "Минимальные сборки",
         "plan": "coverage/solid-v24/implementation-plan.md (редакция 2.0) §3 Шаг C"
       },
       "assembly-interference-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/assembly-interference-minimal-v1.json",
-        "title": "Пересечения и зазоры между компонентами сборки v24",
+        "title": "Пересечения и зазоры между компонентами сборки",
         "plan": "coverage/solid-v24/implementation-plan.md, шаг D, очередь G1"
       },
       "material-toward-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/material-toward-minimal-v1.json",
-        "title": "Сторона материала в координатах детали на входе выдавливания v24",
+        "title": "Сторона материала в координатах детали на входе выдавливания",
         "plan": "coverage/solid-v24/implementation-plan.md, датированная поправка 10.10.2026 (вход стороны материала)"
       },
       "mates-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/mates-minimal-v1.json",
-        "title": "Минимальные сопряжения v24",
+        "title": "Минимальные сопряжения",
         "plan": null
       },
       "sketch-bulk-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/sketch-bulk-minimal-v1.json",
-        "title": "Массовая геометрия эскиза: пределы, нативная полилиния, сплайн v24",
+        "title": "Массовая геометрия эскиза: пределы, нативная полилиния, сплайн",
         "plan": "coverage/solid-v24/implementation-plan.md, шаг D, очередь G2"
       },
       "variables-bind-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/variables-bind-minimal-v1.json",
-        "title": "Создание переменных детали и привязка параметров операций v24",
+        "title": "Создание переменных детали и привязка параметров операций",
         "plan": "coverage/solid-v24/implementation-plan.md, шаг D, очередь #3 (G3)"
       },
       "variables-material-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/variables-material-minimal-v1.json",
-        "title": "Внешние переменные и материал детали v24",
+        "title": "Внешние переменные и материал детали",
         "plan": "VARIABLES_MATERIAL_DEVELOPER_PROMPT.md"
       },
       "mechanical-mates-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/mechanical-mates-minimal-v1.json",
-        "title": "Механические сопряжения v24: передача (transmission)",
+        "title": "Механические сопряжения: передача (transmission)",
         "plan": null
       },
       "drafts-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/drafts-minimal-v1.json",
-        "title": "Уклоны граней v24: от основания и от базовой линии",
+        "title": "Уклоны граней: от основания и от базовой линии",
         "plan": "coverage/solid-v24/implementation-plan.md (редакция 2.0)"
       },
       "direct-faces-v1": {
         "artifact": "coverage/solid-v24/release-profiles/direct-faces-v1.json",
-        "title": "Прямое моделирование v24: грани тела без дерева построения",
+        "title": "Прямое моделирование: грани тела без дерева построения",
         "plan": "coverage/solid-v24/implementation-plan.md (блок E5)"
       },
       "bom-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/bom-minimal-v1.json",
-        "title": "BOM по сборке v24: сводка состава по документированному ksPart и её выгрузка в файл"
+        "title": "BOM по сборке: сводка состава по документированному ksPart и её выгрузка в файл"
       },
       "spec-ext-v1": {
         "artifact": "coverage/solid-v24/release-profiles/spec-ext-v1.json",
-        "title": "Документ-спецификация v24: строки .spw, прочитанные документированным маршрутом"
+        "title": "Документ-спецификация: строки .spw, прочитанные документированным маршрутом"
       },
       "dismantle-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/dismantle-minimal-v1.json",
-        "title": "Разнесённый вид сборки v24: режим, шаги разнесения и доказательство разнесения по матрице компонента"
+        "title": "Разнесённый вид сборки: режим, шаги разнесения и доказательство разнесения по матрице компонента"
       },
       "master-geometry-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/master-geometry-minimal-v1.json",
-        "title": "Мастер-геометрия v24: копия геометрии из файла другой детали и синхронизация по источнику"
+        "title": "Мастер-геометрия: копия геометрии из файла другой детали и синхронизация по источнику"
       },
       "rib-v1": {
         "artifact": "coverage/solid-v24/release-profiles/rib-v1.json",
-        "title": "Рёбра жёсткости v24: ребро по разомкнутой цепочке эскиза"
+        "title": "Рёбра жёсткости: ребро по разомкнутой цепочке эскиза"
       },
       "sections-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/sections-minimal-v1.json",
-        "title": "Динамическое сечение модели v24: шаг смещённой плоскостью, режим отображения и доказательство снимком"
+        "title": "Динамическое сечение модели: шаг смещённой плоскостью, режим отображения и доказательство снимком"
       },
       "sheet-metal-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/sheet-metal-minimal-v1.json",
-        "title": "Листовое тело v24: создание из эскиза, чтение состояния, правка, сгиб и отверстие"
+        "title": "Листовое тело: создание из эскиза, чтение состояния, правка, сгиб и отверстие"
       },
       "threads-minimal-v1": {
         "artifact": "coverage/solid-v24/release-profiles/threads-minimal-v1.json",
-        "title": "Условное изображение резьбы v24: внешняя по ребру, внутренняя по грани, авто, правая/левая"
+        "title": "Условное изображение резьбы: внешняя по ребру, внутренняя по грани, авто, правая/левая"
       }
     },
     "change_edge_set_note": "17.09.2026: edit закрыт приёмкой ПРОДУКТА через MCP (scripts/mcp-smoke.py --fillet-only, 46 строк, 0 FAIL). Прежний вердикт blocked_api был поставлен по измерению и верен для того состояния: корень оказался не в маршруте и не в валюте, а в неопубликованном свойстве base_object_refs схемы kompas_update_feature — Host отвергал сокращение валидацией до COM. Граница, которая строкой НЕ закрывается: расширение набора (1→2, 2→3) через контракт не выражено (FL25, Г-образная пластина).",

@@ -97,7 +97,12 @@ def self_test():
 
     for script in STEPS:
         path = os.path.join(ROOT, "scripts", script)
-        done = subprocess.run([PYTHON, path, "--self-test"], cwd=ROOT, capture_output=True, text=True)
+        # INVARIANT: the child's output is read as UTF-8, the encoding every instrument prints in after
+        # its own `reconfigure`. MEASURED: without it the reader thread died on a Cyrillic line under a
+        # cp1252 console, `stdout` came back None, and the arm printed "нет итоговой строки" as a PASS -
+        # a lost line read as an absent one.
+        done = subprocess.run([PYTHON, path, "--self-test"], cwd=ROOT, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
         tail = [line for line in (done.stdout or "").splitlines() if line.startswith("Самопроверка")]
         ok = done.returncode == 0
         print(f"  [{'PASS' if ok else 'FAIL'}] {script}: "

@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "coverage/solid-v24/release-profiles/sketch-constraints-minimal-v1.json",
   "profile_id": "sketch-constraints-minimal-v1",
-  "title": "Ограничения эскиза и управляющие размеры v24",
+  "title": "Ограничения эскиза и управляющие размеры",
   "revision": "1.12",
   "created_utc": "2026-10-10T20:30:00Z",
   "decision": "Наряд OMEGA_G6_SKETCH_CONSTRAINTS_DEVELOPER_PROMPT.md от 10.10.2026: G6 выходит ОТДЕЛЬНЫМ выпуском (ожидаемо 0.8.0) после 0.7.0; основание - отчёт docs/research/OMEGA_GAPS_RESEARCH_20261008.md раздел G6 с датированной поправкой 09.10.2026 и план coverage/solid-v24/implementation-plan.md, шаг D, очередь G6",

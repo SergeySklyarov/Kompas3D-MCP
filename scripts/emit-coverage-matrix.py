@@ -21,6 +21,7 @@
 import collections
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -418,6 +419,53 @@ def short_cell(status):
             "blocked_version": "b-верс", "not_applicable": "н/п"}.get(status, status)
 
 
+# A build is written as `major.minor.release.build`; `target_environment` carries it inside prose
+# ("КОМПАС-3D v24.0.0.2799 x64"), so the number is extracted instead of being duplicated in the header.
+VERSION_RE = re.compile(r"\d+\.\d+\.\d+\.\d+")
+
+
+def profile_build(profile):
+    """The KOMPAS build this profile's evidence was taken on, or None when it names no build."""
+    meta = profile.get("meta") or {}
+    if meta.get("target_build"):
+        return str(meta["target_build"])
+    found = VERSION_RE.search(str(meta.get("target_environment") or ""))
+    return found.group(0) if found else None
+
+
+def evidence_build_line(matrix, profiles):
+    """The header line naming the build(s) the evidence was taken on - read from the files.
+
+    INVARIANT: the matrix names the version of its own evidence and does not claim a single supported
+    version: the capability matrix is evidence, and the product serves both v24 and v25. Roles stay
+    apart - the build comes from `meta.target_build`/`meta.target_environment`, never from a literal
+    here, so a profile re-taken on another build moves the number with it.
+    History: docs/decisions/kompas-v25.md#probes-and-matrix
+    """
+    matrix_build = str((matrix.get("meta") or {}).get("target_build") or "") or None
+    per_build = collections.OrderedDict()
+    unnamed = []
+    for profile_id, profile in profiles.items():
+        build = profile_build(profile)
+        if build is None:
+            unnamed.append(profile_id)
+            continue
+        per_build.setdefault(build, []).append(profile_id)
+    named = ", ".join(f"`{build}` — профилей {len(ids)} из {len(profiles)}"
+                      for build, ids in sorted(per_build.items()))
+    lines = ["> Версия КОМПАС, на которой сняты доказательства: " + (named or "НЕ НАЗВАНА ни одним "
+             "профилем выпуска — это пробел записи, а не отсутствие версии"),
+             "> `matrix.json` → `meta.target_build`: " + (f"`{matrix_build}`" if matrix_build
+                                                          else "НЕ НАЗВАН"),
+             "> Версия — свойство сборки, на которой снято доказательство, а не единственная "
+             "поддерживаемая: продукт обслуживает v24 и v25, а прогон на другой версии называется "
+             "в отчёте приёмки."]
+    if unnamed:
+        lines.append("> Профили без названной сборки: "
+                     + ", ".join(f"`{profile_id}`" for profile_id in sorted(unnamed)) + ".")
+    return "\n".join(lines)
+
+
 def write_markdown(matrix, profiles, full_catalog, rows_index, numbers, warnings, pending):
     actions = matrix["meta"]["actions"]
     action_head = {
@@ -430,12 +478,13 @@ def write_markdown(matrix, profiles, full_catalog, rows_index, numbers, warnings
     if missing_heads:
         raise SystemExit(f"матрица содержит действия без короткой подписи: {missing_heads}")
 
-    out = ["# Матрица покрытия твердотельных операций v24", "",
+    out = ["# Матрица покрытия твердотельных операций", "",
            "> Файл порождён: `coverage/solid-v24/catalog.json` + `matrix.json` + "
            "`release-profiles/*.json` → `python scripts\\emit-coverage-matrix.py`.",
            "> Вручную не правится. Строка = режим (а если режимов нет — операция) в контексте.",
            "> Строки, которых нет в `matrix.json`, существуют как `not_started`: отсутствие "
-           "реализации не требует живой пробы, но остаётся в знаменателе.", "",
+           "реализации не требует живой пробы, но остаётся в знаменателе.",
+           evidence_build_line(matrix, profiles), "",
            "## Метрики", "",
            "Числа двух метрик не сводятся к одному проценту (план §6). Ноль показывается нулём: "
            "закрытая возможность не отличается от незакрытой по громкости печати.", ""]

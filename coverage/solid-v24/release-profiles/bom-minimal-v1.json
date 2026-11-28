@@ -1,7 +1,7 @@
 {
   "meta": {
     "profile_id": "bom-minimal-v1",
-    "title": "BOM по сборке v24: сводка состава по документированному ksPart и её выгрузка в файл",
+    "title": "BOM по сборке: сводка состава по документированному ksPart и её выгрузка в файл",
     "revision": "1.2",
     "revision_history": [
       {

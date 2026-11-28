@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "coverage/solid-v24/release-profiles/material-toward-minimal-v1.json",
   "profile_id": "material-toward-minimal-v1",
-  "title": "Сторона материала в координатах детали на входе выдавливания v24",
+  "title": "Сторона материала в координатах детали на входе выдавливания",
   "revision": "1.0",
   "created_utc": "2026-10-12T21:30:00Z",
   "decision": "Наряд EXTRUDE_MATERIAL_TOWARD_DEVELOPER_PROMPT.md от 10.10.2026: необязательный вход material_toward у kompas_extrude входит в выпуск 0.8.0 (решение заказчика 10.10.2026, датированная поправка плана «вход стороны материала»); основание - разбор клиента Omega после 0.7.0 (карман моста)",

@@ -1540,8 +1540,21 @@ def run_environment(rep):
         "foreign_before_run": len(foreign),
         "foreign_closed": sum(1 for entry in foreign if entry.get("closed")),
         "foreign": foreign,
-        "kompas_install_root": KOMPAS_INSTALL,
+        # INVARIANT: `kompas_install_root` names the installation the SESSION works with (the registered
+        # LocalServer32 read back by the product), not the one the build was configured against.
+        # MEASURED: on the two-version stand the props file keeps v24 while COM serves v25, so the
+        # build's root would name a different installation than the evidence was taken on.
+        # History: docs/decisions/kompas-v25.md#probes-and-matrix
+        "kompas_install_root": rep.context.get("kompas_session_install_root"),
+        "kompas_install_root_source": ("kompas_connect.application.install_root"
+                                       if rep.context.get("kompas_session_install_root")
+                                       else "not_connected"),
+        # The build's own root stays visible under its own name: the probe reads the TLB and the
+        # interop from it, so a mismatch between the two is a fact about the run, not a detail.
+        "kompas_install_root_configured": KOMPAS_INSTALL,
         "kompas_install_source": kompas_install.install_source(),
+        "kompas_version": rep.context.get("kompas_version"),
+        "kompas_version_source": rep.context.get("kompas_version_source"),
         "host_build_stamp": rep.context.get("build_stamp"),
     }
 
@@ -2249,9 +2262,27 @@ def instrument_self_test():
           and environment["foreign"][0]["path"] == "C:/KOMPAS/Bin/KOMPAS.Exe",
           json.dumps(environment, ensure_ascii=False))
     check("среда прогона называет корень установки и штамп сборки",
-          bool(environment["kompas_install_root"]) and bool(environment["kompas_install_source"])
+          environment["kompas_install_root_configured"] == KOMPAS_INSTALL
+          and bool(environment["kompas_install_source"])
           and environment["host_build_stamp"] == "0.8.0+abc",
           json.dumps(environment, ensure_ascii=False))
+    # The session's install and the build's install are two different facts: without a session the
+    # first is absent and SAID to be absent, the second is still named.
+    check("без сеанса корень установки сеанса назван отсутствующим, а корень сборки — своим именем",
+          environment["kompas_install_root"] is None
+          and environment["kompas_install_root_source"] == "not_connected",
+          json.dumps(environment, ensure_ascii=False))
+    connected = _StubReport()
+    connected.context = {"preflight_closed": [],
+                         "kompas_session_install_root": "C:/Program Files/ASCON/KOMPAS-3D v25",
+                         "kompas_version": "25.0.5.2780",
+                         "kompas_version_source": "kompas_health.application.application_version"}
+    connected_environment = run_environment(connected)
+    check("корень и версия сеанса берутся из ответа продукта, а не из сборки",
+          connected_environment["kompas_install_root"]
+          == "C:/Program Files/ASCON/KOMPAS-3D v25"
+          and connected_environment["kompas_version"] == "25.0.5.2780",
+          json.dumps(connected_environment, ensure_ascii=False))
 
     blind = _StubReport()
     blind.context = {"preflight_closed": [{"snapshot": "unavailable", "closed": []}]}
@@ -21955,6 +21986,14 @@ def main():
                 f"connect: version={connect_version!r} name={named!r} install_root="
                 f"{connect_block.get('install_root')!r}; health: version={health_version!r}; "
                 f"совпали три первых числа={bool(same_product)}")
+        # INVARIANT: the acceptance report names the KOMPAS build the evidence was taken on, and the
+        # version is the PRODUCT's answer (kompas_health), not a file version read by the probe.
+        # MEASURED: a run.json without it cannot tell a v24 run from a v25 one, so `full_run.py find`
+        # returned a run of the other version as reusable. History: docs/decisions/kompas-v25.md
+        rep.context["kompas_version"] = health_version or None
+        rep.context["kompas_version_source"] = "kompas_health.application.application_version"
+        rep.context["kompas_session_install_root"] = (connect_block.get("install_root")
+                                                      or health_block.get("install_root"))
 
         # Часы сеанса прибора стартуют здесь — там же, где продукт регистрирует сеанс.
         global SESSION_CLOCK_START
@@ -47526,6 +47565,7 @@ def mania_scenario_checks(client, rep, app_id, workdir):
 
     ALL = ((1, "create"), (2, "create"), (3, "create"), (4, "create"), (5, "create"),
            (6, "create"), (7, "create"), (8, "create"), (9, "create"), (10, "create"),
+           (10, "negative_tests"),
            (11, "read"), (12, "edit"), (13, "save_reopen"), (14, "read"), (15, "negative_tests"),
            (16, "geometry_validation"), (17, "negative_tests"), (18, "discover"), (19, "rebuild"),
            (20, "suppress_restore"), (21, "delete_dependencies"))
@@ -47982,6 +48022,37 @@ def mania_scenario_checks(client, rep, app_id, workdir):
              details={"junction_edges": len(junction), "other_edges": len(others),
                       "added": added, "expected_added": ref["fillet_added"],
                       "refusal": c10b, "volume_after_split": v10b, "candidates": cand10})
+        # ── 10, negative: набор из 13 рёбер (из них 5 вырожденных) ────────────────────────────
+        # INVARIANT: the set of 13 edges (nine plate-contour edges plus five whose two ends are the
+        # same point) is answered HONESTLY: either a named refusal that leaves the volume unchanged, or
+        # a built geometry whose volume changed. MEASURED: v24 refuses it (GEOMETRY_FAILED) and v25
+        # builds it, so a row demanding one of the two answers would encode a version, not a
+        # requirement. The composition is checked too: a drifted enumeration would otherwise pass as
+        # "the same set". History: docs/decisions/kompas-v25.md#dependent-update
+        counted = [{"i": e.get("i"), "v": e.get("v")} for e in cand10["edges"]]
+        degenerate = [e for e in counted
+                      if len(e.get("v") or []) >= 2
+                      and all(abs(e["v"][0][axis] - e["v"][1][axis]) <= 1e-6 for axis in range(3))]
+        refused = c10b is not None
+        unchanged = (v10a is not None and v10b is not None and abs(v10b - v10a) <= 1e-6)
+        ok10neg = (cand10["ring"] == 13 and len(degenerate) == 5 and v10b is not None
+                   and ((refused and unchanged) or (not refused and not unchanged)))
+        emit(10, "negative_tests",
+             "набор из 13 рёбер на z=20 (девять контурных и пять вырожденных) обработан честно: "
+             "отказ назван без изменения объёма ИЛИ геометрия изменена и названа объёмом",
+             "PASS" if ok10neg else "FAIL",
+             "рёбер в наборе %d (ожидание 13), вырожденных %d (ожидание 5: оба конца в точке), "
+             "ответ ядра %s, объём до набора %s, после %s — ветка «%s»"
+             % (cand10["ring"], len(degenerate), c10b,
+                "не читается" if v10a is None else "%.6f" % v10a,
+                "не читается" if v10b is None else "%.6f" % v10b,
+                ("названный отказ, объём не изменился" if refused and unchanged else
+                 "набор построен, объём изменился" if not refused and not unchanged else
+                 "ложный успех или неназванное изменение модели")),
+             details={"edges_in_set": cand10["ring"], "degenerate": degenerate,
+                      "refusal": c10b, "volume_before_set": v10a, "volume_after_set": v10b,
+                      "branch": ("refused_unchanged" if refused and unchanged else
+                                 "built_changed" if not refused and not unchanged else "dishonest")})
         # ── 11: чтение дерева и параметров признака ──────────────────────────────────────────
         env, _ = call("kompas_list_features", {"document_id": doc})
         feats = result(env)
@@ -51750,6 +51821,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
                     "sub_kind": res.get("sub_kind") if isinstance(res, dict) else None,
                     "offset_mm": res.get("offset_mm") if isinstance(res, dict) else None,
                     "angle_deg": res.get("angle_deg") if isinstance(res, dict) else None,
+                    "direction": res.get("direction") if isinstance(res, dict) else None,
                     "base_name": res.get("base_name") if isinstance(res, dict) else None,
                     "plane_count": res.get("plane_count") if isinstance(res, dict) else None,
                     "reference": ref_id(res.get("reference_id")) if isinstance(res, dict) else None,
@@ -51771,6 +51843,22 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
                             "base_axis_ref": axis_ref, "angle_deg": 30.0,
                             "name": "DEP-DPL-angle"}, "plane/angle", "base_axis_ref")
 
+        # ── НАКЛОННАЯ НА ОПОРЕ XZ, ОСЬ ЛЕЖИТ В НЕЙ ────────────────────────────────────────────
+        # INVARIANT: the base plane is an INPUT of an inclined plane, and `direction` (the side the
+        # angle is counted from) is read back from the model. Both travel through the write path of the
+        # plane's OWN build mode, so a base plane and a sign that are silently dropped would read as
+        # the default. The axis must lie IN the base plane: an axis along its normal tilts nothing and
+        # the core refuses the build (MEASURED on v24: GEOMETRY_FAILED).
+        # History: docs/decisions/kompas-v25.md#probes-and-matrix
+        env, code_ax_x = call("kompas_create_aux_geometry", {
+            "document_id": doc, "expected_revision": ctx(doc), "kind": "axis", "mode": "by_2_points",
+            "point1_mm": [0.0, 0.0, 0.0], "point2_mm": [20.0, 0.0, 0.0], "name": "DEP-DPL-axis-x"})
+        axis_x_ref = ref_id((result(env) or {}).get("reference_id"))
+        xz_plane = make({"document_id": doc, "expected_revision": ctx(doc),
+                         "kind": "plane", "mode": "angle", "base_plane": "xz",
+                         "base_axis_ref": axis_x_ref, "angle_deg": 20.0, "direction": False,
+                         "name": "DEP-DPL-angle-xz"}, "plane/angle+xz", "base_axis_ref")
+
         # ОПОРА НА ПЛОСКУЮ ГРАНЬ ССЫЛКОЙ НА ГРАНЬ. Грань берётся СВЕЖЕЙ: ссылка, взятая до
         # предыдущих мутаций, обесценилась бы ростом ревизии, и отказ пришёл бы от ссылки, а не от
         # опоры. Признак грани — типизированная нормаль, а не площадь: площадь той же грани меняется
@@ -51790,21 +51878,33 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
                      and angle_plane["error"] is None and angle_plane["kind"] == "plane"
                      and angle_plane["mode"] == "angle"
                      and near(angle_plane["angle_deg"], 30.0, tol=1e-9)
+                     and xz_plane["error"] is None and xz_plane["kind"] == "plane"
+                     and xz_plane["mode"] == "angle" and near(xz_plane["angle_deg"], 20.0, tol=1e-9)
+                     # MEASURED: the core names the plane requested as `xz` «Плоскость ZX» (the same
+                     # standard plane, letters in another order), so the name is compared as a pair.
+                     and any(token in str(xz_plane["base_name"] or "").upper()
+                             for token in ("XZ", "ZX"))
+                     and xz_plane["direction"] is False
                      and face_plane["error"] is None and face_plane["kind"] == "plane"
                      and face_plane["mode"] == "offset")
         emit("create", "PASS" if ok_create else "FAIL",
              "плоскости созданы КАК ОБЪЕКТЫ ДЕТАЛИ. Смещённая по нормали: kind=%s, mode=%s, "
              "смещение=%s (запрошено 15), плоскостей в коллекции после создания=%s. НАКЛОННАЯ ОСЬЮ "
-             "И УГЛОМ: kind=%s, mode=%s, угол=%s (запрошено 30), опора=%s. Опора НА ПЛОСКУЮ ГРАНЬ "
-             "ссылкой: kind=%s, mode=%s, опора=%s. Коды: offset=%s, angle=%s, face=%s"
+             "И УГЛОМ: kind=%s, mode=%s, угол=%s (запрошено 30), опора=%s. Наклонная на ОПОРЕ XZ "
+             "осью, лежащей в ней: kind=%s, mode=%s, угол=%s (запрошено 20), опора=%s, направление=%s "
+             "(запрошено False). Опора НА ПЛОСКУЮ ГРАНЬ ссылкой: kind=%s, mode=%s, опора=%s. Коды: "
+             "offset=%s, angle=%s, angle_xz=%s, face=%s"
              % (offset_plane["kind"], offset_plane["mode"], offset_plane["offset_mm"],
                 offset_plane["plane_count"],
                 angle_plane["kind"], angle_plane["mode"], angle_plane["angle_deg"],
                 angle_plane["base_name"],
+                xz_plane["kind"], xz_plane["mode"], xz_plane["angle_deg"], xz_plane["base_name"],
+                xz_plane["direction"],
                 face_plane["kind"], face_plane["mode"], face_plane["base_name"],
-                offset_plane["error"], angle_plane["error"], face_plane["error"]),
-             {"offset": offset_plane, "angle": angle_plane, "face": face_plane,
-              "axis_ref": axis_ref, "face_ref": face})
+                offset_plane["error"], angle_plane["error"], xz_plane["error"], face_plane["error"]),
+             {"offset": offset_plane, "angle": angle_plane, "angle_xz": xz_plane, "face": face_plane,
+              "axis_ref": axis_ref, "axis_x_ref": axis_x_ref, "face_ref": face,
+              "axis_x_error": code_ax_x})
 
         # ── read: ПАРАМЕТРЫ СОЗДАННОЙ ПЛОСКОСТИ читаются из модели по имени ─────────────────────
         env, code_rd = call("kompas_list_aux_geometry", {
@@ -51836,6 +51936,28 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
             "document_id": doc, "expected_revision": ctx(doc),
             "plane_ref": angle_plane["reference"], "angle_deg": 45.0}, "plane_ref")
         upd = result(env)
+        # ── направление (знак) — тот же write path, но проверяется ГЕОМЕТРИЕЙ, а не полем ответа ──
+        # INVARIANT: a flipped sign must MOVE the plane to the other side of its base: the read-back
+        # `direction` alone would also be true if the write went into the neighbouring interface that
+        # reads its own zero. MEASURED on v24: the plane's point moved z=+12.5 -> z=-12.5.
+        # History: docs/decisions/kompas-v25.md#probes-and-matrix
+        def angle_plane_row():
+            env_read, code_read = call("kompas_list_aux_geometry", {
+                "document_id": doc, "include": "planes", "name": "DEP-DPL-angle", "limit": 50})
+            rows_read = (result(env_read) or {}).get("rows") if code_read is None else None
+            return (rows_read[0] if isinstance(rows_read, list) and rows_read else {}), code_read
+
+        before_sign, code_sign_before = angle_plane_row()
+        env, code_sign = guarded("kompas_update_plane", {
+            "document_id": doc, "expected_revision": ctx(doc),
+            "plane_ref": angle_plane["reference"],
+            "direction": not before_sign.get("direction", True)}, "plane_ref")
+        sign_upd = result(env)
+        after_sign, code_sign_after = angle_plane_row()
+        moved = None
+        if before_sign.get("point_mm") and after_sign.get("point_mm"):
+            moved = math.dist(before_sign["point_mm"], after_sign["point_mm"])
+
         # ОТРИЦАТЕЛЬНЫЙ КОНТРОЛЬ ЗДЕСЬ ЖЕ: поле ЧУЖОГО вида (смещение у наклонной плоскости) обязано
         # быть отвергнуто, а не принято и проигнорировано.
         env, code_foreign = guarded("kompas_update_plane", {
@@ -51844,23 +51966,38 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         env, code_empty = guarded("kompas_update_plane", {
             "document_id": doc, "expected_revision": ctx(doc),
             "plane_ref": angle_plane["reference"]}, "plane_ref")
+        ok_sign = (code_sign is None and code_sign_before is None and code_sign_after is None
+                   and isinstance(sign_upd, dict) and sign_upd.get("applied") is True
+                   and after_sign.get("direction") == (not before_sign.get("direction", True))
+                   and moved is not None and moved > 1.0)
         ok_edit = (code_up is None and isinstance(upd, dict)
                    and upd.get("applied") is True
                    and near(upd.get("angle_deg"), 45.0, tol=1e-9)
+                   and ok_sign
                    and code_foreign == "INVALID_ARGUMENT"
                    and code_empty == "INVALID_ARGUMENT")
         emit("edit", "PASS" if ok_edit else "FAIL",
              "правка плоскости ТЕМ ЖЕ ОБЪЕКТОМ: угол изменён 30 -> 45, прочитано ОБРАТНО %s "
-             "(признак применения выведен повторным чтением, а не кодом возврата: %s). "
+             "(признак применения выведен повторным чтением, а не кодом возврата: %s). НАПРАВЛЕНИЕ "
+             "переставлено %s -> %s и плоскость СДВИНУЛАСЬ на %s мм (записанное поле, читающееся "
+             "обратно, ещё не доказывает, что запись ушла в интерфейс СВОЕГО вида). "
              "Поле ЧУЖОГО ВИДА отвергнуто кодом %s (смещение у наклонной плоскости), пустая правка "
              "отвергнута кодом %s (ожидание INVALID_ARGUMENT в обоих случаях) — принятое и "
              "проигнорированное поле доживает до приёмки, выглядя как выполненная правка"
              % (upd.get("angle_deg") if isinstance(upd, dict) else None,
                 upd.get("applied_evidence") if isinstance(upd, dict) else None,
+                before_sign.get("direction"), after_sign.get("direction"),
+                "не читается" if moved is None else "%.3f" % moved,
                 code_foreign, code_empty),
              {"update_error": code_up, "angle_after": upd.get("angle_deg") if isinstance(upd, dict) else None,
               "applied": upd.get("applied") if isinstance(upd, dict) else None,
               "applied_evidence": upd.get("applied_evidence") if isinstance(upd, dict) else None,
+              "direction_before": before_sign.get("direction"),
+              "direction_after": after_sign.get("direction"),
+              "direction_error": code_sign, "direction_applied": (
+                  sign_upd.get("applied") if isinstance(sign_upd, dict) else None),
+              "point_before": before_sign.get("point_mm"), "point_after": after_sign.get("point_mm"),
+              "moved_mm": moved,
               "foreign_field": code_foreign, "empty_update": code_empty})
 
         # ── save_reopen: созданные плоскости переживают цикл КАК ОБЪЕКТЫ ─────────────────────────

@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "coverage/solid-v24/release-profiles/assemblies-minimal-v1.json",
   "profile_id": "assemblies-minimal-v1",
-  "title": "Минимальные сборки v24",
+  "title": "Минимальные сборки",
   "revision": "1.2",
   "created_utc": "2026-10-04T20:45:00Z",
   "decision": "Наряд C1_ASSEMBLIES_IMPLEMENTATION_DEVELOPER_PROMPT.md от 04.10.2026: первый блок после практического выпуска — минимальные сборки",

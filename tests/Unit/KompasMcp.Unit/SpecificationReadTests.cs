@@ -79,6 +79,45 @@ public class SpecificationReadTests
         return text.ToString();
     }
 
+    /// <summary>The model read publishes the column block the write answers publish — from the same reader.
+    /// </summary>
+    /// <remarks>LIMIT: the read cannot be run without KOMPAS — its arguments are <c>[ComImport]</c> interop
+    /// types, and such an interface cannot be implemented by a test double — so the wiring is held here by
+    /// the source it must keep: the model read fills the three dictionaries with
+    /// <c>Api7ColumnPublication(…, model: true, …)</c> and a third column reader is not written. A model row
+    /// whose columns came back null is exactly the defect this catches.
+    /// History: docs/decisions/bom.md#spec-model-columns</remarks>
+    [Fact]
+    public void TheModelReadPublishesTheColumnsThroughTheSameReaderTheWriteAnswersUse()
+    {
+        var source = WithoutComments(File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "KompasMcp.Api5Adapter", "Api5Session.Specification.cs")));
+
+        Assert.Contains("Api7ColumnPublication(item, model: true, notes)", source, StringComparison.Ordinal);
+        Assert.Contains("Columns = published.Values", source, StringComparison.Ordinal);
+        Assert.Contains("ColumnTypes = published.Types", source, StringComparison.Ordinal);
+        Assert.Contains("ColumnEditable = published.Editable", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>Comments would make the check pass on prose alone, so they are dropped before the search.</summary>
+    private static string WithoutComments(string text) =>
+        string.Join('\n', text.Split('\n').Select(line => line.Split("//")[0]));
+
+    private static string RepoRoot
+    {
+        get
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "KompasMcp.sln")))
+            {
+                directory = directory.Parent;
+            }
+
+            return directory?.FullName
+                ?? throw new InvalidOperationException("Корень репозитория не найден от каталога теста.");
+        }
+    }
+
     private static ToolDefinition Tool(string name) =>
         ToolCatalog.All.SingleOrDefault(t => t.Name == name)
         ?? throw new InvalidOperationException($"Инструмент {name} в каталоге не найден.");

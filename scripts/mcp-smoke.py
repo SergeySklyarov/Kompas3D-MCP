@@ -59991,16 +59991,33 @@ def specification_checks(client, rep, app_id, workdir):
             f"код={create_code},{write_context_code} row_ref={row_ref} строка={created_row} "
             f"уровень={(created.get('verification') or {}).get('level')} непрошедшие={failed_checks}")
 
-    # Читатель спецификации обязан показать строку сам, а не повторить ответ создания.
+    # Читатель спецификации обязан показать строку сам, а не повторить ответ создания. Блок колонок у
+    # прочитанной строки МОДЕЛИ обязан быть заполнен тем же читателем, что у ответов создания/правки: null
+    # читается клиентом как «колонок у объекта нет», хотя колонки есть (дефект приёмки 0.15.0, строка
+    # R1.spec_model_rows). Признак «Зона» у строки модели обязан называть её НЕпишущейся.
+    # История: docs/decisions/bom.md#spec-model-columns
     read_answer, read_code = specification_of(write_model)
+    read_matched = row_matches(read_answer, requested["marking"], requested["name"], requested["quantity"])
+    read_row = read_matched[0] if len(read_matched) == 1 else {}
+    read_columns = read_row.get("columns")
+    read_types = read_row.get("column_types")
+    read_editable = read_row.get("column_editable")
+    read_row_fields = {"position", "marking", "name", "quantity"}
+    published_on_read = (isinstance(read_columns, dict) and isinstance(read_types, dict)
+                         and isinstance(read_editable, dict))
     rep.add("SPEC-02.read_by_other_tool",
-            "kompas_get_specification показывает созданную строку с запрошенными значениями, и строк стало "
-            "на одну больше: читатель видит её независимо от ответа создания",
-            "PASS" if (not read_code and len(row_matches(read_answer, requested["marking"],
-                                                         requested["name"], requested["quantity"])) == 1
-                       and len(rows(read_answer)) == len(rows_before) + 1) else "FAIL",
+            "kompas_get_specification показывает созданную строку с запрошенными значениями, строк стало "
+            "на одну больше, а блок колонок у прочитанной строки МОДЕЛИ заполнен (columns, column_types, "
+            "column_editable, четыре поля строки среди колонок), и «Зона» названа неписаной: читатель видит "
+            "её независимо от ответа создания",
+            "PASS" if (not read_code and len(read_matched) == 1
+                       and len(rows(read_answer)) == len(rows_before) + 1
+                       and published_on_read
+                       and read_row_fields <= set(read_columns)
+                       and read_editable.get("zone") is False) else "FAIL",
             f"код={read_code} было={len(rows_before)} стало={len(rows(read_answer))} "
-            f"строка={row_matches(read_answer, requested['marking'], requested['name'], requested['quantity'])}")
+            f"строка={read_matched} колонки={read_columns} признак_зоны="
+            f"{read_editable.get('zone') if isinstance(read_editable, dict) else read_editable}")
 
     # Строка должна пережить запись файла и переоткрытие: «создана» без файла - не тот ответ.
     save_context, save_context_code = context_of(write_model)
@@ -61385,9 +61402,11 @@ def specification_checks(client, rep, app_id, workdir):
     negatives_rows_after = spw_read(negatives_write)[0]
     rep.add("SPEC-09.zone_over_cell_refused",
             "зона длиннее измеренной ёмкости ячейки («Зона А») отвергается INVALID_ARGUMENT ДО мутации, отказ "
-            "называет ёмкость и «Примечание», а строка и её колонки не изменились",
+            "называет ёмкость и «Примечание» ИМЕНЕМ колонки (а не подстановкой «{key}»), а строка и её "
+            "колонки не изменились",
             "PASS" if (long_zone_code == "INVALID_ARGUMENT" and "3" in long_zone_text
                        and "Примечание" in long_zone_text
+                       and "«zone»" in long_zone_text and "{key}" not in long_zone_text
                        and negatives_rows_after == negatives_rows_before) else "FAIL",
             f"код={long_zone_code} текст={long_zone_text[:240]!r} "
             f"строки_до_после={negatives_rows_after == negatives_rows_before}")
@@ -61451,9 +61470,11 @@ def specification_checks(client, rep, app_id, workdir):
     model_zone_text = str(((model_zone_env or {}).get("error") or {}).get("message") or "")
     model_rows_after_edit = rows(specification_of(model_columns)[0]) if model_columns else []
     rep.add("SPEC-09.model_zone_refused",
-            "зона строки МОДЕЛИ отвергается CAPABILITY_UNAVAILABLE до мутации, и документ не изменился: "
-            "запись, которая ничего не пишет, не выдаётся за успех",
+            "зона строки МОДЕЛИ отвергается CAPABILITY_UNAVAILABLE до мутации, отказ называет ИМЯ колонки "
+            "(а не подстановку «{key}»), и документ не изменился: запись, которая ничего не пишет, не "
+            "выдаётся за успех",
             "PASS" if (model_zone_code == "CAPABILITY_UNAVAILABLE"
+                       and "«zone»" in model_zone_text and "{key}" not in model_zone_text
                        and model_rows_after_edit == model_rows_before_edit) else "FAIL",
             f"код={model_zone_code} текст={model_zone_text[:240]!r} "
             f"строки_совпали={model_rows_after_edit == model_rows_before_edit}")
@@ -61463,9 +61484,8 @@ def specification_checks(client, rep, app_id, workdir):
         {"document_id": model_columns, "expected_revision": model_save_state.get("revision")}) \
         if model_columns else ({}, "no_document")
     close(model_columns)
-    # Файл модели колонки строки не публикует читателем (kompas_get_specification отдаёт поля строки), поэтому
-    # переживание колонки показывается ОТВЕТОМ правки: он публикует прочитанные колонки строки, а строка
-    # читается из ПЕРЕОТКРЫТОГО файла - там и видно, что записалось.
+    # Переживание колонки показывается ОТВЕТОМ правки: он перечитывает колонки строки ОБЕИМИ дорогами и
+    # публикует их, а строка берётся из ПЕРЕОТКРЫТОГО файла - там и видно, что записалось.
     model_reopened_env, _ = call("kompas_open_document",
                                  {"application_id": app_id, "path": model_path, "access": "edit"})
     model_reopened = doc_id(model_reopened_env)

@@ -21,7 +21,8 @@ public partial class Api5Session
     private const string SpecificationRoute =
         "api7:IKompasDocument.SpecificationDescriptions.Active → ISpecificationDescription.Objects → "
         + "ISpecificationBaseObject.UniqueNumber → api5:ksDocument3D.GetSpecification().ksGetSpcObject → "
-        + "ksGetSpcSectionName + ksGetSpcObjectColumnText(тип колонки)";
+        + "ksGetSpcSectionName + ksGetSpcObjectColumnText(тип колонки); колонки - "
+        + "api7:ISpecificationObject.Columns/AdditionalColumns → ISpecificationColumnItems";
 
     /// <summary>The specification rows of an open model document.</summary>
     public GetSpecificationResult GetSpecification(GetSpecificationCommand command)
@@ -47,13 +48,28 @@ public partial class Api5Session
         foreach (var item in objects)
         {
             var row = ReadSpecificationLine(specification, item, notes);
-            if (row is not null)
+            if (row is null)
             {
-                rows.Add(row);
+                continue;
             }
+
+            // The column block is the SAME publication the write answers carry — one reader, not a second one.
+            // `model: true` is the document this read is restricted to: it is what names «Зона» unwritable
+            // instead of promising a write the route does not make.
+            // DOC: ispecificationobject_columns.html, ispecificationcolumn_columntype.html,
+            // ispecificationcolumnitem_value.html. History: docs/decisions/bom.md#spec-model-columns
+            var published = Api7ColumnPublication(item, model: true, notes);
+            rows.Add(row with
+            {
+                Columns = published.Values,
+                ColumnTypes = published.Types,
+                ColumnEditable = published.Editable,
+            });
         }
 
-        return new GetSpecificationResult(rows, rows.Count, SpecificationRoute, notes);
+        // One note per fact: a column the style carries without an item is named once, not once per row.
+        return new GetSpecificationResult(
+            rows, rows.Count, SpecificationRoute, notes.Distinct(StringComparer.Ordinal).ToList());
     }
 
     /// <summary>The description the document shows, or null when it has none.</summary>

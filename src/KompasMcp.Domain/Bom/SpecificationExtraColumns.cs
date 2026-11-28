@@ -110,11 +110,13 @@ public static class SpecificationColumnKeys
     /// <summary>The refusal text for a value over the narrow cell, or <c>null</c> when the value fits.</summary>
     /// <remarks>INVARIANT: the text names the observed behaviour — the setter answers 1, puts «@100~)» into the
     /// column and appends the whole text to «Примечание» — so a client sees why a legal-looking value is refused
-    /// and where the long text belongs instead. History: docs/decisions/bom.md#spec-spw-zone-text</remarks>
+    /// and where the long text belongs instead. History: docs/decisions/bom.md#spec-spw-zone-text,
+    /// docs/decisions/bom.md#spec-refusal-column-name</remarks>
     public static string? NarrowTextRefusalMessage(string key, int type, string value) =>
         OverflowsNarrowTextCell(type, value)
             ? $"Значение «{value}» ({value.Length} симв.) длиннее, чем вмещает колонка «{key}»: "
-              + DescribeNarrowTextClass() + ". Запись не выполняется: иначе КОМПАС положил бы в «{key}» «@100~)», "
+              + DescribeNarrowTextClass()
+              + $". Запись не выполняется: иначе КОМПАС положил бы в «{key}» «@100~)», "
               + "а текст дописал бы в «Примечание» — колонку, которую вызов не называл. Длинный текст пишите "
               + "в колонку note."
             : null;

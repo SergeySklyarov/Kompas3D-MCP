@@ -224,5 +224,8 @@ public class SpecificationExtraColumnTests
         Assert.Contains("3", message, StringComparison.Ordinal);
         Assert.Contains("Примечание", message, StringComparison.Ordinal);
         Assert.Contains("note", message, StringComparison.Ordinal);
+        // The column NAME has to reach the client: an unsubstituted «{key}» names nothing.
+        Assert.Contains("«zone»", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("{key}", message, StringComparison.Ordinal);
     }
 }

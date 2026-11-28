@@ -492,6 +492,39 @@
   FAIL; `package-release.py --self-test` и `mcp-smoke.py --self-test` (120 проверок) - 0; стражи - 0.
 - Решения - `docs/decisions/kompas-v25.md#contract-texts`; отчёт - `V25_CONTRACT_TEXTS_REPORT_20261128.md`.
 
+**28.11.2026 - приборы и матрица называют версию КОМПАС, на которой сняты доказательства**
+(`V25_PROBES_AND_MATRIX`, попытка 1). Восьмой и последний наряд очереди 0.16; код продукта не менялся,
+полный `--all` не требуется.
+
+- **Отчёт приёмки называет версию.** `run.json` и контекст отчёта несут `kompas_version` из ответа
+  ПРОДУКТА (`kompas_health`), а `environment.kompas_install_root` - корень установки, с которой работает
+  СЕАНС; корень сборки назван отдельным полем `kompas_install_root_configured`. Причина: на стенде двух
+  версий props остаётся v24, а COM обслуживает v25.
+- **Полный прогон различает версию.** `full_run.py find [коммит] [версия]`: прогон другой версии не
+  переиспользуется, а прогон без поля версии кандидатом не считается и назван в `unversioned_runs`.
+- **Матрица.** Заголовок без «v24» + строка о сборке доказательства, собранная из `meta.target_build` и
+  `target_build`/`target_environment` профилей; названия 24 профилей без версии (`revision` не поднят:
+  требования, режимы и `target_build` не тронуты), `matrix.json` согласован с профилями.
+- **Тексты поставки.** `INSTALL.md`, `build.md`, `claude-setup.md`, `codex-setup.md`, `KOMPAS3D_MCP.md` -
+  «v24 или v25»; Study-редакция v25 названа «не проверена».
+- **Долги приборов.** `kompas_install.py --self-test` под `-I` - 15 проверок вместо падения на печати
+  cp1252; `api-audit.py` читает вывод приборов как UTF-8 (без этого пустой `stdout` выдавался за PASS
+  строкой «нет итоговой строки»).
+- **Две строки, непроверенные на v25, закрыты прибором без `src/`.** `DEP.DPL.02.create` - наклонная на
+  именованной опоре `xz` с явным `direction`; `DEP.DPL.04.edit` - знак направления проверен ГЕОМЕТРИЕЙ
+  (сдвиг плоскости 35.355 мм на v24, 25.000 на v25). `MANIA.10.negative_tests` - набор из 13 рёбер
+  (5 вырожденных): отказ с неизменным объёмом ИЛИ построенная геометрия; ложный успех - FAIL.
+- **Проверки.** Release-сборка `65b746e` - 0 ошибок; группы на обеих версиях: v24 - `--dep-only` 94
+  PASS / 0 FAIL, `--mania-only` 52 / 0; v25 - 94 / 0 и 52 / 0; COM возвращён на v24. Приборы:
+  `mcp-smoke.py --self-test` 122 / 0, `package-release.py --self-test` 0, `api-audit.py --self-test` 0,
+  `kompas_install.py --self-test` 15 / 0, `full_run.py --self-test` OK, `update-tool-listing.py --check`
+  0, стражи `lint-dashes.py`, `check-evidence-links.py`, `long-comment-blocks.py` - 0.
+- **Ловушка вне наряда.** `scripts/api-audit-build.py` пишет в `meta.target` «КОМПАС-3D v24» и
+  «24.0.0.2799» руками, тогда как установленная v24 сегодня `24.0.7.2919`: кандидат в техдолг, строкой не
+  заведён (бюджет цикла 0.16 не должен расти).
+- Решения - `docs/decisions/kompas-v25.md#probes-and-matrix`; отчёт -
+  `V25_PROBES_AND_MATRIX_REPORT_20261128.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

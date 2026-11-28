@@ -1,14 +1,14 @@
-# Соответствие MCP официальной документации КОМПАС-3D v24
+# Соответствие MCP официальной документации КОМПАС-3D, аудит на сборке 24.0.7.2919
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-11-26T16:48:22+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-11-28T13:06:31+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
-- Целевая версия: КОМПАС-3D v24, сборка 24.0.0.2799, `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 179, маршрутов 830.
-- Измеряемая сборка: `release_build`, коммит `5a5584d`, дерево ГРЯЗНОЕ; `KompasMcp.Host.dll` sha256 `b8c9448eae103625d5d8d666189aa2f6950fb82ee0a2d148aaa8d272352d87c4`.
+- Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: не измерена (отчёт приёмки версии не несёт); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 179, маршрутов 831.
+- Измеряемая сборка: `release_build`, коммит `e01ccd8`, дерево ГРЯЗНОЕ; `KompasMcp.Host.dll` sha256 `4494f205734cd4b0868db43c19fff2b9ed0a97d94c3b2bdd2df53e4b3ff5dda3`.
 
 ## 2. Сверка полноты
 
@@ -21,9 +21,9 @@
 | schemas_matching_wire_by_shape | 11 |
 | matrix_rows | 242 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 841 |
-| com_routes_confirmed_by_documentation | 830 |
-| com_routes_confirmed_over_wire | 830 |
+| com_routes | 842 |
+| com_routes_confirmed_by_documentation | 831 |
+| com_routes_confirmed_over_wire | 831 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -37,16 +37,16 @@
 | rows_action_without_dedicated_row | 34 |
 | rows_actions_without_required_calls | 41 |
 | rows_status_lowered_by_unsupported_actions | 41 |
-| acceptance_rows | 2368 |
-| acceptance_calls_journal | 20746 |
-| acceptance_rows_with_call_window | 2368 |
+| acceptance_rows | 2369 |
+| acceptance_calls_journal | 20752 |
+| acceptance_rows_with_call_window | 2369 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 541, 'api5': 289, 'adapter-twins': 11}.
+COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-twins': 11}.
 
 ## 3. Инструменты
 
@@ -1749,9 +1749,9 @@ COM-маршрутов по сборкам: {'api7': 541, 'api5': 289, 'adapter-
 | `IAssemblyDocument.DismantleMode` | api7 | property | `prop Boolean DismantleMode` | 1 | Подтверждено | перечень интерфейса |
 | `IDynamicCrossSection.AddStep` | api7 | method | `DynamicCrossSectionStep AddStep(ksDynamicCrossSectionStepBuildingTypeE` | 1 | Подтверждено | перечень интерфейса |
 | `IDynamicCrossSectionStepParametersByOffsetPlane.OffsetPlane` | api7 | property | `prop Plane3DByOffset OffsetPlane` | 2 | Подтверждено | перечень интерфейса |
-| `IPlane3DByOffset.BasePlane` | api7 | property | `prop IModelObject BasePlane` | 3 | Подтверждено | перечень интерфейса |
+| `IPlane3DByOffset.BasePlane` | api7 | property | `prop IModelObject BasePlane` | 4 | Подтверждено | перечень интерфейса |
 | `IPlane3DByOffset.Offset` | api7 | property | `prop Double Offset` | 5 | Подтверждено | перечень интерфейса |
-| `IPlane3DByOffset.Direction` | api7 | property | `prop Boolean Direction` | 3 | Подтверждено | перечень интерфейса |
+| `IPlane3DByOffset.Direction` | api7 | property | `prop Boolean Direction` | 4 | Подтверждено | перечень интерфейса |
 | `IDynamicCrossSectionStepParametersByOffsetPlane.ReverseDirection` | api7 | method | `Boolean ReverseDirection()` | 1 | Подтверждено | перечень интерфейса |
 | `IDynamicCrossSectionsManager.DynamicCrossSection` | api7 | property | `prop DynamicCrossSection DynamicCrossSection` | 1 | Подтверждено | перечень интерфейса |
 | `IDynamicCrossSection.StepsCount` | api7 | property | `prop Int32 StepsCount` | 2 | Подтверждено | перечень интерфейса |
@@ -1821,7 +1821,7 @@ COM-маршрутов по сборкам: {'api7': 541, 'api5': 289, 'adapter-
 | `IDrawingObject.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
 | `IDrawingObject.LayerNumber` | api7 | property | `prop Int32 LayerNumber` | 2 | Подтверждено | перечень интерфейса |
 | `IPlane3D.Name` | api7 | property | `prop String Name` | 6 | Подтверждено | перечень интерфейса |
-| `IPlane3D.ModelObjectType` | api7 | property | `prop ksObj3dTypeEnum ModelObjectType` | 1 | Подтверждено | перечень интерфейса |
+| `IPlane3D.ModelObjectType` | api7 | property | `prop ksObj3dTypeEnum ModelObjectType` | 2 | Подтверждено | перечень интерфейса |
 | `IModelContainer.Booleans` | api7 | property | `prop Booleans Booleans` | 3 | Подтверждено | перечень интерфейса |
 | `IBoolean.BooleanType` | api7 | property | `prop ksBooleanType BooleanType` | 4 | Подтверждено | перечень интерфейса |
 | `IBoolean.SaveCopyModifyObjects` | api7 | property | `prop Boolean SaveCopyModifyObjects` | 2 | Подтверждено | перечень интерфейса |
@@ -1911,6 +1911,8 @@ COM-маршрутов по сборкам: {'api7': 541, 'api5': 289, 'adapter-
 | `ksDocument3D.SetActive` | api5 | method | `Boolean SetActive()` | 1 | Подтверждено | перечень интерфейса |
 | `KompasObject.ksRefreshActiveWindow` | api5 | method | `Int32 ksRefreshActiveWindow()` | 1 | Подтверждено | перечень интерфейса |
 | `KompasObject.ksGetSystemVersion` | api5 | method | `Int32 ksGetSystemVersion(Int32& iMajor, Int32& iMinor, Int32& iRelease` | 1 | Подтверждено | имя файла страницы |
+| `KompasObject.ksGetApplication7` | api5 | method | `Object ksGetApplication7()` | 2 | Подтверждено | перечень интерфейса |
+| `IApplication.get_ApplicationName` | api7 | method | `String get_ApplicationName(Boolean FullName)` | 1 | Подтверждено | перечень интерфейса |
 | `KompasObject.Quit` | api5 | method | `Void Quit()` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.SaveAs` | api5 | method | `Boolean SaveAs(String fileName)` | 2 | Подтверждено | перечень интерфейса |
 | `ksDocument2D.ksSaveDocument` | api5 | method | `Boolean ksSaveDocument(String fileName)` | 2 | Подтверждено | имя файла страницы |
@@ -1951,10 +1953,10 @@ COM-маршрутов по сборкам: {'api7': 541, 'api5': 289, 'adapter-
 | `IPoint3D.AssociationObject` | api7 | property | `prop IModelObject AssociationObject` | 1 | Подтверждено | перечень интерфейса |
 | `IPlanes3D.Add` | api7 | method | `IPlane3D Add(ksObj3dTypeEnum PlaneType)` | 2 | Подтверждено | перечень интерфейса |
 | `IPlane3D.Update` | api7 | method | `Boolean Update()` | 5 | Подтверждено | перечень интерфейса |
-| `IPlane3DByAngle.BasePlane` | api7 | property | `prop IModelObject BasePlane` | 2 | Подтверждено | перечень интерфейса |
+| `IPlane3DByAngle.BasePlane` | api7 | property | `prop IModelObject BasePlane` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3DByAngle.BaseLine` | api7 | property | `prop IModelObject BaseLine` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3DByAngle.Angle` | api7 | property | `prop Double Angle` | 3 | Подтверждено | перечень интерфейса |
-| `IPlane3DByAngle.Direction` | api7 | property | `prop Boolean Direction` | 2 | Подтверждено | перечень интерфейса |
+| `IPlane3DByAngle.Direction` | api7 | property | `prop Boolean Direction` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3D.Surface` | api7 | property | `prop MathSurface3D Surface` | 1 | Подтверждено | перечень интерфейса |
 | `IMathSurface3D.ParamUMin` | api7 | property | `prop Double ParamUMin` | 1 | Подтверждено | имя файла страницы |
 | `IMathSurface3D.ParamVMin` | api7 | property | `prop Double ParamVMin` | 1 | Подтверждено | имя файла страницы |
@@ -1968,7 +1970,6 @@ COM-маршрутов по сборкам: {'api7': 541, 'api5': 289, 'adapter-
 | `IAxis3DByConeface.Face` | api7 | property | `prop IModelObject Face` | 2 | Подтверждено | перечень интерфейса |
 | `IAxis3DByEdge.Edge` | api7 | property | `prop IModelObject Edge` | 2 | Подтверждено | перечень интерфейса |
 | `IAxis3D.MathCurve` | api7 | property | `prop MathCurve3D MathCurve` | 1 | Подтверждено | перечень интерфейса |
-| `KompasObject.ksGetApplication7` | api5 | method | `Object ksGetApplication7()` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.RebuildModel` | api7 | method | `Boolean RebuildModel(Boolean Redraw)` | 1 | Подтверждено | перечень интерфейса |
 | `IChamfer.Name` | api7 | property | `prop String Name` | 1 | Подтверждено | перечень интерфейса |
 | `IChamfer.BuildingType` | api7 | property | `prop ksChamferBuildingTypeEnum BuildingType` | 1 | Подтверждено | перечень интерфейса |

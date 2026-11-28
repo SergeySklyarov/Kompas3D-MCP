@@ -2326,3 +2326,20 @@ part, assembly, drawing`: перечисление схемы обещало к�
 штатного выхода и закрывает канал ПОСЛЕ него, поэтому на штатном конце кадр приходит целиком, а
 причина конца называется в журнале Worker (`by_command` / `channel_lost`) -
 `docs/decisions/host.md#client-shutdown`.
+
+## <a id="export-stl-binary-required"></a>Контракт `kompas_export_stl`: `binary` обязателен и умолчания не имеет (28.11.2026, наряд `DEBT_STL_BINARY_TEXT_0_17`)
+
+**Что решено.** Описание поля `binary` приведено к схеме: поле ОБЯЗАТЕЛЬНО, умолчания нет. У
+`Sch.Bool` в объявлении инструмента (`ToolCatalog.cs`) убран второй аргумент, поэтому схема больше
+не несёт `default: true` при поле, которое стоит в `required`. Список `required`, смысл `true`/
+`false` и поведение не менялись.
+
+**Почему.** Валидатор проверяет НАЛИЧИЕ поля и умолчаний не подставляет
+(`JsonSchemaValidator.ValidateObject`), поэтому `default` у обязательного поля описывает контракт,
+которого нет: клиент, прочитавший «Двоичный - по умолчанию», оставляет поле и получает
+`INVALID_ARGUMENT` до COM. Обратный вариант - сделать поле необязательным с умолчанием `true` -
+меняет контракт входа и отклонён.
+
+**Чем подтверждено.** `schemas/kompas_export_stl.json` переиздана `--emit-schemas`: изменены только
+`description` и снятый `default`, `required` тот же. Модульный тест
+`ToolCatalogTests.ExportStl_Binary_IsRequiredAndPromisesNoDefault`; `contract-diff.py` - 0 ломок.

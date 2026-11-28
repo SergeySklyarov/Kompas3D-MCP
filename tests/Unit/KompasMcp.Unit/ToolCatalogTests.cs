@@ -437,4 +437,22 @@ public class ToolCatalogTests
             """)!.AsObject();
         Assert.NotEmpty(JsonSchemaValidator.Validate(schema, payload));
     }
+
+    /// <summary>INVARIANT: a field the schema puts in <c>required</c> is described as mandatory and carries no
+    /// default — the validator checks presence and never applies a default, so a required field that
+    /// advertises one lies about the contract.</summary>
+    /// <remarks>MEASURED: <c>binary</c> was demanded by <c>kompas_export_stl</c> while its description said
+    /// «Двоичный — по умолчанию» and its schema carried <c>default: true</c>; a call without the field died
+    /// INVALID_ARGUMENT before COM. History: docs/decisions/contracts.md#export-stl-binary-required</remarks>
+    [Fact]
+    public void ExportStl_Binary_IsRequiredAndPromisesNoDefault()
+    {
+        var schema = Tool("kompas_export_stl").InputSchema;
+        var required = ((JsonArray)schema["required"]!).Select(n => n!.GetValue<string>()).ToArray();
+        Assert.Contains("binary", required);
+
+        var field = (JsonObject)((JsonObject)schema["properties"]!)["binary"]!;
+        Assert.False(field.ContainsKey("default"));
+        Assert.DoesNotContain("по умолчанию", field["description"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
 }

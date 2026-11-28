@@ -59991,11 +59991,10 @@ def specification_checks(client, rep, app_id, workdir):
             f"код={create_code},{write_context_code} row_ref={row_ref} строка={created_row} "
             f"уровень={(created.get('verification') or {}).get('level')} непрошедшие={failed_checks}")
 
-    # Читатель спецификации обязан показать строку сам, а не повторить ответ создания. Блок колонок у
-    # прочитанной строки МОДЕЛИ обязан быть заполнен тем же читателем, что у ответов создания/правки: null
-    # читается клиентом как «колонок у объекта нет», хотя колонки есть (дефект приёмки 0.15.0, строка
-    # R1.spec_model_rows). Признак «Зона» у строки модели обязан называть её НЕпишущейся.
-    # История: docs/decisions/bom.md#spec-model-columns
+    # INVARIANT: the model reader publishes the column block the create/edit answers publish, from the same
+    # reader. A null block reads to the client as «the object has no columns», which is untrue here, and the
+    # «Зона» of a model row must be named unwritable.
+    # History: docs/decisions/bom.md#spec-model-columns
     read_answer, read_code = specification_of(write_model)
     read_matched = row_matches(read_answer, requested["marking"], requested["name"], requested["quantity"])
     read_row = read_matched[0] if len(read_matched) == 1 else {}
@@ -61442,7 +61441,6 @@ def specification_checks(client, rep, app_id, workdir):
     model_added = result(model_add_env)
     model_added_row = model_added.get("row") or {}
     model_flag = model_added_row.get("column_editable") or {}
-    model_rows_before_edit = rows(specification_of(model_columns)[0]) if model_columns else []
     rep.add("SPEC-09.model_editable_flag",
             "у строки МОДЕЛИ тот же признак публикуется, и зона названа НЕпишущейся: замер показал, что "
             "ksSetSpcObjectColumnText(zone) отвечает 1 и не пишет ничего",
@@ -61464,6 +61462,10 @@ def specification_checks(client, rep, app_id, workdir):
             f"код={model_format_code} непрошедшие="
             f"{[check.get('name') for check in model_format_checks if not check.get('passed')]}")
     model_zone_revision = context_of(model_columns)[0].get("revision")
+    # MEASURED: the snapshot is taken right before the refusal, not before the Format edit that stands
+    # between them: that edit writes «Ф7» into the row's columns, so an older snapshot would call its
+    # effect a trace of the refused write and fail a correct refusal.
+    model_rows_before_edit = rows(specification_of(model_columns)[0]) if model_columns else []
     model_zone_result, model_zone_code, model_zone_env = spw_edit_row(
         model_columns, model_ref, model_zone_revision,
         extra_columns=[{"type": "zone", "value": "Z7"}]) if model_ref else (None, "no_ref", {})
@@ -61484,8 +61486,8 @@ def specification_checks(client, rep, app_id, workdir):
         {"document_id": model_columns, "expected_revision": model_save_state.get("revision")}) \
         if model_columns else ({}, "no_document")
     close(model_columns)
-    # Переживание колонки показывается ОТВЕТОМ правки: он перечитывает колонки строки ОБЕИМИ дорогами и
-    # публикует их, а строка берётся из ПЕРЕОТКРЫТОГО файла - там и видно, что записалось.
+    # INVARIANT: surviving is shown by the EDIT ANSWER - it re-reads the row's columns by both routes and
+    # publishes them - and the row comes from the REOPENED file: that is where the written value shows.
     model_reopened_env, _ = call("kompas_open_document",
                                  {"application_id": app_id, "path": model_path, "access": "edit"})
     model_reopened = doc_id(model_reopened_env)

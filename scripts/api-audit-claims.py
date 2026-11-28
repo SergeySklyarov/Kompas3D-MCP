@@ -386,6 +386,11 @@ def collect(report_path, matrix_path=MATRIX, profiles_dir=PROFILES_DIR):
         "date": stamp(),
         "source": os.path.relpath(report_path, os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))).replace("\\", "/"),
+        # INVARIANT: the audit names the KOMPAS its evidence was taken on, so the run's own identity
+        # travels with the claims. `None` stays None: the field is then reported as not measured.
+        "acceptance_context": {key: (report.get("context") or {}).get(key) for key in
+                               ("kompas_version", "kompas_version_source", "source_commit",
+                                "source_tree_dirty", "started_utc")},
         "acceptance_rows": len(report.get("rows") or []),
         "acceptance_calls_journal": len(calls),
         "acceptance_rows_with_call_window": sum(1 for row in (report.get("rows") or [])

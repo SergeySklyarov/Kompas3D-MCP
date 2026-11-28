@@ -69,13 +69,37 @@ def file_sha256(path):
         return None
 
 
+def output_text(done, what):
+    """Stdout of a finished child as text, or a refusal when it is None.
+
+    INVARIANT: `""` means "the child answered with nothing", so a failed read must never return it.
+    MEASURED: under a cp1252 console a Cyrillic line killed the reader thread and `stdout` came back
+    None, while the caller read the empty result as a fact about the machine.
+    History: docs/decisions/kompas-v25.md#probes-and-matrix
+    """
+    if done.stdout is None:
+        raise SystemExit(f"{what}: вывод не прочитан (stdout=None)")
+    return done.stdout
+
+
 def git_output(*args):
+    """Stdout of `git` as text, or a refusal.
+
+    INVARIANT: `tree_dirty()` reads `""` as a clean tree, so a git call that could not be read must
+    refuse instead of returning it: "git did not answer" is not "the tree is clean".
+    History: docs/decisions/kompas-v25.md#probes-and-matrix
+    """
+    what = "git " + " ".join(args)
     try:
         done = subprocess.run(["git"] + list(args), cwd=ROOT, capture_output=True, text=True,
-                              timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
+                              encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SystemExit(f"{what} не запустился: {error}") from error
+    if done.returncode != 0:
+        detail = (done.stderr or "").strip().splitlines()
+        raise SystemExit(f"{what} завершился с кодом {done.returncode}"
+                         + (f": {detail[0][:200]}" if detail else ""))
+    return output_text(done, what).strip()
 
 
 def source_commit():
@@ -83,6 +107,7 @@ def source_commit():
 
 
 def tree_dirty():
+    """True when the tree has changes; unreadable git output refuses instead of answering False."""
     return bool(git_output("status", "--porcelain"))
 
 

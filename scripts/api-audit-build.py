@@ -23,12 +23,14 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kompas_install  # noqa: E402
 from api_audit_common import (CATALOG, MATRIX, PROFILES_DIR, ROOT, SCHEMAS_DIR, build_identity,  # noqa: E402
-                              file_sha256, load_json, route_tool_names, save_json, stamp)
+                              file_sha256, git_output, load_json, output_text,
+                              route_tool_names, save_json, stamp)
 
 JSON_OUT = os.path.join(ROOT, "docs", "API_COMPLIANCE.json")
 MD_OUT = os.path.join(ROOT, "docs", "API_COMPLIANCE.md")
@@ -313,6 +315,35 @@ def completeness(evidence, matrix, catalog, claims, wire):
     }
 
 
+def target_block(run_version, installed_version):
+    """The audited installation as fields: each one MEASURED, or named as not measured.
+
+    INVARIANT: a literal here certifies a build the audit was never taken on, and the product serves
+    two KOMPAS versions side by side. The installed build and the acceptance run's version are the
+    only facts; a missing measurement is named, never replaced by a plausible number.
+    History: docs/decisions/kompas-v25.md#probes-and-matrix
+    """
+    build = installed_version or None
+    version = run_version or None
+    major = (build or version or "").split(".")[0]
+    return {
+        "product": f"КОМПАС-3D v{major}" if major else "не измерена",
+        "build": build or "не измерена",
+        "build_source": "версия файла зарегистрированной установки" if build
+                        else "не измерена: зарегистрированная установка не прочитана",
+        "version": version or "не измерена",
+        "version_source": "поле `kompas_version` отчёта приёмки" if version
+                          else "не измерена: отчёт приёмки версии не несёт",
+    }
+
+
+def measure_target(claims):
+    """`target_block` fed by the two measurements: the acceptance run and the registered install."""
+    exe = kompas_install.registered_exe()
+    installed = kompas_install.version_string(kompas_install.file_version(exe) if exe else None)
+    return target_block((claims.get("acceptance_context") or {}).get("kompas_version"), installed)
+
+
 def repo_relative(path):
     """Путь от корня репозитория, а не от личного каталога разработчика.
 
@@ -350,8 +381,7 @@ def build(evidence_dir):
             "audit": "соответствие MCP официальной документации КОМПАС",
             "date": stamp(),
             "target": {
-                "product": "КОМПАС-3D v24",
-                "build": "24.0.0.2799",
+                **measure_target(claims),
                 "install_root": kompas_install.install_root(),
                 "install_root_source": kompas_install.install_source(),
                 "kompas_exe_sha256": file_sha256(KOMPAS_EXE),
@@ -361,6 +391,9 @@ def build(evidence_dir):
             "documentation_source": {
                 "url": docs.get("help_root"),
                 "version": "24",
+                # The help section is not the product: the help is v24 while the audit may run on v25.
+                "version_note": "раздел справки KOMPAS_SDK/24, а не версия установленного продукта; "
+                                "версия продукта - в `meta.target`",
                 "retrieved": datetime.datetime.now().astimezone().date().isoformat(),
                 "pages_read": docs.get("interfaces_checked"),
                 "routes_checked": docs.get("routes_checked"),
@@ -458,8 +491,12 @@ def build(evidence_dir):
 def render(document):
     meta = document["meta"]
     completeness_ = meta["completeness"]
+    target = meta["target"]
+    title = ("# Соответствие MCP официальной документации КОМПАС-3D, аудит на сборке "
+             + target["build"]) if target["build"] != "не измерена" else \
+        "# Соответствие MCP официальной документации КОМПАС-3D: версия установки не измерена"
     lines = [
-        "# Соответствие MCP официальной документации КОМПАС-3D v24",
+        title,
         "",
         f"Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. "
         f"Вручную не правится: правится источник, потом перегенерируется.",
@@ -468,8 +505,10 @@ def render(document):
         "",
         "## 1. Что измерено",
         "",
-        f"- Целевая версия: {meta['target']['product']}, сборка {meta['target']['build']}, "
-        f"`KOMPAS.Exe` sha256 `{meta['target']['kompas_exe_sha256']}`.",
+        f"- Целевая версия: {target['product']}, сборка {target['build']} "
+        f"({target['build_source']}); версия из отчёта приёмки: {target['version']} "
+        f"({target['version_source']}); "
+        f"`KOMPAS.Exe` sha256 `{target['kompas_exe_sha256']}`.",
         f"- Документация: {meta['documentation_source']['url']}, прочитано по проводу; "
         f"интерфейсов {meta['documentation_source']['pages_read']}, маршрутов "
         f"{meta['documentation_source']['routes_checked']}.",
@@ -602,6 +641,26 @@ def self_test():
           documentation_verdict([{"documentation": "Подтверждено"}])["status"] == "Подтверждено"
           and documentation_verdict([{"documentation": "не проверено"}])["status"] == "Не подтверждено"
           and documentation_verdict([])["status"] == "Не подтверждено")
+    # Обе половины одного правила: незанятый вывод - отказ, а не пустая строка, которую читают как
+    # «git ничего не сказал» (и тогда грязное дерево называется чистым). Вторая половина - живой git.
+    try:
+        output_text(subprocess.CompletedProcess(["git", "status"], 0, None, None), "git status")
+        check("непрочитанный stdout - отказ, а не пустая строка", False)
+    except SystemExit:
+        check("непрочитанный stdout - отказ, а не пустая строка", True)
+    try:
+        git_output("rev-parse", "--verify", "no-such-ref-of-the-self-test")
+        check("git с ненулевым кодом - отказ, а не пустой ответ", False)
+    except SystemExit:
+        check("git с ненулевым кодом - отказ, а не пустой ответ", True)
+    missing = target_block(None, None)
+    check("версия не измерена - поле названо не измеренным",
+          (missing["product"], missing["build"], missing["version"])
+          == ("не измерена", "не измерена", "не измерена"), str(missing))
+    measured = target_block("24.0.7.0", "24.0.7.2919")
+    check("измеренная версия и сборка названы измеренными",
+          (measured["product"], measured["build"], measured["version"])
+          == ("КОМПАС-3D v24", "24.0.7.2919", "24.0.7.0"), str(measured))
     # Обе половины сторожа свежести на ОДНОЙ паре: состаренная копия входа обязана быть отвергнута,
     # омоложенная - пропущена. Сторож, проходящий только положительную половину, не отличает
     # «измерение свежо» от «сторож ничего не сравнивает».

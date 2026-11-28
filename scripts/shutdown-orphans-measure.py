@@ -50,8 +50,10 @@ def kompas_pids():
     as 'no processes' — the incident that hid three orphans on 12.10.2026."""
     out = subprocess.run(
         ["tasklist", "/FI", "IMAGENAME eq KOMPAS.exe", "/FO", "CSV", "/NH"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
     ).stdout
+    if out is None:
+        raise SystemExit("tasklist: вывод не прочитан (stdout=None) - «процессов нет» не читается")
     pids = set()
     for line in out.splitlines():
         parts = [p.strip('"') for p in line.split('","')]

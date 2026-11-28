@@ -281,8 +281,11 @@ def kompas_pids():
     """pid запущенных экземпляров КОМПАС (tasklist, без обращения к COM)."""
     try:
         out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq KOMPAS.exe", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True, timeout=30).stdout
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=30).stdout
     except Exception:
+        return []
+    if out is None:
         return []
     pids = []
     for line in out.splitlines():

@@ -673,7 +673,7 @@ def pack_mcpb(files, manifest_text, name, workdir):
     done = subprocess.run([npx, "--yes", "@anthropic-ai/mcpb", "validate", manifest_path],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=600)
-    problem = mcpb_validation_problem(done.returncode, done.stdout + done.stderr)
+    problem = mcpb_validation_problem(done.returncode, (done.stdout or "") + (done.stderr or ""))
     if problem:
         return None, [problem]
     bundle = os.path.join(workdir, name)
@@ -682,7 +682,7 @@ def pack_mcpb(files, manifest_text, name, workdir):
                           timeout=600)
     if done.returncode != 0 or not os.path.isfile(bundle):
         return None, [f"{MCPB_MANIFEST_REL}: mcpb pack не собрал {name}: "
-                      f"{' '.join((done.stdout + done.stderr).split())[:400]}"]
+                      f"{' '.join(((done.stdout or '') + (done.stderr or '')).split())[:400]}"]
     return bundle, []
 
 

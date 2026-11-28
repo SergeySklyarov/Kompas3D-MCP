@@ -1485,12 +1485,14 @@ def close_foreign_processes(own_pids, when, log=print, only_pids=None):
         log(f"  Посторонний процесс: {entry['image']} pid={pid} "
             f"родитель={entry['parent_image']}({entry['parent_pid']}) - завершается")
         started_at = time.time()
-        subprocess.run(["taskkill", "/PID", str(pid), "/T"], capture_output=True, text=True)
+        subprocess.run(["taskkill", "/PID", str(pid), "/T"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
         entry["graceful_sent"] = True
         if wait_pid_gone(pid, PREFLIGHT_GRACE_S):
             entry["closed"] = True
         else:
-            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
             entry["forced"] = True
             entry["closed"] = wait_pid_gone(pid, PREFLIGHT_FORCE_S)
         entry["waited_s"] = round(time.time() - started_at, 2)
@@ -1648,7 +1650,7 @@ def default_git_runner(args, cwd):
     """Run `git <args>` in `cwd`; a missing git or a timeout is a failed call, not an exception."""
     try:
         return subprocess.run(["git"] + list(args), cwd=cwd, capture_output=True, text=True,
-                              timeout=120)
+                              encoding="utf-8", errors="replace", timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
         return subprocess.CompletedProcess(["git"] + list(args), 127, "", str(exc))
 
@@ -1682,7 +1684,7 @@ def referenced_run_names(names, root, rel_runs, git_runner=None):
         return None, reason[0] if reason else f"git grep вернул {done.returncode}"
     if done.returncode == 1:
         return set(), "ссылок на каталоги прогонов нет"
-    files = [line.strip() for line in done.stdout.splitlines() if line.strip()]
+    files = [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
     found = set()
     for rel in files:
         try:
@@ -1784,14 +1786,25 @@ def git_state(root):
     ответит `serverInfo`, а журналы Хоста обязаны лежать уже внутри этого каталога. Штамп собранного
     бинаря (`<Version>+<коммит>`) читается позже и кладётся рядом в `run.json`: расхождение между
     ними и есть признак сборки не из этого дерева.
+
+    INVARIANT: нечитаемый `git status` - отказ, а не «дерево чистое»: прогон на грязном дереве
+    зачётным не считается, и тихая ошибка чтения выдала бы его за чистый.
+    History: docs/decisions/kompas-v25.md#probes-and-matrix
     """
     def run(*args):
+        what = "git " + " ".join(args)
         try:
-            done = subprocess.run(["git"] + list(args), cwd=root, capture_output=True,
-                                  text=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            return ""
-        return done.stdout.strip() if done.returncode == 0 else ""
+            done = subprocess.run(["git"] + list(args), cwd=root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=30)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise SystemExit(f"{what} не запустился: {error}") from error
+        if done.returncode != 0:
+            detail = (done.stderr or "").strip().splitlines()
+            raise SystemExit(f"{what} завершился с кодом {done.returncode}"
+                             + (f": {detail[0][:200]}" if detail else ""))
+        if done.stdout is None:
+            raise SystemExit(f"{what}: вывод не прочитан (stdout=None)")
+        return done.stdout.strip()
 
     return (run("rev-parse", "--short", "HEAD") or "nocommit"), bool(run("status", "--porcelain"))
 
@@ -1911,6 +1924,16 @@ def instrument_self_test():
                                        referenced=set(), log=lambda *_: None)
         check("текущий прогон защищён от уборки", record["kept_current"] == [current],
               str(record["kept_current"]))
+
+    # Дерево, о котором git не отвечает, - отказ, а не «чистое»: иначе прогон на грязном дереве
+    # засчитывается. Каталог вне репозитория - живой git с ненулевым кодом; вторая половина правила
+    # (stdout=None) проверена на самопроверке аудита, где этот отказ заведён.
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            git_state(tmp)
+            check("нечитаемое состояние дерева - отказ, а не «чистое»", False, str(git_state(tmp)))
+        except SystemExit:
+            check("нечитаемое состояние дерева - отказ, а не «чистое»", True)
 
     with tempfile.TemporaryDirectory() as tmp:
         runs_root = os.path.join(tmp, "runs")
@@ -12843,7 +12866,8 @@ def visible_route_checks(client, rep, workdir):
         # Видимый экземпляр снимается по PID: kompas_disconnect завершил бы ВЕСЬ сеанс группы.
     finally:
         if pid:
-            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
             time.sleep(2.0)
 
 
@@ -15492,7 +15516,8 @@ def client_bugs_20261107_checks(client, rep, app_id, workdir, process_id=None):
         pid = process_id
         killed_ok = False
         if pid:
-            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
             for _ in range(30):
                 if wait_pid_gone(pid, 0.2):
                     killed_ok = True
@@ -15702,7 +15727,8 @@ def disconnect_checks(client, rep, app_id, workdir, process_id=None):
 
     def process_alive(pid):
         done = _subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"],
-                               capture_output=True, text=True, timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=30)
         return str(pid) in (done.stdout or "")
 
     # ── DC.00: постановка на СВОЁМ экземпляре ─────────────────────────────────────────────────
@@ -15779,7 +15805,8 @@ def disconnect_checks(client, rep, app_id, workdir, process_id=None):
         second_pid = result(env_s).get("process_id")
         if second_pid:
             _subprocess.run(["taskkill", "/PID", str(second_pid), "/F"],
-                            capture_output=True, text=True, timeout=60)
+                            capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", timeout=60)
             for _ in range(25):
                 if not process_alive(second_pid):
                     break
@@ -15920,7 +15947,8 @@ def disconnect_checks(client, rep, app_id, workdir, process_id=None):
     killed = None
     if isinstance(process_id, int) and process_id > 0:
         done = _subprocess.run(["taskkill", "/PID", str(process_id), "/F"],
-                               capture_output=True, text=True, timeout=60)
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=60)
         for _ in range(25):
             if not process_alive(process_id):
                 break
@@ -21855,7 +21883,8 @@ def main():
         junction_code, junction_msg = None, "точка соединения не создана"
         try:
             made = subprocess.run(["cmd", "/c", "mklink", "/J", junction, outside_dir],
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace")
             if made.returncode == 0 and os.path.isdir(junction):
                 junction_code, junction_msg, _jdet = path_refusal(
                     os.path.join(junction, "proof-junction.step"))
@@ -47490,10 +47519,15 @@ def kompas_processes():
     processes we started, and the whole question is about the ones we did not.
     """
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq KOMPAS.exe", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True, timeout=60).stdout
+        done = subprocess.run(["tasklist", "/FI", "IMAGENAME eq KOMPAS.exe", "/FO", "CSV", "/NH"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=60)
     except (OSError, subprocess.SubprocessError):
         return []
+    # Непрочитанный вывод - та же неизвестность, что и отказ запуска: не «процессов нет».
+    if done.stdout is None:
+        return []
+    out = done.stdout
     procs = []
     for line in out.splitlines():
         parts = [p.strip().strip('"') for p in line.split('","')]
@@ -53941,8 +53975,8 @@ def shutdown_checks(host, config, workdir, rep):
         """PIDs по имени образа, прочитанные у ОС. Пустой вывод НЕ читается как «процессов нет»:
         12.10.2026 именно так были пропущены три осиротевших процесса."""
         done = _subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + image, "/FO", "CSV", "/NH"],
-                               capture_output=True, text=True)
-        if done.returncode != 0:
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if done.returncode != 0 or done.stdout is None:
             return None
         found = set()
         for line in done.stdout.splitlines():
@@ -53971,7 +54005,8 @@ def shutdown_checks(host, config, workdir, rep):
 
     def force_stop(pid):
         if pid and alive(pid):
-            _subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+            _subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
 
     def open_host(tag):
         isolated = isolate_config(config, workdir, "sd-" + tag)
@@ -54521,7 +54556,8 @@ def shutdown_checks(host, config, workdir, rep):
                         "FAIL", problem)
             else:
                 _subprocess.run(["taskkill", "/PID", str(probe.p.pid), "/T", "/F"],
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, encoding="utf-8",
+                                errors="replace")
                 gone = wait_gone(pid, 45)
                 rep.add("SD.10",
                         "sd10: снятие дерева процессов Хоста (taskkill /T /F) - собственный KOMPAS "
@@ -59087,11 +59123,13 @@ def bom_checks(client, rep, app_id, workdir):
     if not built:
         build = subprocess.run(["dotnet", "build", os.path.join(ROOT, "scripts", "probes", "bom",
                                                                "BomProbe.csproj"), "-c", "Release"],
-                               cwd=ROOT, capture_output=True, text=True, timeout=900)
+                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=900)
         built = build.returncode == 0 and os.path.isfile(probe)
         build_note = "сборка прибора код " + str(build.returncode)
     probe_report = os.path.join(workdir, "bom-probe-build.json")
-    run = subprocess.run([probe, probe_report], cwd=ROOT, capture_output=True, text=True, timeout=1800) \
+    run = subprocess.run([probe, probe_report], cwd=ROOT, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=1800) \
         if built else None
     counts = {}
     probe_reads = []
@@ -63122,7 +63160,8 @@ def sheet_metal_checks(client, rep, app_id, workdir):
         # group still owns it. A leftover KOMPAS would leave a window nobody watches.
         vis_pid = ((env_v or {}).get("result") or {}).get("process_id")
         if vis_pid:
-            subprocess.run(["taskkill", "/PID", str(vis_pid), "/F"], capture_output=True, text=True)
+            subprocess.run(["taskkill", "/PID", str(vis_pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
             time.sleep(2.0)
 
     flat_dxf_rows()
@@ -65316,7 +65355,7 @@ def diag_checks(client, rep, app_id, workdir, process_id=None):
     cli_target = os.path.join(workdir, "diag-cli-" + canary + ".zip")
     done = _subprocess.run(
         [client.host_exe, "--config", client.config, "--diagnostic-package", cli_target],
-        capture_output=True, text=True, timeout=300)
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     cli_files = diag_zip_files(cli_target) if os.path.exists(cli_target) else {}
     cli_manifest = (_json.loads(cli_files["manifest.json"].decode("utf-8"))
                     if "manifest.json" in cli_files else {})
@@ -65350,7 +65389,8 @@ def diag_checks(client, rep, app_id, workdir, process_id=None):
     worker_pid = health_result.get("worker_pid") or (health_result.get("this_host") or {}).get("worker_pid")
     killed = False
     if worker_pid:
-        _subprocess.run(["taskkill", "/PID", str(worker_pid), "/F"], capture_output=True, text=True)
+        _subprocess.run(["taskkill", "/PID", str(worker_pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
         killed = True
     dead_target = os.path.join(workdir, "diag-dead-" + canary + ".zip")
     env_dead, code_dead = call("kompas_diagnostic_package", {"output_path": dead_target})
@@ -65408,7 +65448,8 @@ def diag_checks(client, rep, app_id, workdir, process_id=None):
     # ── key exit codes: 64 - argument, 73 - write refused, the file is not overwritten ──
     def key_run(*arguments):
         return _subprocess.run([client.host_exe, "--config", client.config] + list(arguments),
-                               capture_output=True, text=True, timeout=300)
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=300)
 
     def bytes_of(path):
         with open(path, "rb") as fh:
@@ -65883,7 +65924,8 @@ def events_checks(client, rep, app_id, workdir):
     app2 = None
     if workers:
         for pid in workers:
-            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
         time.sleep(6.0)
         _old_ctx, old_err = ev_context(client, reopened or doc)
         # The documented path after a dead Worker is a NEW session, not an attach to the one that died: the

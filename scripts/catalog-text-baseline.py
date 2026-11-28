@@ -199,8 +199,9 @@ def read_wire(host):
 
 
 def default_out_dir():
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
-                            text=True).stdout.strip() or "unknown"
+    done = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+    commit = (done.stdout or "").strip() or "unknown"
     day = datetime.date.today().strftime("%Y%m%d")
     return os.path.join(ROOT, "docs", "acceptance", "evidence", f"{day}-catalog-text-{commit}")
 

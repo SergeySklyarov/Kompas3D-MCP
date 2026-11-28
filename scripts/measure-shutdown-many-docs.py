@@ -66,9 +66,9 @@ def argument(name, default=None):
 def kompas_pids():
     """PIDs of KOMPAS.exe read from the OS. An empty answer is NOT read as 'no processes'."""
     done = subprocess.run(["tasklist", "/FI", "IMAGENAME eq KOMPAS.exe", "/FO", "CSV", "/NH"],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     found = set()
-    if done.returncode != 0:
+    if done.returncode != 0 or done.stdout is None:
         return None
     for line in done.stdout.splitlines():
         parts = [p.strip('"') for p in line.split('","')]
@@ -90,8 +90,8 @@ def result(env):
 
 def pids_of(image):
     done = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + image, "/FO", "CSV", "/NH"],
-                          capture_output=True, text=True)
-    if done.returncode != 0:
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if done.returncode != 0 or done.stdout is None:
         return None
     found = set()
     for line in done.stdout.splitlines():

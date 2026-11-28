@@ -115,9 +115,12 @@ def run_scan(assembly, resolve_dir=None):
     args = [SCAN, assembly, "--dump-members"]
     if resolve_dir:
         args += ["--resolve", resolve_dir]
-    done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=600)
+    done = subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=600)
     if done.returncode != 0:
-        raise SystemExit(f"InteropScan отказал на {assembly}: {done.stderr[:400]}")
+        raise SystemExit(f"InteropScan отказал на {assembly}: {(done.stderr or '')[:400]}")
+    if done.stdout is None:
+        raise SystemExit(f"InteropScan не отдал вывод на {assembly}: stdout=None")
     return done.stdout.splitlines()
 
 

@@ -37,9 +37,9 @@ def kompas_visible_pids():
     out = subprocess.run(
         ["powershell", "-NoProfile", "-Command",
          "Get-Process KOMPAS -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id);$($_.MainWindowHandle)\" }"],
-        capture_output=True, text=True, timeout=60)
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     pids = []
-    for line in out.stdout.splitlines():
+    for line in (out.stdout or "").splitlines():
         line = line.strip()
         if not line or ";" not in line:
             continue

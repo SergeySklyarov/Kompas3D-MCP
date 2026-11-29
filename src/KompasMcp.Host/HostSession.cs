@@ -177,7 +177,8 @@ public sealed class HostSession : IAsyncDisposable
             // History: docs/decisions/host.md#capabilities-catalog
             return string.Equals(tool.Name, CapabilitiesTool, StringComparison.Ordinal)
                 ? WithCapabilitiesCatalog(answer, _options)
-                : WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(WithApplicationBlock(answer))));
+                : WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(WithApplicationBlock(
+                    WithHostTimeouts(answer, _worker?.TimedOutCount ?? 0)))));
         }
 
         if (!_ownership.IsOwner)
@@ -632,6 +633,9 @@ public sealed class HostSession : IAsyncDisposable
 
     /// <summary>Durable state of one operation. Reads the journal and the Host's phase only: no COM, no
     /// Worker wait, so it answers while the CAD lane is busy.</summary>
+    /// <remarks>INVARIANT: a <c>request_id</c> answers a READ that outlived its caller's budget, from the
+    /// answer the Host kept in memory; it sends no CAD command either, so it works exactly when the read
+    /// is still computing. History: docs/decisions/host.md#late-answer</remarks>
     private ResultEnvelope<JsonNode?> OperationStatusAnswer(JsonObject arguments)
     {
         var invoker = _invoker;
@@ -640,11 +644,82 @@ public sealed class HostSession : IAsyncDisposable
             return NoJournal();
         }
 
+        var requestId = JsonScalars.ReadString(arguments["request_id"]);
+        if (requestId is { Length: > 0 })
+        {
+            return RetainedAnswerAnswer(invoker, requestId);
+        }
+
         var operationId = JsonScalars.ReadString(arguments["operation_id"]) ?? string.Empty;
+        if (operationId.Length == 0)
+        {
+            return Refusal(
+                ErrorCodes.InvalidArgument,
+                "kompas_operation_status требует operation_id либо request_id: у мутации id операции, "
+                + "у читающей операции с удержанным ответом — request_id из details отказа OUTCOME_UNKNOWN.",
+                RetryPolicy.Never,
+                new JsonObject { ["field"] = "operation_id" },
+                remedy: "Возьмите operation_id из ответа, который выдал операцию, либо request_id из "
+                    + "details отказа по таймауту.");
+        }
+
         var payload = invoker.OperationStatusPayload(operationId);
         return payload is null
             ? OperationNotFound(operationId)
             : Succeeded(payload, caveats: new[] { "server_state_only", "no_effect_on_model" });
+    }
+
+    /// <summary>The kept answer of one read, with its state and how fresh it is.</summary>
+    private ResultEnvelope<JsonNode?> RetainedAnswerAnswer(ToolInvoker invoker, string requestId)
+    {
+        var payload = invoker.RetainedAnswerPayload(requestId);
+        if (payload is null)
+        {
+            return new ResultEnvelope<JsonNode?>
+            {
+                Status = OperationStatus.Failed,
+                Verification = new VerificationDto(VerificationLevel.None, Array.Empty<NamedCheck>(), new[] { "no_effect_on_model" }),
+                Error = new ErrorDto(
+                    ErrorCodes.OperationNotFound,
+                    $"Удержанного ответа с request_id {requestId} нет: срок удержания истёк, либо Worker или "
+                    + "Хост перезапускался — удержание живёт только в памяти Хоста.",
+                    RetryPolicy.Never,
+                    null,
+                    false,
+                    new JsonObject
+                    {
+                        ["request_id"] = requestId,
+                        ["reason"] = "retained_answer_expired_or_lost",
+                        ["retention"] = new JsonObject
+                        {
+                            ["limit"] = RetainedAnswers.DefaultLimit,
+                            ["ttl_s"] = (int)RetainedAnswers.DefaultLifetime.TotalSeconds,
+                            ["survives_restart"] = false,
+                        },
+                    }),
+                Warnings = new List<string>(),
+            };
+        }
+
+        var warnings = new List<string>();
+        var status = JsonScalars.ReadString(payload["status"]);
+        if (status == "running")
+        {
+            warnings.Add("Ответ ещё считается в Worker: повторите kompas_operation_status с этим request_id.");
+        }
+        else if (status == "lost")
+        {
+            warnings.Add("Ответ не будет посчитан: " + (JsonScalars.ReadString(payload["lost_reason"]) ?? "канал к Worker оборвался"));
+        }
+
+        if (payload["stale"] is JsonValue staleValue && staleValue.TryGetValue<bool>(out var stale) && stale)
+        {
+            warnings.Add("Ответ помечен устаревшим (stale: документ изменился после того, как ответ посчитан) — "
+                + (JsonScalars.ReadString(payload["revision_check_reason"]) ?? "ревизии разошлись"));
+        }
+
+        return Succeeded(payload, warnings: warnings.Count == 0 ? null : warnings,
+            caveats: new[] { "server_state_only", "no_effect_on_model" });
     }
 
     private ResultEnvelope<JsonNode?> OperationCancelAnswer(JsonObject arguments)
@@ -1700,6 +1775,27 @@ public sealed class HostSession : IAsyncDisposable
                 + "Ноль здесь означал бы «записей нет» — другое утверждение.";
         }
 
+        return envelope with { Result = node };
+    }
+
+    /// <summary>Publishes the HOST's timeout count as <c>timed_out</c>; the Worker's keeps its own name.</summary>
+    /// <remarks>INVARIANT: <c>timed_out</c> counts the budgets THIS Host applied, because that is what a caller
+    /// saw; the Worker's counter (its own expired budgets) answers a different question and read zero exactly
+    /// after a client timeout, which was measured as a false "no timeout happened".
+    /// History: docs/decisions/host.md#late-answer</remarks>
+    internal static ResultEnvelope<JsonNode?> WithHostTimeouts(ResultEnvelope<JsonNode?> envelope, int hostTimedOut)
+    {
+        if (envelope.Result is not JsonObject result)
+        {
+            return envelope;
+        }
+
+        var node = (JsonObject)result.DeepClone();
+        node["worker_timed_out"] = node["timed_out"]?.DeepClone();
+        node["timed_out"] = hostTimedOut;
+        node["timed_out_scope"] =
+            "клиентские бюджеты (timeout_ms), после которых Хост перестал ждать ответ: считает Хост, "
+            + "Worker о таком таймауте не знает; worker_timed_out - собственные истёкшие бюджеты Worker";
         return envelope with { Result = node };
     }
 

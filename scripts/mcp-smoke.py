@@ -7784,6 +7784,66 @@ def interference_checks(client, rep, app_id, workdir):
             f"revision {before_ctx.get('revision')} → {after_ctx.get('revision')}, "
             f"dirty {before_ctx.get('dirty')} → {after_ctx.get('dirty')}")
 
+    # ========= INT.14: ОТЛОЖЕННЫЙ ОТВЕТ ЧИТАЮЩЕЙ ОПЕРАЦИИ =========
+    # ЧТО ЭМУЛИРУЕТСЯ: долгое ядро. Бюджет клиента - 1 мс, поэтому Хост заведомо не успевает, а
+    # ответ приходит позже бюджета и удерживается. Настоящий 175-секундный Calculate на паре
+    # «шасси ↔ NSP» здесь НЕ оплачивается: проверяется ДОСТАВКА посчитанного ответа, а цена ядра
+    # измерена отдельно (docs/decisions/assembly.md#gap-cost).
+    health_before = result(call("kompas_health", {"detail": "minimal"})[0])
+    timed_out_before = health_before.get("timed_out")
+    gap_env, gap_code = call("kompas_measure_gap",
+                             {"document_id": asm, "object1": {"component_ref": ref_a},
+                              "object2": {"component_ref": ref_b}, "timeout_ms": 1},
+                             timeout=120)
+    gap_err = (gap_env or {}).get("error") or {}
+    gap_details = gap_err.get("details") or {}
+    request_id = gap_details.get("request_id")
+    kept = {}
+    deadline = time.monotonic() + 60.0
+    while request_id and time.monotonic() < deadline:
+        status_env, _status_code = call("kompas_operation_status", {"request_id": request_id})
+        kept = result(status_env)
+        if kept.get("status") != "running":
+            break
+        time.sleep(0.2)
+    health_after = result(call("kompas_health", {"detail": "minimal"})[0])
+    timed_out_after = health_after.get("timed_out")
+    late_value = (kept.get("result") or {}).get("min_distance_mm")
+    delivered = (gap_code == "OUTCOME_UNKNOWN"
+                 and isinstance(request_id, str) and len(request_id) == 32
+                 and gap_details.get("answer_retained") is True
+                 and gap_details.get("survives_restart") is False
+                 and kept.get("status") == "succeeded"
+                 and near(late_value, 5.0)
+                 and kept.get("stale") is False
+                 and (kept.get("retention") or {}).get("survives_restart") is False)
+    counted = (isinstance(timed_out_before, int) and isinstance(timed_out_after, int)
+               and timed_out_after > timed_out_before)
+    rep.add("INT.14.late_answer",
+            "ответ читающей операции не потерян по таймауту бюджета: OUTCOME_UNKNOWN называет "
+            "request_id, kompas_operation_status отдаёт посчитанный результат (ожидание "
+            "эмулировано бюджетом 1 мс)",
+            "PASS" if (delivered and counted) else "FAIL",
+            f"error={gap_code} request_id={request_id} retained={gap_details.get('answer_retained')} "
+            f"status={kept.get('status')} min_distance_mm={late_value} stale={kept.get('stale')} "
+            f"revision_answer={kept.get('revision_answer')} revision_now={kept.get('revision_now')} "
+            f"timed_out {timed_out_before} → {timed_out_after}")
+
+    # Тот же ответ, снятый с модели, которая с тех пор изменилась, обязан быть помечен устаревшим.
+    place(asm, ref_b, (18, 0, 0))
+    status_env, _status_code = call("kompas_operation_status", {"request_id": request_id})
+    moved = result(status_env)
+    stale_ok = (moved.get("stale") is True
+                and (moved.get("revision_now") or 0) > (moved.get("revision_answer") or 0)
+                and near((moved.get("result") or {}).get("min_distance_mm"), 5.0))
+    place(asm, ref_b, (15, 0, 0))
+    rep.add("INT.14.stale",
+            "удержанный ответ после изменения документа помечен stale и не выдан как свежий",
+            "PASS" if stale_ok else "FAIL",
+            f"stale={moved.get('stale')} revision_answer={moved.get('revision_answer')} "
+            f"revision_now={moved.get('revision_now')} check={moved.get('revision_check')} "
+            f"reason={moved.get('revision_check_reason')}")
+
     # ========= INT.10: save → close → reopen =========
     save_path = os.path.join(src_dir, "int-asm.a3d")
     env, code = call("kompas_save_document", {"document_id": asm,

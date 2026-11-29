@@ -38,10 +38,12 @@ public sealed record ToolDefinition(
 }
 
 /// <summary>Tool behaviour: what it does to the model and what it requires of the client.</summary>
-/// <param name="ReplaysOperationId">A Host tool declares <c>operation_id</c> and replays the recorded
-/// outcome itself — WITHOUT an operation journal. Separate from <see cref="RequiresOperationId"/>, which
-/// would put the tool into <see cref="ToolDefinition.IsMutation"/> and demand a journal record it does
-/// not have. Keeps "a non-mutation promises operation_id" checkable by property (rule 3).</param>
+/// <param name="ReplaysOperationId">A Host tool declares <c>operation_id</c> and replays the outcome itself,
+/// WITHOUT a journal. Separate from <see cref="RequiresOperationId"/>, which would make it a mutation.
+/// </param>
+/// <param name="RetainsLateAnswer">The Host keeps this READ's answer past the caller's budget, so the
+/// computed result is taken with <c>kompas_operation_status</c> instead of recomputed. Set where the cost is
+/// the KERNEL's, not the input's. History: docs/decisions/host.md#late-answer</param>
 public sealed record ToolBehaviour(
     bool ReadOnly,
     bool Destructive,
@@ -49,7 +51,8 @@ public sealed record ToolBehaviour(
     bool RequiresDocument,
     bool RequiresExpectedRevision,
     bool HostLocal = false,
-    bool ReplaysOperationId = false);
+    bool ReplaysOperationId = false,
+    bool RetainsLateAnswer = false);
 
 /// <summary>The tool surface of v1 preview. Every entry here is implemented end to end: an unimplemented
 /// tool is not registered, because a mutation that returns success without doing anything is the
@@ -137,7 +140,7 @@ public static class ToolCatalog
         ("document_id", Sch.Str(        "UUID документа из kompas_create_document/kompas_open_document; «активного документа» нет.","^[0-9a-f]{32}$")),
         ("application_id", Sch.Str("UUID экземпляра КОМПАС из kompas_connect.", "^[0-9a-f]{32}$")),
         ("expected_revision", Sch.Int(        "Ревизия из kompas_get_context. Расхождение - REVISION_CONFLICT без частичных эффектов.")),
-        ("timeout_ms", Sch.Int(        "Бюджет наблюдения за операцией. Истечение тайм-аута означает неизвестный исход, а не отмену.", 1000, 600_000)),
+        ("timeout_ms", Sch.Int(        "Бюджет наблюдения за операцией. Истечение тайм-аута означает неизвестный исход, а не отмену.", 1, 600_000)),
         ("cursor", Sch.Str("Непрозрачный указатель страницы, связанный с ревизией.")),
         ("limit", Sch.Int("Размер страницы, по умолчанию 100.", 1, 500, 100)),
         ("overwrite", Sch.Bool("Перезаписывать существующий файл. По умолчанию false (spec 1.12).", false)),
@@ -265,15 +268,25 @@ public static class ToolCatalog
             // for the Worker and never touches COM, so it works while the CAD lane is busy (spec 1.8).
             // History: docs/decisions/host.md#operation-control
             Control(HostSession.OperationStatusTool, "Состояние операции",
-                "Состояние одной операции по её operation_id: queued (стоит в очереди Хоста и в Worker не "
+                "Состояние одной операции по operation_id: queued (стоит в очереди Хоста и в Worker не "
                 + "уходила), running (передана в Worker), succeeded, failed, cancelled, outcome_unknown. "
                 + "Отвечает из журнала операций и фазы Хоста: к COM не обращается, Worker не ждёт, поэтому "
                 + "работает и при занятом CAD-канале. Поля: tool, document_id, revision_before (исходная "
                 + "ревизия), needs_reconciliation (исход неизвестен и требует согласования), "
                 + "cancel_requested, result завершённой операции, error и partial_effects. Неизвестный "
                 + "operation_id даёт OPERATION_NOT_FOUND: это не ошибка аргумента, id берётся из ответа, "
-                + "который выдал операцию.",
-                Sch.Props(("operation_id", Sch.Described(Sch.Ref("#/$defs/operation_id"), OperationIdField))),
+                + "который выдал операцию. ВТОРОЙ РЕЖИМ — request_id из details отказа OUTCOME_UNKNOWN "
+                + "читающей операции (measure_gap, check_interference): Хост удерживает её посчитанный "
+                + "ответ и отдаёт здесь status, result, revision_answer, revision_now, stale (true — "
+                + "документ изменился после ответа, false — ревизия совпала, null — сверить нечем) и "
+                + "expires_utc; пока ответ считается, status=running. Удержание живёт только в памяти "
+                + "Хоста: срок и число ответов ограничены (retention), перезапуск Worker или Хоста ответ "
+                + "теряет.",
+                Sch.Props(
+                    ("operation_id", Sch.Described(Sch.Nullable(Sch.Ref("#/$defs/operation_id")), OperationIdField)),
+                    ("request_id", Sch.Nullable(Sch.Str(
+                        "request_id читающей операции из details отказа OUTCOME_UNKNOWN: забирает удержанный "
+                        + "ответ вместо operation_id.", "^[0-9a-f]{32}$")))),
                 HostSession.OperationStatusCommand),
 
             Control(HostSession.OperationCancelTool, "Отменить операцию",
@@ -1158,7 +1171,9 @@ public static class ToolCatalog
                 + "проверить такую пару, адресуйте сборку в документе, где она компонент верхнего "
                 + "уровня, либо проверьте её тела в её собственном документе. Серия положений компонента "
                 + "делается связкой с kompas_set_component_placement: перемещение шагами и повторный "
-                + "вызов этого инструмента на каждом шаге.",
+                + "вызов этого инструмента на каждом шаге. ОТЛОЖЕННЫЙ ОТВЕТ: если проверка не уложилась "
+                + "в timeout_ms, Хост не бросает посчитанное — ответ удерживается и забирается "
+                + "kompas_operation_status с request_id из details отказа.",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("component_refs", Sch.Nullable(Sch.Arr(
@@ -1172,7 +1187,8 @@ public static class ToolCatalog
                         "Дочитывать номера пересекаемых и совпадающих граней каждого тела.", false)))),
                 WorkerCommands.CheckInterference,
                 requiresDocument: true,
-                requiresOperationId: false),
+                requiresOperationId: false,
+                retainsLateAnswer: true),
 
             ReadOnly("kompas_measure_gap", "Минимальное расстояние между компонентами",
                 "Измеряет минимальное расстояние (и угол, где он определён) между двумя компонентами "
@@ -1195,7 +1211,9 @@ public static class ToolCatalog
                 + "нулевой зазор — расстояние до вложенных тел не считается. Вложенный компонент эти "
                 + "инструменты не принимают (CAPABILITY_UNAVAILABLE), поэтому обхода дочерних тел нет: "
                 + "адресуйте сборку в документе, где она компонент верхнего уровня, либо измеряйте её "
-                + "тела в её собственном документе.",
+                + "тела в её собственном документе. ОТЛОЖЕННЫЙ ОТВЕТ: если Calculate не уложился в "
+                + "timeout_ms, Хост не бросает посчитанное — ответ удерживается и забирается "
+                + "kompas_operation_status с request_id из details отказа.",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("object1", Sch.Obj(
@@ -1216,7 +1234,8 @@ public static class ToolCatalog
                                 + "компонент целиком."))))))),
                 WorkerCommands.MeasureGap,
                 requiresDocument: true,
-                requiresOperationId: false),
+                requiresOperationId: false,
+                retainsLateAnswer: true),
 
             // ===== mate domain (block C2, profile mates-minimal-v1) =====
             // Route = customer's decision: documented API7 path IPart7.MateConstraints →
@@ -5146,9 +5165,9 @@ public static class ToolCatalog
         return tools;
     }
 
-    private static ToolDefinition ReadOnly(string name, string title, string description, JsonObject properties, string command, bool requiresDocument = false, bool requiresOperationId = false)
+    private static ToolDefinition ReadOnly(string name, string title, string description, JsonObject properties, string command, bool requiresDocument = false, bool requiresOperationId = false, bool retainsLateAnswer = false)
         => new(name, title, description, Request(title, properties),
-            new ToolBehaviour(ReadOnly: true, Destructive: false, RequiresOperationId: requiresOperationId, RequiresDocument: requiresDocument, RequiresExpectedRevision: false),
+            new ToolBehaviour(ReadOnly: true, Destructive: false, RequiresOperationId: requiresOperationId, RequiresDocument: requiresDocument, RequiresExpectedRevision: false, RetainsLateAnswer: retainsLateAnswer),
             command);
 
     private static ToolDefinition Mutation(

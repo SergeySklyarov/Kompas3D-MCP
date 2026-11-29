@@ -7,6 +7,7 @@ using KompasMcp.Domain.Bom;
 using KompasMcp.Domain.Documents;
 using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.Journaling;
+using KompasMcp.Domain.Operations;
 using KompasMcp.Domain.Queueing;
 using KompasMcp.Domain.Paths;
 using KompasMcp.Domain.Schema;
@@ -175,6 +176,7 @@ public sealed class ToolInvoker : IAsyncDisposable
             ? await RunMutationAsync(tool, arguments, operationId!, cancellationToken).ConfigureAwait(false)
             : await RunReadAsync(tool, arguments, cancellationToken).ConfigureAwait(false);
         RememberInstance(tool, envelope);
+        RememberRevision(envelope);
         return envelope;
     }
 
@@ -209,6 +211,115 @@ public sealed class ToolInvoker : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>The revision of each document as this Host last saw it in an answer of its own.</summary>
+    /// <remarks>INVARIANT: the value comes from an ANSWER, never from the caller's <c>expected_revision</c>:
+    /// an expectation is a demand, and a demand that held says nothing about the model afterwards.
+    /// LIMIT: another Host's or client's change is invisible here until a call of THIS Host reads the
+    /// document again. History: docs/decisions/host.md#late-answer</remarks>
+    private readonly ConcurrentDictionary<string, long> _documentRevisions = new(StringComparer.Ordinal);
+
+    /// <summary>The document revision this Host last observed; <c>null</c> when it never did.</summary>
+    public long? KnownRevision(string documentId) =>
+        _documentRevisions.TryGetValue(documentId, out var revision) ? revision : null;
+
+    private void RememberRevision(ResultEnvelope<JsonNode?> envelope)
+    {
+        if (envelope.DocumentId is { Length: > 0 } documentId && envelope.RevisionAfter is { } revision)
+        {
+            _documentRevisions[documentId] = revision;
+        }
+    }
+
+    /// <summary>What became of one read whose caller's budget expired, taken from the kept answer.</summary>
+    /// <remarks>INVARIANT: <c>stale</c> is never <c>false</c> without a comparison: an answer whose revision
+    /// cannot be compared is <c>stale: null</c> with <c>revision_check: unknown</c>, so "not compared" and
+    /// "compared and unchanged" cannot be read alike. History: docs/decisions/host.md#late-answer</remarks>
+    public JsonObject? RetainedAnswerPayload(string requestId)
+    {
+        if (!_worker.TryCollectRetainedAnswer(requestId, out var kept))
+        {
+            return null;
+        }
+
+        var payload = kept.Frame?.Payload;
+        var error = kept.Frame?.Error;
+        var answerRevision = EnvelopeRevisions.After(payload, error?.Details);
+        var documentId = kept.Tag is { Length: > 0 } tag ? tag : null;
+        var currentRevision = documentId is null ? null : KnownRevision(documentId);
+        var freshness = LateAnswerFreshnessRule.Decide(answerRevision, currentRevision, out var reason);
+
+        var node = new JsonObject
+        {
+            ["request_id"] = kept.RequestId,
+            ["tool"] = ToolNameOf(kept.Command),
+            ["command"] = kept.Command,
+            ["status"] = kept.Frame is null
+                ? (kept.Failure is null ? "running" : "lost")
+                : (error is null ? "succeeded" : "failed"),
+            ["document_id"] = documentId,
+            ["requested_utc"] = kept.RequestedUtc.ToString("O"),
+            ["answered_utc"] = kept.AnsweredUtc?.ToString("O"),
+            ["expires_utc"] = kept.ExpiresUtc.ToString("O"),
+            ["revision_answer"] = answerRevision,
+            ["revision_now"] = currentRevision,
+            ["stale"] = freshness switch
+            {
+                LateAnswerFreshness.Fresh => false,
+                LateAnswerFreshness.Stale => true,
+                _ => null,
+            },
+            ["revision_check"] = freshness == LateAnswerFreshness.Unknown ? "unknown" : "compared",
+            ["revision_check_reason"] = reason,
+            ["retention"] = new JsonObject
+            {
+                ["limit"] = RetainedAnswers.DefaultLimit,
+                ["ttl_s"] = (int)RetainedAnswers.DefaultLifetime.TotalSeconds,
+                ["survives_restart"] = false,
+            },
+        };
+
+        if (kept.Failure is { } failure)
+        {
+            node["lost_reason"] = failure;
+        }
+
+        if (error is not null)
+        {
+            node["error"] = JsonSerializer.SerializeToNode(error, KompJson.Options);
+            node["partial_effects"] = error.PartialEffects;
+        }
+
+        AddBoundedResult(node, payload);
+        return node;
+    }
+
+    private static void AddBoundedResult(JsonObject node, JsonNode? result)
+    {
+        if (result is null)
+        {
+            return;
+        }
+
+        var json = result.ToJsonString();
+        node["result_size_bytes"] = json.Length;
+        if (json.Length <= StatusResultLimit)
+        {
+            node["result"] = result.DeepClone();
+            node["result_truncated"] = false;
+            return;
+        }
+
+        // A long operation's result does not fit the answer limit, and losing it silently would leave the
+        // client unable to compare a poll with a repeat of the same call.
+        node["result"] = ScenarioRunner.Compact(result, out var truncated);
+        node["result_truncated"] = true;
+        node["result_excerpt_complete"] = !truncated;
+    }
+
+    private static string ToolNameOf(string command) =>
+        ToolCatalog.All.FirstOrDefault(t => string.Equals(t.WorkerCommand, command, StringComparison.Ordinal))?.Name
+        ?? command;
 
     private void RememberInstance(ToolDefinition tool, ResultEnvelope<JsonNode?> envelope)
     {
@@ -960,9 +1071,16 @@ public sealed class ToolInvoker : IAsyncDisposable
         // shorten it. History: docs/decisions/host.md#budget-per-command
         var budgetMs = BudgetFor(tool);
         var timeout = TimeSpan.FromMilliseconds(Math.Min(ReadInt(arguments, "timeout_ms") ?? budgetMs, budgetMs));
+
+        // A read whose core cost is unbounded keeps its answer past the budget. The tag is the DOCUMENT
+        // the answer describes, so the collection can compare the revision it was computed on.
+        // History: docs/decisions/host.md#late-answer
+        var retentionTag = tool.Behaviour.RetainsLateAnswer
+            ? ReadString(arguments, "document_id") ?? string.Empty
+            : null;
         try
         {
-            var frame = await _worker.SendAsync(tool.WorkerCommand, arguments.DeepClone(), timeout, isMutation: false, cancellationToken).ConfigureAwait(false);
+            var frame = await _worker.SendAsync(tool.WorkerCommand, arguments.DeepClone(), timeout, isMutation: false, cancellationToken, retentionTag).ConfigureAwait(false);
 
             // Diagnostic for the empty-list defect: what arrived over the pipe, before the
             // envelope touches it. Distinguishes "Worker sent nothing" from "Host lost it".
@@ -986,9 +1104,31 @@ public sealed class ToolInvoker : IAsyncDisposable
         }
         catch (KompasContractException contract)
         {
-            return Envelope(OperationStatus.Failed, tool, ReadString(arguments, "operation_id"), null, arguments, contract.ToErrorDto());
+            var error = contract.ToErrorDto();
+
+            // INVARIANT: a read's unknown outcome is not a mutation's. Nothing was changed, so partial
+            // effects are not claimed; reconciliation is not demanded (a read has no journal line); and
+            // when the answer is kept, the refusal NAMES where to take it instead of leaving a recompute.
+            // History: docs/decisions/host.md#late-answer
+            if (retentionTag is not null && error.Details is { } details && details["request_id"] is not null)
+            {
+                return Envelope(
+                    contract.Code == ErrorCodes.OutcomeUnknown ? OperationStatus.OutcomeUnknown : OperationStatus.Failed,
+                    tool, null, null, arguments, error,
+                    warnings: new[] { LateAnswerWarning(details) });
+            }
+
+            return Envelope(
+                contract.Code == ErrorCodes.OutcomeUnknown ? OperationStatus.OutcomeUnknown : OperationStatus.Failed,
+                tool, ReadString(arguments, "operation_id"), null, arguments, error);
         }
     }
+
+    /// <summary>The one wording that tells a caller how to take a kept answer.</summary>
+    private static string LateAnswerWarning(JsonObject details) =>
+        "Ответ удерживает Хост: возьмите его вызовом kompas_operation_status с request_id "
+        + details["request_id"]!.GetValue<string>()
+        + " (число ответов и срок ограничены; перезапуск Worker или Хоста ответ теряет).";
 
     private async Task<ResultEnvelope<JsonNode?>> RunMutationAsync(ToolDefinition tool, JsonObject arguments, string operationId, CancellationToken cancellationToken)
     {
@@ -1614,21 +1754,7 @@ public sealed class ToolInvoker : IAsyncDisposable
         {
             try
             {
-                var parsed = JsonNode.Parse(json);
-                node["result_size_bytes"] = json.Length;
-                if (json.Length <= StatusResultLimit)
-                {
-                    node["result"] = parsed;
-                    node["result_truncated"] = false;
-                }
-                else
-                {
-                    // A long operation's result does not fit the answer limit, and losing it silently
-                    // would leave the client unable to compare a poll with a repeat of the same call.
-                    node["result"] = ScenarioRunner.Compact(parsed, out var truncated);
-                    node["result_truncated"] = true;
-                    node["result_excerpt_complete"] = !truncated;
-                }
+                AddBoundedResult(node, JsonNode.Parse(json));
             }
             catch (JsonException)
             {

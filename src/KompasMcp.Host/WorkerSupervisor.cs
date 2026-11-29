@@ -32,6 +32,7 @@ public sealed class WorkerSupervisor : IAsyncDisposable
     private Process? _process;
     private NamedPipeClientStream? _pipe;
     private IpcRequestChannel? _channel;
+    private int _timedOut;
 
     public string PipeName { get; }
 
@@ -64,6 +65,13 @@ public sealed class WorkerSupervisor : IAsyncDisposable
     /// <remarks>Needed by the CAD-call response: after a restart, previous <c>document_id</c> values are
     /// invalid, and this must be told to the client, not inferred from "the tool answered".</remarks>
     public int RestartCount { get; private set; }
+
+    /// <summary>How many calls this Host gave up on after the caller's own budget expired.</summary>
+    /// <remarks>INVARIANT: the count belongs to the HOST, not to the Worker: the budget is applied here, the
+    /// Worker never learns of it, so a Worker counter answers a different question and reads zero exactly
+    /// when the caller saw a timeout. The count survives Worker restarts because the fact does too.
+    /// History: docs/decisions/host.md#late-answer</remarks>
+    public int TimedOutCount => Volatile.Read(ref _timedOut);
 
     /// <summary>Mark the document state unknown. A repeat call keeps the first reason.</summary>
     public void MarkDocumentStateUnknown(string reason)
@@ -289,17 +297,24 @@ public sealed class WorkerSupervisor : IAsyncDisposable
         }
     }
 
-    public async Task<IpcFrame> SendAsync(string command, JsonNode? payload, TimeSpan timeout, bool isMutation, CancellationToken cancellationToken)
+    /// <summary>Send one command. <paramref name="retentionTag"/> non-null asks the channel to keep the answer
+    /// past the budget, so a caller can still take it after a timeout.</summary>
+    public async Task<IpcFrame> SendAsync(string command, JsonNode? payload, TimeSpan timeout, bool isMutation, CancellationToken cancellationToken, string? retentionTag = null)
     {
         await EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
         var channel = _channel ?? throw new KompasContractException(ErrorCodes.WorkerUnresponsive, "Канал к Worker не установлен.", RetryPolicy.SameOperationId);
 
         try
         {
-            return await channel.RequestAsync(command, payload, timeout, isMutation, cancellationToken).ConfigureAwait(false);
+            return await channel.RequestAsync(command, payload, timeout, isMutation, cancellationToken, retentionTag).ConfigureAwait(false);
         }
         catch (KompasContractException ex) when (ex.Code == ErrorCodes.OutcomeUnknown || ex.Code == ErrorCodes.ApplicationDisconnected)
         {
+            if (HostTimeout.IsHostTimeout(ex.Details))
+            {
+                Interlocked.Increment(ref _timedOut);
+            }
+
             if (isMutation)
             {
                 MarkBroken();
@@ -317,6 +332,17 @@ public sealed class WorkerSupervisor : IAsyncDisposable
                 partialEffects: isMutation,
                 details: new Dictionary<string, object?> { ["io_message"] = ex.Message });
         }
+    }
+
+    /// <summary>The answer kept for one request whose caller's budget expired; <c>false</c> when nothing is kept.</summary>
+    /// <remarks>LIMIT: the store belongs to the channel, so a Worker restart drops every kept answer — the
+    /// caller is told "not found" instead of being handed one from a session that no longer exists.
+    /// History: docs/decisions/host.md#late-answer</remarks>
+    public bool TryCollectRetainedAnswer(string requestId, out RetainedAnswer answer)
+    {
+        var channel = _channel;
+        answer = null!;
+        return channel is not null && channel.TryCollectRetainedAnswer(requestId, out answer);
     }
 
     /// <summary>Drop the connection so the next request restarts a fresh Worker. The old process is not

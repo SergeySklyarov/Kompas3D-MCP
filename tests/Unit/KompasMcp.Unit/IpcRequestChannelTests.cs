@@ -218,6 +218,125 @@ public class IpcRequestChannelTests
         }
     }
 
+    /// <summary>INVARIANT: a read that outlived the caller's budget keeps its answer, keyed by the request id
+    /// the refusal names, and the refusal says how to take it.</summary>
+    /// <remarks>MEASURED: the kernel spent 175 s on one gap measurement, the caller's 90 s budget refused it
+    /// and the computed number was DROPPED, so the only way to the value was a full recompute.
+    /// History: docs/decisions/host.md#late-answer</remarks>
+    [Fact]
+    public async Task AReadThatOutlivesItsBudget_KeepsItsAnswerForKeyedByRequestId()
+    {
+        var (server, client) = await ConnectAsync();
+        var channel = new IpcRequestChannel(client);
+        using var workerStop = new CancellationTokenSource();
+        var lateWorker = Task.Run(async () =>
+        {
+            try
+            {
+                var frame = await IpcChannel.ReadFrameAsync(server, workerStop.Token);
+                if (frame is null)
+                {
+                    return;
+                }
+
+                // Answers LATER than the caller's budget: exactly the case the store exists for.
+                await Task.Delay(300, workerStop.Token);
+                await IpcChannel.WriteFrameAsync(server, new IpcFrame
+                {
+                    ProtocolVersion = IpcFrame.CurrentProtocolVersion,
+                    RequestId = frame.RequestId,
+                    Kind = IpcFrameKind.Response,
+                    Command = frame.Command,
+                    Payload = new JsonObject { ["min_distance_mm"] = 1.0 },
+                }, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                // The peer goes away; the assertions below already say what happened.
+            }
+        });
+
+        try
+        {
+            var error = await Assert.ThrowsAsync<KompasContractException>(
+                async () => await channel.RequestAsync("asm.measure_gap", null, TimeSpan.FromMilliseconds(50),
+                    isMutation: false, CancellationToken.None, retentionTag: "doc-1").WaitAsync(TimeSpan.FromSeconds(15)));
+
+            Assert.Equal(ErrorCodes.OutcomeUnknown, error.Code);
+            Assert.False(error.PartialEffects, "чтение не меняет модель: частичный эффект заявлять нечего");
+            Assert.Equal(RetryPolicy.SameOperationId, error.RetryPolicy);
+            Assert.True(HostTimeout.IsHostTimeout(error.Details), "таймаут применён Хостом и обязан считаться");
+
+            var requestId = error.Details!["request_id"]?.ToString() ?? string.Empty;
+            Assert.True((bool)error.Details["answer_retained"]!);
+            Assert.Contains(requestId, error.Details["collect_with"]!.ToString()!, StringComparison.Ordinal);
+
+            RetainedAnswer? kept = null;
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (channel.TryCollectRetainedAnswer(requestId, out var candidate) && candidate.Frame is not null)
+                {
+                    kept = candidate;
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            Assert.NotNull(kept);
+            Assert.Equal("doc-1", kept.Tag);
+            Assert.Equal(1.0, kept.Frame!.Payload!["min_distance_mm"]!.GetValue<double>());
+        }
+        finally
+        {
+            workerStop.Cancel();
+            await channel.DisposeAsync();
+            server.Dispose();
+            try
+            {
+                await lateWorker.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception)
+            {
+                // The fake worker is allowed to end however it likes; the assertions already ran.
+            }
+        }
+    }
+
+    /// <summary>INVARIANT: a request that fits its budget leaves nothing behind, and a MUTATION that times
+    /// out still claims its partial effect — the read rule must not soften the mutation one.</summary>
+    [Fact]
+    public async Task AMutationTimeout_StillClaimsPartialEffectsAndKeepsNothing()
+    {
+        var (server, client) = await ConnectAsync();
+        var channel = new IpcRequestChannel(client);
+        using var workerStop = new CancellationTokenSource();
+        var received = await StartSilentWorkerAsync(server, workerStop.Token);
+
+        try
+        {
+            var error = await Assert.ThrowsAsync<KompasContractException>(
+                async () => await channel.RequestAsync("kompas_extrude", null, TimeSpan.FromMilliseconds(50),
+                    isMutation: true, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15)));
+
+            Assert.True(HostTimeout.IsHostTimeout(error.Details));
+            Assert.Equal(ErrorCodes.OutcomeUnknown, error.Code);
+            Assert.True(error.PartialEffects, "команда уже в Worker: частичный эффект обязан быть назван");
+            Assert.Equal(RetryPolicy.AfterReconciliation, error.RetryPolicy);
+
+            var requestId = error.Details!["request_id"]?.ToString() ?? string.Empty;
+            Assert.False(channel.TryCollectRetainedAnswer(requestId, out _));
+            Assert.True(await received.WaitAsync(TimeSpan.FromSeconds(10)), "кадр не дошёл до пира");
+        }
+        finally
+        {
+            workerStop.Cancel();
+            await channel.DisposeAsync();
+            server.Dispose();
+        }
+    }
+
     /// <summary>A peer that reads one frame and stays silent. Returns the awaitable for frame receipt.</summary>
     private static async Task<Task<bool>> StartSilentWorkerAsync(Stream server, CancellationToken cancellationToken)
     {

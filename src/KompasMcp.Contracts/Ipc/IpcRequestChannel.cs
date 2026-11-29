@@ -17,29 +17,34 @@ public sealed class IpcRequestChannel : IAsyncDisposable
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Task _readLoop;
+    private readonly RetainedAnswers _retained;
 
     private volatile bool _broken;
     private int _disposed;
 
-    public IpcRequestChannel(Stream stream)
+    public IpcRequestChannel(Stream stream, RetainedAnswers? retained = null)
     {
         _stream = stream;
+        _retained = retained ?? new RetainedAnswers();
         _readLoop = Task.Run(() => ReadLoopAsync(_lifetime.Token));
     }
+
+    /// <summary>The answer kept for one request whose caller stopped waiting; <c>false</c> when nothing is kept.</summary>
+    public bool TryCollectRetainedAnswer(string requestId, out RetainedAnswer answer) =>
+        _retained.TryGet(requestId, out answer);
 
     /// <summary>True once the reader has stopped: the peer closed the pipe, the stream faulted, or the channel was
     /// disposed. A caller that sees this must obtain a fresh channel rather than send.</summary>
     public bool IsBroken => _broken;
 
-    /// <summary>Send one request and await its answer. Safe to call from many callers at once.</summary> <param
-    /// name="isMutation">True when the command changes the model. It decides what a cancellation AFTER the frame was
-    /// written means: for a mutation the command is already on its way to KOMPAS, so the answer is
-    /// <c>OUTCOME_UNKNOWN</c>, never "cancelled, nothing happened".</param> <remarks>A timeout is reported as
-    /// <c>OUTCOME_UNKNOWN</c>, never as a cancellation: the peer may still be executing, so the caller must reconcile
-    /// rather than assume nothing happened. INVARIANT: a client cancellation AFTER the frame was written is NOT "the
-    /// command was never sent" — cancelling the token does not abort the COM call. History:
-    /// docs/decisions/contracts.md#cancel-after-send</remarks>
-    public async Task<IpcFrame> RequestAsync(string command, JsonNode? payload, TimeSpan timeout, bool isMutation, CancellationToken cancellationToken)
+    /// <summary>Send one request and await its answer. Safe to call from many callers at once.</summary>
+    /// <param name="isMutation">A cancellation AFTER the frame was written is <c>OUTCOME_UNKNOWN</c> for a
+    /// mutation, never "cancelled": the command is on its way to KOMPAS.</param>
+    /// <param name="retentionTag">Non-null keeps the answer after the budget expired, keyed by the request id
+    /// the timeout names; the tag comes back with it and means nothing to this class.</param>
+    /// <remarks>INVARIANT: a client cancellation after the write is NOT "never sent" — the token does not
+    /// abort the COM call. History: docs/decisions/contracts.md#cancel-after-send</remarks>
+    public async Task<IpcFrame> RequestAsync(string command, JsonNode? payload, TimeSpan timeout, bool isMutation, CancellationToken cancellationToken, string? retentionTag = null)
     {
         var requestId = Guid.NewGuid().ToString("N");
         var request = new IpcFrame
@@ -53,6 +58,15 @@ public sealed class IpcRequestChannel : IAsyncDisposable
 
         var waiter = new TaskCompletionSource<IpcFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[requestId] = waiter;
+        var keep = retentionTag is not null;
+        if (keep)
+        {
+            // BEFORE the write: the answer may arrive while the caller is still waiting, and it must have
+            // somewhere to go the moment the budget expires.
+            _retained.Admit(requestId, command, retentionTag);
+        }
+
+        var timedOut = false;
         try
         {
             // A request that arrives after the reader has already stopped would wait for an answer
@@ -86,12 +100,38 @@ public sealed class IpcRequestChannel : IAsyncDisposable
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
+                    // A READ that timed out is not a mutation: nothing was changed, so partial effects are not
+                    // claimed and reconciliation is not demanded - it would send the caller to a journal
+                    // operation that a read never has. The computed answer is kept, and the refusal names how
+                    // to take it instead of leaving a full recompute.
+                    // History: docs/decisions/host.md#late-answer
+                    timedOut = true;
+                    var details = new Dictionary<string, object?>
+                    {
+                        ["request_id"] = requestId,
+                        [HostTimeout.DetailKey] = (int)timeout.TotalMilliseconds,
+                        ["answer_retained"] = keep,                    };
+                    if (keep)
+                    {
+                        details["collect_with"] = $"kompas_operation_status с request_id {requestId}";
+                        details["retention_ttl_s"] = (int)RetainedAnswers.DefaultLifetime.TotalSeconds;
+                        details["retention_limit"] = RetainedAnswers.DefaultLimit;
+                        details["survives_restart"] = false;
+                    }
+
                     throw new KompasContractException(
                         ErrorCodes.OutcomeUnknown,
-                        $"Ответ на '{command}' не получен за {timeout.TotalSeconds:0.#} с; исход команды может быть неизвестен.",
-                        RetryPolicy.AfterReconciliation,
-                        partialEffects: true,
-                        details: new Dictionary<string, object?> { ["request_id"] = requestId });
+                        isMutation
+                            ? $"Ответ на '{command}' не получен за {timeout.TotalSeconds:0.#} с; исход команды может быть неизвестен."
+                            : $"Ответ на чтение '{command}' не получен за {timeout.TotalSeconds:0.#} с: команда уже "
+                              + "отправлена в Worker и продолжает считаться. Модель чтение не меняет"
+                              + (keep
+                                  ? $", а посчитанный ответ удерживается Хостом и забирается kompas_operation_status "
+                                    + $"с request_id {requestId}."
+                                  : "."),
+                        isMutation ? RetryPolicy.AfterReconciliation : RetryPolicy.SameOperationId,
+                        partialEffects: isMutation,
+                        details: details);
                 }
                 catch (OperationCanceledException) when (isMutation)
                 {
@@ -131,6 +171,13 @@ public sealed class IpcRequestChannel : IAsyncDisposable
         finally
         {
             _pending.TryRemove(requestId, out _);
+
+            // An answer taken on time is nobody's late answer: dropping it here is what keeps the store to
+            // the requests that actually outlived their budget.
+            if (keep && !timedOut)
+            {
+                _retained.Forget(requestId);
+            }
         }
     }
 
@@ -172,6 +219,12 @@ public sealed class IpcRequestChannel : IAsyncDisposable
                 {
                     waiter.TrySetResult(frame);
                 }
+
+                // Also offered to the retention store, unconditionally: a caller whose budget expired
+                // microseconds before the answer landed must still find it. An entry nobody admitted is
+                // ignored by the store.
+                _retained.Answer(frame.RequestId, frame);
+
                 // An answer nobody waits for is dropped: its caller timed out or was cancelled.
                 // Treating it as a protocol violation would kill a healthy channel.
             }
@@ -201,6 +254,10 @@ public sealed class IpcRequestChannel : IAsyncDisposable
                 waiter.TrySetException(error);
             }
         }
+
+        // A kept answer will never arrive on a dead channel: it is NAMED as lost rather than left looking
+        // like a command that is still running.
+        _retained.FailAll("канал к Worker оборвался до ответа на команду чтения: считать её не будет");
     }
 
     private static KompasContractException Disconnected(Exception? cause = null)

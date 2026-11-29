@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Research probe for GAP_ASSEMBLY_COMPONENT: does the kernel accept a top-level COMPONENT with no bodies
+    of its own as an IMeasurement3D object? Run by hand and never by the solution build.
+    INVARIANT: this project is NOT in KompasMcp.sln and references nothing in src/ - a probe that rode the
+    shipping graph could not be used to argue about what the kernel does.
+    DOC: imeasurement3d.html, ipart7_measurement3d.html; the declarations in Twin.cs reproduce the vtable
+    order of the INSTALLED type library (the shipped wrapper stops before Measurement3D).
+    History: docs/decisions/assembly.md#gap-assembly
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>GapAssemblyComponentProbe</RootNamespace>
+    <AssemblyName>GapAssemblyComponentProbe</AssemblyName>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Vendor interop is referenced, never copied (build/KompasInterop.props convention). -->
+  <ItemGroup>
+    <Reference Include="Kompas6API5">
+      <HintPath>$(KompasInteropDir)\Interop.Kompas6API5.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kompas6Constants">
+      <HintPath>$(KompasInteropDir)\Interop.Kompas6Constants.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kompas6Constants3D">
+      <HintPath>$(KompasInteropDir)\Interop.Kompas6Constants3D.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="KompasAPI7">
+      <HintPath>$(KompasInteropDir)\Interop.KompasAPI7.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="KompasInteropDir" Value="$(KompasInteropDir)" />
+  </ItemGroup>
+
+</Project>

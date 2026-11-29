@@ -4,6 +4,7 @@ using Kompas6API5;
 using Kompas6Constants3D;
 using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
+using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Interference;
@@ -32,6 +33,10 @@ public sealed partial class Api5Session
         "api7:IKompasDocument3D.TopPart → проверка версии КОМПАС (не ниже 23) → " +
         "IPart7.Measurement3D (типизированный двойник установленного TLB) " +
         "→ IMeasurement3D.Object1/Object2 → Calculate → Lmin/GetMinPoint1/2/Angle";
+
+    /// <summary>How many times this session obtained the gap's <c>IMeasurement3D</c>. A number of a
+    /// fault that cannot be reproduced is the ordinal the reproducing call takes.</summary>
+    private int _measurementOrdinal;
 
     // ── INT-01…INT-03 ──
     /// <summary>Check the bodies of every requested component pair for intersection.</summary>
@@ -348,91 +353,128 @@ public sealed partial class Api5Session
         var first = ResolveMeasureObject(document, command.Object1, "object1", notes);
         var second = ResolveMeasureObject(document, command.Object2, "object2", notes);
         var measurement = Measurement3D(document, notes);
+        var measurementOrdinal = _measurementOrdinal;
 
+        // INVARIANT: the measurement service is a transient object — it is released after EVERY gap,
+        // and the top part's IPart7 stays with the document.
+        // ASSUMPTION: a failed Calculate after a successful one may come from the accumulated RCW; the
+        // fault does not reproduce on a saved model, so the release is insurance, not a proven cause.
+        // History: docs/decisions/assembly.md#gap-com-fault
         try
         {
-            measurement.set_Object1(first);
-            measurement.set_Object2(second);
-        }
-        catch (Exception ex) when (ex is COMException or InvalidCastException)
-        {
-            throw new KompasContractException(
-                ErrorCodes.CapabilityUnavailable,
-                $"IMeasurement3D не принял объекты измерения: {ex.GetType().Name}: {ex.Message}. " +
-                "Объекты двух разных компонентов этим маршрутом не измерены.",
-                RetryPolicy.Never);
-        }
+            try
+            {
+                measurement.set_Object1(first.Object);
+                measurement.set_Object2(second.Object);
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    $"IMeasurement3D не принял объекты измерения: {ex.GetType().Name}: {ex.Message}. " +
+                    "Объекты двух разных компонентов этим маршрутом не измерены.",
+                    RetryPolicy.Never);
+            }
 
-        ksMeasureResultEnum measureResult;
-        try
-        {
-            measureResult = measurement.Calculate();
-        }
-        catch (Exception ex) when (ex is COMException or InvalidCastException)
-        {
-            throw new KompasContractException(
-                ErrorCodes.CapabilityUnavailable,
-                $"IMeasurement3D.Calculate() прервался: {ex.GetType().Name}: {ex.Message}. " +
-                "Результат измерения не получен.",
-                RetryPolicy.Never);
-        }
+            ksMeasureResultEnum measureResult;
+            try
+            {
+                measureResult = measurement.Calculate();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                // AGENTS.md, «Отказ ядра КОМПАС - класс»: a refusal of this class must carry its own
+                // evidence, and this one does not reproduce on a saved model.
+                throw GapCalculateFault(document, first.Side, second.Side, measurementOrdinal, ex);
+            }
 
-        // DOC: ksmeasureresultenum.html — «ksMResUnknown 0 Не определен». An undefined result is a
-        // NAMED refusal, not a distance of zero.
-        if (measureResult == ksMeasureResultEnum.ksMResUnknown)
-        {
-            throw new KompasContractException(
-                ErrorCodes.CapabilityUnavailable,
-                "IMeasurement3D.Calculate() вернул ksMResUnknown: расстояние между этими объектами " +
-                "не определено, числом это не выдаётся.",
-                RetryPolicy.Never,
-                details: new Dictionary<string, object?> { ["measure_result"] = "ksMResUnknown" });
+            // DOC: ksmeasureresultenum.html — «ksMResUnknown 0 Не определен». An undefined result is a
+            // NAMED refusal, not a distance of zero.
+            if (measureResult == ksMeasureResultEnum.ksMResUnknown)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "IMeasurement3D.Calculate() вернул ksMResUnknown: расстояние между этими объектами " +
+                    "не определено, числом это не выдаётся.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?> { ["measure_result"] = "ksMResUnknown" });
+            }
+
+            var measureName = measureResult.ToString();
+            var minDistance = TryDouble(() => measurement.get_Lmin());
+            var angle = TryDouble(() => measurement.get_Angle());
+            var angleValid = TryBool(() => measurement.get_IsAngleValid());
+            var minPoints = TryPoints(measurement.GetMinPoint1, measurement.GetMinPoint2);
+
+            if (minDistance is null)
+            {
+                notes.Add("min_distance_unread — IMeasurement3D.Lmin не прочитан: справка оговаривает " +
+                          "«Система определяет значение расстояния между объектами (если оно не нулевое)», " +
+                          "поэтому ноль здесь не подставляется");
+            }
+
+            if (minPoints is null)
+            {
+                // MEASURED: GetMinPoint1/2 возвращают FALSE, когда ближайшие точки НЕ ЕДИНСТВЕННЫ (у двух
+                // параллельных граней годится любая точка плоскости). Это НАЗВАННЫЙ исход ядра, а не
+                // ноль: подставить координаты значило бы выдать за измерение то, чего ядро не сказало.
+                notes.Add("min_points_unread — GetMinPoint1/2 не отдали точки отрезка минимального " +
+                          "расстояния: у этой пары ближайшие точки не единственны (или отрезок " +
+                          "вырожден). Координаты не подставляются");
+            }
+
+            if (angleValid == false)
+            {
+                notes.Add("angle_not_applicable — IsAngleValid = FALSE: угол для этой пары смысла не имеет");
+            }
+
+            // MEASURED: the help does not name the unit of Lmin or of the segment points, so the unit is
+            // not read out of it but measured against a geometry whose size is known analytically: the
+            // number matches millimetres and does NOT match the same distance in metres or centimetres.
+            // TEST: acceptance row INT.04.unit. History: docs/decisions/assembly.md#interference-contracts
+            return new MeasureGapResult(
+                measureName,
+                minDistance,
+                minPoints,
+                angleValid == true ? angle : null,
+                angleValid,
+                "измерено: миллиметры (строка приёмки INT.04.unit — прочитанное расстояние совпало с " +
+                "аналитикой в миллиметрах на трёх конфигурациях и не совпало с переводом в метры или " +
+                "сантиметры)",
+                GapRoute,
+                document.Revision,
+                notes);
         }
-
-        var measureName = measureResult.ToString();
-        var minDistance = TryDouble(() => measurement.get_Lmin());
-        var angle = TryDouble(() => measurement.get_Angle());
-        var angleValid = TryBool(() => measurement.get_IsAngleValid());
-        var minPoints = TryPoints(measurement.GetMinPoint1, measurement.GetMinPoint2);
-
-        if (minDistance is null)
+        finally
         {
-            notes.Add("min_distance_unread — IMeasurement3D.Lmin не прочитан: справка оговаривает " +
-                      "«Система определяет значение расстояния между объектами (если оно не нулевое)», " +
-                      "поэтому ноль здесь не подставляется");
+            ComApartment.Release(measurement);
         }
+    }
 
-        if (minPoints is null)
-        {
-            // MEASURED: GetMinPoint1/2 возвращают FALSE, когда ближайшие точки НЕ ЕДИНСТВЕННЫ (у двух
-            // параллельных граней годится любая точка плоскости). Это НАЗВАННЫЙ исход ядра, а не
-            // ноль: подставить координаты значило бы выдать за измерение то, чего ядро не сказало.
-            notes.Add("min_points_unread — GetMinPoint1/2 не отдали точки отрезка минимального " +
-                      "расстояния: у этой пары ближайшие точки не единственны (или отрезок " +
-                      "вырожден). Координаты не подставляются");
-        }
-
-        if (angleValid == false)
-        {
-            notes.Add("angle_not_applicable — IsAngleValid = FALSE: угол для этой пары смысла не имеет");
-        }
-
-        // MEASURED: the help does not name the unit of Lmin or of the segment points, so the unit is
-        // not read out of it but measured against a geometry whose size is known analytically: the
-        // number matches millimetres and does NOT match the same distance in metres or centimetres.
-        // TEST: acceptance row INT.04.unit. History: docs/decisions/assembly.md#interference-contracts
-        return new MeasureGapResult(
-            measureName,
-            minDistance,
-            minPoints,
-            angleValid == true ? angle : null,
-            angleValid,
-            "измерено: миллиметры (строка приёмки INT.04.unit — прочитанное расстояние совпало с " +
-            "аналитикой в миллиметрах на трёх конфигурациях и не совпало с переводом в метры или " +
-            "сантиметры)",
-            GapRoute,
-            document.Revision,
-            notes);
+    /// <summary>The refusal of a failed <c>Calculate()</c>, with the snapshot the class requires.</summary>
+    /// <remarks>INVARIANT: this exception carries <c>details.failure_snapshot</c> on EVERY path — the
+    /// snapshot is built before the exception and never conditionally. The retry advice is one bounded
+    /// repeat of the same call, not <c>never</c>: a COM fault on a READ leaves the model untouched.
+    /// History: docs/decisions/assembly.md#gap-com-fault</remarks>
+    private static KompasContractException GapCalculateFault(
+        DocumentEntry document, GapFaultSnapshot.Side first, GapFaultSnapshot.Side second,
+        int measurementOrdinal, Exception ex)
+    {
+        var snapshot = GapFaultSnapshot.Snapshot(new GapFaultSnapshot.Observation(
+            ex.HResult, ex.GetType().Name, ex.Message, first, second, GapRoute, measurementOrdinal,
+            document.Revision));
+        return new KompasContractException(
+            ErrorCodes.CapabilityUnavailable,
+            $"IMeasurement3D.Calculate() прервался: {ex.GetType().Name}: {ex.Message}. Результат " +
+            "измерения не получен; код COM, оба объекта, число тел и граней, маршрут, номер вызова в " +
+            "сессии и ревизия документа — в details.failure_snapshot. Допустим ОДИН повтор того же " +
+            "вызова с тем же operation_id: второй такой отказ означает, что сбой не переходный.",
+            RetryPolicy.SameOperationId,
+            hresult: ex.HResult,
+            details: new Dictionary<string, object?>
+            {
+                [GapFaultSnapshot.DetailKey] = snapshot,
+            });
     }
 
     /// <summary>The API7 measurement service of the assembly's top part.</summary>
@@ -508,11 +550,13 @@ public sealed partial class Api5Session
         notes.Add($"measurement3d_route — IPart7.Measurement3D (типизированный двойник установленного " +
                   $"TLB), версия приложения {version} не ниже порога " +
                   $"{InterferenceRules.Measurement3DMinimumMajorVersion}");
+        _measurementOrdinal++;
         return measurement;
     }
 
-    /// <summary>The object to measure: the component itself, or one of its faces.</summary>
-    private IKompasAPIObject ResolveMeasureObject(
+    /// <summary>The object to measure — the component itself, or one of its faces — with the counts the
+    /// fault snapshot publishes for that side.</summary>
+    private MeasureTarget ResolveMeasureObject(
         DocumentEntry document, MeasureObjectDto dto, string label, List<string> notes)
     {
         var stored = References.Require(dto.ComponentRef, document.Id, document.Revision);
@@ -530,7 +574,11 @@ public sealed partial class Api5Session
             // ordinal's identity, the face range and the API7 transfer, and names each refusal.
             var handle = FaceObject7(document, dto.ComponentRef, faceIndex, notes);
             notes.Add($"{label} — грань {faceIndex} компонента «{dto.ComponentRef}»");
-            return (IKompasAPIObject)(object)handle.Model;
+            var faceCounts = CountBodiesAndFaces(document, payload.Ordinal);
+            return new MeasureTarget(
+                (IKompasAPIObject)(object)handle.Model,
+                new GapFaultSnapshot.Side(dto.ComponentRef, faceIndex, faceCounts.Bodies,
+                    faceCounts.Faces));
         }
 
         var part5 = ComponentPart5At(document, payload.Ordinal);
@@ -553,8 +601,18 @@ public sealed partial class Api5Session
         }
 
         notes.Add($"{label} — компонент «{dto.ComponentRef}» целиком");
-        return (IKompasAPIObject)(object)payload.Part7;
+        // LIMIT: a component with no bodies of its own refuses NO_BODY before Calculate. MEASURED: the
+        // kernel DOES accept such a component (ksMResCalculate and a distance), so this guard is the
+        // product's own limit, not the kernel's; loosening it is a separate feature.
+        // History: docs/decisions/assembly.md#gap-assembly
+        var counts = CountBodiesAndFaces(document, payload.Ordinal);
+        return new MeasureTarget(
+            (IKompasAPIObject)(object)payload.Part7,
+            new GapFaultSnapshot.Side(dto.ComponentRef, null, counts.Bodies, counts.Faces));
     }
+
+    /// <summary>One side of the gap as the snapshot publishes it.</summary>
+    private sealed record MeasureTarget(IKompasAPIObject Object, GapFaultSnapshot.Side Side);
 
     // ── helpers ──
     /// <summary>The assembly document, refused with <c>WRONG_DOCUMENT_KIND</c>.</summary>
@@ -581,9 +639,41 @@ public sealed partial class Api5Session
         return document;
     }
 
-    private static List<ksBody> BodiesOf(ksPart? part)
+    /// <summary>Bodies and their total face count for one component, or a null count where the
+    /// collection did not answer. The snapshot must not publish 0 for "not read".</summary>
+    private static (int? Bodies, int? Faces) CountBodiesAndFaces(DocumentEntry document, int ordinal)
     {
-        var bodies = new List<ksBody>();
+        try
+        {
+            var part = ComponentPart5At(document, ordinal);
+            if (part?.BodyCollection() is not ksBodyCollection bodies)
+            {
+                return (null, null);
+            }
+
+            var bodyCount = bodies.GetCount();
+            var faceCount = 0;
+            for (var index = 0; index < bodyCount; index++)
+            {
+                if (bodies.GetByIndex(index) is not ksBody body
+                    || body.FaceCollection() is not ksFaceCollection faces)
+                {
+                    return (bodyCount, null);
+                }
+
+                faceCount += faces.GetCount();
+            }
+
+            return (bodyCount, faceCount);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static List<ksBody> BodiesOf(ksPart? part)
+    {        var bodies = new List<ksBody>();
         try
         {
             if (part?.BodyCollection() is not ksBodyCollection collection)

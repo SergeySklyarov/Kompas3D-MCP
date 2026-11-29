@@ -38,13 +38,39 @@ public sealed record GabaritBoxDto(
     /// <summary>Extent along x/y/z in mm, or null when the box was not read.</summary>
     IReadOnlyList<double>? SizeMm);
 
+/// <summary>One component the visibility settings keep OUT of the gabarit box.</summary>
+/// <remarks>DOC: <c>kspart_hidden.html</c>, <c>kspart_excluded.html</c> — the flags;
+/// <c>kspart_getgabarit.html</c> counts visibility settings into the box, so a body listed by
+/// <c>kompas_list_components</c> may be absent from the box — the contradiction this row explains.
+/// INVARIANT: <see cref="ComponentRef"/> is <c>null</c> when the component has no API7 view (an EXCLUDED
+/// instance is absent from <c>IPart7.PartsEx</c>); the reason travels in <see cref="GabaritDto.Warnings"/>
+/// and a neighbour's reference is never substituted.
+/// History: docs/decisions/assembly.md#gabarit-visible-scope</remarks>
+public sealed record GabaritExcludedComponentDto(
+    /// <summary>Reference of the component, or <c>null</c> when the route cannot address it.</summary>
+    string? ComponentRef,
+    /// <summary>Component name as the tree shows it, or <c>null</c> when unread.</summary>
+    string? Name,
+    /// <summary>Which flag keeps the component out of the box: <c>hidden</c> or <c>excluded</c>.</summary>
+    string Reason,
+    /// <summary>Bodies of the component, or <c>null</c> when the collection did not answer.</summary>
+    int? BodyCount);
+
 /// <summary>Both boxes a part's extent is read from, each with its scope: the whole document-model and the solid
 /// bodies alone. The two differ exactly when a sketch or auxiliary geometry lies outside the material.</summary>
+/// <remarks>INVARIANT: <see cref="ExcludedComponents"/> names every component the box leaves out because of
+/// its visibility, and <see cref="Warnings"/> says when that material lies OUTSIDE the published box — a
+/// contradiction is explained in the answer, not left for the client to discover.
+/// History: docs/decisions/assembly.md#gabarit-visible-scope</remarks>
 public sealed record GabaritDto(
     /// <summary>Whole document-model: bodies + sketches + auxiliary geometry (<c>GetGabarit(full=true)</c>).</summary>
     GabaritBoxDto Full,
     /// <summary>Solid bodies only (<c>GetGabarit(full=false)</c>). Compare THIS with <c>list_bodies</c>.</summary>
-    GabaritBoxDto Bodies);
+    GabaritBoxDto Bodies,
+    /// <summary>Components whose visibility keeps them out of the box; empty when there are none.</summary>
+    IReadOnlyList<GabaritExcludedComponentDto> ExcludedComponents,
+    /// <summary>What the excluded components mean for this box; empty when they change nothing.</summary>
+    IReadOnlyList<string> Warnings);
 
 /// <summary> Everything a caller needs to address a document safely (spec 2.3). Commands must carry <see cref="Id"/>
 /// and, for mutations, <see cref="Revision"/> — never rely on the active tab. </summary>

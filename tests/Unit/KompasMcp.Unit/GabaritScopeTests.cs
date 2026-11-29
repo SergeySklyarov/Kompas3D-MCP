@@ -40,7 +40,9 @@ public class GabaritScopeTests
             "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false))",
             new[] { -10.627063, -10.627063, -1.8544 },
             new[] { 10.627063, 10.627063, 0.613032 },
-            new[] { 21.254126, 21.254126, 2.467432 }));
+            new[] { 21.254126, 21.254126, 2.467432 }),
+        Array.Empty<GabaritExcludedComponentDto>(),
+        Array.Empty<string>());
 
     [Fact]
     public void BothBoxesCarryTheirScopeAndCoordinates()
@@ -82,7 +84,9 @@ public class GabaritScopeTests
     {
         var gabarit = new GabaritDto(
             new GabaritBoxDto("весь документ-модель", null, null, null),
-            new GabaritBoxDto("только сплошные тела", null, null, null));
+            new GabaritBoxDto("только сплошные тела", null, null, null),
+            Array.Empty<GabaritExcludedComponentDto>(),
+            Array.Empty<string>());
 
         var node = JsonSerializer.SerializeToNode(gabarit, KompJson.Options)!.AsObject();
 

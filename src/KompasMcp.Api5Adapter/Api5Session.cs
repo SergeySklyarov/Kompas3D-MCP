@@ -1707,11 +1707,14 @@ public sealed partial class Api5Session : IDisposable
 
     /// <summary>Both boxes a caller needs to read a part's extent without guessing: the whole document
     /// (<c>GetGabarit(full=true)</c> — sketches and auxiliary geometry included) and the solid bodies only
-    /// (<c>GetGabarit(full=false)</c>, the documented "только тела" mode). Each carries its scope in words.</summary>
+    /// (<c>GetGabarit(full=false)</c>, the documented "только тела" mode). Each carries its scope in words,
+    /// and the box that leaves a component out because of its visibility names that component.</summary>
     /// <remarks>DOC: <c>kspart_getgabarit.html</c> — «full — TRUE — полный, FALSE — только тела; customizable
     /// — TRUE — с учетом настроек видимости, FALSE — без учета; при full == false игнорируется».
+    /// INVARIANT: the published box keeps the document's visibility settings; the unconstrained box is read
+    /// only to say WHERE an excluded component goes beyond it.
     /// History: docs/decisions/adapter-core.md#gabarit-scope</remarks>
-    private static GabaritDto? ReadGabarits(DocumentEntry document)
+    private GabaritDto? ReadGabarits(DocumentEntry document)
     {
         if (document.Document is null)
         {
@@ -1720,7 +1723,144 @@ public sealed partial class Api5Session : IDisposable
 
         var full = DescribeBox(document, full: true, GabaritScopeWords.Full);
         var bodies = DescribeBox(document, full: false, GabaritScopeWords.Bodies);
-        return full is null || bodies is null ? null : new GabaritDto(full, bodies);
+        if (full is null || bodies is null)
+        {
+            return null;
+        }
+
+        var warnings = new List<string>();
+        var excluded = ExcludedComponents(document, warnings);
+        if (excluded.Count > 0
+            && TryReadGabaritCorners(document, full: true, customizable: false, out var rawMin, out var rawMax))
+        {
+            var outside = GabaritExclusions.Outside(full.MinMm, full.MaxMm, rawMin, rawMax);
+            if (outside.Count > 0)
+            {
+                warnings.Add("excluded_components_outside_gabarit — без учёта настроек видимости габарит "
+                    + "шире опубликованного: " + string.Join("; ", outside) + ", значит за опубликованной "
+                    + "границей лежит геометрия, которую в габарит вносят только исключённые по видимости "
+                    + "компоненты (их тела или эскизы). Исключены: "
+                    + string.Join(", ", excluded.Select(row => $"«{row.Name ?? "?"}» ({row.Reason})"))
+                    + ".");
+            }
+        }
+
+        return new GabaritDto(full, bodies, excluded, warnings);
+    }
+
+    /// <summary>Components the visibility settings keep out of the box, each with the reference the
+    /// component tools accept.</summary>
+    /// <remarks>INVARIANT: a component is named only when a flag was READ as true — an unread
+    /// <c>hidden</c>/<c>excluded</c> is not "visible". INVARIANT: the reference is reused from the live
+    /// registry when its identity is confirmed, and an EXCLUDED instance gets <c>null</c>: it is absent
+    /// from <c>IPart7.PartsEx</c>, so no API7 view of it exists and a neighbour's reference would address
+    /// another component. That null is explained in the warnings.
+    /// History: docs/decisions/assembly.md#gabarit-visible-scope</remarks>
+    private List<GabaritExcludedComponentDto> ExcludedComponents(
+        DocumentEntry document, List<string> warnings)
+    {
+        var rows = new List<GabaritExcludedComponentDto>();
+        if (document.Kind != DocumentKind.Assembly)
+        {
+            return rows;
+        }
+
+        var parts = ComponentParts5(document);
+        var notes = new List<string>();
+        IPart7? top = null;
+        List<IPart7>? children = null;
+        var ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        for (var ordinal = 0; ordinal < parts.Count; ordinal++)
+        {
+            var part = parts[ordinal];
+            var hidden = Bool(() => part.hidden) == true;
+            var excluded = Bool(() => part.excluded) == true;
+            if (!hidden && !excluded)
+            {
+                continue;
+            }
+
+            var name = Text(() => part.name);
+            var bodyCount = BodyCountOf(part);
+            string? reference = null;
+            if (excluded)
+            {
+                warnings.Add($"excluded_component_without_reference — у компонента «{name ?? "?"}» "
+                    + $"(исключён из расчёта, тел {bodyCount?.ToString() ?? "не прочитано"}) нет "
+                    + "component_ref: IPart7.PartsEx не перечисляет исключённый экземпляр, поэтому "
+                    + "API7-ссылки у него нет, а чужую ссылку подставлять нельзя.");
+            }
+            else
+            {
+                reference = ComponentReference(document, part, ordinal, ref top, ref children, ranks, notes);
+            }
+
+            rows.Add(new GabaritExcludedComponentDto(reference, name,
+                excluded ? "excluded" : "hidden", bodyCount));
+        }
+
+        if (rows.Count > 0 && notes.Count > 0)
+        {
+            // The walk's own reasons (an address that did not match, a bridge that did not build) are
+            // what explains a missing reference; dropping them would leave a null unexplained.
+            warnings.AddRange(notes);
+        }
+
+        return rows;
+    }
+
+    /// <summary>A reference for one TOP-LEVEL component: the live one when its identity is confirmed, or
+    /// a new one found through the same address rule the enumeration uses.</summary>
+    private string? ComponentReference(
+        DocumentEntry document, ksPart part5, int ordinal, ref IPart7? top, ref List<IPart7>? children,
+        Dictionary<string, int> ranks, List<string> notes)
+    {
+        var source = SafeFileName(part5);
+        foreach (var id in References.ForDocument(document.Id))
+        {
+            if (References.TryGet(id, out var stored)
+                && stored is { Payload: ComponentPayload payload }
+                && stored.Revision == document.Revision
+                && payload.Ordinal == ordinal
+                && IdentityMatches(part5, payload, out _) == true)
+            {
+                return stored.Id;
+            }
+        }
+
+        top ??= TopPart7(document, notes);
+        if (top is null)
+        {
+            return null;
+        }
+
+        children ??= ChildrenOf(top, notes);
+        foreach (var child in children)
+        {
+            var matrix = SummMatrix7(top, child);
+            if (AddressOf(document, child, matrix, ranks, notes) != ordinal)
+            {
+                continue;
+            }
+
+            var registration = new ComponentPayload(child, top, Int(() => child.Reference), ordinal);
+            var identity = ComIdentity.Of(child);
+            if (identity is not null
+                && References.FindLiveByIdentity(ComponentRefKind, document.Id, document.Revision, identity)
+                    is { } live)
+            {
+                return live.Id;
+            }
+
+            return References.Register(ComponentRefKind, document.Id, document.Revision, registration,
+                identity: identity).Id;
+        }
+
+        notes.Add($"excluded_component_reference_unmatched — у компонента «{Text(() => part5.name) ?? "?"}» "
+            + $"(источник «{source}», порядковый номер {ordinal}) не нашлось записи IPart7.PartsEx: "
+            + "component_ref не выдаётся, соседняя ссылка не подставляется");
+        return null;
     }
 
     private static GabaritBoxDto? DescribeBox(DocumentEntry document, bool full, string scope)

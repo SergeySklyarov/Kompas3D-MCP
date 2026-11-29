@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using Kompas6API5;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
@@ -145,15 +145,20 @@ public partial class Api5Session
         var volumeAfter = ReadVolume(document);
         var bodiesAfter = CountBodies(document);
 
+        // The body set is CLASSIFIED, not compared with a count: this route glues to an existing body, so
+        // one body before and after is the normal result and a FUSION lowers the count while material is
+        // added. MEASURED (MCP-03): the old count test read such a fusion as a failure.
+        // History: docs/decisions/adapter-features.md#body-set-outcome
+        var sweepBodySet = BodySetRule.Classify(bodiesBefore, bodiesAfter, volumeBefore, volumeAfter);
+
         var checks = new List<NamedCheck>
         {
             new("operation_created", created == true, "Create() вернул true"),
             new("path_attached", pathParts > 0, "элементов траектории: " + pathParts),
-            // MEASURED (MCP-03): this route glues to an existing body — one body before and after is the
-            // normal result, so the check is that no body was LOST, not that the count grew.
-            new("body_count_kept", bodiesAfter >= bodiesBefore,
-                Observed: "тел " + bodiesBefore + " → " + bodiesAfter,
-                Expected: "приклеивание: тело не потеряно"),
+            new("body_count_kept", BodySetRule.Confirmed(sweepBodySet),
+                Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " + Num(volumeBefore)
+                          + " → " + Num(volumeAfter) + " мм³ — " + BodySetRule.Describe(sweepBodySet),
+                Expected: "приклеивание: тела сохранены или слились, материал добавлен"),
             new("path_length_read", pathLength is not null, "длина траектории: " + Num(pathLength) + " мм"),
         };
 

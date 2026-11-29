@@ -230,6 +230,8 @@ public partial class Api5Session
                 });
         }
 
+        var ribBodySet = BodySetRule.Classify(bodiesBefore, bodiesAfter, volumeBefore, volumeAfter);
+
         var checks = new List<NamedCheck>
         {
             new("operation_created", created == true, "Create() вернул true"),
@@ -237,9 +239,14 @@ public partial class Api5Session
             new("thin_param_accepted", thinAccepted == true,
                 "SetThinParam(" + thinType + ", " + Num(command.ThicknessMm) + ", "
                 + Num(reverseThickness) + ") вернул true"),
-            new("body_count_kept", bodiesAfter == bodiesBefore,
-                Observed: "тел " + bodiesBefore + " → " + bodiesAfter,
-                Expected: "ребро приклеивается к телу: число тел не меняется"),
+            // The body set is CLASSIFIED, not compared with a count: a rib may fuse the material into an
+            // existing body, and then the count falls while the volume rises. MEASURED (MCP-03): the
+            // same complaint card 13 raised against loft.
+            // History: docs/decisions/adapter-features.md#body-set-outcome
+            new("body_count_kept", BodySetRule.Confirmed(ribBodySet),
+                Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " + Num(volumeBefore)
+                          + " → " + Num(volumeAfter) + " мм³ — " + BodySetRule.Describe(ribBodySet),
+                Expected: "приклеивание: тела сохранены или слились, материал добавлен"),
             new("face_count_grew", facesAfter > facesBefore,
                 Observed: Num(facesBefore) + " → " + Num(facesAfter),
                 Expected: "у ребра появились свои грани"),

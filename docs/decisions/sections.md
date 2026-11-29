@@ -105,34 +105,30 @@
 `SECTIONS_ASSEMBLY_FIX`, раздел «Где остановился»). До измерения отказ называет факт (счётчик не вырос),
 а не причину - справка v24 условия не называет.
 
+## <a id="cut-side-not-published"></a>Сторона отсечения не публикуется: поле названо смещением (29.11.2026)
 
-## <a id=cut-side-not-published></a>Сторона отсечения не публикуется: поле названо смещением (29.11.2026)
+**Измерено заказчиком** (карточка 04 отчёта «Aurender CM5», строки `#3453`/`#3460`, повтор
+`evidence/retest-A3-section.jsonl`): `create_section` с `reverse_direction=true` и `false` дал РАЗНЫЕ
+стороны среза на растре, а оба ответа содержали `direction=true`.
 
-**Измерено заказчиком** (карточка 04 отчёта «Aurender CM5», строки #3453/#3460, повтор
-evidence/retest-A3-section.jsonl): create_section с
-everse_direction=true и alse дал РАЗНЫЕ
-стороны среза на растре, а оба ответа содержали direction=true.
+**Причина.** `WriteStep` пишет `planeByOffset.Direction = true` и публикует прочитанное
+`IPlane3DByOffset.Direction`. По справке (`iplane3dbyoffset_direction.html`) это «Direction -
+Направление смещения от базовой плоскости. TRUE - прямое направление, FALSE - обратное направление»,
+а сторону меняет метод `ReverseDirection()`
+(`idynamiccrosssectionstepparametersbyoffsetplane_reversedirection.html`, «ReverseDirection - Изменить
+направление отсечения»). Свойства «сторона отсечения» справка v24 не описывает ни у шага, ни у
+плоскости.
 
-**Причина.** WriteStep пишет planeByOffset.Direction = true и публикует прочитанное
-IPlane3DByOffset.Direction. По справке (iplane3dbyoffset_direction.html) это «Направление
-смещения от базовой плоскости. TRUE - прямое направление, FALSE - обратное направление», а сторону
-меняет метод ReverseDirection() (idynamiccrosssectionstepparametersbyoffsetplane_reversedirection.html,
-«Изменить направление отсечения»). Свойства «сторона отсечения» справка v24 не описывает ни у шага,
-ни у плоскости.
+**Решение.** Поле строки шага названо `offset_direction` и описано цитатой справки; в ответе создания
+появился `steps_written` - по строке на шаг ЭТОГО вызова, с `reverse_direction_requested` и
+`reverse_direction_applied` (результат `ReverseDirection()`). Ответ прямо говорит в
+`unverified_aspects` (`section_cut_side_unread`), что сторону отсечения прочитать нельзя и различать
+её надо растром или геометрией; описания `kompas_create_section` и `kompas_list_sections` говорят то же.
 
-**Решение.** Поле строки шага названо offset_direction и описано цитатой справки; в ответе создания
-появился steps_written - по строке на шаг ЭТОГО вызова, с
-everse_direction_requested и
-
-everse_direction_applied (результат ReverseDirection()). Ответ прямо говорит в
-unverified_aspects (section_cut_side_unread), что сторону отсечения прочитать нельзя и различать
-её надо растром или геометрией; описания обоих инструментов говорят то же.
-
-**Ломающее ли это изменение.** Да, по AGENTS.md («поле ответа убрано или сменило смысл»): поле
-direction исчезло, вместо него offset_direction и новое steps_written. До 1.0.0 это MINOR.
+**Ломающее ли это изменение.** Да, по `AGENTS.md` («поле ответа убрано или сменило смысл»): поле
+`direction` исчезло, вместо него `offset_direction` и новое `steps_written`. До `1.0.0` это MINOR.
 Старое имя рядом не оставлено: оно и было причиной неверного чтения.
 
-**Доказательство.** Строка SEC-08.reverse группы --sections-only: две детали,
-everse_direction
-false и true; различается steps_written (pplied = null против true), а offset_direction в обеих
-постановках 	rue - то есть поле действительно не сторона.
+**Доказательство.** Строка `SEC-08.reverse` группы `--sections-only`: две детали, `reverse_direction`
+false и true; различается `steps_written` (`applied` = null против true), а `offset_direction` в обеих
+постановках `true` - то есть поле действительно не сторона.

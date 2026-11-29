@@ -1547,20 +1547,18 @@ PID есть»; «мёртв» - доказательство. LIMIT: потер
 `OpenAttemptPolicyTests`.
 
 
+## <a id="sketch-entity-fields"></a>Поля примитива по видам: одно описание из одного источника (29.11.2026)
 
-## <a id=sketch-entity-fields></a>Поля primitive по видам: одно описание из одного источника (29.11.2026)
-
-**Измерено заказчиком** (карточка 01 отчёта «Aurender CM5», #25):
-ectangle с start_mm+end_mm
-получил ЧЕСТНЫЙ отказ (INVALID_ARGUMENT, oreign_fields=[end_mm], llowed_fields названы), но
+**Измерено заказчиком** (карточка 01 отчёта «Aurender CM5», `#25`): `rectangle` с `start_mm`+`end_mm`
+получил ЧЕСТНЫЙ отказ (`INVALID_ARGUMENT`, `foreign_fields=[end_mm]`, `allowed_fields` названы), но
 описание примитива говорило только «набор полей зависит от kind; лишние поля отклоняются», и по нему
-нельзя было узнать, что прямоугольник задаётся start_mm/center_mm плюс width_mm/height_mm.
+нельзя было узнать, что прямоугольник задаётся `start_mm`/`center_mm` плюс `width_mm`/`height_mm`.
 
-**Причина.** Набор допустимых полей жил в SketchValidation.RequireNoForeignFields, а описание
-схемы - отдельной строкой в каталоге. Две записи одного правила расходятся: описание не обновлялось
-вместе с проверкой.
+**Причина.** Набор допустимых полей жил в `SketchValidation.RequireNoForeignFields`, а описание схемы -
+отдельной строкой в каталоге. Две записи одного правила расходятся: описание не обновлялось вместе с
+проверкой.
 
-**Решение.** SketchValidation.AllowedFields(kind) - единственный источник; им пользуются и отказ, и
-описание $defs/sketch_entity в каталоге (ToolCatalog.SketchEntityFieldsByKind), которое
-перечисляет поля каждого вида. Тест SketchEntityFieldsTests разбирает описание и сверяет его с
-набором проверки по каждому виду, поэтому разойтись они больше не могут.
+**Решение.** `SketchValidation.AllowedFields(kind)` - единственный источник; им пользуются и отказ, и
+описание `$defs/sketch_entity` в каталоге (`ToolCatalog.SketchEntityFieldsByKind`), которое перечисляет
+поля каждого вида. Тест `SketchEntityFieldsTests` разбирает описание и сверяет его с набором проверки
+по каждому виду, поэтому разойтись они больше не могут.

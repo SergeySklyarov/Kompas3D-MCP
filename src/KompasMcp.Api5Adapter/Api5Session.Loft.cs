@@ -253,20 +253,24 @@ public partial class Api5Session
         // Chains are read FROM THE MODEL and in full; a bare chain count would prove only existence.
         var couplingsInModel = ReadCouplingContent(loft);
 
-        var volumeGrew = volumeBefore is double volumeBeforeValue
-            && volumeAfter is double volumeAfterValue && volumeAfterValue > volumeBeforeValue;
+        // The body set is CLASSIFIED, not merely compared: a boss loft may fuse the material into an existing
+        // body, and then the count FALLS while the volume rises. Reporting that as a failed check next to a
+        // built feature was the customer's complaint. History:
+        // docs/decisions/adapter-features.md#body-set-outcome
+        var bodySet = BodySetRule.Classify(bodiesBefore, bodiesAfter, volumeBefore, volumeAfter);
 
         var checks = new List<NamedCheck>
         {
             new("operation_created", updated == true, "ILoft.Update() вернул true"),
             new("sections_transferred", transferred.Count == sections.Count,
                 "перенесено сечений: " + transferred.Count + " из " + sections.Count),
-            // MEASURED (MCP-03): this route glues to an existing body, so one body before and after is
-            // the normal result. A grown count is the criterion of a NEW body, not of a glued one.
-            new("body_count_kept", bodiesAfter >= bodiesBefore && (bodiesAfter > bodiesBefore || volumeGrew),
+            // MEASURED (MCP-03): this route glues to an existing body, so an unchanged count is normal; a
+            // fusion lowers the count and is named by the rule, not reported as a failure.
+            new("body_count_kept", BodySetRule.Confirmed(bodySet),
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " +
-                          Num(volumeBefore) + " → " + Num(volumeAfter) + " мм³",
-                Expected: "приклеивание: тело сохранено, материал добавлен"),
+                          Num(volumeBefore) + " → " + Num(volumeAfter) + " мм³ — " +
+                          BodySetRule.Describe(bodySet),
+                Expected: "приклеивание: тела сохранены или слились, материал добавлен"),
         };
 
         if (command.Couplings.Count > 0)
@@ -372,7 +376,25 @@ public partial class Api5Session
                 (couplingsInModel?.Count.ToString(CultureInfo.InvariantCulture) ?? "не прочитано") +
                 " (смещения в мм вдоль контуров сечений)",
             },
-            Warnings: DeclaredExpectation.Warnings(declared));
+            Warnings: LoftWarnings(bodySet, declared));
+    }
+
+    /// <summary>The warnings of this call: one per fact the caller must know beyond the checks.</summary>
+    /// <remarks>A stalled body set is a WARNING with the measured numbers, not a new refusal: the feature was
+    /// built by the kernel and named, and refusing it here would report "not created" about a document that
+    /// was changed. History: docs/decisions/adapter-features.md#body-set-outcome</remarks>
+    private static IReadOnlyList<string>? LoftWarnings(
+        BodySetChange bodySet, DeclaredExpectationOutcome declared)
+    {
+        var warnings = new List<string>(
+            DeclaredExpectation.Warnings(declared) ?? Array.Empty<string>());
+        if (bodySet is BodySetChange.Stalled)
+        {
+            warnings.Add("bodies_not_reached — признак построен, но объём детали не вырос: судя по числам " +
+                         "тел и объёма, материал до тела не дошёл. Проверки объединены в body_count_kept.");
+        }
+
+        return warnings.Count == 0 ? null : warnings;
     }
 
     /// <summary>Result of reading the normal axes of the section planes.</summary>

@@ -47,4 +47,26 @@ public sealed class SectionContractTests
     private static string Pascal(string field) =>
         string.Concat(field.Split('_')
             .Select(part => part.Length == 0 ? part : char.ToUpperInvariant(part[0]) + part[1..]));
+
+    /// <summary>INVARIANT: the read-back row names the OFFSET direction, never "the side of the cut", and
+    /// the create result carries what the call did with the reversal.</summary>
+    /// <remarks>MEASURED defect: the field was called <c>direction</c> and was the same <c>true</c> for a
+    /// section cut one way and the other, so the caller read it as the side. The kernel publishes no
+    /// property for the side (<c>iplane3dbyoffset_direction.html</c> is the offset), so the side is not
+    /// invented here: the call's own action is named instead.
+    /// History: docs/decisions/sections.md#cut-side-not-published</remarks>
+    [Fact]
+    public void StepRowNamesTheOffsetDirectionAndTheCreateResultNamesTheReversal()
+    {
+        var row = typeof(SectionStepRowDto).GetProperties().Select(property => property.Name).ToArray();
+        Assert.Contains("OffsetDirection", row);
+        Assert.DoesNotContain("Direction", row);
+
+        var created = typeof(CreateSectionResult).GetProperties()
+            .Select(property => property.Name).ToArray();
+        Assert.Contains("StepsWritten", created);
+        Assert.Equal(
+            new[] { "Index", "ReverseDirectionRequested", "ReverseDirectionApplied" },
+            typeof(SectionStepWriteDto).GetProperties().Select(property => property.Name).ToArray());
+    }
 }

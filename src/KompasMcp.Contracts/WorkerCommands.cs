@@ -1366,7 +1366,10 @@ public sealed record RotatedCommand
     /// <summary>First axis point in model coordinates, mm.</summary>
     public required IReadOnlyList<double> AxisPoint1Mm { get; init; }
 
-    /// <summary>Second axis point in model coordinates, mm. Must differ from the first.</summary>
+    /// <summary>Second axis point in model coordinates, mm. Must differ from the first. MEASURED: the
+    /// order of the two points is the address of the axis LINE and does not steer the sweep — at 90° the
+    /// swapped pair gave the same volume and the same box of the new body (v24 and v25); the side is set
+    /// by <see cref="Direction"/>.</summary>
     public required IReadOnlyList<double> AxisPoint2Mm { get; init; }
 
     /// <summary>Direction. <see cref="RotationDirection.Reverse"/> is rejected before mutating: MEASURED (R.26.sector)

@@ -147,6 +147,12 @@ public partial class Api5Session
         var cylinders = SafeCylinders(part);
         var bounds = SafeBounds(part);
 
+        // The customer compared THE NEW BODY's gabarit, and `bounds_mm` is not it: that one is the MAIN
+        // body (ksPart.GetMainBody), which in a multi-body document says nothing about the sector. The
+        // new body is taken from the named snapshots, never from a collection index (KOMPAS reorders).
+        // History: docs/decisions/adapter-features.md#rotated-new-body-bounds
+        var newBodyBounds = NewBodyBounds(bodyComparison);
+
         var checks = new List<NamedCheck>
         {
             new("rotation_created", rotation is not null,
@@ -160,6 +166,13 @@ public partial class Api5Session
                 Expected: command.Operation == RotationOperation.Base
                     ? "первое тело появилось или осталось одно"
                     : "число тел не уменьшилось"),
+            new("new_body_bounds_read", newBodyBounds is not null,
+                Observed: newBodyBounds is null
+                    ? "габарит нового тела не прочитан"
+                    : $"x {Num(newBodyBounds.MinMm[0])}…{Num(newBodyBounds.MaxMm[0])}, " +
+                      $"y {Num(newBodyBounds.MinMm[1])}…{Num(newBodyBounds.MaxMm[1])}, " +
+                      $"z {Num(newBodyBounds.MinMm[2])}…{Num(newBodyBounds.MaxMm[2])}",
+                Expected: "габарит нового (base) или единственного тронутого тела прочитан"),
         };
 
         // A cylindrical face MUST appear: sweeping a flat profile around an axis yields a surface
@@ -358,6 +371,7 @@ public partial class Api5Session
                 bodiesAfter,
                 volumeAfter,
                 bounds,
+                newBodyBounds,
                 new VerificationDto(
                     geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
                     checks,
@@ -375,6 +389,7 @@ public partial class Api5Session
             bodiesAfter,
             volumeAfter,
             bounds,
+            newBodyBounds,
             new VerificationDto(
                 geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
                 checks,
@@ -927,6 +942,25 @@ public partial class Api5Session
         }
     }
 
+    /// <summary>The gabarit of the body this call made or touched, apart from the document's main body.
+    /// A body that appeared wins (base); otherwise the ONE touched body is taken (boss, cut). Several
+    /// touched bodies give <c>null</c>: naming any of them as "the new body" would be a choice, not a
+    /// reading. <c>null</c> also means "no box was read", never a zero box.</summary>
+    /// <remarks>MEASURED: the customer's 90° sector was compared by gabarit while the document held 12
+    /// bodies, and the part-level gabarit could not show the side. History:
+    /// docs/decisions/adapter-features.md#rotated-new-body-bounds</remarks>
+    private static BoundingBoxDto? NewBodyBounds(BodyComparison comparison)
+    {
+        var row = comparison.NewBodies.Count == 1
+            ? comparison.NewBodies[0]
+            : comparison.NewBodies.Count == 0 && comparison.Touched.Count == 1
+                ? comparison.MatchedOf(comparison.Touched[0])
+                : null;
+        return row?.Min is { Length: 3 } min && row.Max is { Length: 3 } max
+            ? new BoundingBoxDto(min, max)
+            : null;
+    }
+
     /// <summary>The last API5 tree element, which is the created rotation feature.</summary>
     /// <remarks>
     /// Why by numbers first, then enumeration: for a hole, searching 52 (<c>o3d_holeOperation</c>) instead
@@ -1053,7 +1087,8 @@ public partial class Api5Session
 /// <param name="FeatureRef">Reference to the feature; null when the API5 tree does not show it.</param>
 /// <param name="Operation">Kind of the operation as the contract word (base/boss/cut).</param>
 /// <param name="AngleReadBackDeg">Angle READ from the model, not the one written.</param>
-/// <param name="DirectionReadBack">Direction read from the model.</param>
+/// <param name="BoundsMm">Gabarit of the MAIN body (<c>GetMainBody</c>), not of the body the rotation made.</param>
+/// <param name="NewBodyBoundsMm">The body the call made (base) or the single body it touched (boss, cut).</param>
 /// <param name="AxisState">Axis state as the contract word (present / absent / unread).</param>
 /// <param name="AxisNotes">Axis build trace, including the Valid ≠ True case.</param>
 public sealed record RotatedResult(
@@ -1065,6 +1100,7 @@ public sealed record RotatedResult(
     int BodyCount,
     double? VolumeMm3,
     BoundingBoxDto? BoundsMm,
+    BoundingBoxDto? NewBodyBoundsMm,
     VerificationDto Verification,
     IReadOnlyList<string> AxisNotes,
     IReadOnlyList<string>? Warnings = null);

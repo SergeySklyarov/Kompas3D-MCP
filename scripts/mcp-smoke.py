@@ -14884,16 +14884,21 @@ def client_bugs_20261027_checks(client, rep, app_id, workdir):
         grew = [c for c in checks_of(loft_res) if c.get("name") == "body_count_grew"]
         bodies = loft_res.get("body_count")
         volume = loft_res.get("volume_mm3")
-        ok = (len(kept) == 1 and kept[0].get("passed") is True and not grew
+        # Наблюдение проверки обязано НАЗЫВАТЬ класс исхода (сохранены / слились / новое тело): без него
+        # успех снова соседствовал бы с проверкой, из которой не видно, что произошло (карточка 13).
+        observed_kept = str((kept[0].get("observed") if kept else "") or "")
+        classified = any(word in observed_kept for word in
+                         ("тела сохранены", "тела слились", "появилось новое тело"))
+        ok = (len(kept) == 1 and kept[0].get("passed") is True and not grew and classified
               and bodies == 1
               and near(volume, ref["expected_volume_mm3"], ref["volume_tolerance_mm3"]))
         rep.add("CB27.3",
                 "MCP-03: у приклеенного loft проверка числа тел - body_count_kept и она ПРОЙДЕНА: "
-                "тел 1 -> 1 при выросшем объёме; проверки body_count_grew больше нет",
+                "тел 1 -> 1 при выросшем объёме, класс исхода назван в observed; body_count_grew больше нет",
                 "PASS" if ok else "FAIL",
-                "проверки=%s тел=%s объём=%s (плита %s, с приклеенным loft %s)"
-                % (names(checks_of(loft_res)), bodies, volume, ref["plate_volume_mm3"],
-                   ref["expected_volume_mm3"]),
+                "проверки=%s тел=%s объём=%s observed=%s (плита %s, с приклеенным loft %s)"
+                % (names(checks_of(loft_res)), bodies, volume, observed_kept,
+                   ref["plate_volume_mm3"], ref["expected_volume_mm3"]),
                 details={"checks": checks_of(loft_res), "body_count": bodies, "volume": volume})
     else:
         rep.add("CB27.3", "MCP-03: критерий числа тел у приклеенного loft", "FAIL",
@@ -15471,6 +15476,77 @@ def client_bugs_aurender_checks(client, rep, app_id, workdir):
                 if "переиспользована" in str(line)]),
             details={"error": reuse_code, "result": reuse_res,
                      "features_before": bracket_features, "features_after": features_after_reuse})
+
+    # ── AUR.05.axis_order: порядок точек оси не двигает сектор, габарит НОВОГО тела назван ───────
+    # Карточка 05: те же точки оси в обратном порядке дали тот же объём и ту же сторону сектора, а
+    # описание обещало «порядок точек задаёт направление оси». Профиль лежит на XOZ (ось Z лежит В его
+    # плоскости) и смещён от оси, поэтому сектор - клин, сторону которого видно по габариту НОВОГО
+    # тела: bounds_mm - габарит ГЛАВНОГО тела и в детали из нескольких тел сторону не покажет.
+    def rotation_body(axis1, axis2, name):
+        env, code = call("kompas_create_document",
+                         {"application_id": app_id, "kind": "part", "name": name})
+        doc = result(env).get("id")
+        if not doc:
+            return None, None, "create_document: %s %s" % (code, emsg(env))
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev(doc),
+            "plane": {"base": "xz", "offset_mm": 0}, "name": name + "-profile"})
+        sketch = result(env).get("id")
+        if not sketch:
+            return doc, None, "create_sketch: %s %s" % (code, emsg(env))
+        call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev(doc), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [10.0, 10.0],
+                          "width_mm": 10.0, "height_mm": 5.0}]})
+        call("kompas_finish_sketch", {"sketch_ref": sketch, "require_closed_profile": False})
+        env, code = call("kompas_rotated", {
+            "sketch_ref": sketch, "expected_revision": rev(doc), "operation": "base",
+            "angle_deg": 90.0, "axis_point1_mm": axis1, "axis_point2_mm": axis2}, timeout=600)
+        return doc, (result(env), code, bodies(doc)), None
+
+    def box_of(row):
+        """(min, max) из габарита: и у ответа (bounds/bbox), и у строки тела одинаковое представление."""
+        row = row or {}
+        return tuple(row.get("min_mm") or ()), tuple(row.get("max_mm") or ())
+
+    def same_box(left, right, tolerance=1e-6):
+        return (left is not None and right is not None
+                and len(left[0]) == 3 and len(left[1]) == 3
+                and len(right[0]) == 3 and len(right[1]) == 3
+                and all(abs(a - b) <= tolerance
+                        for a, b in zip(left[0] + left[1], right[0] + right[1])))
+
+    rot_doc_p, rot_first, rot_err_p = rotation_body(
+        [0.0, 0.0, 0.0], [0.0, 0.0, 100.0], "AUR-ROT-P1P2")
+    rot_doc_q, rot_second, rot_err_q = rotation_body(
+        [0.0, 0.0, 100.0], [0.0, 0.0, 0.0], "AUR-ROT-P2P1")
+    first_res, first_code, first_rows = rot_first if rot_first else ({}, "no_document", [])
+    second_res, second_code, second_rows = rot_second if rot_second else ({}, "no_document", [])
+    first_new = box_of(first_res.get("new_body_bounds_mm"))
+    second_new = box_of(second_res.get("new_body_bounds_mm"))
+    first_body = box_of((first_rows or [{}])[0].get("bbox"))
+    first_checks = {c.get("name"): c for c in ((first_res.get("verification") or {}).get("checks") or [])}
+    volumes_equal = (isinstance(first_res.get("volume_mm3"), (int, float))
+                     and isinstance(second_res.get("volume_mm3"), (int, float))
+                     and abs(first_res["volume_mm3"] - second_res["volume_mm3"]) <= 1e-6)
+    axis_order_ok = (not rot_err_p and not rot_err_q and not first_code and not second_code
+                     # Габарит нового тела назван отдельно и совпадает с габаритом тела из ответа.
+                     and first_checks.get("new_body_bounds_read", {}).get("passed") is True
+                     and same_box(first_new, first_body)
+                     # Переставленные точки: тот же объём И тот же габарит нового тела - сторона не ушла.
+                     and volumes_equal and same_box(first_new, second_new))
+    rep.add("AUR.05.axis_order",
+            "перестановка точек оси на 90 градусах НЕ меняет сектор (тот же объём и тот же габарит "
+            "НОВОГО тела), а new_body_bounds_mm назван отдельно от bounds_mm и совпадает с габаритом "
+            "тела из kompas_list_bodies",
+            "PASS" if axis_order_ok else "FAIL",
+            "P1P2: V=%r new=%r bounds=%r тела=%r код=%r | P2P1: V=%r new=%r код=%r | ошибки=%r"
+            % (first_res.get("volume_mm3"), first_new, first_res.get("bounds_mm"), first_body,
+               first_code, second_res.get("volume_mm3"), second_new, second_code,
+               [e for e in (rot_err_p, rot_err_q) if e]),
+            details={"first": first_res, "second": second_res, "first_bodies": first_rows})
+    for doc in (rot_doc_p, rot_doc_q):
+        close(doc)
 
     for doc in (bracket, part_a, part_b, asm):
         close(doc)
@@ -59282,12 +59358,17 @@ def sections_checks(client, rep, app_id, workdir):
     ok_read = (not read_code and read.get("sections_count") == 1
                and step.get("step_kind") == "ksDCSTByOffsetPlane"
                and isinstance(step.get("offset_mm"), (int, float))
-               and abs(step["offset_mm"] - 5) <= 0.01)
+               and abs(step["offset_mm"] - 5) <= 0.01
+               # The field names the OFFSET direction, and it is published under that name: the old
+               # `direction` read as "the side of the cut" and was `true` for both sides (card 04).
+               and isinstance(step.get("offset_direction"), bool)
+               and "direction" not in step)
     rep.add("SEC-03.read", "чтение обратно: вид шага, опора и смещение 5 мм",
             "PASS" if ok_read else "FAIL",
             f"сечений={read.get('sections_count')} шагов={rows[0].get('steps_count') if rows else None} "
             f"вид={step.get('step_kind')} опора={step.get('base_plane_name')} "
-            f"смещение={step.get('offset_mm')} направление={step.get('direction')} ошибка={read_code}")
+            f"смещение={step.get('offset_mm')} направление_смещения={step.get('offset_direction')} "
+            f"ошибка={read_code}")
 
     # ===== SEC-04: режим =====
     on, on_code = call("kompas_set_section_mode",
@@ -59358,21 +59439,55 @@ def sections_checks(client, rep, app_id, workdir):
             f"сечений={after.get('sections_count')} смещение={after_step.get('offset_mm')} "
             f"режим={after.get('mode')} ошибки={reopen_errors or after_code}")
 
-    # ===== SEC-08: направление ReverseDirection =====
-    env, _c = call("kompas_create_document", {"application_id": app_id, "kind": "part"})
-    reverse_part = doc_id(env)
-    if reverse_part:
-        plate(reverse_part, "sec-reverse.m3d")
-    reversed_env, reversed_code = call("kompas_create_section",
-                                       {"document_id": reverse_part,
-                                        "expected_revision": revision(reverse_part),
-                                        "steps": [{"plane": {"base": "xy", "offset_mm": 3},
-                                                   "reverse_direction": True}]}) \
-        if reverse_part else ({}, "no_document")
-    rep.add("SEC-08.reverse", "сечение с reverse_direction создано без отказа",
-            "PASS" if not reversed_code
-            and result(reversed_env).get("sections_count_after") == 1 else "FAIL",
-            f"сечений={result(reversed_env).get('sections_count_after')} ошибка={reversed_code}")
+    # ===== SEC-08: сторона отсечения против направления смещения (карточка 04) =====
+    # ДВЕ постановки на ДВУХ деталях (второй AddDynamicCrossSection на детали отвечает пусто). Различаться
+    # обязан ответ ВЫЗОВА, а не прочитанное из модели направление: сторону отсечения ядро не публикует
+    # (iplane3dbyoffset_direction.html - это направление СМЕЩЕНИЯ), поэтому старая запись `direction`
+    # читалась как сторона и была true в обеих постановках.
+    def section_with(flag, name):
+        env, _c = call("kompas_create_document", {"application_id": app_id, "kind": "part"})
+        doc = doc_id(env)
+        if doc:
+            plate(doc, name)
+        created, code = call("kompas_create_section",
+                             {"document_id": doc, "expected_revision": revision(doc),
+                              "steps": [{"plane": {"base": "xy", "offset_mm": 3},
+                                         "reverse_direction": flag}]}) if doc else ({}, "no_document")
+        read_back, read_code = sections(doc) if doc else ({}, "no_document")
+        rows_ = read_back.get("sections") or []
+        step_ = ((rows_[0].get("steps") or [{}])[0]) if rows_ else {}
+        written = result(created).get("steps_written") or [{}]
+        verification_ = result(created).get("verification") or {}
+        return {"doc": doc, "code": code, "read_code": read_code,
+                "sections": result(created).get("sections_count_after"),
+                "requested": (written[0] or {}).get("reverse_direction_requested"),
+                "applied": (written[0] or {}).get("reverse_direction_applied"),
+                "offset_direction": step_.get("offset_direction"),
+                "unverified": verification_.get("unverified_aspects") or []}
+
+    plain = section_with(False, "sec-rev-off.m3d")
+    flipped = section_with(True, "sec-rev-on.m3d")
+    cut_side_named = any("section_cut_side_unread" in str(line) for line in plain["unverified"])
+    ok_reverse = (not plain["code"] and not flipped["code"]
+                  and plain["sections"] == 1 and flipped["sections"] == 1
+                  # Вызов различим: обращение стороны применено в одной постановке и не запрошено в другой.
+                  and plain["requested"] is False and plain["applied"] is None
+                  and flipped["requested"] is True and flipped["applied"] is True
+                  # Направление СМЕЩЕНИЯ одинаково в обеих: это и есть доказательство, что поле не сторона.
+                  and isinstance(plain["offset_direction"], bool)
+                  and plain["offset_direction"] == flipped["offset_direction"]
+                  # И ответ прямо говорит, что сторону отсечения он не читает.
+                  and cut_side_named)
+    rep.add("SEC-08.reverse",
+            "две постановки reverse_direction=true/false дают РАЗЛИЧИМЫЕ поля ответа "
+            "(steps_written), а offset_direction в обеих одна и та же",
+            "PASS" if ok_reverse else "FAIL",
+            f"без_обращения: запрошено={plain['requested']} применено={plain['applied']} "
+            f"направление_смещения={plain['offset_direction']} сечений={plain['sections']} "
+            f"ошибка={plain['code']} | с_обращением: запрошено={flipped['requested']} "
+            f"применено={flipped['applied']} направление_смещения={flipped['offset_direction']} "
+            f"сечений={flipped['sections']} ошибка={flipped['code']} | "
+            f"сторона_названа_нечитаемой={cut_side_named}")
 
     # ===== SEC-09: сечение сборки =====
     env, _c = call("kompas_create_document",
@@ -59425,6 +59540,7 @@ def sections_checks(client, rep, app_id, workdir):
             f"код={drawing_code}")
 
     # ===== SEC-12: несуществующая плоскость =====
+    reverse_part = plain["doc"]
     bad_env, bad_code = call("kompas_create_section",
                              {"document_id": reverse_part,
                               "expected_revision": revision(reverse_part),

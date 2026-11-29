@@ -53,6 +53,7 @@ public sealed partial class Api5Session
         RefuseDismantledAssembly(document7, notes);
         var checks = new List<NamedCheck>();
         var unverified = new List<string>();
+        var stepsWritten = new List<SectionStepWriteDto>();
 
         var before = Int(() => manager.DynamicCrossSectionsCount);
         checks.Add(new NamedCheck("sections_count_read_before", before is not null, before?.ToString()));
@@ -106,7 +107,7 @@ public sealed partial class Api5Session
 
         foreach (var step in command.Steps ?? Array.Empty<SectionStepDto>())
         {
-            WriteStep(document, section, step, checks, unverified, notes);
+            WriteStep(document, section, step, checks, unverified, notes, stepsWritten);
         }
 
         var updated = Bool(() => section.Update());
@@ -169,11 +170,22 @@ public sealed partial class Api5Session
         unverified.Add("section_visible_not_checked — видимость сечения на снимке проверяет приёмка " +
                        "(группа --sections-only), а не этот вызов");
 
+        // INVARIANT: the answer never claims to know the CUT SIDE. The kernel publishes the offset
+        // direction only, and both sides read back the same, so the side is named as unreadable and the
+        // caller is pointed at the raster instead of being handed a value that looks like the side.
+        // History: docs/decisions/sections.md#cut-side-not-published
+        unverified.Add("section_cut_side_unread — сторона отсечения ответом НЕ читается: справка v24 " +
+                       "публикует у шага только направление смещения плоскости " +
+                       "(IPlane3DByOffset.Direction), а сторону меняет метод ReverseDirection(), у " +
+                       "которого нет обратного чтения. Что сделал вызов, названо в steps_written; " +
+                       "саму сторону различайте растром или геометрией");
+
         return new CreateSectionResult(
             Bool(() => manager.DynamicCrossSectionModeOn),
             before ?? 0,
             after ?? 0,
             rows,
+            stepsWritten,
             new VerificationDto(VerificationLevel.StructureChecked, checks, unverified),
             notes);
     }
@@ -309,7 +321,8 @@ public sealed partial class Api5Session
         SectionStepDto step,
         List<NamedCheck> checks,
         List<string> unverified,
-        List<string> notes)
+        List<string> notes,
+        List<SectionStepWriteDto> stepsWritten)
     {
         var created = Ref(() => section.AddStep(ksDynamicCrossSectionStepBuildingTypeEnum.ksDCSTByOffsetPlane));
         if (created is null)
@@ -374,9 +387,12 @@ public sealed partial class Api5Session
                            "записанным: шаг мог встать на другую плоскость");
         }
 
+        // The side of the cut is changed by ReverseDirection() and NOTHING reads it back (see the
+        // record's docs), so what this call did is recorded here, per step.
+        bool? reversed = null;
         if (step.ReverseDirection == true)
         {
-            var reversed = Bool(() => byOffset.ReverseDirection());
+            reversed = Bool(() => byOffset.ReverseDirection());
             checks.Add(new NamedCheck("reverse_direction_returned", reversed == true, reversed?.ToString()));
             if (reversed != true)
             {
@@ -384,6 +400,9 @@ public sealed partial class Api5Session
                                "смену направления");
             }
         }
+
+        stepsWritten.Add(new SectionStepWriteDto(stepsWritten.Count,
+            step.ReverseDirection == true, reversed));
 
         notes.Add("step_written — вид шага ksDCSTByOffsetPlane, опора «" +
                   (step.Plane.Base?.ToString() ?? step.Plane.Reference ?? "?") + "», смещение " +

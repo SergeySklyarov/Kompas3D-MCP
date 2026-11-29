@@ -13,9 +13,12 @@ public sealed record SectionStepDto
     /// offset, or a reference to an existing plane.</summary>
     public required PlaneRefDto Plane { get; init; }
 
-    /// <summary>Cut the other way through the same plane; <c>null</c> keeps the direction the model gives.
-    /// DOC: <c>idynamiccrosssectionstepparametersbyoffsetplane_reversedirection.html</c> — <c>BOOL
-    /// ReverseDirection()</c>, a METHOD, not a property.</summary>
+    /// <summary>The SIDE of the cut: <c>true</c> calls <c>ReverseDirection()</c>, <c>null</c> leaves the
+    /// side the kernel gives. DOC:
+    /// <c>idynamiccrosssectionstepparametersbyoffsetplane_reversedirection.html</c> — «ReverseDirection -
+    /// Изменить направление отсечения», a METHOD returning BOOL, not a property. LIMIT: the side itself is
+    /// not readable back — v24 documents no property for it — so the answer reports what the CALL did
+    /// (<c>reverse_direction_applied</c>), never which side the model kept.</summary>
     public bool? ReverseDirection { get; init; }
 }
 
@@ -57,6 +60,11 @@ public sealed record ListSectionsCommand
 }
 
 /// <summary>One step as the model returned it.</summary>
+/// <param name="OffsetDirection">Direction of the OFFSET of the step's plane from its base plane. DOC:
+/// <c>iplane3dbyoffset_direction.html</c> — «Direction - Направление смещения от базовой плоскости. TRUE -
+/// прямое направление, FALSE - обратное направление». It is NOT the side of the cut: the server writes
+/// <c>true</c> here on every step, so the value is the same for a section cut one way and the other.
+/// History: docs/decisions/sections.md#cut-side-not-published</param>
 /// <remarks>LIMIT: only the offset-plane kind is returned; the other kinds of step are outside this
 /// release and are named in the tool description. History: docs/decisions/sections.md#contract</remarks>
 public sealed record SectionStepRowDto(
@@ -65,7 +73,15 @@ public sealed record SectionStepRowDto(
     string? PlaneBuildingType,
     string? BasePlaneName,
     double? OffsetMm,
-    bool? Direction);
+    bool? OffsetDirection);
+
+/// <summary>What THIS call wrote into one step — the part a model read-back cannot show.</summary>
+/// <remarks>MEASURED: <c>reverse_direction</c> reaches the model, but two calls with
+/// <c>true</c> and <c>false</c> read back the same values, and the cut side appeared different on the
+/// raster only. So the answer names whether the CALL applied the reversal, and does not pretend to know
+/// the side. History: docs/decisions/sections.md#cut-side-not-published</remarks>
+public sealed record SectionStepWriteDto(int Index, bool ReverseDirectionRequested,
+    bool? ReverseDirectionApplied);
 
 /// <summary>One section as the model returned it.</summary>
 public sealed record SectionRowDto(
@@ -83,11 +99,15 @@ public sealed record ListSectionsResult(
     IReadOnlyList<string> Notes);
 
 /// <summary>Result of creating a section: the sections as the model returns them after the write.</summary>
+/// <param name="StepsWritten">One row per step of THIS call, in request order: whether the cut side was
+/// asked to be reversed and whether <c>ReverseDirection()</c> confirmed it. The read-back rows cannot
+/// carry this, because the side is not published by the kernel.</param>
 public sealed record CreateSectionResult(
     bool? Mode,
     int SectionsCountBefore,
     int SectionsCountAfter,
     IReadOnlyList<SectionRowDto> Sections,
+    IReadOnlyList<SectionStepWriteDto> StepsWritten,
     VerificationDto Verification,
     IReadOnlyList<string> Notes);
 

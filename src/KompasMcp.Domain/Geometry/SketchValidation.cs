@@ -144,32 +144,36 @@ public static class SketchValidation
     /// defines a curve segment pair; two would make the "curve" the segment between them.</summary>
     public const int MinimumSplineVertices = 3;
 
+    /// <summary>The fields the drawing route APPLIES for one kind — the SINGLE source of both the refusal
+    /// and the published <c>sketch_entity</c> description.</summary>
+    /// <remarks>INVARIANT: the allowed set is exactly what the drawing route applies for that kind —
+    /// e.g. a rectangle legitimately takes either <c>start_mm</c> or <c>center_mm</c> as its corner, so
+    /// both are allowed and neither is a foreign field. The catalog builds its per-kind list from THIS
+    /// method, because a description written by hand next to a rule drifts from it: the customer read
+    /// "the set depends on kind" and could not tell that a rectangle takes start/center + width/height.
+    /// History: docs/decisions/adapter-sketch.md#sketch-entity-foreign-fields</remarks>
+    public static IReadOnlyList<string> AllowedFields(SketchEntityKind kind) => kind switch
+    {
+        SketchEntityKind.Line => new[] { "kind", "start_mm", "end_mm" },
+        SketchEntityKind.Circle => new[] { "kind", "center_mm", "radius_mm" },
+        SketchEntityKind.Arc => new[]
+        {
+            "kind", "center_mm", "radius_mm", "start_deg", "sweep_deg",
+            "start_point_mm", "end_point_mm", "clockwise",
+        },
+        SketchEntityKind.Rectangle => new[] { "kind", "start_mm", "center_mm", "width_mm", "height_mm" },
+        SketchEntityKind.Polyline => new[] { "kind", "points_mm", "closed" },
+        SketchEntityKind.Spline => new[] { "kind", "points_mm", "closed" },
+        _ => Array.Empty<string>(),
+    };
+
     /// <summary>The published <c>sketch_entity</c> object says "лишние поля отклоняются": a field that
     /// belongs to another kind is refused by NAME instead of being accepted and ignored, which would
     /// make an applied parameter indistinguishable from a dropped one.</summary>
-    /// <remarks>INVARIANT: the allowed set is exactly what the drawing route APPLIES for that kind —
-    /// e.g. a rectangle legitimately takes either <c>start_mm</c> or <c>center_mm</c> as its corner, so
-    /// both are allowed and neither is a foreign field.
-    /// History: docs/decisions/adapter-sketch.md#sketch-entity-foreign-fields</remarks>
     private static void RequireNoForeignFields(SketchEntityDto entity)
     {
-        var (allowed, sent) = entity.Kind switch
-        {
-            SketchEntityKind.Line => (new[] { "kind", "start_mm", "end_mm" }, Sent(entity)),
-            SketchEntityKind.Circle => (new[] { "kind", "center_mm", "radius_mm" }, Sent(entity)),
-            SketchEntityKind.Arc => (
-                new[]
-                {
-                    "kind", "center_mm", "radius_mm", "start_deg", "sweep_deg",
-                    "start_point_mm", "end_point_mm", "clockwise",
-                },
-                Sent(entity)),
-            SketchEntityKind.Rectangle => (
-                new[] { "kind", "start_mm", "center_mm", "width_mm", "height_mm" }, Sent(entity)),
-            SketchEntityKind.Polyline => (new[] { "kind", "points_mm", "closed" }, Sent(entity)),
-            SketchEntityKind.Spline => (new[] { "kind", "points_mm", "closed" }, Sent(entity)),
-            _ => (Array.Empty<string>(), Sent(entity)),
-        };
+        var allowed = AllowedFields(entity.Kind);
+        var sent = Sent(entity);
 
         var foreign = sent.Where(f => !allowed.Contains(f, StringComparer.Ordinal)).ToArray();
         if (foreign.Length > 0)

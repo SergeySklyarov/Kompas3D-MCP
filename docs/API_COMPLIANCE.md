@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-11-28T13:06:31+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-01T18:58:27+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
-- Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: не измерена (отчёт приёмки версии не несёт); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 179, маршрутов 831.
-- Измеряемая сборка: `release_build`, коммит `e01ccd8`, дерево ГРЯЗНОЕ; `KompasMcp.Host.dll` sha256 `4494f205734cd4b0868db43c19fff2b9ed0a97d94c3b2bdd2df53e4b3ff5dda3`.
+- Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 179, маршрутов 832.
+- Измеряемая сборка: `release_build`, коммит `c8b1c7d`, дерево чистое; `KompasMcp.Host.dll` sha256 `a6c1c30ce2d704d5a0a9510f5e0fdbeadc2b3c99f779c22b907226532285f45d`.
 
 ## 2. Сверка полноты
 
@@ -21,9 +21,9 @@
 | schemas_matching_wire_by_shape | 11 |
 | matrix_rows | 242 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 842 |
-| com_routes_confirmed_by_documentation | 831 |
-| com_routes_confirmed_over_wire | 831 |
+| com_routes | 843 |
+| com_routes_confirmed_by_documentation | 832 |
+| com_routes_confirmed_over_wire | 832 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -37,16 +37,16 @@
 | rows_action_without_dedicated_row | 34 |
 | rows_actions_without_required_calls | 41 |
 | rows_status_lowered_by_unsupported_actions | 41 |
-| acceptance_rows | 2369 |
-| acceptance_calls_journal | 20752 |
-| acceptance_rows_with_call_window | 2369 |
+| acceptance_rows | 2379 |
+| acceptance_calls_journal | 20921 |
+| acceptance_rows_with_call_window | 2379 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-twins': 11}.
+COM-маршрутов по сборкам: {'api7': 543, 'api5': 289, 'adapter-twins': 11}.
 
 ## 3. Инструменты
 
@@ -1331,13 +1331,13 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `IPart7.Fixed` | api7 | property | `prop Boolean Fixed` | 2 | Подтверждено | перечень интерфейса |
 | `IPart7.LoadState` | api7 | property | `prop ksLoadStateEnum LoadState` | 2 | Подтверждено | перечень интерфейса |
 | `ksPart.fileName` | api5 | property | `prop String fileName` | 9 | Подтверждено | перечень интерфейса |
-| `ksPart.excluded` | api5 | property | `prop Boolean excluded` | 3 | Подтверждено | перечень интерфейса |
+| `ksPart.excluded` | api5 | property | `prop Boolean excluded` | 4 | Подтверждено | перечень интерфейса |
 | `IPart7.GetSummMatrix` | api7 | method | `Object GetSummMatrix(Part7 Part)` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.InstanceCount` | api7 | property | `prop Int32 InstanceCount` | 1 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 15 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 14 | Подтверждено | перечень интерфейса |
-| `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 20 | Подтверждено | перечень интерфейса |
-| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 23 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 16 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 15 | Подтверждено | перечень интерфейса |
+| `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 21 | Подтверждено | перечень интерфейса |
+| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 24 | Подтверждено | перечень интерфейса |
 | `ksPlacement.GetMatrix3D` | api5 | method | `Boolean GetMatrix3D(Object& Result)` | 3 | Подтверждено | named_name_mismatch |
 | `ksDocument3D.PartCollection` | api5 | method | `Object PartCollection(Boolean refresh)` | 2 | Подтверждено | перечень интерфейса |
 | `ksPartCollection.GetCount` | api5 | method | `Int32 GetCount()` | 2 | Подтверждено | перечень интерфейса |
@@ -1358,14 +1358,14 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `ksMateConstraint.GetBaseObj` | api5 | method | `Object GetBaseObj(Int16 number)` | 7 | Подтверждено | перечень интерфейса |
 | `IModelObject.Part` | api7 | property | `prop Part7 Part` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.Parts` | api7 | property | `prop Parts7 Parts` | 2 | Подтверждено | перечень интерфейса |
-| `ksPart.name` | api5 | property | `prop String name` | 4 | Подтверждено | перечень интерфейса |
-| `ksPart.GetDefaultEntity` | api5 | method | `Object GetDefaultEntity(Int16 objType)` | 5 | Подтверждено | перечень интерфейса |
+| `ksPart.name` | api5 | property | `prop String name` | 5 | Подтверждено | перечень интерфейса |
+| `ksPart.GetDefaultEntity` | api5 | method | `Object GetDefaultEntity(Int16 objType)` | 6 | Подтверждено | перечень интерфейса |
 | `IAuxiliaryGeomContainer.Planes3D` | api7 | property | `prop Planes3D Planes3D` | 3 | Подтверждено | перечень интерфейса |
 | `IAuxiliaryGeomContainer.Axes3D` | api7 | property | `prop Axes3D Axes3D` | 3 | Подтверждено | перечень интерфейса |
 | `IModelContainer.Points3D` | api7 | property | `prop Points3D Points3D` | 5 | Подтверждено | перечень интерфейса |
 | `ksPart.marking` | api5 | property | `prop String marking` | 3 | Подтверждено | перечень интерфейса |
 | `ksPart.material` | api5 | property | `prop String material` | 4 | Подтверждено | перечень интерфейса |
-| `ksPart.hidden` | api5 | property | `prop Boolean hidden` | 2 | Подтверждено | перечень интерфейса |
+| `ksPart.hidden` | api5 | property | `prop Boolean hidden` | 3 | Подтверждено | перечень интерфейса |
 | `ksPart.standardComponent` | api5 | property | `prop Boolean standardComponent` | 2 | Подтверждено | перечень интерфейса |
 | `ksPart.MultiBodyParts` | api5 | property | `prop Boolean MultiBodyParts` | 1 | Подтверждено | перечень интерфейса |
 | `KompasObject.Document3D` | api5 | method | `Object Document3D()` | 2 | Подтверждено | перечень интерфейса |
@@ -1373,11 +1373,11 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `KompasObject.TransferInterface` | api5 | method | `Object TransferInterface(Object obj, Int32 apiNewType, Int32 objNewTyp` | 6 | Подтверждено | имя файла страницы |
 | `IKompasDocument.Close` | api7 | method | `Boolean Close(DocumentCloseOptions closeOptions)` | 5 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.close` | api5 | method | `Boolean close()` | 6 | Подтверждено | перечень интерфейса |
-| `ksPart.EntityCollection` | api5 | method | `Object EntityCollection(Int16 objType)` | 20 | Подтверждено | перечень интерфейса |
-| `ksEntityCollection.GetCount` | api5 | method | `Int32 GetCount()` | 36 | Подтверждено | перечень интерфейса |
-| `ksEntityCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 26 | Подтверждено | перечень интерфейса |
-| `ksEntity.type` | api5 | property | `prop Int16 type` | 36 | Подтверждено | перечень интерфейса |
-| `ksEntity.GetDefinition` | api5 | method | `Object GetDefinition()` | 40 | Подтверждено | перечень интерфейса |
+| `ksPart.EntityCollection` | api5 | method | `Object EntityCollection(Int16 objType)` | 22 | Подтверждено | перечень интерфейса |
+| `ksEntityCollection.GetCount` | api5 | method | `Int32 GetCount()` | 38 | Подтверждено | перечень интерфейса |
+| `ksEntityCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 28 | Подтверждено | перечень интерфейса |
+| `ksEntity.type` | api5 | property | `prop Int16 type` | 39 | Подтверждено | перечень интерфейса |
+| `ksEntity.GetDefinition` | api5 | method | `Object GetDefinition()` | 42 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.SetChamferParam` | api5 | method | `Boolean SetChamferParam(Boolean transfer, Double distance1, Double dis` | 2 | Подтверждено | перечень интерфейса |
 | `ksEntity.Update` | api5 | method | `Boolean Update()` | 10 | Подтверждено | перечень интерфейса |
 | `IModelContainer.CopiesGeometry` | api7 | property | `prop CopiesGeometry CopiesGeometry` | 3 | Подтверждено | перечень интерфейса |
@@ -1393,7 +1393,7 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `ICopyGeometry.MirrorCopy` | api7 | property | `prop Boolean MirrorCopy` | 1 | Подтверждено | перечень интерфейса |
 | `ICopyGeometry.ByCollectionGeometry` | api7 | property | `prop Boolean ByCollectionGeometry` | 1 | Подтверждено | перечень интерфейса |
 | `ICopyGeometry.Synhronise` | api7 | method | `Boolean Synhronise()` | 1 | Подтверждено | перечень интерфейса |
-| `ksDocument3D.GetPart` | api5 | method | `Object GetPart(Int32 type)` | 4 | Подтверждено | перечень интерфейса |
+| `ksDocument3D.GetPart` | api5 | method | `Object GetPart(Int32 type)` | 5 | Подтверждено | перечень интерфейса |
 | `ksPart.BodyCollection` | api5 | method | `Object BodyCollection()` | 10 | Подтверждено | перечень интерфейса |
 | `ksBodyCollection.refresh` | api5 | method | `Boolean refresh()` | 8 | Подтверждено | перечень интерфейса |
 | `ISurfaceContainer.FaceRemovers` | api7 | property | `prop FaceRemovers FaceRemovers` | 1 | Подтверждено | перечень интерфейса |
@@ -1419,8 +1419,8 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `IDraftFromEdges.SideFace` | api7 | property | `prop IModelObject SideFace` | 1 | Подтверждено | перечень интерфейса |
 | `IDraftFromEdges.Angle` | api7 | property | `prop Double Angle` | 4 | Подтверждено | перечень интерфейса |
 | `IDraftFromEdges.Reverse` | api7 | property | `prop Boolean Reverse` | 4 | Подтверждено | перечень интерфейса |
-| `ksPart.GetMainBody` | api5 | method | `Object GetMainBody()` | 23 | Подтверждено | перечень интерфейса |
-| `ksEntity.name` | api5 | property | `prop String name` | 27 | Подтверждено | перечень интерфейса |
+| `ksPart.GetMainBody` | api5 | method | `Object GetMainBody()` | 24 | Подтверждено | перечень интерфейса |
+| `ksEntity.name` | api5 | property | `prop String name` | 29 | Подтверждено | перечень интерфейса |
 | `IViews.AddStandartViews` | api7 | method | `Boolean AddStandartViews(String FileName, String ProjectionName, Objec` | 3 | Подтверждено | перечень интерфейса |
 | `IView.Scale` | api7 | property | `prop Double Scale` | 6 | Подтверждено | перечень интерфейса |
 | `IView.X` | api7 | property | `prop Double X` | 5 | Подтверждено | перечень интерфейса |
@@ -1452,7 +1452,7 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `IDiametralDimension.Valid` | api7 | property | `prop Boolean Valid` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Radius` | api7 | property | `prop Double Radius` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
-| `IStamp.get_Text` | api7 | method | `Text get_Text(Int32 Id)` | 4 | Подтверждено | перечень интерфейса |
+| `IStamp.get_Text` | api7 | method | `Text get_Text(Int32 Id)` | 3 | Подтверждено | перечень интерфейса |
 | `IText.Str` | api7 | property | `prop String Str` | 2 | Подтверждено | перечень интерфейса |
 | `IStamp.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.Text` | api7 | property | `prop Text Text` | 3 | Подтверждено | перечень интерфейса |
@@ -1519,7 +1519,7 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `ksDocument3D.LoadFromAdditionFormat` | api5 | method | `Boolean LoadFromAdditionFormat(String fileName, Object additionPar)` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.UpdateDocumentParam` | api5 | method | `Boolean UpdateDocumentParam()` | 2 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.GetLength` | api5 | method | `Double GetLength(UInt32 bitVector)` | 3 | Подтверждено | перечень интерфейса |
-| `ksPart.RebuildModel` | api5 | method | `Boolean RebuildModel()` | 5 | Подтверждено | перечень интерфейса |
+| `ksPart.RebuildModel` | api5 | method | `Boolean RebuildModel()` | 6 | Подтверждено | перечень интерфейса |
 | `ksBaseEvolutionDefinition.sketchShiftType` | api5 | property | `prop Int16 sketchShiftType` | 3 | Подтверждено | перечень интерфейса |
 | `ksBossEvolutionDefinition.sketchShiftType` | api5 | property | `prop Int16 sketchShiftType` | 2 | Подтверждено | перечень интерфейса |
 | `ILoft.Sketchs` | api7 | property | `prop Object Sketchs` | 3 | Подтверждено | перечень интерфейса |
@@ -1577,13 +1577,14 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `ksSurface.GetParamVMax` | api5 | method | `Double GetParamVMax()` | 2 | Подтверждено | перечень интерфейса |
 | `ksSurface.GetPoint` | api5 | method | `Boolean GetPoint(Double paramU, Double paramV, Double& x, Double& y, D` | 1 | Подтверждено | перечень интерфейса |
 | `ksBody.GetGabarit` | api5 | method | `Boolean GetGabarit(Double& x1, Double& y1, Double& z1, Double& x2, Dou` | 5 | Подтверждено | перечень интерфейса |
-| `ksPart.NewEntity` | api5 | method | `Object NewEntity(Int16 objType)` | 6 | Подтверждено | перечень интерфейса |
+| `ksPart.NewEntity` | api5 | method | `Object NewEntity(Int16 objType)` | 7 | Подтверждено | перечень интерфейса |
 | `ksSketchDefinition.SetPlane` | api5 | method | `Boolean SetPlane(Object plane)` | 2 | Подтверждено | перечень интерфейса |
 | `ksEntity.Create` | api5 | method | `Boolean Create()` | 8 | Подтверждено | перечень интерфейса |
-| `ksSketchDefinition.GetPlane` | api5 | method | `Object GetPlane()` | 7 | Подтверждено | перечень интерфейса |
+| `ksSketchDefinition.GetPlane` | api5 | method | `Object GetPlane()` | 8 | Подтверждено | перечень интерфейса |
+| `ksPlaneOffsetDefinition.GetPlane` | api5 | method | `Object GetPlane()` | 2 | Подтверждено | перечень интерфейса |
+| `ksPlaneOffsetDefinition.offset` | api5 | property | `prop Double offset` | 3 | Подтверждено | перечень интерфейса |
+| `ksPlaneOffsetDefinition.direction` | api5 | property | `prop Boolean direction` | 2 | Подтверждено | перечень интерфейса |
 | `ksPlaneOffsetDefinition.SetPlane` | api5 | method | `Boolean SetPlane(Object plane)` | 1 | Подтверждено | перечень интерфейса |
-| `ksPlaneOffsetDefinition.offset` | api5 | property | `prop Double offset` | 1 | Подтверждено | перечень интерфейса |
-| `ksPlaneOffsetDefinition.direction` | api5 | property | `prop Boolean direction` | 1 | Подтверждено | перечень интерфейса |
 | `ksSketchDefinition.BeginEdit` | api5 | method | `Object BeginEdit()` | 1 | Подтверждено | перечень интерфейса |
 | `ksSketchDefinition.EndEdit` | api5 | method | `Boolean EndEdit()` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument2D.ksLineSeg` | api5 | method | `Int32 ksLineSeg(Double x1, Double y1, Double x2, Double y2, Int32 styl` | 5 | Подтверждено | имя файла страницы |
@@ -1607,7 +1608,6 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `ksChooseBodies.ChooseBodiesType` | api5 | property | `prop Int32 ChooseBodiesType` | 1 | Подтверждено | перечень интерфейса |
 | `ksChooseBodies.BodyCollection` | api5 | method | `Object BodyCollection()` | 1 | Подтверждено | перечень интерфейса |
 | `ksBodyCollection.Add` | api5 | method | `Boolean Add(Object body)` | 1 | Подтверждено | перечень интерфейса |
-| `ksPlaneOffsetDefinition.GetPlane` | api5 | method | `Object GetPlane()` | 1 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.GetEntity` | api5 | method | `Object GetEntity()` | 1 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.GetOwnerEntity` | api5 | method | `Object GetOwnerEntity()` | 1 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.array` | api5 | method | `Object array()` | 1 | Подтверждено | перечень интерфейса |
@@ -1910,6 +1910,7 @@ COM-маршрутов по сборкам: {'api7': 542, 'api5': 289, 'adapter-
 | `ksDocument3D.invisibleMode` | api5 | property | `prop Boolean invisibleMode` | 1 | Подтверждено | имя файла страницы |
 | `ksDocument3D.SetActive` | api5 | method | `Boolean SetActive()` | 1 | Подтверждено | перечень интерфейса |
 | `KompasObject.ksRefreshActiveWindow` | api5 | method | `Int32 ksRefreshActiveWindow()` | 1 | Подтверждено | перечень интерфейса |
+| `IApplication.HideMessage` | api7 | property | `prop ksHideMessageEnum HideMessage` | 3 | Подтверждено | перечень интерфейса |
 | `KompasObject.ksGetSystemVersion` | api5 | method | `Int32 ksGetSystemVersion(Int32& iMajor, Int32& iMinor, Int32& iRelease` | 1 | Подтверждено | имя файла страницы |
 | `KompasObject.ksGetApplication7` | api5 | method | `Object ksGetApplication7()` | 2 | Подтверждено | перечень интерфейса |
 | `IApplication.get_ApplicationName` | api7 | method | `String get_ApplicationName(Boolean FullName)` | 1 | Подтверждено | перечень интерфейса |

@@ -412,9 +412,11 @@ public sealed partial class Api5Session : IDisposable
                 api7.HideMessage = ksHideMessageEnum.ksHideMessageNo;
                 suppressed.Add((api7, before));
             }
-            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            catch (Exception ex) when (ex is COMException or InvalidCastException
+                                       or FileNotFoundException or MissingMethodException)
             {
-                // "Not suppressed" is named by the absence of the entry, not passed off as suppressed.
+                // INVARIANT: suppression is AUXILIARY - a failure to set it never fails the CAD call it
+                // was meant to protect; "not suppressed" is the absence of the entry, not a claim.
             }
         }
 
@@ -430,7 +432,8 @@ public sealed partial class Api5Session : IDisposable
                 {
                     api7.HideMessage = before;
                 }
-                catch (Exception ex) when (ex is COMException or InvalidCastException)
+                catch (Exception ex) when (ex is COMException or InvalidCastException
+                                           or FileNotFoundException or MissingMethodException)
                 {
                     // The instance is gone: its rule cannot matter any more.
                 }

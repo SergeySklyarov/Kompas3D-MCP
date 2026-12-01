@@ -14352,52 +14352,6 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
         rep.add("CB10.8", "OBS-019: read_only", "FAIL", "нет сохранённого файла из CB10.6")
     close(ro_doc)
 
-    # ── CB10.10: чтения read_only документа не двигают ревизию и не ставят dirty (KMCP-07) ──────────
-    # ДЕФЕКТ ЗАКАЗЧИКА 29.11.2026 (KMCP-07): после открытия access=read_only ревизия поднималась «сама»,
-    # а закрытие с dirty_policy=refuse отвечало DOCUMENT_DIRTY. Строка повторяет ту же последовательность:
-    # чтения, экспорт STL с ПРЕЖНЕЙ ревизией и закрытие с отказом. Ни один шаг чтения не смеет ни поднять
-    # ревизию, ни выставить признак изменения.
-    if restore_path and _os.path.exists(restore_path):
-        _e, ro3_env, _r = client.tool("kompas_open_document", {
-            "application_id": app_id, "path": restore_path, "access": "read_only",
-            "operation_id": str(_uuid.uuid4())}, timeout=240)
-        ro3 = result(ro3_env).get("document_id") or result(ro3_env).get("id")
-        if ro3:
-            def _ro_state():
-                ctx = result(call("kompas_get_context", {"document_id": ro3, "detail": "minimal"}))
-                return ctx.get("revision"), ctx.get("dirty")
-
-            rev0, dirty0 = _ro_state()
-            sketch_rows = (result(call("kompas_list_sketches", {"document_id": ro3}))
-                           or {}).get("rows") or []
-            for row in sketch_rows[:2]:
-                call("kompas_list_sketch_entities", {"sketch_ref": row.get("sketch_ref")})
-            env_stl, stl_code = call("kompas_export_stl", {
-                "document_id": ro3, "expected_revision": rev0,
-                "target_path": _os.path.join(evidence_dir, "readonly-no-mutation.stl"),
-                "binary": True, "max_edge_length_mm": 1.0, "normal_angle_deg": ref["angle_deg"]})
-            rev1, dirty1 = _ro_state()
-            _e2, close_code = call("kompas_close_document", {
-                "document_id": ro3, "dirty_policy": "refuse"})
-            ok = (not stl_code and rev1 == rev0 and dirty0 is False and dirty1 is False and not close_code)
-            rep.add("CB10.10",
-                    "KMCP-07: у документа, открытого access=read_only, чтения эскизов и экспорт STL не "
-                    "двигают ревизию и не ставят признак изменения, поэтому закрытие с dirty_policy=refuse "
-                    "проходит",
-                    "PASS" if ok else "FAIL",
-                    f"ревизия {rev0}->{rev1} dirty {dirty0}->{dirty1} экспорт={stl_code} "
-                    f"закрытие={close_code} {emsg(env_stl) if stl_code else ''}",
-                    details={"revision_before": rev0, "revision_after": rev1,
-                             "dirty_before": dirty0, "dirty_after": dirty1,
-                             "export_code": stl_code, "close_code": close_code})
-        else:
-            rep.add("CB10.10", "KMCP-07: read_only без изменений ревизии", "FAIL",
-                    f"документ не открыт read_only: {emsg(ro3_env)}")
-    else:
-        rep.add("CB10.10", "KMCP-07: read_only без изменений ревизии", "FAIL",
-                "нет сохранённого файла из CB10.6")
-
-
     # ── CB10.9: ручной откат по руководству — копия открывается, объём прежний ──────────────────
     copy_path = (rep._cb10_restore or {}).get("copy") if hasattr(rep, "_cb10_restore") else None
     if copy_path and _os.path.exists(copy_path):

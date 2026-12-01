@@ -14,7 +14,7 @@
       "kompasmcp.domain": {
         "type": "Project",
         "dependencies": {
-          "KompasMcp.Contracts": "[0.15.0, )"
+          "KompasMcp.Contracts": "[0.16.0, )"
         }
       }
     },

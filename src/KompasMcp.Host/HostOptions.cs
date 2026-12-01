@@ -226,11 +226,13 @@ public sealed class HostOptions
 }
 
 /// <summary>JSONL host log. stdout is reserved for MCP frames, so nothing here is ever written there.</summary>
-/// <remarks>INVARIANT: one <c>Write</c> per line, under the named cross-process lock. A
-/// <c>StreamWriter</c> slices bytes by its own buffer, so lines from two processes could interleave.
-/// MEASURED: <c>FileMode.Append</c> with a single <c>Write</c> still loses records with two writers
-/// (the handle remembers end-of-file at open); only the lock keeps them.
-/// History: docs/decisions/host.md#hostlog-locking</remarks>
+/// <remarks>INVARIANT: one <c>Write</c> per line, at the CURRENT end of file, under the named cross-process
+/// lock. A <c>StreamWriter</c> slices bytes by its own buffer, so lines from two processes could interleave.
+/// MEASURED: <c>FileMode.Append</c> does NOT seek to the end before each write — two handles on one file
+/// each write at their own remembered position, so the second Host OVERWRITES the first Host's records
+/// (six records from two handles left three). The lock alone does not help: the stale position is the
+/// cause, the seek is the remedy, and the lock keeps the seek-and-write pair whole.
+/// History: docs/decisions/host.md#hostlog-second-writer</remarks>
 public sealed class HostLog : IDisposable
 {
     private readonly object _gate = new();
@@ -259,15 +261,28 @@ public sealed class HostLog : IDisposable
             }
 
             // Simple size guard: rotation by truncation. Losing history beats filling a disk.
+            // INVARIANT: a rotation that another Host prevents (its handle has no delete share) must NOT
+            // cost this Host its log: the answer is "keep appending", named on stderr.
+            // History: docs/decisions/host.md#hostlog-locking
             if (File.Exists(path) && new FileInfo(path).Length > 16L * 1024 * 1024)
             {
-                File.Delete(path);
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    StderrWriter.WriteLine($"журнал Хоста '{path}' больше 16 МБ и не удаляется ({ex.Message}): "
+                        + "запись продолжается в него");
+                }
             }
 
             // Readable while open: the operator guide tells the reader to tail this file.
-            // bufferSize 1 = unbuffered: a line leaves in one system call.
+            // bufferSize 1 = unbuffered: a line leaves in one system call. Delete share so that another
+            // Host's rotation (above) can succeed.
             return new HostLog(
-                new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1, FileOptions.None),
+                new FileStream(path, FileMode.Append, FileAccess.Write,
+                    FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.None),
                 NamedFileLock.For(path, "hostlog"),
                 null);
         }
@@ -296,6 +311,9 @@ public sealed class HostLog : IDisposable
             var locked = _fileGate?.Enter(WriteLockTimeout) ?? false;
             try
             {
+                // MEASURED: an appended stream keeps its OWN file position, so without this seek a
+                // second Host writes over the first Host's records. Under the lock the pair is whole.
+                _stream.Position = _stream.Length;
                 _stream.Write(bytes, 0, bytes.Length);
                 _stream.Flush();
             }

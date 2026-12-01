@@ -385,6 +385,59 @@ public sealed partial class Api5Session : IDisposable
 
     public const string KompasProgId = "KOMPAS.Application.5";
 
+    /// <summary>Run one CAD call with KOMPAS's interactive messages hidden, then restore the previous rule.</summary>
+    /// <remarks>DOC: <c>iapplication_hidemessage.html</c> — «HideMessage - Скрывать/показывать сообщения», and
+    /// note 1 requires re-arming after the command, otherwise the messages stay suppressed for the operator;
+    /// <c>kshidemessageenum.html</c> — ksShowMessage / ksHideMessageYes / ksHideMessageNo.
+    /// MEASURED: opening an associative drawing whose model file is missing left a modal question up, and the
+    /// Worker stayed inside the call for the whole 40 s budget without an answer.
+    /// CHOICE: ksHideMessageNo, not ksHideMessageYes — the same page says Yes answers «Да» (saving the source
+    /// and rebuilding), and saving the CLIENT'S file is a side effect this server must not take silently;
+    /// the rebuilds this server needs are its own explicit calls. LIMIT: a prompt whose «Да» was the wanted
+    /// answer is answered «Нет», and the call's own answer is what shows the consequence.
+    /// History: docs/decisions/drawings.md#no-modal-dialogs</remarks>
+    public T WithMessagesHidden<T>(Func<T> work)
+    {
+        var suppressed = new List<(IApplication Api7, ksHideMessageEnum Before)>();
+        foreach (var entry in _applications.Values)
+        {
+            try
+            {
+                if (entry.Application.ksGetApplication7() is not IApplication api7)
+                {
+                    continue;
+                }
+
+                var before = api7.HideMessage;
+                api7.HideMessage = ksHideMessageEnum.ksHideMessageNo;
+                suppressed.Add((api7, before));
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                // "Not suppressed" is named by the absence of the entry, not passed off as suppressed.
+            }
+        }
+
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            foreach (var (api7, before) in suppressed)
+            {
+                try
+                {
+                    api7.HideMessage = before;
+                }
+                catch (Exception ex) when (ex is COMException or InvalidCastException)
+                {
+                    // The instance is gone: its rule cannot matter any more.
+                }
+            }
+        }
+    }
+
     private static (string? Version, string? Reason) ReadVersion(KompasObject app)
     {
         try

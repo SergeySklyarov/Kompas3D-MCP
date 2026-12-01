@@ -1072,18 +1072,37 @@ public sealed partial class Api5Session
         var stamp = RequireStamp(document);
         var results = new List<TitleBlockCellDto>();
 
-        foreach (var (cellIdText, value) in command.Cells)
+        // The identifier is a NUMBER in the vendor API (Text(Int32 Id)); a non-numeric key is a contract
+        // violation, named with the offending key, and it is refused BEFORE the stamp is touched.
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (cellIdText, _) in command.Cells)
         {
-            if (!int.TryParse(cellIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cellId))
+            if (!int.TryParse(cellIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
             {
-                // The identifier is a NUMBER in the vendor API (Text(Int32 Id)); a non-numeric key is a
-                // contract violation, named with the offending key.
                 throw new KompasContractException(
                     ErrorCodes.InvalidArgument,
                     $"Идентификатор ячейки '{cellIdText}' не число: IStamp.Text(Id) принимает Int32.",
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?> { ["cell_id"] = cellIdText });
             }
+
+            ids[cellIdText] = parsed;
+        }
+
+        // INVARIANT: what each cell READ BEFORE the write is kept, because "the literal did not land" and
+        // "the literal landed as something else" are different outcomes and only the pre-write value tells
+        // them apart. MEASURED: a cell filled from the model reads back its OLD value after the write and
+        // after Update(); the document stays as it was, yet the revision and the dirty flag used to rise.
+        // History: docs/decisions/drawings.md#stamp-linked-cell
+        var before = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (cellIdText, _) in command.Cells)
+        {
+            before[cellIdText] = ReadStampCellText(stamp, ids[cellIdText]);
+        }
+
+        foreach (var (cellIdText, value) in command.Cells)
+        {
+            var cellId = ids[cellIdText];
 
             IText? cell = null;
             try
@@ -1121,29 +1140,18 @@ public sealed partial class Api5Session
         var readBack = new List<TitleBlockCellDto>();
         foreach (var (cellIdText, value) in command.Cells)
         {
-            var cellId = int.Parse(cellIdText, CultureInfo.InvariantCulture);
-            IText? cell = null;
-            string? observed = null;
-            try
-            {
-                cell = stamp.get_Text(cellId) as IText;
-                observed = cell?.Str;
-            }
-            catch (COMException)
-            {
-                observed = null;
-            }
-            finally
-            {
-                ComApartment.Release(cell);
-            }
-
+            var observed = ReadStampCellText(stamp, ids[cellIdText]);
             readBack.Add(new TitleBlockCellDto(cellIdText, value, observed, observed == value));
         }
 
-        BumpRevision(document, "drawing.set_title_block");
-
         var matched = readBack.Count(r => r.Matched);
+        // Which requested cells the document actually moved: a cell that reads back its PRE-WRITE value
+        // was not written at all, and that is not a partial effect.
+        var moved = readBack
+            .Where(row => !string.Equals(row.ReadBack, before[row.CellId], StringComparison.Ordinal))
+            .Select(row => row.CellId)
+            .ToList();
+
         var checks = new List<NamedCheck>
         {
             new("update_returned_true", updated, updated.ToString(), "true"),
@@ -1154,26 +1162,52 @@ public sealed partial class Api5Session
         var unverified = new List<string>();
         if (matched != readBack.Count)
         {
-            // MEASURED: with cell, text, write order and re-read expression held identical, the write
-            // round-trips on a drawing created through the API7 route (IDocuments.Add) and does NOT on one
-            // created through API5 ksCreateDocument — there the SAME property reads back the cell's
-            // default. So a mismatch is a property of the CREATION ROUTE; the internal cause is not
-            // established.
-            // INVARIANT: a cell whose write did not read back is a FAILED operation, not a success with a
-            // note: the client would build a drawing whose title block says something else.
-            // History: docs/decisions/drawings.md#stamp-cells
+            // MEASURED: the write round-trips on a drawing created through the API7 route (IDocuments.Add)
+            // and does NOT on one created through API5 ksCreateDocument — a property of the ROUTE, cause
+            // not established. INVARIANT: a cell that did not read back is a FAILED operation.
+            // INVARIANT: "the literal did not land anywhere" is answered WITHOUT a revision bump and
+            // WITHOUT a dirty flag — the document is exactly what it was.
+            // History: docs/decisions/drawings.md#stamp-cells, #stamp-linked-cell
             var mismatched = readBack
                 .Where(row => !row.Matched)
                 .Select(row => $"ячейка {row.CellId}: записано «{row.Requested}», прочитано "
                                + $"«{row.ReadBack ?? "не прочитано"}»")
                 .ToList();
+            if (moved.Count == 0 && matched == 0)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.VerificationFailed,
+                    "Ни одна ячейка не приняла литерал: " + string.Join("; ", mismatched)
+                    + ". Ячейка (ячейки) читается тем же значением, что и ДО записи, значит её текст "
+                    + "задаёт документ, а не клиент: в ассоциативном чертеже такие ячейки заполняются из "
+                    + "модели, и литерал в них не держится. ДОКУМЕНТ НЕ ИЗМЕНЁН: ревизия "
+                    + document.Revision.ToString(CultureInfo.InvariantCulture)
+                    + ", признак изменения как до вызова. Выход: задавать значение в МОДЕЛИ "
+                    + "(kompas_create_document name/marking, kompas_set_variable_value) либо заполнять "
+                    + "ячейки, которые документ принимает (проверьте раскладку kompas_get_title_block).",
+                    RetryPolicy.Never,
+                    partialEffects: false,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["document_id"] = document.Id,
+                        ["cells_requested"] = readBack.Count,
+                        ["cells_matched"] = 0,
+                        ["cells_moved"] = Array.Empty<string>(),
+                        ["mismatched"] = mismatched,
+                        ["read_before"] = before.ToDictionary(pair => pair.Key, pair => pair.Value),
+                        ["revision_after"] = document.Revision,
+                        ["document_changed"] = false,
+                    });
+            }
+
+            BumpRevision(document, "drawing.set_title_block");
             throw new KompasContractException(
                 ErrorCodes.VerificationFailed,
                 "Основная надпись записана не полностью: " + string.Join("; ", mismatched)
-                + ". Записавшиеся ячейки остались в документе (частичный эффект). Выход: прочитайте "
-                + "раскладку kompas_get_title_block — у части ячеек текст задаётся выражением-параметром "
-                + "(например, масштаб ссылкой на вид), и литерал его не заменяет; заполняйте ячейки, "
-                + "которые документ принимает.",
+                + ". Записавшиеся ячейки остались в документе (частичный эффект): изменились "
+                + string.Join(", ", moved) + ". Выход: прочитайте раскладку kompas_get_title_block — у "
+                + "части ячеек текст задаётся выражением-параметром (например, масштаб ссылкой на вид), и "
+                + "литерал его не заменяет; заполняйте ячейки, которые документ принимает.",
                 RetryPolicy.SameOperationId,
                 partialEffects: true,
                 details: new Dictionary<string, object?>
@@ -1181,9 +1215,15 @@ public sealed partial class Api5Session
                     ["document_id"] = document.Id,
                     ["cells_requested"] = readBack.Count,
                     ["cells_matched"] = matched,
+                    ["cells_moved"] = moved,
                     ["mismatched"] = mismatched,
+                    ["read_before"] = before.ToDictionary(pair => pair.Key, pair => pair.Value),
+                    ["revision_after"] = document.Revision,
+                    ["document_changed"] = true,
                 });
         }
+
+        BumpRevision(document, "drawing.set_title_block");
 
         unverified.Add(
             "stamp_cell_ids_not_documented — соответствие «наименование/обозначение/материал» номерам "

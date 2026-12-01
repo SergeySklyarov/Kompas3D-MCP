@@ -2866,9 +2866,15 @@ public sealed record ExportStlResultDto
     /// OPPOSITE kind from what the help page states, so the flag is verified by the file.</summary>
     public required string FileKindDetected { get; init; }
 
-    /// <summary>What was actually written to <c>IAdditionFormatParam.formatBinary</c> for the file that
-    /// was kept — read back from the parameter object, not echoed.</summary>
+    /// <summary>Whether the KEPT FILE is binary, judged from the bytes on disk: the field names the file,
+    /// not the request and not the setting. MEASURED: the kernel's <c>formatBinary</c> yields the OPPOSITE
+    /// kind from what the help page states, so a binary file can carry setting <c>false</c>.</summary>
     public required bool FormatBinaryWritten { get; init; }
+
+    /// <summary>Value READ BACK from <c>IAdditionFormatParam.formatBinary</c> for the kept file: the
+    /// SETTING, not the file. It may disagree with <see cref="FormatBinaryWritten"/>; the answer then
+    /// carries a warning naming the measured inversion. History: docs/decisions/geometry.md#stl</summary>
+    public required bool FormatBinarySettingReadBack { get; init; }
 
     /// <summary>Format name on the wire; always "stl".</summary>
     public required string Format { get; init; }

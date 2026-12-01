@@ -131,6 +131,45 @@ public class OperationJournalTests : IDisposable
         Assert.Null(journal.UnresolvedOfPreviousProcesses());
     }
 
+    /// <summary>The session counter counts THIS process only; an earlier process is history.</summary>
+    /// <remarks>TEST: the earlier record is written by hand, because its <c>host_pid</c> cannot be the
+    /// current one. MEASURED: the whole-journal count showed 53 next to <c>needs_reconciliation=false</c>,
+    /// so it answered "how much history is there" instead of "does this session need reconciliation".
+    /// History: docs/decisions/host.md#reconciliation-history</remarks>
+    [Fact]
+    public void CountNeedingReconciliation_CountsOnlyThisProcess()
+    {
+        var previous = Environment.ProcessId + 1;
+        string Line(string id, int? pid) => new System.Text.Json.Nodes.JsonObject
+        {
+            ["operation_id"] = id,
+            ["tool"] = "kompas_rebuild",
+            ["arguments_hash"] = new string('a', 64),
+            ["document_id"] = Guid.NewGuid().ToString("N"),
+            ["base_revision"] = 1,
+            ["started_utc"] = new DateTimeOffset(2026, 11, 29, 8, 0, 0, TimeSpan.Zero).ToString("O"),
+            ["outcome"] = "in_flight",
+            ["result_json"] = null,
+            ["error"] = null,
+            ["finished_utc"] = null,
+            ["needs_reconciliation"] = false,
+            ["host_pid"] = pid,
+        }.ToJsonString();
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+        File.WriteAllLines(_file, new[]
+        {
+            Line("previous-process", previous),
+            Line("no-marker", null),
+            Line("current-process", Environment.ProcessId),
+        });
+
+        using var journal = new OperationJournal(_file);
+
+        Assert.Equal(1, journal.CountNeedingReconciliation());
+        Assert.Equal(2, journal.UnresolvedOfPreviousProcesses()?.UnresolvedCount);
+    }
+
     [Fact]
     public void SameIdAndSameArguments_IsReplayedNotRedischarged()
     {

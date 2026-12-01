@@ -254,6 +254,20 @@ public sealed partial class Api5Session
             + "триангулируйте выгруженный STEP внешним инструментом.",
         };
 
+        // INVARIANT: the answer names the FILE and the SETTING separately, and a disagreement is a
+        // warning, never silence. MEASURED: formatBinary=true yields a text file, so the kept binary
+        // file was written with false - the old single field showed false next to a binary file.
+        // History: docs/decisions/geometry.md#stl
+        var writtenBinary = string.Equals(detectedKind, StlFileInspector.KindBinary, StringComparison.Ordinal);
+        if (writtenBinary != formatBinaryReadBack)
+        {
+            warnings.Add(
+                "Настройка formatBinary и вид файла расходятся: записано formatBinary="
+                + (formatBinaryReadBack ? "true" : "false") + ", файл на диске — «" + detectedKind
+                + "». На этой сборке formatBinary даёт вид, ОБРАТНЫЙ справке (измерено), поэтому вид "
+                + "файла взят из его байтов, а не из настройки");
+        }
+
         // INVARIANT: the box is the BROADEST bound of the artefact, and the body box it is compared with is
         // conservative for trimmed analytic surfaces (MEASURED: a cut torus reported 23 mm while its mesh
         // spans 22,98238). Both facts belong to the answer, not to a comment.
@@ -284,7 +298,8 @@ public sealed partial class Api5Session
             TriangleCountSource = facts.CountSource,
             BinaryRequested = command.Binary,
             FileKindDetected = detectedKind,
-            FormatBinaryWritten = formatBinaryReadBack,
+            FormatBinaryWritten = writtenBinary,
+            FormatBinarySettingReadBack = formatBinaryReadBack,
             Format = StlExportPlan.FormatName,
             AppliedLengthMm = readLength,
             AppliedAngleDeg = readAngle,

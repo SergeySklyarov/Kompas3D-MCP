@@ -1534,6 +1534,15 @@ if (detached === void 0) throw new ToolOutputError(toolName, ["value is not loss
 `host_pid_note`). Метку пишет `OperationJournal` (`JournalRecord.HostPid`), разбор - там же
 (`UnresolvedOfPreviousProcesses`), тест - `JournalAndQueueTests`, строка прибора - `OPS.15.history`.
 
+**ДОПОЛНЕНО 01.12.2026 (наряд `CLIENT_BUGS_KMCP_B`).** Счётчик `operations_needing_reconciliation` в
+`kompas_session_status` этому правилу не следовал: он считал ВЕСЬ журнал, поэтому показывал 53 при
+`owned_by_self`, живом Worker, `document_state_unknown=false` и `needs_reconciliation=false` (у
+заказчика; повторено прибором на журнале с 53 записями `in_flight` прежнего процесса). Теперь
+`OperationJournal.CountNeedingReconciliation` считает только записи ТЕКУЩЕГО процесса, история
+по-прежнему называется `kompas_health.reconciliation_history`, а описание поля говорит, что считается
+и где искать историю. Строка `OPS.08` проверяет, что запись прежнего процесса НЕ попадает в счётчик
+сеанса, а `OPS.15` — что история её называет.
+
 ## <a id="open-attempt-evidence"></a>Открытие после потери экземпляра: попытка записывается ДО `document_id` (07.11.2026, наряд `CLIENT_BUGS_0_13_0_CODEX`)
 
 MEASURED у пользователя: `attach` → `kompas_open_document access=read_only` → `OUTCOME_UNKNOWN`, COM

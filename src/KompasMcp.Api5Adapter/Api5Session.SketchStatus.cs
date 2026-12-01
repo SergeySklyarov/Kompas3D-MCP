@@ -134,7 +134,22 @@ public sealed partial class Api5Session
         var limitations = new List<string>
         {
             "degrees_of_freedom_not_available",
+            // INVARIANT: the read opens NO sketch session, so the answer is the state the document
+            // carries at this moment, not a recalculated one. MEASURED: on saved customer models every
+            // sketch read 2 right after opening and 1 after kompas_list_sketch_constraints of the same
+            // sketch; the OPPOSITE direction was measured on another model. The flag is named as
+            // possibly stale instead of being refreshed by a session that would move it again.
+            // History: docs/decisions/adapter-sketch.md#sketch-status-read-order
+            "state_may_be_stale_until_constraints_are_read",
         };
+
+        diagnostics.Add(
+            "Состояние прочитано БЕЗ сеанса на эскизе, поэтому может быть неактуализированным: на "
+            + "сохранённых моделях оно читалось 2 сразу после открытия и 1 после "
+            + "kompas_list_sketch_constraints того же эскиза (на другой модели измерено обратное "
+            + "направление). Документированного способа пересчитать состояние без входа в "
+            + "редактирование справка не называет, а сеанс ради чтения сам меняет состояние, которое "
+            + "унесёт следующее сохранение; поэтому ответ называет границу, а не снимает её.");
 
         return SketchStatusResult.FromRawState(
             raw,

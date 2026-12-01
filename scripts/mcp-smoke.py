@@ -58652,10 +58652,11 @@ def ops_checks(host, config, workdir, rep):
             rep.add("OPS.08.recovery",
                     "старт с незавершённой записью: outcome_unknown, needs_reconciliation=true, команда не выполнена; повтор ключа её не запускает",
                     "PASS" if (op_status(st) == "outcome_unknown" and result(st).get("needs_reconciliation") is True
-                               and counter == 1 and status_of(repeat) == "outcome_unknown"
+                               and counter == 0 and status_of(repeat) == "outcome_unknown"
                                and repeat_seconds < 5.0) else "FAIL",
                     f"статус после старта: {op_status(st)}, needs_reconciliation="
-                    f"{result(st).get('needs_reconciliation')}; счётчик в session_status={counter}; повтор того же "
+                    f"{result(st).get('needs_reconciliation')}; счётчик СЕАНСА в session_status={counter} "
+                    f"(запись прежнего процесса в него не входит - история, её называет OPS.15); повтор того же "
                     f"operation_id: status={status_of(repeat)} err={err_of(repeat)} "
                     f"({str(err_msg(repeat))[:160]}) за {repeat_seconds:.2f} с")
 

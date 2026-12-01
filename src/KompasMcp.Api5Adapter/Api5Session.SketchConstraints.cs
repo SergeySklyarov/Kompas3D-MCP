@@ -124,7 +124,7 @@ public sealed partial class Api5Session
         {
             var targetObject = ResolveSketchObject(objects, command.ObjectRef, "object_ref");
             var host = ResolveObject(objects, command.ObjectRef, "object_ref");
-            RefusePolylineVertex(targetObject.Kind, command.PointIndex, "point_index", command.ObjectRef);
+            RefuseUndocumentedPointIndex(targetObject.Kind, command.PointIndex, "point_index", command.ObjectRef);
             var before = Api7SketchConstraints.ReadRows(host, notes);
 
             object? partner = null;
@@ -138,7 +138,7 @@ public sealed partial class Api5Session
             else if (command.PartnerRef is { Length: > 0 } partnerRef)
             {
                 partnerObject = ResolveSketchObject(objects, partnerRef, "partner_ref");
-                RefusePolylineVertex(partnerObject.Kind, command.PartnerPointIndex,
+                RefuseUndocumentedPointIndex(partnerObject.Kind, command.PartnerPointIndex,
                     "partner_point_index", partnerRef);
                 partner = partnerObject.Host;
             }
@@ -575,33 +575,48 @@ public sealed partial class Api5Session
         };
     }
 
-    /// <summary>Refuses a point index on a POLYLINE before the kernel is asked.</summary>
-    /// <remarks>LIMIT: a polyline vertex is not a documented point index for a constraint. DOC:
-    /// <c>iparametriticconstraint_index.html</c> — «Индекс точки на объекте (начинается с 0, у дуги и
-    /// окружности 0-центр)», and <c>ipolyline2d_props.html</c> describes the polyline's points only as
-    /// <c>Points</c>/<c>PointsCount</c>, never as constraint indices. Picking indices by experiment is
-    /// outside the documentation boundary, and a guess would leave an invalid record behind.
+    /// <summary>Refuses a point index the help does not define for this kind of object, BEFORE the kernel.</summary>
+    /// <remarks>DOC: <c>iparametriticconstraint_index.html</c> — «Индекс точки на объекте (начинается с 0, у
+    /// дуги и окружности 0-центр)»: a circle and an arc have exactly ONE documented point, the centre, so any
+    /// other index is not defined; <c>ipolyline2d_props.html</c> names only <c>Points</c>/<c>PointsCount</c>
+    /// and no vertex index. MEASURED: an undefined index reaches the kernel, comes back as
+    /// <c>Create()=false</c> and leaves a record the server must remove; a guess is outside the boundary.
     /// History: docs/decisions/adapter-api7.md#polyline-vertex</remarks>
-    private static void RefusePolylineVertex(string? kind, int? index, string field, string objectRef)
+    private static void RefuseUndocumentedPointIndex(string? kind, int? index, string field, string objectRef)
     {
-        if (index is null || !string.Equals(kind, "ksDrPolyline", StringComparison.Ordinal))
+        if (index is null)
         {
+            return;
+        }
+
+        // MEASURED: a circle has exactly one point, the centre - the kernel answers index 1 with
+        // Create()=false and leaves an invalid record behind.
+        var circle = string.Equals(kind, "ksDrCircle", StringComparison.Ordinal);
+        var polyline = string.Equals(kind, "ksDrPolyline", StringComparison.Ordinal);
+        if (!polyline && !(circle && index.Value != 0))
+        {
+            // The documented cases: a segment point 0/1, and the centre of a circle or an arc.
             return;
         }
 
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
-            $"{field} на полилинии не поддерживается: справка описывает индекс точки ограничения как " +
-            "«индекс точки на объекте» и отдельно называет центр дуги и окружности, а у полилинии " +
-            "описывает только массив Points и PointsCount — какая вершина соответствует какому индексу, " +
-            "не сказано ни на одной странице. Подбор индекса экспериментом запрещён границей " +
-            "документации, поэтому запрос отвергнут ДО вызова ядра и запись в эскизе не появилась. " +
-            "Поставьте ограничение на отрезок, дугу, окружность или точку.",
+            $"{field}={index.Value} не документирован для объекта '{kind}': "
+            + (circle
+                ? "справка называет у окружности РОВНО ОДНУ точку — центр с индексом 0"
+                : "справка описывает у полилинии только массив Points и PointsCount")
+            + ", какая точка соответствует другому индексу, не сказано ни на одной странице. "
+            + "Подбор индекса экспериментом запрещён границей документации, поэтому запрос отвергнут "
+            + "ДО вызова ядра и запись в эскизе не появилась. "
+            + (circle
+                ? "У окружности допустим только 0 (центр)."
+                : "Поставьте ограничение на отрезок, дугу, окружность или точку."),
             details: new Dictionary<string, object?>
             {
                 [field] = index,
                 ["object_ref"] = objectRef,
                 ["kind"] = kind,
+                ["allowed_indices"] = circle ? new[] { 0 } : Array.Empty<int>(),
             });
     }
 

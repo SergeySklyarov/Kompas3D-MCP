@@ -503,11 +503,18 @@ public sealed class OperationJournal : IDisposable
         }
     }
 
+    /// <summary>Unresolved outcomes of THIS session: records written by the current Host process.</summary>
+    /// <remarks>INVARIANT: a record recovered from an earlier process is HISTORY and belongs to
+    /// <see cref="UnresolvedOfPreviousProcesses"/>, not to this session's counter. MEASURED: counting the whole
+    /// journal showed 53 next to <c>needs_reconciliation=false</c>, so the counter grew with every killed
+    /// process and answered "how much history is there", not "does this session need reconciliation".
+    /// History: docs/decisions/host.md#reconciliation-history</remarks>
     public int CountNeedingReconciliation()
     {
         lock (_gate)
         {
-            return _byOperation.Values.Count(r => r.NeedsReconciliation);
+            return _byOperation.Values.Count(record =>
+                record.NeedsReconciliation && record.HostPid == Environment.ProcessId);
         }
     }
 

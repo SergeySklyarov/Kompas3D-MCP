@@ -97,7 +97,9 @@ CONFIG_INVALID.
 Метка `needs_reconciliation` видна снаружи в трёх местах: в `error.details.needs_reconciliation`
 конверта отказа (вместе с `retry_policy: after_reconciliation`), полем `needs_reconciliation` в ответе
 `kompas_operation_status` и счётчиком `operations_needing_reconciliation` в
-`kompas_session_status`.
+`kompas_session_status`. Счётчик отвечает о ТЕКУЩЕМ сеансе — о записях, написанных этим процессом
+Хоста; записи журнала прежних процессов в него не входят, их число и возраст называет
+`kompas_health.reconciliation_history`. 0 означает, что сверка не нужна (уточнено 01.12.2026).
 
 Четыре последних добавлены 04.10.2026 нарядом `MCP_SESSION_RELEASE_DEVELOPER_PROMPT.md` и описывают
 владение CAD-сеансом, а не отказ запуска:
@@ -771,8 +773,12 @@ set_transform не считается успешным по одному воз�
 **Вид файла определяется по содержимому, а не по запросу.** ИЗМЕРЕНО: на целевой сборке
 `formatBinary` даёт вид, ОБРАТНЫЙ справке, поэтому сервер пишет документированное значение, проверяет
 файл и при расхождении записывает противоположное значение один раз. Ответ называет
-`binary_requested`, `file_kind_detected` и `format_binary_written`; расхождение, которое так и не
-удалось снять, называется в `unverified_aspects` (`binary_flag_mismatch`).
+`binary_requested` (запрос), `file_kind_detected` (вид файла по его байтам), `format_binary_written`
+(тот же вид файла булевым: `true` — файл двоичный) и `format_binary_setting_read_back` (прочитанное
+обратно значение настройки `formatBinary`); расхождение настройки и файла называется в `warnings` с
+объяснением, а расхождение, которое так и не удалось снять, — в `unverified_aspects`
+(`binary_flag_mismatch`). Смысл `format_binary_written` уточнён 01.12.2026: прежде поле отдавало
+настройку и у двоичного файла показывало `false`.
 
 **Точность триангуляции.** `max_edge_length_mm` → `IAdditionFormatParam.length`,
 `normal_angle_deg` → `.angle`; оба подтверждаются ОБРАТНЫМ ЧТЕНИЕМ (`applied_length_mm`,

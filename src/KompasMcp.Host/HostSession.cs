@@ -540,8 +540,10 @@ public sealed class HostSession : IAsyncDisposable
             ["requires_explicit_acquire"] = probe.RequiresExplicitAcquire,
             ["reason"] = probe.Reason,
             ["journal_path"] = _options.JournalPath,
-            // The count answers "is there anything to reconcile at all": a client that never saw the
-            // refusal still learns that the journal holds an unknown outcome.
+            // The count answers "does THIS session have anything to reconcile": a client that never saw
+            // the refusal still learns that an operation of this process has an unknown outcome. Records
+            // of earlier processes are history and are named by kompas_health.reconciliation_history.
+            // History: docs/decisions/host.md#reconciliation-history
             ["operations_needing_reconciliation"] = _journal?.CountNeedingReconciliation() ?? 0,
             ["ownership_record"] = _ownership.RecordPath,
             ["owner"] = OwnerNode(probe),

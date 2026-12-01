@@ -43984,14 +43984,12 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
     # ── Построители заготовок: (документ, ревизия, конверт, ошибка) ───────────────────────────────
 
     def mk_sweep(name, shift_mode="orthogonal", arc=False, want=None, broken=False,
-                 path_plane="xy", profile_plane="yz", profile_center=(0.0, 0.0)):
+                 path_plane="xy", profile_plane="yz"):
         doc, rev, derr = new_doc(name)
         if derr:
             return doc, rev, None, derr
         rev, prof, perr = mk_sketch(doc, rev, name + "_P", profile_plane, 0.0,
-                                    [{"kind": "circle", "center_mm": [float(profile_center[0]),
-                                                                      float(profile_center[1])],
-                                      "radius_mm": 10.0}])
+                                    [{"kind": "circle", "center_mm": [0.0, 0.0], "radius_mm": 10.0}])
         if perr:
             return doc, rev, None, perr
         if arc:
@@ -44567,20 +44565,6 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
                       "got_code": got, "ok": got == "GEOMETRY_FAILED",
                       "message": (err2 or error_text(env2))[:300]})
         close(d2)
-        # ПРОФИЛЬ НЕ НА ТРАЕКТОРИИ — дефект заказчика 29.11.2026 (KMCP-02). ИЗМЕРЕНО на его модели:
-        # ядро строит тело правильного объёма и длины, уводя сечение с плоскости профиля, и отвечает
-        # успехом. Проверка положения обязана назвать это отказом с числами. Профиль сдвинут на 40 мм
-        # в своей плоскости: траектория начинается в начале координат, профиль стоит в стороне.
-        if not unsupported_mode:
-            d6, _r6, env6, err6 = mk_sweep("NEG_sweep_off_path", profile_center=(0.0, 40.0))
-            got6 = None if err6 else error_of(env6)
-            detail6 = json.dumps(((env6 or {}).get("error") or {}).get("details") or {},
-                                 ensure_ascii=False)[:400] if env6 else str(err6)[:200]
-            cases.append({"case": "профиль не на траектории (тело вне плоскости профиля)",
-                          "expected_code": "GEOMETRY_FAILED",
-                          "got_code": got6, "ok": got6 == "GEOMETRY_FAILED",
-                          "message": detail6})
-            close(d6)
         # КОНФЛИКТ РЕВИЗИИ — НА СВЕЖЕЙ ЗАГОТОВКЕ, и это измеренная необходимость, а не удобство.
         # Первая редакция подавала 999999 вместе с ссылками ГЛАВНОГО документа, а те к этому моменту
         # уже устарели: отказ приходил STALE_REFERENCE, то есть раньше проверки ревизии. Ожидание

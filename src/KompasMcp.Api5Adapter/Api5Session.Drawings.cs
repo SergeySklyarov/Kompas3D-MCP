@@ -1052,15 +1052,36 @@ public sealed partial class Api5Session
     }
 
     /// <summary>Fill title-block cells and re-read them after <c>IStamp.Update()</c>.</summary>
-    /// <remarks>DOC: <c>ilayoutsheet_stamp.html</c> (the stamp of a sheet), <c>istamp_text.html</c>
-    /// (<c>Text(Id)</c> is READ-ONLY and returns an <c>IText</c>), <c>itext_str.html</c>
-    /// (<c>Str</c> is read/write), <c>istamp_update.html</c> (<c>Update()</c> applies the parameters).
-    /// LIMIT: the SDK reference does NOT document the numeric cell identifiers — the caller supplies ids
-    /// from the drawing's own stamp layout; the tool re-reads each cell and reports a mismatch rather
-    /// than pretending the write landed. History: docs/decisions/drawings.md#stamp-cells</remarks>
+    /// <remarks>DOC: <c>istamp_text.html</c> (read-only <c>Text(Id)</c>), <c>istamp_update.html</c>
+    /// (<c>Update()</c> applies the parameters), <c>ikompasdocument_changed.html</c> (<c>Changed</c> is
+    /// the kernel's modified-since-save flag), <c>itextitem_itemtype.html</c> (<c>ksTItHyperText</c>).
+    /// LIMIT: the SDK reference does NOT document the numeric cell ids, and the documented
+    /// <c>IStamp.IsCellPresent</c> is absent from the shipped interop — the caller supplies ids from the
+    /// drawing's layout, and the tool re-reads each cell instead of pretending the write landed.
+    /// History: docs/decisions/drawings.md#stamp-cells, #stamp-linked-cell</remarks>
     public SetTitleBlockResult SetTitleBlock(SetTitleBlockCommand command)
     {
+        try
+        {
+            return SetTitleBlockCore(command);
+        }
+        catch (KompasContractException error) when (!CarriesDocumentChange(error))
+        {
+            // INVARIANT: EVERY answer of this tool says whether the document changed, so a refusal cannot
+            // be read as "unknown, possibly written". No cell was written by this call; the kernel flag
+            // was not read on this path, and an unknown flag is null, not false.
+            throw WithDocumentChange(error, documentChanged: false, kompasBefore: null, kompasAfter: null);
+        }
+    }
+
+    private SetTitleBlockResult SetTitleBlockCore(SetTitleBlockCommand command)
+    {
         var document = RequireDrawing(command.DocumentId, command.ExpectedRevision);
+
+        // The kernel's own flag is read BEFORE the write, so the answer can show whether Update() alone
+        // moved it while no cell changed — that must be named, not hidden.
+        var kompasBefore = KompasDocumentChanged(document);
+
         if (command.Cells.Count == 0)
         {
             throw new KompasContractException(
@@ -1095,9 +1116,17 @@ public sealed partial class Api5Session
         // after Update(); the document stays as it was, yet the revision and the dirty flag used to rise.
         // History: docs/decisions/drawings.md#stamp-linked-cell
         var before = new Dictionary<string, string?>(StringComparer.Ordinal);
+        // The KIND of reference each cell held before the write: writing a literal over it replaces the
+        // reference, and the client must learn that together with the old value.
+        var links = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (cellIdText, _) in command.Cells)
         {
-            before[cellIdText] = ReadStampCellText(stamp, ids[cellIdText]);
+            var reading = ReadStampCell(stamp, ids[cellIdText]);
+            before[cellIdText] = reading.Value;
+            if (reading.Link is { } link)
+            {
+                links[cellIdText] = link;
+            }
         }
 
         foreach (var (cellIdText, value) in command.Cells)
@@ -1118,12 +1147,24 @@ public sealed partial class Api5Session
             }
             catch (COMException ex)
             {
-                throw new KompasContractException(
-                    ErrorCodes.GeometryFailed,
-                    $"Запись ячейки {cellId} в основную надпись бросила исключение: {ex.Message}",
-                    RetryPolicy.SameOperationId,
-                    hresult: ex.HResult,
-                    details: new Dictionary<string, object?> { ["cell_id"] = cellId });
+                // A refusal in the middle of the write leaves an unknown model: the cells are read again
+                // and the answer says what they now hold instead of claiming "nothing changed".
+                var wroteSomething = AnyCellMoved(stamp, ids, before);
+                throw WithDocumentChange(
+                    new KompasContractException(
+                        ErrorCodes.GeometryFailed,
+                        $"Запись ячейки {cellId} в основную надпись бросила исключение: {ex.Message}",
+                        RetryPolicy.SameOperationId,
+                        hresult: ex.HResult,
+                        details: new Dictionary<string, object?>
+                        {
+                            ["cell_id"] = cellId,
+                            ["read_before"] = before,
+                            ["cells_read_back"] = ReadCellsNow(stamp, ids),
+                        }),
+                    documentChanged: wroteSomething,
+                    kompasBefore: kompasBefore,
+                    kompasAfter: KompasDocumentChanged(document));
             }
             finally
             {
@@ -1151,6 +1192,49 @@ public sealed partial class Api5Session
             .Where(row => !string.Equals(row.ReadBack, before[row.CellId], StringComparison.Ordinal))
             .Select(row => row.CellId)
             .ToList();
+
+        var kompasAfter = KompasDocumentChanged(document);
+
+        // INVARIANT: "the document changed" is the comparison of the readings, never the setter's
+        // success or Update()'s boolean. A repeated value leaves every cell as it was.
+        var documentChanged = moved.Count > 0;
+
+        var warnings = new List<string>();
+        foreach (var (cellIdText, link) in links)
+        {
+            var row = readBack.First(r => string.Equals(r.CellId, cellIdText, StringComparison.Ordinal));
+            if (!row.Matched || string.Equals(row.ReadBack, before[cellIdText], StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // MEASURED: the scale cell of an associative drawing reads as `^(#3~1:1)…type=view…~`; writing
+            // a literal over it replaced the expression, and the old response said nothing about it.
+            warnings.Add(
+                (string.Equals(link, StampCellLinkHyperText, StringComparison.Ordinal)
+                    ? $"stamp_cell_{cellIdText}_link_replaced — ячейка {cellIdText} содержала ССЫЛКУ "
+                    : $"stamp_cell_{cellIdText}_expression_replaced — ячейка {cellIdText} читалась ВЫРАЖЕНИЕМ ")
+                + $"«{before[cellIdText] ?? "не прочитано"}» и записана литералом «{row.Requested}»: "
+                + "ссылка (элемент текста ksTItHyperText) литералом не восстанавливается — вернуть её "
+                + "можно только пересозданием вида или выражения, а значение в МОДЕЛИ от этой записи "
+                + "не меняется");
+        }
+
+        // The layout is not readable before the write: the documented IStamp.IsCellPresent is absent from
+        // the shipped interop, and the kernel accepts any id (measured: 9999 read back). A number outside
+        // the measured range is NAMED as unchecked instead of being refused by a guess or passed silently.
+        var outsideLayout = command.Cells.Keys
+            .Where(key => ids[key] < 0 || ids[key] >= StampCellScanLimit)
+            .ToList();
+        if (outsideLayout.Count > 0)
+        {
+            warnings.Add(
+                "cell_id_outside_layout_not_checked — номер(а) " + string.Join(", ", outsideLayout)
+                + $" вне измеренного диапазона 0…{StampCellScanLimit - 1}: принадлежность раскладке до "
+                + "записи НЕ проверена (документированный IStamp.IsCellPresent в поставляемом interop "
+                + "отсутствует — LIMIT), а ядро принимает произвольный номер и читает его обратно "
+                + "(измерено: id 9999). Проверьте номер по kompas_get_title_block.");
+        }
 
         var checks = new List<NamedCheck>
         {
@@ -1197,6 +1281,8 @@ public sealed partial class Api5Session
                         ["read_before"] = before.ToDictionary(pair => pair.Key, pair => pair.Value),
                         ["revision_after"] = document.Revision,
                         ["document_changed"] = false,
+                        ["kompas_document_changed_before"] = kompasBefore,
+                        ["kompas_document_changed_after"] = kompasAfter,
                     });
             }
 
@@ -1219,15 +1305,19 @@ public sealed partial class Api5Session
                     ["mismatched"] = mismatched,
                     ["read_before"] = before.ToDictionary(pair => pair.Key, pair => pair.Value),
                     ["revision_after"] = document.Revision,
-                    ["document_changed"] = true,
+                    ["document_changed"] = documentChanged,
+                    ["kompas_document_changed_before"] = kompasBefore,
+                    ["kompas_document_changed_after"] = kompasAfter,
+                    ["warnings"] = warnings,
                 });
         }
 
-        BumpRevision(document, "drawing.set_title_block");
-
         unverified.Add(
             "stamp_cell_ids_not_documented — соответствие «наименование/обозначение/материал» номерам "
-            + "ячеек справка не документирует; сервер принимает номера от клиента и только перечитывает");
+            + "ячеек справка не документирует; документированный IStamp.IsCellPresent в поставляемом "
+            + "interop отсутствует (LIMIT), поэтому номер, которого нет в раскладке, до записи не "
+            + "отвергается: ядро принимает произвольный номер и читает его обратно (измерено: id 9999). "
+            + "Проверяйте номер по kompas_get_title_block.");
 
         // INVARIANT: on a drawing with an associative view the cells that follow the MODEL are refilled by a
         // rebuild (MEASURED: cell 1 read the part name and cell 2 was cleared), so a re-read straight after
@@ -1277,7 +1367,33 @@ public sealed partial class Api5Session
                 : VerificationLevel.CallReturned,
             checks,
             unverified);
-        return new SetTitleBlockResult(readBack, verification);
+
+        // INVARIANT: a write after which NO cell moved is not a change. The revision stays where it was
+        // and the answer says document_changed=false — the client saw the opposite (a repeated value
+        // answering succeeded with revision 3→4 and dirty=true) as a false "the document changed".
+        // History: docs/decisions/drawings.md#stamp-linked-cell
+        if (!documentChanged)
+        {
+            warnings.Add(
+                "title_block_unchanged — ни одна запрошенная ячейка не изменилась: значения уже были "
+                + "такими. Ревизия Хоста не поднимается, и этим вызовом документ не изменён "
+                + "(document_changed=false)");
+            if (kompasBefore == false && kompasAfter == true)
+            {
+                warnings.Add(
+                    "kompas_document_changed_by_update — ядро пометило документ изменённым "
+                    + "(IKompasDocument.Changed: false → true), хотя ни одна ячейка не изменилась: признак "
+                    + "ядра назван, а не скрыт. Ревизия Хоста и его собственный признак изменения при этом "
+                    + "не двигаются");
+            }
+
+            return new SetTitleBlockResult(readBack, verification, false, kompasBefore, kompasAfter,
+                warnings.Count > 0 ? warnings : null);
+        }
+
+        BumpRevision(document, "drawing.set_title_block");
+        return new SetTitleBlockResult(readBack, verification, true, kompasBefore, kompasAfter,
+            warnings.Count > 0 ? warnings : null);
     }
 
     /// <summary>Write the drawing's technical requirements and apply them.</summary>
@@ -1494,10 +1610,15 @@ public sealed partial class Api5Session
 
             IText? cell = null;
             string? observed = null;
+            var linked = false;
             try
             {
                 cell = stamp.get_Text(cellId) as IText;
                 observed = cell?.Str;
+                if (cell is not null)
+                {
+                    linked = CellHasHyperText(cell) || LooksLikeExpression(observed);
+                }
             }
             catch (COMException)
             {
@@ -1511,7 +1632,7 @@ public sealed partial class Api5Session
             }
 
             // Exists is true only when the cell yielded an IText; an unknown id yields null and reads empty.
-            readings.Add(new TitleBlockCellReadingDto(cellIdText, observed, cell is not null));
+            readings.Add(new TitleBlockCellReadingDto(cellIdText, observed, cell is not null, linked));
         }
 
         var checks = new List<NamedCheck>
@@ -2715,22 +2836,184 @@ public sealed partial class Api5Session
     /// a stamp with more cells than the bound would report only the cells inside it.</summary>
     private const int StampCellScanLimit = 64;
 
-    private static string? ReadStampCellText(IStamp stamp, int id)
+    private static string? ReadStampCellText(IStamp stamp, int id) =>
+        ReadStampCell(stamp, id).Value;
+
+    /// <summary>What one stamp cell holds: whether it answered, its text, and whether that text is a
+    /// reference rather than a literal.</summary>
+    private readonly record struct StampCellReading(bool Exists, string? Value, string? Link);
+
+    private const string StampCellLinkHyperText = "hypertext";
+    private const string StampCellLinkExpression = "expression";
+
+    /// <summary>Read one stamp cell, its value and whether it carries a reference.</summary>
+    /// <remarks>DOC: <c>istamp_text.html</c> — <c>IStamp.Text(Id)</c> is read-only and yields the cell's
+    /// <c>IText</c>; <c>itextitem_itemtype.html</c> and <c>kstextitemenum.html</c> — a text item's type,
+    /// where <c>ksTItHyperText</c> is a reference to text or to an object position. MEASURED: the scale
+    /// cell of an associative drawing reads as <c>^(#3~1:1)…type=view…~</c>; that form is named as a
+    /// reference too, because writing a literal destroys the link either way.
+    /// History: docs/decisions/drawings.md#stamp-linked-cell</remarks>
+    private static StampCellReading ReadStampCell(IStamp stamp, int id)
     {
         IText? cell = null;
         try
         {
             cell = stamp.get_Text(id) as IText;
-            return cell?.Str;
+            if (cell is null)
+            {
+                return default;
+            }
+
+            var value = cell.Str;
+            var link = CellHasHyperText(cell)
+                ? StampCellLinkHyperText
+                : LooksLikeExpression(value) ? StampCellLinkExpression : null;
+            return new StampCellReading(true, value, link);
         }
         catch (COMException)
         {
-            return null;
+            // A COM refusal on read is "not read", never an empty string: the absence of a value and the
+            // absence of a readable cell are different states.
+            return default;
         }
         finally
         {
             ComApartment.Release(cell);
         }
+    }
+
+    /// <summary>Whether the cell's text carries a <c>ksTItHyperText</c> item — a documented reference.</summary>
+    private static bool CellHasHyperText(IText cell)
+    {
+        try
+        {
+            for (var lineIndex = 0; lineIndex < cell.Count; lineIndex++)
+            {
+                ITextLine? line = null;
+                try
+                {
+                    line = cell.get_TextLine(lineIndex) as ITextLine;
+                    if (line is null)
+                    {
+                        continue;
+                    }
+
+                    for (var itemIndex = 0; itemIndex < line.Count; itemIndex++)
+                    {
+                        ITextItem? item = null;
+                        try
+                        {
+                            item = line.get_TextItem(itemIndex) as ITextItem;
+                            if (item is not null && item.ItemType == ksTextItemEnum.ksTItHyperText)
+                            {
+                                return true;
+                            }
+                        }
+                        catch (COMException)
+                        {
+                            return false;
+                        }
+                        finally
+                        {
+                            ComApartment.Release(item);
+                        }
+                    }
+                }
+                catch (COMException)
+                {
+                    return false;
+                }
+                finally
+                {
+                    ComApartment.Release(line);
+                }
+            }
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    /// <summary>The MEASURED text form of a reference-parameter cell (<c>^(#3~1:1)…~</c>).</summary>
+    private static bool LooksLikeExpression(string? value) =>
+        value is not null && value.StartsWith("^(#", StringComparison.Ordinal);
+
+    /// <summary>Whether any requested cell now reads differently from before the call.</summary>
+    private static bool AnyCellMoved(
+        IStamp stamp, IReadOnlyDictionary<string, int> ids, IReadOnlyDictionary<string, string?> before)
+    {
+        foreach (var (cellIdText, cellId) in ids)
+        {
+            if (!string.Equals(ReadStampCellText(stamp, cellId), before[cellIdText], StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The requested cells as they read NOW: the answer to "what did a mid-write refusal leave".
+    /// </summary>
+    private static Dictionary<string, string?> ReadCellsNow(IStamp stamp, IReadOnlyDictionary<string, int> ids)
+    {
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (cellIdText, cellId) in ids)
+        {
+            values[cellIdText] = ReadStampCellText(stamp, cellId);
+        }
+
+        return values;
+    }
+
+    /// <summary>The kernel's own changed-since-save flag, read through the documented route.</summary>
+    /// <remarks>DOC: <c>ikompasdocument_changed.html</c> — <c>Changed</c> is read-only, TRUE when the
+    /// document changed since the last save. <c>null</c> means "not read" (no API7 document or a COM
+    /// refusal) and is never reported as <c>false</c>. History: docs/decisions/drawings.md#stamp-linked-cell
+    /// </remarks>
+    private bool? KompasDocumentChanged(DocumentEntry document)
+    {
+        try
+        {
+            return DocumentAsApi7(document)?.Changed;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
+    private static bool CarriesDocumentChange(KompasContractException error) =>
+        error.Details is { } details && details.ContainsKey("document_changed");
+
+    /// <summary>Adds the change answer to a refusal, keeping its code, policy and every existing detail.</summary>
+    private static KompasContractException WithDocumentChange(
+        KompasContractException error, bool? documentChanged, bool? kompasBefore, bool? kompasAfter)
+    {
+        if (CarriesDocumentChange(error))
+        {
+            return error;
+        }
+
+        var details = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["document_changed"] = documentChanged,
+            ["kompas_document_changed_before"] = kompasBefore,
+            ["kompas_document_changed_after"] = kompasAfter,
+        };
+        if (error.Details is { } existing)
+        {
+            foreach (var (key, value) in existing)
+            {
+                details[key] = value;
+            }
+        }
+
+        return new KompasContractException(
+            error.Code, error.Message, error.RetryPolicy, error.PartialEffects, error.Hresult, details);
     }
 
     /// <summary>The cells an operation changed, or null when the stamp could not be read around it.</summary>

@@ -1843,18 +1843,35 @@ public sealed class HostSession : IAsyncDisposable
     /// this process; an unknown name and version are null with a NAMED reason, never a guess.</summary>
     /// <remarks>LIMIT: an instance connected by ANOTHER Host is not known here, and neither is one that was
     /// disconnected: this Host cannot ask COM, and a version it no longer serves would be a stale claim.
+    /// INVARIANT: a connection still in flight is NOT reported as "never connected" — the reason names the
+    /// operation whose outcome is missing, because that is what the client can act on.
     /// History: docs/decisions/kompas-v25.md#report-version</remarks>
     private ApplicationBlockDto ApplicationBlockOf(string? interopDirectory, string? installRoot)
     {
+        // Taken FIRST: a connect whose journaled answer is already success becomes the identity here, so
+        // the block below reads it instead of the "no identity" branch.
+        var pending = _invoker?.LatestConnectOutcome() ?? default;
         if (_invoker?.LastApplicationIdentity is not { } known)
         {
             return new ApplicationBlockDto
             {
                 InteropDirectory = interopDirectory,
                 InstallRoot = installRoot,
-                UnavailableReason =
-                    "этот Хост не подключался к КОМПАС: имя и версию приложения называет kompas_connect, "
-                    + "их читает Worker; у другого Хоста версия этому неизвестна",
+                UnavailableReason = pending.State switch
+                {
+                    ToolInvoker.ConnectOutcomeState.InProgress =>
+                        $"подключение к КОМПАС идёт: операция {pending.OperationId} не завершилась за "
+                        + "синхронный бюджет Хоста, поэтому имя и версию приложения этот Хост пока не "
+                        + "называет. Исход забирает kompas_operation_status по operation_id; имя и версию "
+                        + "приложения называет ответ kompas_connect.",
+                    ToolInvoker.ConnectOutcomeState.NotCollected =>
+                        $"исход подключения к КОМПАС не забран: операция {pending.OperationId} завершилась "
+                        + (pending.Code is { Length: > 0 } code ? "кодом " + code : "без имени и версии")
+                        + ". Имя и версию приложения называет успешный ответ kompas_connect; состояние "
+                        + "операции даёт kompas_operation_status по operation_id.",
+                    _ => "этот Хост не подключался к КОМПАС: имя и версию приложения называет kompas_connect, "
+                        + "их читает Worker; у другого Хоста версия этому неизвестна",
+                },
             };
         }
 
@@ -1866,7 +1883,9 @@ public sealed class HostSession : IAsyncDisposable
             InteropDirectory = interopDirectory ?? JsonScalars.ReadString(block["interop_directory"]),
             InstallRoot = installRoot ?? JsonScalars.ReadString(block["install_root"]),
             UnavailableReason = JsonScalars.ReadString(block["unavailable_reason"]),
-            Source = "kompas_connect этого Хоста, прочитано " + known.ReadAt.ToString("O"),
+            Source = known.FromJournal
+                ? "kompas_connect этого Хоста, ответ взят из журнала операций, прочитано " + known.ReadAt.ToString("O")
+                : "kompas_connect этого Хоста, прочитано " + known.ReadAt.ToString("O"),
         };
     }
 

@@ -241,10 +241,20 @@ public sealed record TitleBlockCellDto(
 /// History: docs/decisions/drawings.md#stamp-cells-name</remarks>
 public sealed record TitleBlockCellChangeDto(string CellId, string? Before, string? After);
 
-/// <summary>Result of filling the title block: cells re-read, not echoed.</summary>
+/// <summary>Result of filling the title block: cells re-read, not echoed, plus what the call changed.</summary>
+/// <remarks>INVARIANT: <see cref="DocumentChanged"/> is the comparison of the cell readings BEFORE and
+/// AFTER the call, never the setter's return value — a repeated value leaves every cell as it was, and
+/// that call is not a change. <see cref="KompasDocumentChangedBefore"/>/<see cref="After"/> carry the
+/// documented <c>IKompasDocument.Changed</c> flag (<c>ikompasdocument_changed.html</c>), the kernel's own
+/// opinion, so a difference between the two is visible instead of hidden.
+/// History: docs/decisions/drawings.md#stamp-linked-cell</remarks>
 public sealed record SetTitleBlockResult(
     IReadOnlyList<TitleBlockCellDto> Cells,
-    VerificationDto Verification);
+    VerificationDto Verification,
+    bool DocumentChanged,
+    bool? KompasDocumentChangedBefore,
+    bool? KompasDocumentChangedAfter,
+    IReadOnlyList<string>? Warnings = null);
 
 /// <summary>Export a drawing to a documented interchange format.</summary>
 public sealed record ExportDrawingCommand
@@ -315,10 +325,15 @@ public sealed record GetTitleBlockCommand
 }
 
 /// <summary>One title-block cell read for its own sake, with no requested value to compare against.</summary>
+/// <param name="Linked">The cell holds a reference rather than a literal: it carries a
+/// <c>ksTItHyperText</c> item (<c>itextitem_itemtype.html</c>, <c>kstextitemenum.html</c>) or reads as the
+/// measured expression form <c>^(#…~</c>. A literal written there REPLACES the reference.
+/// History: docs/decisions/drawings.md#stamp-linked-cell</param>
 public sealed record TitleBlockCellReadingDto(
     string CellId,
     string? ReadBack,
-    bool Exists);
+    bool Exists,
+    bool Linked);
 
 /// <summary>Result of a read-only title-block read: the cells as the document holds them.</summary>
 public sealed record GetTitleBlockResult(

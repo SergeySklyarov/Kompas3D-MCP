@@ -191,15 +191,24 @@ public sealed class ToolInvoker : IAsyncDisposable
     /// <c>ksGetSystemVersion</c> and <c>IApplication.ApplicationName</c> read by the Worker, never from a
     /// constant. LIMIT: an instance connected by ANOTHER Host is not known here, and the field is then
     /// absent with a reason instead of guessed. History: docs/decisions/kompas-v25.md#report-version</remarks>
-    private readonly Dictionary<string, (JsonObject Block, DateTimeOffset ReadAt)> _instanceIdentities =
+    private readonly Dictionary<string, (JsonObject Block, DateTimeOffset ReadAt, bool FromJournal)> _instanceIdentities =
         new(StringComparer.Ordinal);
+
+    /// <summary>Connections whose synchronous answer was <c>queued</c>/<c>running</c>: the Host holds no
+    /// answer of its own yet, and the journal is where the outcome appears later.</summary>
+    /// <remarks>INVARIANT: a connect that overran the synchronous budget is NOT "never connected" — it is
+    /// "outcome not collected", and a health answer must say which. Without the set the identity was
+    /// remembered only for a synchronous success, so a connect completed through
+    /// <c>kompas_operation_status</c> left health naming a connection that had never happened.
+    /// History: docs/decisions/kompas-v25.md#report-version</remarks>
+    private readonly ConcurrentDictionary<string, byte> _connectOutcomesNotCollected = new(StringComparer.Ordinal);
 
     private readonly object _identityGate = new();
     private string? _lastConnectedApplicationId;
 
     /// <summary>The instance this Host connected to most recently and has not disconnected, with what it
     /// reported about itself; null when there is none.</summary>
-    internal (JsonObject Block, DateTimeOffset ReadAt)? LastApplicationIdentity
+    internal (JsonObject Block, DateTimeOffset ReadAt, bool FromJournal)? LastApplicationIdentity
     {
         get
         {
@@ -208,6 +217,119 @@ public sealed class ToolInvoker : IAsyncDisposable
                 return _lastConnectedApplicationId is { } id && _instanceIdentities.TryGetValue(id, out var known)
                     ? known
                     : null;
+            }
+        }
+    }
+
+    /// <summary>What became of a connection whose synchronous answer did not carry the outcome.</summary>
+    internal enum ConnectOutcomeState
+    {
+        /// <summary>No connection of this Host is waiting for its outcome.</summary>
+        None,
+
+        /// <summary>The command has not finished: the operation is queued or running.</summary>
+        InProgress,
+
+        /// <summary>The operation finished without a name and version (failed or unknown outcome).</summary>
+        NotCollected,
+    }
+
+    /// <summary>State of the connection whose answer this Host is still missing.</summary>
+    internal readonly record struct ConnectOutcome(ConnectOutcomeState State, string? OperationId, string? Code);
+
+    /// <summary>The latest connection whose outcome this Host has not taken, so a health answer can name
+    /// "connecting" or "outcome not collected" instead of the false "never connected".</summary>
+    /// <remarks>INVARIANT: a journal record that already says <c>succeeded</c> is TAKEN here — the answer
+    /// is durable, and refusing to read it would keep health blind to a completed connection. The source
+    /// of such an identity names the journal, so it is not passed off as the synchronous answer.
+    /// History: docs/decisions/kompas-v25.md#report-version</remarks>
+    internal ConnectOutcome LatestConnectOutcome()
+    {
+        string? pending = null;
+        foreach (var operationId in _connectOutcomesNotCollected.Keys.ToArray())
+        {
+            if (!_journal.TryGet(operationId, out var record) || record is null)
+            {
+                continue;
+            }
+
+            CollectConnectOutcome(record);
+        }
+
+        foreach (var operationId in _connectOutcomesNotCollected.Keys.ToArray())
+        {
+            if (!_journal.TryGet(operationId, out var record) || record is null)
+            {
+                pending ??= operationId;
+                continue;
+            }
+
+            var status = StateOf(record, _dispatched.TryGetValue(operationId, out var dispatched) && dispatched);
+            if (status is OperationStatus.Queued or OperationStatus.Running)
+            {
+                return new ConnectOutcome(ConnectOutcomeState.InProgress, operationId, null);
+            }
+
+            return new ConnectOutcome(ConnectOutcomeState.NotCollected, operationId, record.Error?.Code);
+        }
+
+        return pending is null
+            ? default
+            : new ConnectOutcome(ConnectOutcomeState.InProgress, pending, null);
+    }
+
+    /// <summary>Takes one journaled connect outcome: a successful one becomes the known identity, a
+    /// terminal one is no longer pending.</summary>
+    private void CollectConnectOutcome(JournalRecord record)
+    {
+        if (!_connectOutcomesNotCollected.ContainsKey(record.OperationId))
+        {
+            return;
+        }
+
+        var status = StateOf(record, _dispatched.TryGetValue(record.OperationId, out var dispatched) && dispatched);
+        if (status is OperationStatus.Queued or OperationStatus.Running)
+        {
+            return;
+        }
+
+        _connectOutcomesNotCollected.TryRemove(record.OperationId, out _);
+        if (status != OperationStatus.Succeeded || record.ResultJson is not { Length: > 0 } json)
+        {
+            return;
+        }
+
+        try
+        {
+            RememberConnectResult(JsonNode.Parse(json), fromJournal: true);
+        }
+        catch (JsonException)
+        {
+            // A result that does not parse names nothing: the pending entry stays gone and health keeps
+            // the honest "this Host has no identity" reason instead of inventing one.
+        }
+    }
+
+    /// <summary>Remember what a <c>kompas_connect</c> ANSWER said about the instance.</summary>
+    /// <param name="fromJournal">The answer was taken from the durable journal, not from this call.</param>
+    private void RememberConnectResult(JsonNode? result, bool fromJournal = false)
+    {
+        if (ReadString(result, "application_id") is not { Length: > 0 } applicationId)
+        {
+            return;
+        }
+
+        if (ReadInt(result, "process_id") is int processId)
+        {
+            _instanceProcessIds[applicationId] = processId;
+        }
+
+        if ((result as JsonObject)?["application"] is JsonObject block)
+        {
+            lock (_identityGate)
+            {
+                _instanceIdentities[applicationId] = ((JsonObject)block.DeepClone(), DateTimeOffset.UtcNow, fromJournal);
+                _lastConnectedApplicationId = applicationId;
             }
         }
     }
@@ -330,25 +452,12 @@ public sealed class ToolInvoker : IAsyncDisposable
 
         if (tool.Name == "kompas_connect")
         {
-            if (ReadString(envelope.Result, "application_id") is not { Length: > 0 } applicationId)
+            if (envelope.OperationId is { Length: > 0 } operationId)
             {
-                return;
+                _connectOutcomesNotCollected.TryRemove(operationId, out _);
             }
 
-            if (ReadInt(envelope.Result, "process_id") is int processId)
-            {
-                _instanceProcessIds[applicationId] = processId;
-            }
-
-            if (envelope.Result?["application"] is JsonObject block)
-            {
-                lock (_identityGate)
-                {
-                    _instanceIdentities[applicationId] = ((JsonObject)block.DeepClone(), DateTimeOffset.UtcNow);
-                    _lastConnectedApplicationId = applicationId;
-                }
-            }
-
+            RememberConnectResult(envelope.Result);
             return;
         }
 
@@ -1215,6 +1324,14 @@ public sealed class ToolInvoker : IAsyncDisposable
             ? OperationStatus.Running
             : OperationStatus.Queued;
 
+        // A connection handed back before its outcome is NOT a refusal: the request continues in the
+        // Worker, and the journal will hold the name and version when it finishes. Remembering the id is
+        // what lets health say "connecting" instead of "never connected" in the meantime.
+        if (string.Equals(tool.WorkerCommand, WorkerCommands.Connect, StringComparison.Ordinal))
+        {
+            _connectOutcomesNotCollected[operationId] = 0;
+        }
+
         return Envelope(phase, tool, operationId, null, arguments,
             warnings: new[]
             {
@@ -1737,6 +1854,14 @@ public sealed class ToolInvoker : IAsyncDisposable
         }
 
         var status = StateOf(record, _dispatched.TryGetValue(operationId, out var d1) && d1);
+
+        // A connect that overran the synchronous budget is completed by THIS answer: the client has just
+        // taken the outcome, so health must name the same application from now on.
+        if (string.Equals(record.Tool, "kompas_connect", StringComparison.Ordinal))
+        {
+            CollectConnectOutcome(record);
+        }
+
         var node = new JsonObject
         {
             ["operation_id"] = record.OperationId,

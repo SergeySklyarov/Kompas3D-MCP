@@ -11390,13 +11390,19 @@ def drawing_checks(client, rep, app_id, workdir):
             f"matched={len(matched)}/{len(cells)} запись_подтверждена={write_confirmed} "
             f"level={level(env)} error={code} "
             f"unverified={[u for u in unverified(env) if 'stamp' in u]}")
-    # Отрицательный контроль: ключ ячейки, не являющийся числом, отвергается INVALID_ARGUMENT.
+    # Отрицательный контроль: ключ ячейки, не являющийся числом, отвергается INVALID_ARGUMENT, и отказ
+    # несёт document_changed (F5: поле обязано быть и в отказе, иначе отказ читается как «может, записал»).
     env, code = call("kompas_set_title_block", {
         "document_id": drw, "expected_revision": current_rev(drw),
         "cells": {"наименование": "KompasMCP"}})
+    refusal_details = ((env or {}).get("error") or {}).get("details") or {}
     rep.add("DRW-04.title_block.set.negative_tests",
-            "нечисловой ключ ячейки отвергается INVALID_ARGUMENT (Text(Id) принимает Int32)",
-            "PASS" if code == "INVALID_ARGUMENT" else "FAIL", f"error={code}")
+            "нечисловой ключ ячейки отвергается INVALID_ARGUMENT (Text(Id) принимает Int32), и отказ "
+            "несёт document_changed=false — поле есть в КАЖДОМ ответе инструмента",
+            "PASS" if (code == "INVALID_ARGUMENT"
+                       and refusal_details.get("document_changed") is False) else "FAIL",
+            f"error={code} document_changed={refusal_details.get('document_changed')!r} "
+            f"details={sorted(refusal_details)}")
 
     # ДЕФЕКТ КЛИЕНТА (ячейка наименования, 11.11.2026): на чертеже с ассоциативными видами ячейка 1
     # читается ЗНАЧЕНИЕМ ЯДРА «Деталь», и клиент принял это за потерянную запись («cells_written=false»).
@@ -11427,6 +11433,112 @@ def drawing_checks(client, rep, app_id, workdir):
             f"cell={NAME_CELL} до_записи={NAME_BEFORE!r} записано={NAME_TEXT!r} "
             f"прочитано={NAME_READ_BACK!r} matched={_name_row.get('matched')} "
             f"связь_с_моделью_названа={bool(_name_aspects)} level={level(env)} error={code}")
+
+    # ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ 0.16.0 (часть 3, F5/F6). ИЗМЕРЕНО на поставке d44445a: повтор ТОГО ЖЕ
+    # значения («1:2» поверх «1:2») отвечал succeeded, поднимал ревизию 3->4 и dirty, а поля
+    # document_changed не было НИ В ОДНОМ ответе, хотя заметки выпуска его обещали.
+    # Строка требует оба свойства: поле есть в успехе и в отказе, повтор не выдаётся за изменение
+    # (document_changed=false, ревизия и dirty не двигаются), а НОВАЯ запись двигает ревизию и говорит true.
+    # History: docs/decisions/drawings.md#stamp-linked-cell
+    def envelope_warnings(env):
+        return (env or {}).get("warnings") or []
+
+    repeat_before = current_rev(drw)
+    dirty_before_repeat = context_of(drw).get("dirty")
+    env_repeat, code_repeat = call("kompas_set_title_block", {
+        "document_id": drw, "expected_revision": repeat_before,
+        "cells": {NAME_CELL: NAME_TEXT}})
+    repeat_res = result(env_repeat) or {}
+    repeat_after = current_rev(drw)
+    dirty_after_repeat = context_of(drw).get("dirty")
+    change_before = repeat_after
+    NAME_TEXT_CHANGED = NAME_TEXT + " (правка)"
+    env_change, code_change = call("kompas_set_title_block", {
+        "document_id": drw, "expected_revision": change_before,
+        "cells": {NAME_CELL: NAME_TEXT_CHANGED}})
+    change_res = result(env_change) or {}
+    change_after = current_rev(drw)
+    _kernel_fields = ("kompas_document_changed_before", "kompas_document_changed_after")
+    rep.add("DRW-04.title_block.document_changed",
+            "ответ НАЗЫВАЕТ document_changed в КАЖДОМ вызове: повтор того же значения - "
+            "document_changed=false, ревизия и dirty не двигаются; новая запись - document_changed=true "
+            "и ревизия растёт. Рядом назван признак самого ядра (IKompasDocument.Changed)",
+            "PASS" if (not code_repeat and not code_change
+                       and "document_changed" in repeat_res and repeat_res.get("document_changed") is False
+                       and repeat_after == repeat_before
+                       and dirty_after_repeat == dirty_before_repeat
+                       and "document_changed" in change_res and change_res.get("document_changed") is True
+                       and change_after == change_before + 1
+                       and all(f in repeat_res and f in change_res for f in _kernel_fields)) else "FAIL",
+            f"повтор: document_changed={repeat_res.get('document_changed')!r} ревизия "
+            f"{repeat_before}->{repeat_after} dirty {dirty_before_repeat}->{dirty_after_repeat} "
+            f"warnings={[w for w in envelope_warnings(env_repeat) if 'unchanged' in w or 'kompas_document' in w]} "
+            f"error={code_repeat}; новая запись: document_changed={change_res.get('document_changed')!r} "
+            f"ревизия {change_before}->{change_after} поля_ядра="
+            f"{[(f, repeat_res.get(f), change_res.get(f)) for f in _kernel_fields]} error={code_change}")
+
+    # ЗАМЕНА ССЫЛКИ ЛИТЕРАЛОМ (F6). Ячейка-выражение (измерено: масштаб читается «^(#3~1:1)…type=view…~»)
+    # при записи литерала МОЛЧА теряла связь с видом. Строка находит такую ячейку по полю `linked`
+    # (элемент ksTItHyperText либо форма выражения), пишет в неё литерал и требует, чтобы ответ назвал
+    # прежнее значение в warnings. History: docs/decisions/drawings.md#stamp-linked-cell
+    env_lay, code_lay = call("kompas_get_title_block",
+                             {"document_id": drw, "cell_ids": [str(i) for i in range(0, 13)]})
+    layout_cells = result(env_lay).get("cells") or []
+    field_present = bool(layout_cells) and all("linked" in c for c in layout_cells)
+    linked_cells = [c for c in layout_cells if c.get("linked")]
+    if not field_present:
+        rep.add("DRW-04.title_block.linked_cell",
+                "чтение называет linked у КАЖДОЙ ячейки, а запись литерала в ячейку-ссылку/выражение "
+                "называет прежнее значение в warnings",
+                "FAIL", f"поля linked нет в ответе чтения: cells={layout_cells[:2]} error={code_lay}")
+    elif not linked_cells:
+        rep.add("DRW-04.title_block.linked_cell",
+                "чтение называет linked у КАЖДОЙ ячейки, а запись литерала в ячейку-ссылку/выражение "
+                "называет прежнее значение в warnings",
+                "NAMED",
+                f"поля linked есть у всех {len(layout_cells)} ячеек, но ячейки-ссылки на этой раскладке "
+                f"НЕТ: cells={[(c.get('cell_id'), c.get('read_back')) for c in layout_cells if c.get('read_back')]}. "
+                "Свойство предупреждения не измерено")
+    else:
+        linked_target = linked_cells[0]
+        linked_before = linked_target.get("read_back")
+        env_link, code_link = call("kompas_set_title_block", {
+            "document_id": drw, "expected_revision": current_rev(drw),
+            "cells": {linked_target.get("cell_id"): "1:3"}})
+        link_res = result(env_link) or {}
+        link_warnings = [w for w in envelope_warnings(env_link)
+                         if f"stamp_cell_{linked_target.get('cell_id')}_" in w
+                         and ("link_replaced" in w or "expression_replaced" in w)]
+        named_old = bool(link_warnings) and any((linked_before or "") in w for w in link_warnings)
+        rep.add("DRW-04.title_block.linked_cell",
+                "чтение называет linked у КАЖДОЙ ячейки, а запись литерала в ячейку-ссылку/выражение "
+                "называет прежнее значение в warnings",
+                "PASS" if (not code_link and field_present and linked_cells
+                           and link_res.get("document_changed") is True
+                           and named_old) else "FAIL",
+                f"ячейка={linked_target.get('cell_id')} linked={[c.get('cell_id') for c in linked_cells]} "
+                f"было={(linked_before or '')[:60]!r} document_changed={link_res.get('document_changed')!r} "
+                f"warnings={[w[:120] for w in link_warnings]} прежнее_значение_названо={named_old} "
+                f"error={code_link}")
+
+    # НОМЕР ВНЕ РАСКЛАДКИ (F6). ИЗМЕРЕНО клиентом: ячейка 9999 принята, прочитана обратно и подняла
+    # ревизию. Справка документирует IStamp.IsCellPresent, но в поставляемом interop его НЕТ, поэтому
+    # принадлежность раскладке до записи не проверяется — ответ обязан назвать это предупреждением.
+    # History: docs/decisions/drawings.md#stamp-linked-cell
+    outside_rev = current_rev(drw)
+    env_out, code_out = call("kompas_set_title_block", {
+        "document_id": drw, "expected_revision": outside_rev,
+        "cells": {"9999": "probe"}})
+    out_res = result(env_out) or {}
+    out_warnings = [w for w in envelope_warnings(env_out) if "cell_id_outside_layout" in w]
+    rep.add("DRW-04.title_block.cell_not_in_layout",
+            "номер ячейки вне измеренного диапазона раскладки не отвергается молча и не выдаётся за "
+            "проверенный: ответ называет предел cell_id_outside_layout_not_checked, а признак изменения "
+            "документа остаётся честным (document_changed по сравнению чтений)",
+            "PASS" if (not code_out and "document_changed" in out_res and out_warnings) else "FAIL",
+            f"ячейка=9999 document_changed={out_res.get('document_changed')!r} "
+            f"warnings={[w[:140] for w in out_warnings]} error={code_out}")
+
 
     # ========= DRW-06: технические требования =========
     # ИЗМЕРЕНО: ядро ПЕРЕНОСИТ длинные строки, поэтому перечитанный текст сравнивается с записанным
@@ -15541,7 +15653,8 @@ def client_bugs_aurender_checks(client, rep, app_id, workdir):
     # Карточка 05: те же точки оси в обратном порядке дали тот же объём и ту же сторону сектора, а
     # описание обещало «порядок точек задаёт направление оси». Профиль лежит на XOZ (ось Z лежит В его
     # плоскости) и смещён от оси, поэтому сектор - клин, сторону которого видно по габариту НОВОГО
-    # тела: bounds_mm - габарит ГЛАВНОГО тела и в детали из нескольких тел сторону не покажет.
+    # тела: bounds_mm ИЗМЕРЕН как габарит всего документа (ядро отдаёт его по GetMainBody), в детали из
+    # нескольких тел сторону он не покажет - так и написано в описании инструмента.
     def rotation_body(axis1, axis2, name):
         env, code = call("kompas_create_document",
                          {"application_id": app_id, "kind": "part", "name": name})
@@ -58170,6 +58283,71 @@ def ops_checks(host, config, workdir, rep):
         rep.add("OPS.01.discover", "три инструмента операции в каталоге, схемы совпали с schemas/",
                 "PASS" if not problems else "FAIL",
                 "все три найдены, схемы совпали" if not problems else "; ".join(problems))
+
+        # ── OPS.19.health_after_async_connect: подключение за синхронным бюджетом ──────────────
+        # ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ 0.16.0 (часть 1, F1). ИЗМЕРЕНО: запуск КОМПАС v25 шёл 13,7 с,
+        # kompas_connect ответил running, исход забрали kompas_operation_status, а kompas_health дважды
+        # назвал application=null с причиной «этот Хост не подключался» - причина ЛОЖНА.
+        # Строка требует три вещи: health, спрошенный ДО опроса статуса, называет ТОТ ЖЕ объект (ответ
+        # лежит в журнале); health после явного status - тоже; пока исход не забран, причина не говорит
+        # «не подключался». Бюджет синхронизации у своего Хоста 200 мс, поэтому running гарантирован.
+        # History: docs/decisions/kompas-v25.md#report-version
+        cfg_async = own_config(200, "ops-async-connect")
+        probe_async = open_host(cfg_async)
+        app_async = None
+        try:
+            connect_async = call(probe_async, "kompas_connect", {
+                "mode": "launch", "make_visible": False,
+                "operation_id": str(uuid.uuid4())}, 600)
+            op_async = (connect_async or {}).get("operation_id")
+            health_early = result(call(probe_async, "kompas_health", {"detail": "minimal"}, 600))
+            final_async = poll_until_done(probe_async, op_async) if op_async else {}
+            status_async = result(final_async)
+            collected = status_async.get("result") or {}
+            identity = collected.get("application") or {}
+            app_async = collected.get("application_id")
+            health_late = result(call(probe_async, "kompas_health", {"detail": "minimal"}, 600))
+            early_app = (health_early or {}).get("application") or {}
+            late_app = (health_late or {}).get("application") or {}
+            reason_early = str(early_app.get("unavailable_reason") or "")
+            same_early = bool(identity.get("application_name")) and (
+                early_app.get("application_name") == identity.get("application_name")
+                and early_app.get("application_version") == identity.get("application_version"))
+            same_late = bool(identity.get("application_name")) and (
+                late_app.get("application_name") == identity.get("application_name")
+                and late_app.get("application_version") == identity.get("application_version"))
+            # Пока исхода нет, причина обязана НАЗЫВАТЬ это, а не «не подключался». Подстрока «подключ»
+            # есть и в ложной причине «не подключался», поэтому она исключена явно.
+            reason_says_connecting = ("подключ" in reason_early.lower()
+                                      and "не подключался" not in reason_early.lower())
+            no_false_claim = ("не подключался" not in reason_early) or same_early
+            rep.add("OPS.19.health_after_async_connect",
+                    "подключение, не уложившееся в синхронный бюджет (running), затем "
+                    "kompas_operation_status: kompas_health называет ТОТ ЖЕ объект application и не "
+                    "говорит «не подключался», когда подключение идёт или его исход просто не забран",
+                    "PASS" if (status_of(connect_async) == "running" and op_async
+                               and status_async.get("status") == "succeeded"
+                               and app_async and same_late
+                               and (same_early or (reason_says_connecting and no_false_claim))) else "FAIL",
+                    f"connect={status_of(connect_async)} (ожидалось running при бюджете 200 мс), "
+                    f"status={status_async.get('status')} application_id={app_async}; "
+                    f"имя/версия из connect={identity.get('application_name')!r}/"
+                    f"{identity.get('application_version')!r}; health ДО опроса: "
+                    f"{early_app.get('application_name')!r}/{early_app.get('application_version')!r} "
+                    f"причина={reason_early[:160]!r}; health ПОСЛЕ: "
+                    f"{late_app.get('application_name')!r}/{late_app.get('application_version')!r} "
+                    f"source={str(late_app.get('source'))[:80]!r} "
+                    f"совпало_после={same_late} совпало_до_опроса={same_early} "
+                    f"причина_называет_подключение={reason_says_connecting}")
+        finally:
+            if app_async:
+                try:
+                    settle(probe_async, "kompas_disconnect", {
+                        "application_id": app_async, "close_owned_application": True,
+                        "operation_id": str(uuid.uuid4())}, 300)
+                except (McpError, OSError):
+                    pass
+            close_host(probe_async)
 
         # ── Сеанс и документ для строк о состояниях ─────────────────────────────────────
         env = settle(probe, "kompas_connect", {"mode": "launch", "make_visible": False, "operation_id": str(uuid.uuid4())}, 300)

@@ -75,7 +75,7 @@ METHODS = {
 }
 DEFAULT_METHODS = "stdin,kill-host,kill-tree,kill-parent,kill-mcp-pair"
 
-# The picture the 0.8.0 acceptance recorded. A method matching it is the candidate explanation.
+# The picture the acceptance recorded. A method matching it is the candidate explanation.
 ACCEPTANCE_PICTURE = {"hosting_stopping": False, "worker_alive": False,
                       "kompas_alive": True, "rescue_new": False}
 

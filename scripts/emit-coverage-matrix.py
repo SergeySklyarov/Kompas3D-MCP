@@ -212,7 +212,7 @@ def main():
                 problems.append(f"{rid}: verified без теста и без ссылки на доказательство")
         # ССЫЛКА НА ДОКАЗАТЕЛЬСТВО, КОТОРОГО НЕТ НА ДИСКЕ, — НЕ ДОКАЗАТЕЛЬСТВО. Прежняя редакция
         # довольствовалась НЕПУСТЫМ списком `evidence` и существование файла не проверяла: строка
-        # могла сослаться на несуществующий артефакт и пройти. ИЗМЕРЕНО 06.10.2026 (R5 повторного
+        # могла сослаться на несуществующий артефакт и пройти. ИЗМЕРЕНО (R5 повторного
         # ревью): все шесть строк DRW ссылались на `docs/acceptance/drawings/drawings-acceptance.json`,
         # которого на диске не было, и объявляли действия `verified`. Это класс «молчание прибора —
         # тоже утверждение»: проверка того, что ПОЛЕ заполнено, выдавалась за проверку того, что
@@ -239,7 +239,7 @@ def main():
         # Уровень каталога не имеет права быть выше фактического состояния строки.
         # `mcp_verified`/`runtime_verified` означают «маршрут подтверждён приёмкой», но если в строке
         # ЕСТЬ заблокированное действие, строка заявляет о себе больше, чем измерено. Именно так
-        # 17.09.2026 уровень `mcp_verified` уживался рядом с `edit = blocked_api`.
+        # уровень `mcp_verified` уживался рядом с `edit = blocked_api`.
         # `mcp_implemented` — ниже: маршрут написан, подтверждения нет, поэтому он допустим.
         blocked = sorted(name for name, status in row["actions"].items()
                          if status.startswith("blocked_"))
@@ -420,7 +420,7 @@ def short_cell(status):
 
 
 # A build is written as `major.minor.release.build`; `target_environment` carries it inside prose
-# ("КОМПАС-3D v24.0.0.2799 x64"), so the number is extracted instead of being duplicated in the header.
+# ("КОМПАС-3D v24. x64"), so the number is extracted instead of being duplicated in the header.
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+\.\d+")
 
 

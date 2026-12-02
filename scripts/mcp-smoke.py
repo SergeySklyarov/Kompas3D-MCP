@@ -846,33 +846,19 @@ def step_metadata_export(client, app_id, path):
 # -----------------------------------------------------------------------------------------------
 # КАТАЛОГ ПРОГОНА: у каждого запуска СВОЙ отчёт и СВОИ журналы
 # -----------------------------------------------------------------------------------------------
-#
-# WHY ONE DIRECTORY PER RUN. A single shared report name meant a repeated run overwrote the
-# previous one: the report of the first full soak run was lost, and its refusal had to be
-# reconstructed from the host journal alone. Each run now owns `runs/<UTC>-<group>-<commit>[-dirty]/`,
-# and the shared name stays a COPY of the last run - a familiar path, no longer the only copy of the
-# evidence.
-#
-# INVARIANT: old run directories are pruned at start, but never one whose name a TRACKED file
-# mentions, never one of the newest RUNS_KEEP_RECENT, and never a run still in flight.
+# WHY ONE DIRECTORY PER RUN. A single shared report name let a repeated run overwrite the previous.
+# Each run now owns `runs/<UTC>-<group>-<commit>[-dirty]/`; the shared name is a COPY of the last run.
+# INVARIANT: old run directories are pruned at start, but never one whose name a TRACKED file mentions,
+# never one of the newest RUNS_KEEP_RECENT, and never a run still in flight.
 # History: docs/decisions/probes.md#run-directory
 
 # ОЖИДАЕМОЕ ЧИСЛО ИНСТРУМЕНТОВ — В ОДНОМ МЕСТЕ. Прежде это число было литералом 85 в четырёх
 # строках `*.01.discover`, и блок G6, добавивший три инструмента, уронил все четыре: строка
 # называла реестр неполным, хотя реестр был верен. Число меняется вместе с блоком, поэтому
 # живёт здесь, а не в четырёх копиях.
-# История: 81 → 85 (G2, G3, G5+G7) → 88 (G6: ограничения эскиза) → 89 (управляющий размер)
-# → 90 (COMPONENT_DELETE) → 94 (SECTION_VIEWS) → 96 (SM-12) → 97 (SM-08) → 110 (SHEET_METAL_FEATURES)
-# → 111 (SHEET_METAL_CUT) → 113 (SHEET_METAL_UNFOLD: развёртка тела, два инструмента)
-# → 114 (SHEET_METAL_DXF) → 116 (BOM_MINIMAL: kompas_get_bom и kompas_export_bom)
-# → 117 (BOM_PROPERTIES: kompas_get_component_properties) → 119 (DIRECT_FACES_CORE: kompas_move_faces)
-# → 121 (DIRECT_FACES_DELETE_RESTORE: kompas_delete_faces и kompas_restore_faces)
-# → 122 (RIB_CORE: kompas_rib) → 123 (IGES_EXPORT: kompas_export_iges)
-# → 124 (SCENARIO_RUN: kompas_run_scenario) → 125 (DXF_FLAT_PART: kompas_export_flat_dxf)
-# → 130 (ASM_PATTERN_PATH: kompas_pattern_path)
-# → 131 (SPEC_READ_SPW: kompas_get_specification_document)
-# → 132 (SPEC_ADD_ROW: kompas_specification_add_row)
-# → 133 (SPEC_EDIT_ROW: kompas_specification_edit_row).
+# INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
+# реестром `tools/list`, а не с другим литералом.
+# History: docs/decisions/tests.md#probe-comments-0-17
 EXPECTED_TOOL_COUNT = 134
 
 def entry_of(client, name):
@@ -1108,7 +1094,7 @@ VERTICAL_GROUP = ("vertical", "smoke-report.json",
                   "Интеграционный прогон вертикального сценария через MCP")
 
 # ── Режим `--all`: вертикаль плюс все группы вне неё ─────────────────────────────────────────────
-# ИЗМЕРЕНО 10.10.2026 по местам вызова проверочных функций: вертикальный блок (ниже) вызывает
+# ИЗМЕРЕНО по местам вызова проверочных функций: вертикальный блок (ниже) вызывает
 # функции ЭТИХ групп, а функции восьми групп из ALL_GROUPS_EXTRA — только в своей ветке
 # `--<группа>-only`. Список сверяется самопроверкой all_plan_problems(), а не поддерживается на
 # память: группа, добавленная в RUN_GROUPS и забытая здесь, делает самопроверку ненулевой.
@@ -1319,7 +1305,7 @@ def run_extra_group_fresh(client, rep, workdir, key, vm_reference_doc):
                 f"kompas_disconnect вернул {error_code(env2)}")
 
 
-# ── Очистка среды перед прогоном (решение заказчика 12.10.2026) ───────────────────────────────────
+# ── Очистка среды перед прогоном (решение заказчика) ───────────────────────────────────
 # Прибор ЗАВЕРШАЕТ посторонние процессы сам, ничего не спрашивая, и прогон из-за них не обрывается.
 # MEASURED: осиротевший от прерванного прогона `KOMPAS.exe` дал ложный FAIL строки `CB10.13`.
 # Снимок и завершение - средствами самого прибора, а НЕ PowerShell: в среде исполнителя
@@ -1599,13 +1585,11 @@ def create_run_directory(workdir, started_utc, group, commit, dirty):
 # -----------------------------------------------------------------------------------------------
 # PRUNING PREVIOUS RUNS
 # -----------------------------------------------------------------------------------------------
-#
 # DOC: a run leaves a host journal of tens of megabytes, so the runs directory grows without bound.
-# INVARIANT: only a DIRECTORY whose name carries the run stamp is ever a candidate, and it is deleted
-# only when it is neither recent, nor named by tracked files, nor still in flight. A foreign entry
-# under runs/ is left alone and named in the record.
-# ASSUMPTION: an UNKNOWN reference list deletes nothing - a name some evidence points at would
-# otherwise be removed blind.
+# INVARIANT: only a DIRECTORY whose name carries the run stamp is a candidate, deleted only when it
+# is neither recent, nor named by tracked files, nor still in flight; a foreign entry under runs/
+# is left alone and named in the record.
+# ASSUMPTION: an UNKNOWN reference list deletes nothing - a name some evidence points at would go blind.
 RUNS_KEEP_RECENT = 20
 
 # The stamp is the UTC start of the run, so name order IS chronological order.
@@ -2466,7 +2450,7 @@ def list_documents_check(client, rep, app_id, row_id="S02c", expect_nonempty=Fal
             if not (d.get("id") and "kind" in d and "revision" in d)]
     # `is_err` — ЭТО BOOLEAN (result.isError), а не «нет ошибки»: первая редакция этой проверки
     # сравнивала его с None и потому падала ВСЕГДА, даже когда маршрут отвечал верно (измерено
-    # 20.09.2026: S02c/S02d FAIL при err=None и полностью правильной записи в списке). Признак
+    # S02c/S02d FAIL при err=None и полностью правильной записи в списке). Признак
     # отказа читается из КОНВЕРТА — тем же определением, что и везде в приборе.
     ok = (error_code(env) is None and isinstance(docs, list) and not bare
           and (bool(shaped) or not expect_nonempty))
@@ -2795,7 +2779,7 @@ def soak_failure_context(envelopes=(), snapshot_envelope=None):
     }
 
 
-# Виды профиля повтора NEST. ПЕРВЫЙ — та самая постановка, что отказала 09.10.2026 (кольцо R10/r5
+# Виды профиля повтора NEST. ПЕРВЫЙ — та самая постановка, что отказала (кольцо R10/r5
 # базовым выдавливанием); второй и третий — различающие контроли «тот же профиль без вложенности» и
 # «прямоугольник»: если отказывает ТОЛЬКО вложенный контур, вывод иной, чем «отказывает любое
 # выдавливание». Порядок фиксирован: план повтора обязан быть воспроизводим, иначе доля отказов
@@ -3112,7 +3096,7 @@ def assembly_checks(client, rep, app_id, workdir):
             "PASS" if not code and ctx_kind in ("assembly", "Assembly") else "FAIL",
             f"kind={ctx_kind} revision={result(env).get('revision')} error={code}")
 
-    # СТРОКА ASM.01.negative_tests «недопустимый тип документа отвергается до COM» УДАЛЕНА 06.10.2026
+    # СТРОКА ASM.01.negative_tests «недопустимый тип документа отвергается до COM» УДАЛЕНА
     # как ОШИБОЧНОЕ требование того же класса, что V10: её посылка («инструмент объявляет только
     # part/assembly, поэтому kind=drawing отвергается») была верна до блока DRW. После того как блок
     # DRW реализован и принят, та же проверка требовала бы от продукта НЕ создавать документированный
@@ -3196,7 +3180,7 @@ def assembly_checks(client, rep, app_id, workdir):
 
     # повтор ТОГО ЖЕ operation_id с ТЕМИ ЖЕ аргументами второго не создаёт (идемпотентность).
     # Аргументы обязаны совпасть ПОЛНОСТЬЮ: тот же id с другой ревизией — это OPERATION_ID_CONFLICT,
-    # а не повтор (измерено 04.10.2026: первая редакция строки подставляла свежую ревизию и получала
+    # а не повтор (измерено: первая редакция строки подставляла свежую ревизию и получала
     # конфликт, который выглядел как «повтор не сработал»).
     _e2, env2, _r2 = client.tool("kompas_insert_component", dict(insert_payload), timeout=300)
     env2 = env2 if isinstance(env2, dict) else {}
@@ -3280,7 +3264,7 @@ def assembly_checks(client, rep, app_id, workdir):
                 f"поля_флага={'set_placement_returned' in _checks} read_back={_back.get('passed')} "
                 f"checks={sorted(_checks)} error={code}")
 
-        # РЕГРЕССИЯ §1 ЗАДАНИЯ 05.10.2026: ВТОРАЯ ПОДРЯД МУТАЦИЯ ПО ТОЙ ЖЕ ССЫЛКЕ КОМПОНЕНТА.
+        # РЕГРЕССИЯ §1 ЗАДАНИЯ: ВТОРАЯ ПОДРЯД МУТАЦИЯ ПО ТОЙ ЖЕ ССЫЛКЕ КОМПОНЕНТА.
         #
         # `target` получена из list_components ДО первой мутации. Прежняя редакция сверки тождества
         # хранила в ссылке СНИМОК матрицы размещения (GetSummMatrix на момент перечисления) и сверяла
@@ -3326,7 +3310,7 @@ def assembly_checks(client, rep, app_id, workdir):
                     f"компонентов {len(rows3)}: различать нечего — кратность не достигнута")
 
     # ---- РАЗЛИЧАЮЩИЙ КОНТРОЛЬ РАСКЛАДКИ МАТРИЦЫ: ПОВОРОТ, А НЕ ПЕРЕНОС ----
-    # Урок измеренной `RepositionMatrix` (проба RP.2, 18.09.2026): на ЧИСТОМ ПЕРЕНОСЕ раскладку
+    # Урок измеренной `RepositionMatrix` (проба RP.2): на ЧИСТОМ ПЕРЕНОСЕ раскладку
     # «строка/столбец» различить НЕЛЬЗЯ — единичный поворот симметричен, и транспонированная 3×3
     # даёт тот же массив. Поэтому поворот ставится на ВТОРОЙ компонент (он в начале координат, и
     # начало координат первого остаётся 30 — последующие строки не сдвигаются), а сверяются ОСИ,
@@ -3472,9 +3456,8 @@ def assembly_checks(client, rep, app_id, workdir):
                 + " partial_effects=" + str(partial_ins) + " msg=" + str(emsg(env_ins))[:120])
 
     # ── §1.10 п.5: composition, checked against a MEASURED distance in the assembly ───────────────
-    #
     # The instrument maps the plate's own corners through origin + X*x + Y*y + Z*z using the placement
-    # the server READ BACK, builds both axis-aligned boxes and predicts the exact box-to-box distance.
+    # the server READ BACK, builds both axis-aligned boxes and predicts the exact box-to-box distance;
     # `kompas_measure_gap` then measures the same pair with IMeasurement3D. The prediction is not taken
     # from the request: a wrong read-back would move the predicted number with it.
     # LIMIT: the product of two frames (coordinate_space=parent|assembly_world) stays unproven - the
@@ -3590,7 +3573,7 @@ def assembly_checks(client, rep, app_id, workdir):
 
     # ========= ASM.07: сохранение и переоткрытие =========
     # Цель `.m3d` у СБОРКИ проверяет, что ответ называет вид ЗАПИСАННОГО файла, а не расширение: ИЗМЕРЕНО, что
-    # при видимом окне КОМПАС пишет такой файл ДЕТАЛЬЮ без компонентов (дефект клиентской приёмки 0.15.0), а
+# при видимом окне КОМПАС пишет такой файл ДЕТАЛЬЮ без компонентов (дефект клиентской приёмки), а
     # у невидимого окна - сборкой. Строка принимает оба исхода, но не ложный успех: при успехе файл на диске
     # обязан быть сборкой, а file_kind обязан назвать Assembly; при отказе он обязан быть
     # VERIFICATION_FAILED с названным видом файла.
@@ -3657,7 +3640,7 @@ def assembly_checks(client, rep, app_id, workdir):
     env, code = call("kompas_list_bodies", {"document_id": asm2})
     own_bodies = result(env)
     own_bodies = own_bodies if isinstance(own_bodies, list) else []
-    # ИЗМЕРЕНО 04.10.2026: у документа-сборки СВОИХ тел нет — тела принадлежат документам-компонентам
+    # ИЗМЕРЕНО: у документа-сборки СВОИХ тел нет — тела принадлежат документам-компонентам
     # (тел_сборки=0). Поэтому геометрия проверяется там, где она есть — в детали-источнике вставленного
     # компонента, — и измеряется ЗДЕСЬ, а не приписывается из окна строки `ASM.SRC`: объём источника
     # считался при его построении, то есть в ЧУЖОМ окне, и аудит справедливо называл заявление
@@ -3735,7 +3718,7 @@ def assembly_checks(client, rep, app_id, workdir):
 
     # ASM.04.discover: ОБЗОР документов, а не чтение того же перечисления, что у `read`.
     # Отдельный вызов обязателен: один инструмент, обслуживающий два действия, не различает их ни в
-    # какую сторону (измерено 21.09.2026 — потому построчные маршруты и заведены).
+    # какую сторону (измерено — потому построчные маршруты и заведены).
     env, code = call("kompas_list_documents", {"application_id": app_id})
     docs_now = result(env)
     docs_now = docs_now if isinstance(docs_now, list) else []
@@ -3837,7 +3820,7 @@ def assembly_checks(client, rep, app_id, workdir):
 
     # ========= ASM.02: ОБЯЗАТЕЛЬНЫЕ ПАРАМЕТРЫ ВСТАВКИ ПРИМЕНЯЮТСЯ И ПЕРЕЧИТЫВАЮТСЯ =========
     #
-    # ИЗМЕРЕНО 05.10.2026 выборочным аудитом кода (п. B): прежняя редакция InsertComponent при
+    # ИЗМЕРЕНО выборочным аудитом кода (п. B): прежняя редакция InsertComponent при
     # недоступном API5-представлении вставленного компонента МОЛЧА пропускала заданное размещение и
     # запись Fixed и возвращала обычный результат — «вставлено по запросу» было ложью. Строки ниже
     # требуют применения И перечитывания, и идут на СВОЕЙ сборке: иначе сдвинулась бы кратность уже
@@ -4519,7 +4502,7 @@ def sketch_bulk_checks(client, rep, app_id, workdir):
                  "expected_volume_mm3": analytic_limit, "collection_counts": counts})
         close(doc)
 
-    # ── SB-05: контур клиента из приёмки 0.5.0 (21 дуга + 4 отрезка) ───────────────────────
+# ── SB-05: контур клиента из приёмки (21 дуга + 4 отрезка) ───────────────────────
     contour_path = _os.path.join(ROOT, "tests", "Unit", "KompasMcp.Unit", "Data",
                                  "plate_cp04a_mcp.json")
     expected_area = 8474.982482571266
@@ -5767,17 +5750,14 @@ def sketch_constraints_checks(client, rep, app_id, workdir):
             f"координаты_совпали={st_segments == st_expected} состояние_после_переоткрытия="
             f"{st_state_reopen} error={st_geo_code}")
 
-    # ── SKC.21.session_before_save (ГРАНИЦА, ИЗМЕРЕННАЯ 11.10.2026) ──────────────────────────────
+    # ── SKC.21.session_before_save (ГРАНИЦА, ИЗМЕРЕННАЯ) ──────────────────────────────
     # ЧТО ЗДЕСЬ ИЗМЕРЯЕТСЯ И ПОЧЕМУ ЭТО НАЗВАННАЯ СТРОКА, А НЕ ПРОВАЛ. Открыть и закрыть сеанс на
-    # эскизе ради ЧТЕНИЯ — не нейтрально для наблюдения. Контроль рядом и на ТОМ ЖЕ документе: выше
-    # (SKC.12) тот же эскиз после сохранения читается как 1. Здесь между чтением и сохранением
-    # открывается сеанс ТОЛЬКО НА ЧТЕНИЕ (kompas_list_sketch_constraints), и файл после переоткрытия
-    # читается как 2 — при том что все пять типов ограничений в эскизе на месте, перестроение 1 не
-    # возвращает, а ревизия и объём не меняются.
-    # ЭТО И ЕСТЬ ПРИЧИНА, ПО КОТОРОЙ parametric_mode публикует kompas_list_sketch_constraints, а не
-    # kompas_get_sketch_status: документ фрагмента существует только внутри сеанса, а открывать сеанс
-    # ради одного чтения нельзя, не заплатив этой ценой.
-    # Причина самого эффекта НЕ УСТАНОВЛЕНА — и не выдаётся за установленную.
+    # эскизе ради ЧТЕНИЯ — не нейтрально. Контроль рядом и на ТОМ ЖЕ документе: выше (SKC.12) тот
+    # же эскиз после сохранения читается как 1. Здесь между чтением и сохранением открывается
+    # сеанс ТОЛЬКО НА ЧТЕНИЕ (kompas_list_sketch_constraints), и файл после переоткрытия читается
+    # как 2 — при том что все пять типов ограничений на месте, а ревизия и объём не меняются.
+    # ЭТО И ЕСТЬ ПРИЧИНА, по которой parametric_mode публикует `kompas_list_sketch_constraints`, а
+    # не `kompas_get_sketch_status`. Причина самого эффекта НЕ УСТАНОВЛЕНА и не выдаётся за неё.
     st_env_sess, _sc_s = constraints_of(sk_st2) if sk_st2 else (None, None)
     st_objects_sess = (result(st_env_sess) or {}).get("objects") or []
     st_types_sess = sorted({c.get("type") for o in st_objects_sess
@@ -5819,7 +5799,7 @@ def sketch_constraints_checks(client, rep, app_id, workdir):
                 {"reopen_without_session": st_state_reopen,
                  "reopen_with_read_session": st_state_session})
 
-    # ── SKC.22.session_after_state_behaviour (вопрос заказчика 11.10.2026) ──────────────────────
+    # ── SKC.22.session_after_state_behaviour (вопрос заказчика) ──────────────────────
     # ЗАЧЕМ. Строка SKC.21 показала, что сеанс на эскизе между последней правкой и сохранением меняет
     # состояние, которое унесёт файл. Вопрос заказчика — СОХРАНЯЕТСЯ ли при этом ПАРАМЕТРИЧЕСКОЕ
     # ПОВЕДЕНИЕ. Три вопроса, все через поставку:
@@ -6012,15 +5992,13 @@ def sketch_constraints_checks(client, rep, app_id, workdir):
                 "PASS", sb_detail, sb_data)
 
     # ══ SKC.23-SKC.28: ЧЕТЫРЕ ВИДА УПРАВЛЯЮЩЕГО РАЗМЕРА (наряд G6_DIMENSION_KINDS §4) ══════════
-    # ЗАЧЕМ. До этой доводки инструмент умел только линейный размер. Здесь измеряется, что
-    # диаметральный, радиальный и угловой размеры СТАВЯТСЯ, УПРАВЛЯЮТ геометрией, ПЕРЕЖИВАЮТ
-    # переоткрытие и ПРИВЯЗЫВАЮТСЯ к переменной детали — а также, отдельно, что движение принадлежит
-    # ЗНАЧЕНИЮ, а не самому факту создания размера, и что негодный вход отвергается ДО COM.
-    #
-    # ГЕОМЕТРИЯ ЧИТАЕТСЯ НЕЗАВИСИМО от ответа записи: kompas_list_sketch_entities публикует length_mm
-    # (отрезок), radius_mm (дуга и окружность) и angle_deg (наклон отрезка к оси X эскиза). Угол МЕЖДУ
-    # двумя отрезками — разность их наклонов; это ИЗМЕРЕНО (0 и 30 на постановке под 30°), а не
-    # предположено.
+    # ЗАЧЕМ. Прежде инструмент умел только линейный размер. Здесь измеряется, что диаметральный,
+    # радиальный и угловой размеры СТАВЯТСЯ, УПРАВЛЯЮТ геометрией, ПЕРЕЖИВАЮТ переоткрытие и
+    # ПРИВЯЗЫВАЮТСЯ к переменной детали — а также, отдельно, что движение принадлежит ЗНАЧЕНИЮ, а
+    # не факту создания размера, и что негодный вход отвергается ДО COM.
+    # ГЕОМЕТРИЯ ЧИТАЕТСЯ НЕЗАВИСИМО от ответа записи: kompas_list_sketch_entities публикует
+    # length_mm (отрезок), radius_mm (дуга и окружность) и angle_deg (наклон отрезка к оси X).
+    # Угол МЕЖДУ двумя отрезками — разность их наклонов; это ИЗМЕРЕНО (0 и 30 под 30°).
 
     def circle_entities(radius=10.0):
         return [{"kind": "circle", "center_mm": [0.0, 0.0], "radius_mm": radius}]
@@ -6943,7 +6921,7 @@ def sketch_constraints_checks(client, rep, app_id, workdir):
         rep.add("SKC.47.bisector", "биссектриса: постановка измерена и проверена по геометрии",
                 "FAIL", "сценарий упал: %s" % exc)
 
-    # ── CB22.1-CB22.3: дефекты заказчика 22.10.2026 (наряд CLIENT_BUGS_20261022) ───────────────────
+    # ── CB22.1-CB22.3: дефекты заказчика (наряд CLIENT_BUGS_20261022) ───────────────────
     # ЧТО ЗДЕСЬ. Отказ ограничения оставлял в списке запись valid=false, а ответ объявлял
     # partial_effects=false; из этого ложного флага политика контрольных копий пыталась перезаписать
     # ОТКРЫТЫЙ файл документа. Строки проверяют ответ И перечитанный список, а не одно из двух.
@@ -7210,15 +7188,13 @@ def interference_checks(client, rep, app_id, workdir):
             f"capabilities называет={named}")
 
     # ========= INT.13: раскладка двойника сверена с УСТАНОВЛЕННОЙ библиотекой типов =========
-    #
-    # ЗАЧЕМ. Типизированный двойник вызывается по НОМЕРУ СЛОТА, а номер слота — это позиция в vtable,
-    # которую задаёт сама установленная библиотека типов. Перестановка члена в двойнике или ДРУГАЯ
-    # сборка КОМПАС сдвигает слот, и вызов уходит в другую функцию того же интерфейса: ошибка при этом
-    # не выглядит ошибкой. Поэтому прибор читает раскладку установленного kAPI7.tlb, раскладка двойника
-    # берётся из СОБРАННОГО адаптера, и сверяются IID, порядок слотов и сигнатуры используемых членов.
-    #
+    # ЗАЧЕМ. Типизированный двойник вызывается по НОМЕРУ СЛОТА, а номер слота — позиция в vtable,
+    # которую задаёт установленная библиотека типов. Перестановка члена в двойнике или ДРУГАЯ сборка
+    # КОМПАС сдвигает слот, и вызов уходит в другую функцию того же интерфейса, не выглядя ошибкой.
+    # Поэтому прибор читает раскладку установленного kAPI7.tlb, берёт раскладку двойника из
+    # СОБРАННОГО адаптера и сверяет IID, порядок слотов и сигнатуры используемых членов.
     # ЧЕГО ЗДЕСЬ НЕТ. Живого КОМПАС НИЖЕ порога версии: такой сборки на машине нет, и порог проверяется
-    # модульным тестом на разобранной строке версии. Отсутствие проверки не выдаётся за её прохождение.
+    # модульным тестом на разобранной строке версии; отсутствие проверки не выдаётся за её прохождение.
     vt_by_type = {"Void": {24}, "Boolean": {11}, "Double": {5}, "Int32": {3},
                   "String": {8, 30, 31}, "Object": {12, 9, 13, 26}}
     twin_used = {
@@ -8430,16 +8406,14 @@ def mate_checks(client, rep, app_id, workdir):
             "PASS" if code == "INVALID_ARGUMENT" else "FAIL",
             f"error={code} msg={emsg(env)}")
 
-    # Здесь стояла строка `MATE.02.address_negative_tests` — ДОСЛОВНЫЙ повтор `MATE.01.face_range`
-    # (тот же инструмент, тот же `first_face_index=9999`, то же ожидание `INVALID_ARGUMENT`).
-    # Она была добавлена, чтобы сторож `_verify_matrix_claims.py` нашёл у строки
-    # `dep.mate.object_address` строку с ИМЕНЕМ действия `negative_tests` в последнем сегменте. Это
-    # подгонка прибора под перечень имён, а не измерение: отрицательная проверка адреса грани УЖЕ
-    # есть — `MATE.01.face_range`, и она привязана к той же строке. Повтор снят (наряд §4.5: строка
-    # закрывается доказательством, а не ярлыком; правило памяти 3: признак берётся по свойству, а
-    # неопознанное НАЗЫВАЕТСЯ). Названный пробел трассируемости у `dep.mate.object_address`
-    # (`negative_tests` без одноимённой строки) печатается сторожем и аудитом — и это состояние, а не
-    # пробел: проверка есть, а имя строки действия не несёт.
+    # MATE.02.address_negative_tests снят как ДОСЛОВНЫЙ повтор MATE.01.face_range (тот же
+    # инструмент, тот же `first_face_index=9999`, то же ожидание `INVALID_ARGUMENT`): он стоял не
+    # ради измерения, а чтобы сторож нашёл у строки `dep.mate.object_address` действие
+    # `negative_tests` в имени. Отрицательная проверка адреса грани УЖЕ есть, и она привязана к той
+    # же строке; повтор закрывал бы строку ярлыком, а не доказательством. Названный пробел
+    # трассируемости (`negative_tests` без одноимённой строки) печатается сторожем и аудитом — это
+    # состояние, а не пробел.
+    # History: docs/decisions/tests.md#probe-comments-0-17
 
     env, code = call("kompas_set_mate_parameter", {
         "document_id": asm, "expected_revision": current_rev(asm),
@@ -8462,7 +8436,7 @@ def mate_checks(client, rep, app_id, workdir):
     # ---- остальные применимые действия словаря ----
     # `discover` — ОТДЕЛЬНЫЙ ВЫЗОВ обзора документов, а не то же перечисление сопряжений, что у `read`:
     # один инструмент, обслуживающий два действия, не различает их ни в какую сторону (измерено
-    # 21.09.2026, из-за чего и заведены построчные маршруты `<действие>_route`).
+    # из-за чего и заведены построчные маршруты `<действие>_route`).
     env_docs, code_docs = call("kompas_list_documents", {"application_id": app_id})
     docs_now = result(env_docs)
     docs_now = docs_now if isinstance(docs_now, list) else []
@@ -11137,7 +11111,7 @@ def drawing_checks(client, rep, app_id, workdir):
                 f"ref={dimr.get('dimension_ref')} value={dimr.get('value_mm')} "
                 f"эталон_радиуса={HOLE_RADIUS_MM} допуск={TOL_MM} valid={dimr.get('valid')} error={code}")
 
-        # Диаметральный: тот же центр. ДВА ЧИСЛА РАЗЛИЧЕНЫ (дефект клиента 11.11.2026): value_mm — это
+        # Диаметральный: тот же центр. ДВА ЧИСЛА РАЗЛИЧЕНЫ (дефект клиента): value_mm — это
         # измеренная ГЕОМЕТРИЯ (радиус 12.5, контракт `DimensionRowDto.ValueMm`), а nominal_mm — число,
         # которое ЧЕРТЁЖ показывает (диаметр 25.0). Раньше nominal не возвращался вовсе, и клиент,
         # прочитавший 12.5 при диаметре 23, не мог отличить радиус от диаметра. position у
@@ -11350,7 +11324,7 @@ def drawing_checks(client, rep, app_id, workdir):
     # текст отличается от значения по умолчанию), поэтому положительная строка вычисляется по
     # ФАКТИЧЕСКОМУ совпадению перечитанного с запрошенным, а не держится жёстко.
     #
-    # ИЗМЕРЕНО (06.10.2026): в ПРОВЕРЕННЫХ ДОКУМЕНТАХ ДВУХ МАРШРУТОВ СОЗДАНИЯ наблюдается РАЗЛИЧИЕ —
+    # ИЗМЕРЕНО: в ПРОВЕРЕННЫХ ДОКУМЕНТАХ ДВУХ МАРШРУТОВ СОЗДАНИЯ наблюдается РАЗЛИЧИЕ —
     # запись в пустую ячейку чертежа, созданного через API5 `ksCreateDocument`, не читается обратно,
     # а на чертеже, созданном документированным API7 `IApplication.Documents.Add`, тот же текст
     # читается обратно. ВНУТРЕННЯЯ ПРИЧИНА НЕ УСТАНОВЛЕНА (формулировка «метод/маршрут не работает»
@@ -11404,9 +11378,9 @@ def drawing_checks(client, rep, app_id, workdir):
             f"error={code} document_changed={refusal_details.get('document_changed')!r} "
             f"details={sorted(refusal_details)}")
 
-    # ДЕФЕКТ КЛИЕНТА (ячейка наименования, 11.11.2026): на чертеже с ассоциативными видами ячейка 1
+    # ДЕФЕКТ КЛИЕНТА (ячейка наименования): на чертеже с ассоциативными видами ячейка 1
     # читается ЗНАЧЕНИЕМ ЯДРА «Деталь», и клиент принял это за потерянную запись («cells_written=false»).
-    # ИЗМЕРЕНО 12.11.2026: запись в эту ячейку ПЕРЕЧИТЫВАЕТСЯ и переживает save → close → reopen;
+    # ИЗМЕРЕНО: запись в эту ячейку ПЕРЕЧИТЫВАЕТСЯ и переживает save → close → reopen;
     # «Деталь» — значение, которое ядро кладёт в наименование само, а не следствие записи.
     # Строка пишет наименование в САМУ эту ячейку и требует совпадения — сохранность проверяется после
     # переоткрытия отдельной строкой `DRW-04.title_block.save_reopen.name`.
@@ -11434,7 +11408,7 @@ def drawing_checks(client, rep, app_id, workdir):
             f"прочитано={NAME_READ_BACK!r} matched={_name_row.get('matched')} "
             f"связь_с_моделью_названа={bool(_name_aspects)} level={level(env)} error={code}")
 
-    # ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ 0.16.0 (часть 3, F5/F6). ИЗМЕРЕНО на поставке d44445a: повтор ТОГО ЖЕ
+# ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ (часть 3, F5/F6). ИЗМЕРЕНО на поставке: повтор ТОГО ЖЕ
     # значения («1:2» поверх «1:2») отвечал succeeded, поднимал ревизию 3->4 и dirty, а поля
     # document_changed не было НИ В ОДНОМ ответе, хотя заметки выпуска его обещали.
     # Строка требует оба свойства: поле есть в успехе и в отказе, повтор не выдаётся за изменение
@@ -11874,18 +11848,14 @@ def drawing_checks(client, rep, app_id, workdir):
         "name_cell": NAME_CELL,
         "name_text": NAME_TEXT,
     }
-    # СНИМОК РАЗМЕРОВ ДО ЗАКРЫТИЯ — ТИПИЗИРОВАННЫМ МАРШРУТОМ ЧТЕНИЯ (kompas_list_dimensions), а НЕ
-    # пересказом ответа `kompas_add_dimension`: сохранность доказывается сравнением ПРОЧИТАННОГО до
-    # закрытия с ПРОЧИТАННЫМ после переоткрытия, а эхо установщика этого не доказывает.
-    # ПОЛНОТА СНИМКА — ЧАСТЬ ДОКАЗАТЕЛЬСТВА, А НЕ ПРЕДПОСЫЛКА (U1 проверки REWORK3): два пустых
-    # чтения, два `None` или предупреждение о недоступной коллекции НЕ являются подтверждением
-    # сохранности. Поэтому снимок обязан нести РОВНО три ожидаемых типа (`linear`/`radial`/
-    # `diametral`), у каждого — прочитанный номинал, значимые координаты (у линейного — ОБЕ точки,
-    # U2) и `Valid`; недостача или предупреждение чтения помечают снимок НЕГОДНЫМ, и строка
-    # сохранности не может дать PASS.
-    # Ключ устойчивости — НОМЕР ВИДА (а не `view_ref`: ссылка — свежий uuid на каждое чтение, её
-    # равенство ничего не значит). Номер сохраняется и на reopen вид выбирается ПО НЕМУ, а не по
-    # позиции в списке: иначе другой вид дал бы ложное сравнение.
+    # СНИМОК РАЗМЕРОВ ДО ЗАКРЫТИЯ — ТИПИЗИРОВАННЫМ МАРШРУТОМ ЧТЕНИЯ (kompas_list_dimensions), а
+    # НЕ пересказом ответа `kompas_add_dimension`: сохранность доказывается сравнением ПРОЧИТАННОГО
+    # до закрытия с ПРОЧИТАННЫМ после переоткрытия, а эхо установщика этого не доказывает.
+    # ПОЛНОТА СНИМКА — ЧАСТЬ ДОКАЗАТЕЛЬСТВА: два пустых чтения, два `None` или предупреждение о
+    # недоступной коллекции сохранности не подтверждают. Снимок обязан нести РОВНО три типа
+    # (`linear`/`radial`/`diametral`), у каждого — номинал, значимые координаты (у линейного ОБЕ точки)
+    # и `Valid`; недостача помечает снимок НЕГОДНЫМ и PASS запрещает. Ключ устойчивости — НОМЕР ВИДА
+    # (`view_ref` — свежий uuid на каждое чтение), и reopen выбирает вид ПО НЕМУ, а не по позиции списка.
     _dim_view_ref = (assoc[0].get("view_ref") if assoc else None)
     _dim_view_number = (assoc[0].get("number") if assoc else None)
     env, _code = call("kompas_list_dimensions",
@@ -12218,7 +12188,7 @@ def drawing_checks(client, rep, app_id, workdir):
     # ПУСТОЙ набор: справка v24 (iviews_addstandartviews.html) описывает ProjectionsTypes как МАССИВ типов
     # проекций и набора по умолчанию для пустого массива не документирует. ДО ПРАВКИ строка ПАДАЕТ: пустой
     # массив доходил до COM и ядро отвечало GEOMETRY_FAILED «AddStandartViews вернул false» (клиентская
-    # приёмка 0.13.0, part2 F4). После правки - INVALID_ARGUMENT с details.field=projections до COM.
+# приёмка, part2 F4). После правки - INVALID_ARGUMENT с details.field=projections до COM.
     empty_before = len(result(call("kompas_list_drawing_views", {"document_id": drw2})[0])
                        .get("views") or [])
     env, code = call("kompas_create_drawing_views", {
@@ -12381,17 +12351,12 @@ def drawing_checks(client, rep, app_id, workdir):
 
     # ========= ИЗМЕНЕНИЕ МОДЕЛИ → REBUILD ВИДА → НЕЗАВИСИМАЯ ПРОВЕРКА =========
     # Маршрут обновления: IAssociationView.Rebuild (документирован). Мутируем источник (снимаем
-    # признак), перестраиваем, читаем вид ЗАНОВО. Объём источника за доказательство НЕ выдаётся:
-    # проверяется ФАКТ перестроения и читаемость вида ПОСЛЕ него.
-    # ПЕРЕСТРОЕНИЕ ЧЕРТЕЖА ПОСЛЕ ИЗМЕНЕНИЯ МОДЕЛИ — ЧЕРЕЗ НОВЫЙ ИНСТРУМЕНТ
-    # `kompas_rebuild_drawing_views`. ИЗМЕРЕНО ОТРАЖЕНИЕМ по поставляемому interop: член
-    # `IKompasDocument2D1.RebuildDocument()` объявлен и возвращает Boolean; `IDrawingDocument.
-    # RebuildViews`, названный справкой, НЕ объявлен НИ ОДНИМ типом сборки — отсутствие названо,
-    # а не выдано за рабочий маршрут. `kompas_rebuild` — 3D-операция и к чертежу неприменима
-    # (WRONG_DOCUMENT_KIND; измерено ранее). Доказательство — НЕ возвращённый булев результат и НЕ
-    # читаемость коллекции: строка берёт вид ДО, вызывает перестроение, и требует, чтобы инструмент
-    # ПЕРЕЧИТАЛ тот же вид ИЗ СВЕЖЕГО чтения коллекции (положительный маршрут), а независимо от
-    # этого проверяется, что множество видов после перестроения не потеряло объект.
+    # признак), перестраиваем, читаем вид ЗАНОВО; объём источника доказательством не выдаётся.
+    # ПЕРЕСТРОЕНИЕ ЧЕРТЕЖА ПОСЛЕ ИЗМЕНЕНИЯ МОДЕЛИ — через `kompas_rebuild_drawing_views`.
+    # MEASURED отражением по interop: `IKompasDocument2D1.RebuildDocument()` объявлен и возвращает
+    # Boolean; `IDrawingDocument.RebuildViews` НЕ объявлен ни одним типом сборки, и это отсутствие
+    # названо, а не выдано за маршрут. `kompas_rebuild` — 3D и к чертежу неприменим.
+    # Доказательство — ПЕРЕЧИТАННЫЙ из свежей коллекции вид. History: docs/decisions/tests.md#probe-comments-0-17
     model_rebuild_ok = False
     model_rebuild_line = "источник не открылся"
     vol_src = None
@@ -12505,14 +12470,12 @@ def drawing_checks(client, rep, app_id, workdir):
                 "PASS" if model_rebuild_ok else "FAIL", model_rebuild_line)
 
     # ========= ГЕОМЕТРИЧЕСКИЙ КОНТРОЛЬ =========
-    # Габарит вида читается отдельной цепочкой (см. decisions#view-sheet-placement), здесь он не нужен.
-    # Объём источника измерен ВЫШЕ, ПОКА МОДЕЛЬ НЕ БЫЛА
-    # ИЗМЕНЕНА (см. блок REBUILD); это факт ОБ ИСТОЧНИКЕ и он НЕ выдаётся за доказательство номинала
-    # размера или обновления вида — у тех строк свои эталоны.
-    # Линейный размер — единственный, чей номинал НЕЗАВИСИМ от записи: его значение сервер выводит из
-    # РАССТОЯНИЯ точек (Distance(p1,p2)), а не берёт из аргумента. Поэтому сверка с эталоном ширины здесь
-    # и есть измерение. У радиального и диаметрального номинал задаёт вызывающий (`value_mm`) — там
-    # сверка означает верность перечитывания и не выдаётся за измерение.
+    # Габарит вида читается отдельной цепочкой (см. decisions#view-sheet-placement), здесь не нужен.
+    # Объём источника измерен ВЫШЕ, ПОКА МОДЕЛЬ НЕ БЫЛА ИЗМЕНЕНА (блок REBUILD); это факт ОБ
+    # ИСТОЧНИКЕ и за доказательство номинала размера или обновления вида он не выдаётся.
+    # Линейный размер — единственный, чей номинал НЕЗАВИСИМ от записи: сервер выводит его из
+    # РАССТОЯНИЯ точек (Distance(p1,p2)), а не берёт из аргумента, поэтому сверка с эталоном ширины
+    # здесь и есть измерение; у радиального и диаметрального номинал задаёт вызывающий (`value_mm`).
     rep.add("DRW-03.dimension.add.geometry_validation",
             "номинал ЛИНЕЙНОГО размера подтверждён СВЕРКОЙ С ЭТАЛОНОМ (независимое расстояние точек), а "
             "не геометрией источника; радиус/диаметр — верность перечитывания (номинал задан "
@@ -12604,8 +12567,8 @@ def drawing_checks(client, rep, app_id, workdir):
                      {"document_id": drw04, "cell_ids": [_rcell]})
     cells_04 = result(env).get("cells") or []
     cell_04 = next((c for c in cells_04 if c.get("cell_id") == _rcell), {})
-    # ДЕФЕКТ КЛИЕНТА (dirty после сохранения, 11.11.2026): ответ сохранения нёс context.dirty=true при
-    # готовом файле и SHA-256. ПРИЧИНА, измеренная 12.11.2026: у 2D-документа нет маршрута отпечатка
+    # ДЕФЕКТ КЛИЕНТА (dirty после сохранения): ответ сохранения нёс context.dirty=true при
+    # готовом файле и SHA-256. ПРИЧИНА, измеренная: у 2D-документа нет маршрута отпечатка
     # состояния, а «отпечаток не прочитан» считался состоянием «неизвестно», то есть «изменён» — поэтому
     # ЛЮБОЙ чертёж, включая только что открытый файл, отвечал dirty=true. Строка требует dirty=false и у
     # сохранения, и у ПЕРЕОТКРЫТОГО файла.
@@ -12637,7 +12600,7 @@ def drawing_checks(client, rep, app_id, workdir):
     # со свойством модели, и перестроение видов при открытии возвращает его. Строка требует ИМЕННО ЭТО и
     # того, что ответ записи связь назвал — иначе клиент считает запись доставленной.
     # History: docs/decisions/drawings.md#stamp-cells-name
-    # ИЗМЕРЕНО ДВАЖДЫ, И ОБА ИСХОДА НАЗЫВАЮТСЯ, А НЕ ВЫБИРАЮТСЯ: на поставке 0.14.0 после того же
+# ИЗМЕРЕНО ДВАЖДЫ, И ОБА ИСХОДА НАЗЫВАЮТСЯ, А НЕ ВЫБИРАЮТСЯ: на поставке после того же
     # цикла ячейка читалась именем МОДЕЛИ (перестройка видов при открытии возвращала свойство), а на
     # сборке, которая читает ячейки перед операциями, - записанным литералом. Поэтому строка требует
     # НЕ КОНКРЕТНОГО исхода, а того, что прочитано ОДНО ИЗ ДВУХ ожидаемых значений, и НАЗЫВАЕТ, какое
@@ -12731,7 +12694,7 @@ def drawing_checks(client, rep, app_id, workdir):
             f"промежуточное_чтение_общего_цикла_ок={demand_reopen_ok} error={code}")
     call("kompas_close_document", {"document_id": drw06, "dirty_policy": "discard"})
 
-    # ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ 0.14.0 (часть 4, `R1.drw_stamp_name`, находка 2): ЯВНОЕ перестроение
+# ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ (часть 4, `R1.drw_stamp_name`, находка 2): ЯВНОЕ перестроение
     # вида молча обнуляло записанное ОБОЗНАЧЕНИЕ (ячейка 2) и перезаписывало наименование (ячейка 1)
     # именем модели. Строка пишет ОБЕ ячейки, перестраивает вид и требует от ОТВЕТА назвать изменившиеся
     # ячейки с прежним и новым значением (`title_block_changes` + аспект `title_block_cells_changed`):
@@ -14850,7 +14813,7 @@ def client_bugs_20261010_checks(client, rep, app_id, workdir):
 
     # ── CB10.13: attach при НУЛЕ кандидатов — APPLICATION_DISCONNECTED, а не «неоднозначно» ─────
     # Строка идёт ПОСЛЕДНЕЙ и закрывает СВОЙ экземпляр: только тогда «нет ни одного КОМПАС» —
-    # правда, а не постановка. Чужого сеанса на машине быть не должно (правило от 09.10.2026).
+    # правда, а не постановка. Чужого сеанса на машине быть не должно (правило).
     client.tool("kompas_disconnect", {
         "application_id": app_id, "close_owned_application": True,
         "operation_id": str(_uuid.uuid4())}, timeout=120)
@@ -15211,7 +15174,7 @@ def client_bugs_20261027_checks(client, rep, app_id, workdir):
             rep.add(cid, desc, "FAIL", "строка не выполнена (раннее исключение постановки)")
 
 
-# Наряд CLIENT_BUGS_0_13_0_CODEX: дефекты пользователя MCP на выпуске 0.13.0 (клиент Codex).
+# Наряд CLIENT_BUGS: дефекты пользователя MCP на этом выпуске.
 #
 # ЧТО ДОКАЗЫВАЮТ ЭТИ СТРОКИ. Пять утверждений о ПРОДУКТЕ, каждое на СВОЕЙ синтетической геометрии
 # (модели пользователя не используются; каждая строится через MCP):
@@ -17316,13 +17279,12 @@ def export_inertia_checks(client, rep, app_id, workdir):
 
     # ── EI.04.tessellation ─────────────────────────────────────────────────────────────────────────
     # ЧТО ЗДЕСЬ ПРОВЕРЯЕТСЯ И ЧТО СНЯТО. Наряд §6 требовал, чтобы два разных max_edge_length_mm давали
-    # РАЗНОЕ число треугольников. ИЗМЕРЕНО 10.10.2026: на целевой сборке число треугольников STL НЕ
-    # зависит ни от length, ни от angle, ни от maxTeselationCellCount — 0.0001..10 мм дают одни и те же
-    # 120 треугольников на цилиндре. Справка приписывает length/angle точность приближения, но НЕ
-    # приписывает её формату STL (в отличие от formatBinary, где формат назван прямо), поэтому
-    # требование было НЕПОДТВЕРЖДЁННЫМ выводом, а не документированным свойством. По AGENTS.md такое
-    # требование снимается из проверки, а фактический ответ API не переписывается: строка EI.04b
-    # называет измеренную независимость числа треугольников от этих членов.
+    # РАЗНОЕ число треугольников. MEASURED: на целевой сборке число треугольников STL НЕ зависит ни
+    # от length, ни от angle, ни от maxTeselationCellCount (0.0001..10 мм дают те же 120 на цилиндре);
+    # справка приписывает length/angle точность приближения, но НЕ формату STL (в отличие от
+    # formatBinary), поэтому требование было НЕПОДТВЕРЖДЁННЫМ выводом. По AGENTS.md оно снимается из
+    # проверки, а фактический ответ API не переписывается: строка EI.04b называет измеренную
+    # независимость числа треугольников от этих членов.
     sweep = []
     sweep_envs = []
     for step in (0.0001, 1.0, 10.0):
@@ -21426,15 +21388,13 @@ def step_import_checks(client, rep, app_id, workdir, step_path, source_doc):
     import os as _os
 
     # INVARIANT: `created_document_ids` of the response carries HOST document ids - the values
-    # `kompas_list_documents` issues - so the created document is addressed by the id from the response,
-    # and that id is the one the list gained.
+    # `kompas_list_documents` issues - so the created document is addressed by the id from the response.
     # INVARIANT: `target_path` is APPLIED through the documented `ksDocument3D.SaveAs` and confirmed by
     # the path the document reports - never silently ignored.
     # INVARIANT: a refused import leaves no registered document; a document it could not close is named
     # (partial_effects true and documents_left_open), so "registered but never removed" cannot hide.
     # DOC: ksdocument3d_loadfromadditionformat.html, d3formatconvtype.html (load_format_STEP = -3),
-    # ksdocument3d_saveas.html.
-    # History: docs/decisions/adapter-core.md#import-step-contract
+    # ksdocument3d_saveas.html. History: docs/decisions/adapter-core.md#import-step-contract
 
     def call(tool, args, timeout=300):
         payload = dict(args)
@@ -22046,12 +22006,12 @@ def main():
     # находиться по ИМЕНИ строки (`PO.<NN>`), а в общем прогоне эти строки тонули бы среди чужих.
     pattern_orientation_only = "--pattern-orientation" in sys.argv
 
-    # То же для находок клиентской приёмки 0.3.0 и ссылок (наряд RELEASE_040_COMPLETION): одна группа
+# То же для находок клиентской приёмки и ссылок (наряд RELEASE_040_COMPLETION): одна группа
     # R40 на своём сеансе. Отдельная ветка нужна по той же причине, что у прочих групп: доказательство
     # обязано находиться по ИМЕНИ строки (`R40.<NN>`), а в общем прогоне эти строки тонули бы среди чужих.
     release_040_only = "--release-040" in sys.argv
 
-    # То же для находок клиента после 0.4.0 (наряд CLIENT_BUGS_20261008): одна группа E08 на своём
+# То же для находок клиента (наряд CLIENT_BUGS_20261008): одна группа E08 на своём
     # сеансе — площадь профиля из дуг и отрезков, смысл знака sweep_deg, полилиния, самопроверка
     # массива операций, sketch_ref в get_feature. Отдельная ветка нужна по той же причине, что у
     # прочих групп: доказательство обязано находиться по ИМЕНИ строки (`E08.<NN>`).
@@ -22105,17 +22065,17 @@ def main():
     # чисел ДО прогона, а не подбирается по ответу продукта.
     export_inertia_only = "--export-inertia-only" in sys.argv
 
-    # Наряд CLIENT_BUGS_20261010: дефекты клиента на выпуске 0.6.0 (OBS-030 - смена опоры эскиза,
+# Наряд CLIENT_BUGS_20261010: дефекты клиента на выпуске (OBS-030 - смена опоры эскиза,
     # OBS-019 - восстановление файла, признак, оставшийся в дереве, attach при нуле кандидатов).
     # Своя группа, свой сеанс, своя синтетическая геометрия; данные клиента не используются (§5).
     client_bugs_20261010_only = "--client-bugs-20261010" in sys.argv
 
-    # Наряд CLIENT_BUGS_20261027: дефекты клиента на выпуске 0.11.0 (MCP-01..04). Своя группа, свой
+# Наряд CLIENT_BUGS_20261027: дефекты клиента на выпуске (MCP-01..04). Своя группа, свой
     # сеанс, своя синтетическая геометрия; данные клиента не используются (наряд §5).
     client_bugs_aurender_only = "--aurender-bugs-only" in sys.argv
     client_bugs_20261027_only = "--client-bugs-20261027" in sys.argv
 
-    # Наряд CLIENT_BUGS_0_13_0_CODEX: дефекты пользователя MCP на выпуске 0.13.0 (клиент Codex).
+# Наряд CLIENT_BUGS: дефекты пользователя MCP на этом выпуске.
     # Последние строки группы НАМЕРЕННО завершают свой экземпляр КОМПАС, поэтому группа идёт своим
     # свежим сеансом (см. ALL_GROUPS_EXTRA).
     client_bugs_20261107_only = "--client-bugs-20261107" in sys.argv
@@ -22303,7 +22263,7 @@ def main():
     EV_PROBE["exe"], EV_PROBE["source"] = ev_probe_path(host)
     # Хосту отдаётся КОПИЯ конфигурации с журналами в каталоге прогона, а не общий
     # `config/kompas-mcp.local.json`: тот указывает на `scratch/logs/host.jsonl` — файл, куда пишет
-    # сервер, запущенный КЛИЕНТОМ. Измерено 18.09.2026: прогон приёмки по общей конфигурации добавил
+    # сервер, запущенный КЛИЕНТОМ. Измерено: прогон приёмки по общей конфигурации добавил
     # в общий журнал 27 705 строк, то есть доказательство клиентского сеанса перестало быть
     # отличимым от шума прибора. В отчёт идёт ИСХОДНЫЙ путь: по нему отчёт привязывается к поставке.
     measured_config = isolate_config(config, run_dir, "smoke")
@@ -22359,7 +22319,7 @@ def main():
                                     "(attach with zero candidates), invalidating a shared session",
         }
     # Очистка среды ДО запуска Хоста прогона: посторонние процессы завершает сам прибор и называет их
-    # в отчёте (решение заказчика 12.10.2026). Своих процессов прогона в этот момент ещё нет, поэтому
+    # в отчёте (решение заказчика). Своих процессов прогона в этот момент ещё нет, поэтому
     # список своих пуст и родство не вычисляется.
     preflight_and_record(rep, [], "start")
     # Уборка прежних прогонов идёт ЗДЕСЬ: каталог этого прогона уже создан и потому защищён, а
@@ -22383,7 +22343,7 @@ def main():
         }, timeout=60)
         info = init.get("serverInfo", {})
         # Штамп сборки — единственное доказательство того, ЧТО исполнилось: `adapter_sha256` не
-        # различает исходники (измерено 09.10.2026: две сборки одного дерева с одним штампом дают
+        # различает исходники (измерено: две сборки одного дерева с одним штампом дают
         # разные хеши PE). Поэтому штамп идёт и в отчёт, и в консоль, и в `run.json`.
         rep.context["build_stamp"] = info.get("version")
         print(f"Штамп сборки (serverInfo.version): {info.get('version')}")
@@ -22398,14 +22358,13 @@ def main():
                 f"опубликовано {len(names)}, реестр {len(client.registry())}; " + ", ".join(names))
 
         # F-05: строка S02 проверяет ТОЛЬКО tools/list и перечисления документов не исполняет.
-        # Приписывать ей исполнение `kompas_list_documents` значило бы выдавать список инструментов
-        # за прочитанный список документов.
-        #
+        # Приписывать ей исполнение `kompas_list_documents` значило бы выдавать список инструментов за
+        # прочитанный список документов.
         # Здесь стоит КОНТРАКТНАЯ половина пары: `application_id` обязателен, поэтому вызов без него
-        # обязан быть отвергнут, а не вернуть пустой список. Поведенческая половина (список
-        # действительно читается) стоит на живом сеансе — S02c, см. list_documents_check(). Одна
-        # половина без другой ничего не доказывает: пустой список прошёл бы эту проверку, а отказ без
-        # сеанса не доказывает, что чтение работает.
+        # обязан быть отвергнут, а не вернуть пустой список. Поведенческая половина (список действительно
+        # читается) стоит на живом сеансе — S02c, см. list_documents_check(). Одна половина без другой
+        # ничего не доказывает: пустой список прошёл бы эту проверку, а отказ без сеанса не доказывает,
+        # что чтение работает.
         no_session_err, no_session_env, _ = client.tool("kompas_list_documents", {})
         rejected = error_code(no_session_env) == "INVALID_ARGUMENT"
         rep.add("S02b", "kompas_list_documents: обязательный application_id требуется, а не подразумевается",
@@ -22462,10 +22421,10 @@ def main():
         # --- обратная совместимость ТЕКСТОВОГО канала (S03c/S03d) ---------------------
         # MCP 2025-06-18: инструмент, возвращающий structuredContent, обязан вернуть и
         # сериализованный JSON в текстовом блоке — иначе клиент, который читает только текст,
-        # получает сводку без данных. Клиент WorkBuddy AI 5.5.2 (build 910352f0) именно такой:
+# получает сводку без данных. Клиент, ведущий себя так, именно такой:
         # его convertMcpResult собирает видимый модели ответ ТОЛЬКО из текстовых блоков, а
         # structuredContent уводит в mcpMeta (это видит интерфейс, но не агент). На «короткой
-        # сводке» агент не получает ни document_id, ни ревизии, ни объёма. Измерено 18.09.2026
+        # сводке» агент не получает ни document_id, ни ревизии, ни объёма. Измерено
         # живым клиентом: «kompas_health: succeeded | verified: argumentvalidated» — и всё;
         # сценарий §5 после этого неисполним, а 671 строка приёмки остаётся зелёной, потому что
         # этот прибор читает structuredContent напрямую. Тот же класс слепоты, что и дефект
@@ -23886,12 +23845,12 @@ def main():
         step_import_checks(client, rep, app_id, workdir, exp_path,
                            reopened.get("id") or reopened.get("document_id") or document_id)
 
-        # СТРОКА V10 «чертёж в v1 не создаётся» УДАЛЕНА 06.10.2026 как ОШИБОЧНОЕ требование, а не
+        # СТРОКА V10 «чертёж в v1 не создаётся» УДАЛЕНА как ОШИБОЧНОЕ требование, а не
         # превращена в PASS. Её посылка («создание чертежа в v1 не реализовано») была верна до блока
         # DRW; после того как блок DRW реализован и принят (профиль `drawings-minimal-v1` — COMPLETE,
         # 6/6 режимов), та же проверка требовала бы от продукта НЕ реализовывать документированную и
         # уже принятую возможность. Измеренный ответ API при этом не переписывается: прежние прогоны
-        # (05.10.2026, `code=CAPABILITY_UNAVAILABLE`) остаются в своих отчётах как есть, а новый
+        # (`code=CAPABILITY_UNAVAILABLE`) остаются в своих отчётах как есть, а новый
         # прогон просто не содержит этой строки. Создание чертежа проверяется строками группы DRW.
 
         plane_orientation_checks(client, rep, app_id)
@@ -23921,12 +23880,12 @@ def main():
         # доказательство иначе не нашлось бы. Документы B4 она не трогает.
         pattern_orientation_checks(client, rep, app_id, workdir)
 
-        # Группа R40 идёт сразу за PO и в том же сеансе: находки клиентской приёмки 0.3.0 и ссылки
+# Группа R40 идёт сразу за PO и в том же сеансе: находки клиентской приёмки и ссылки
         # (наряд RELEASE_040_COMPLETION), свои документы и свои имена строк (`R40.<NN>`), поэтому в
         # общем потоке её доказательство иначе не нашлось бы. Документы PO она не трогает.
         release_040_checks(client, rep, app_id, workdir)
 
-        # Группа E08 идёт сразу за R40 и в том же сеансе: находки клиента после 0.4.0 (наряд
+# Группа E08 идёт сразу за R40 и в том же сеансе: находки клиента (наряд
         # CLIENT_BUGS_20261008), свои документы и свои имена строк (`E08.<NN>`), поэтому в общем
         # потоке её доказательство иначе не нашлось бы. Документы R40 она не трогает.
         e08_checks(client, rep, app_id, workdir)
@@ -23999,7 +23958,7 @@ def main():
         # Группа EC9 идёт ПОСЛЕДНЕЙ из групп общего сеанса и по существу своего наряда: клиентский
         # отказ пришёл глубоко в длинном сеансе, поэтому и постановка клиента, и детерминированный
         # отказ измеряются на САМОМ СТАРОМ сеансе прогона — рядом со строками F08, которые упали в
-        # том же полном прогоне 09.10.2026. Свои документы она закрывает сама.
+        # том же полном прогоне. Свои документы она закрывает сама.
         entity_create_checks(client, rep, app_id, workdir)
 
         if not keep and app_id:
@@ -24437,11 +24396,11 @@ B3M_ACTIONS = (
     "negative_tests", "geometry_validation",
 )
 
-# ВХОДНЫЕ ПОЛЯ РЕЖИМОВ ПЕРЕНОСА И ПОВОРОТА: ЧТО ОСТАЛОСЬ НЕЧИТАЕМЫМ (19.09.2026, ПОСЛЕ RP.25).
+# ВХОДНЫЕ ПОЛЯ РЕЖИМОВ ПЕРЕНОСА И ПОВОРОТА: ЧТО ОСТАЛОСЬ НЕЧИТАЕМЫМ (ПОСЛЕ RP.25).
 # В списке осталось ОДНО поле — `reposition_axis_point_mm`, и это ИЗМЕНЕНИЕ ПО ИЗМЕРЕНИЮ, а не
 # ослабление сторожа.
 #
-# ЧТО ИЗМЕНИЛОСЬ И ЧЕМ ИЗМЕРЕНО. Проба --reposition-params, прогон a336120926fc4652a8bf737562568271,
+# ЧТО ИЗМЕНИЛОСЬ И ЧЕМ ИЗМЕРЕНО. Проба --reposition-params,
 # шаг RP.25 измерил документированный ПАРАМЕТРИЧЕСКИЙ маршрут целиком: `reposition_vector_mm` ЧИТАЕТСЯ
 # — `Position.ParameterType = ksPDisplace` + `Parameters → IPoint3DParamDisplace.DX/DY/DZ` отдаёт
 # записанный перенос с ПЕРЕОТКРЫТОГО документа ДО сборки и ДО всякой записи, и различает постановки
@@ -25642,7 +25601,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
 
     # ═══════════════════════════ B3.01–B3.03 булевы операции ═══════════════════════════
     # ПОВТОР С ОТЧЁТОМ О ЧИСЛЕ ПОПЫТОК — НЕ молчаливый retry, и он ЗАВЕДЁН ПО ИЗМЕРЕНИЮ.
-    # ИЗМЕРЕНО 19.09.2026: построение булева результата изредка отвечает GEOMETRY_FAILED на
+    # ИЗМЕРЕНО: построение булева результата изредка отвечает GEOMETRY_FAILED на
     # НЕИЗМЕННОЙ поставке — один прогон группы `--b3-only` из четырёх подряд, причём повтор того же
     # прогона дал PASS у всех трёх строк (журнал отказа сохранён байт-в-байт:
     # `scratch/acceptance-b3-targeting-pass4-flake.log`). Предмет этих строк — ГЕОМЕТРИЯ результата,
@@ -25801,7 +25760,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
     #
     # ЧЕГО ЭТА СТРОКА НЕ УТВЕРЖДАЕТ. Она не является положительным режимом и положительного создания
     # не заменяет: объединения разнесённых тел здесь не требуется и не ожидается — такое требование
-    # снято решением заказчика 19.09.2026 как противоречащее документации продукта. Отказ
+    # снято решением заказчика как противоречащее документации продукта. Отказ
     # доказательством создания не является и никогда им не считался.
     #
     # ОТРИЦАТЕЛЬНЫЙ КОНТРОЛЬ, БЕЗ КОТОРОГО ОТКАЗ НИЧЕГО НЕ ЗНАЧИТ, поставлен в двух местах: B3.18
@@ -26283,10 +26242,10 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
     # Наряд §7: edit — одно из десяти обязательных действий, и §5 требует, чтобы правка меняла
     # параметры СУЩЕСТВУЮЩЕГО признака относительно его ИСХОДНЫХ входов, а не применялась к текущему
     # положению. Маршруты измерены пробами, а не выведены:
-    #   --split, шаг SP.9 (прогон c9cd7660468c44aa97b410e253ee2cb1) — правка идёт переносом ТРЁХ ТОЧЕК
+    # --split, шаг SP.9 — правка идёт переносом ТРЁХ ТОЧЕК
     #     ПОСТРОЕНИЯ СОБСТВЕННОЙ опоры признака. Подстановка ДРУГОЙ, заново построенной плоскости
     #     результата НЕ даёт: Update() возвращает true, а части остаются прежними (контроль E-B);
-    #   --boolean, шаг BO.11 (прогон a2f5cf0a2ad342c59c36807101a65d51) — вид существующей булевой
+    # --boolean, шаг BO.11 — вид существующей булевой
     #     операции правится перезаписью IBoolean.BooleanType, и применяет именно ПАРА «запись +
     #     Update()»: запись без Update() геометрию не меняет (контроль E-E);
     #   --reposition, шаг RP.6 — правка признака изменения положения не накапливает смещение.
@@ -27183,7 +27142,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
     # разнесённых объектов в одной модели»: два независимых базовых выдавливания по 1000 мм³,
     # сохранение → закрытие → переоткрытие, СВЕЖИЕ ссылки и адресное изменение ТОЛЬКО второго тела.
     # Это НЕ положительный union разнесённых тел: такое требование снято решением заказчика
-    # 19.09.2026 как противоречащее справке (обычное объединение применимо к телам, которые
+    # как противоречащее справке (обычное объединение применимо к телам, которые
     # пересекаются или имеют общую поверхность). Ни одного вызова объединения здесь нет.
     #
     # ДОКУМЕНТАЦИЯ. «Многотельные детали» (help.ascon.ru/KOMPAS/24/ru-RU/723_glava87_...): в одной
@@ -27622,20 +27581,12 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
 
     # ── B3.25a РАЗЛИЧАЮЩИЙ контроль §4.1: объявленный габарит совпадает с ПОСТОРОННИМ телом ──────
     # Назначение строки — доказать, что вердикт булевой правки опирается на ТОТ объект, который
-    # изменила ЭТА операция, а не на первое тело документа, чей габарит совпал с объявленным.
-    # Прежняя редакция искала результат так:
-    #   rowsAfter.FirstOrDefault(r => BoxMatches(r.Bbox, command.ExpectedBboxMm))
-    # — то есть подбирала тело ПОД ОЖИДАНИЕ, и на этой заготовке она подтверждала бы успех:
-    # постороннее S стоит ровно в объявленном габарите.
-    #
-    # Заготовка: A [0,0,0]…[40,30,20] (24000), B [20,0,0]…[60,30,20] (24000), постороннее
-    # S [100,0,0]…[110,10,10] (1000). Создаётся объединение A∪B (36000), затем вид правится на
-    # РАЗНОСТЬ (A\B = 12000 в габарите [0,0,0]…[20,30,20]).
-    #
-    # Объявляется: объём документа 13000 (12000 результата + 1000 постороннего — он ВЕРЕН, и это
-    # важно: отказ обязан прийти по габариту, а не по объёму) и габарит ПОСТОРОННЕГО тела
-    # [100,0,0]…[110,10,10]. Продукт обязан ОТКАЗАТЬ, назвать именно bbox_expected и оставить S
-    # неизменным. Если бы отказ пришёл по объёму, контроль не различал бы предмет.
+    # изменила ЭТА операция, а не на первое тело, чей габарит совпал с объявленным. Прежняя редакция
+    # подбирала тело ПОД ОЖИДАНИЕ (`rowsAfter.FirstOrDefault(r => BoxMatches(r.Bbox,
+    # command.ExpectedBboxMm))`) и подтверждала бы успех: постороннее S стоит в объявленном габарите.
+    # Заготовка: A [0,0,0]…[40,30,20] (24000), B [20,0,0]…[60,30,20] (24000), S [100,0,0]…[110,10,10]
+    # (1000); A∪B = 36000, затем вид правится на РАЗНОСТЬ (A\B = 12000 в габарите [0,0,0]…[20,30,20]).
+    # Объявляется объём 13000 (он ВЕРЕН, и отказ обязан прийти по габариту) и габарит S.
     doc, rev, refs, err = blank("B3_bool_foreign_bbox",
                                 {"A": (A_LO, A_HI), "B": (B_LO, B_HI), "S": (S_LO, S_HI)})
     if err:
@@ -27829,7 +27780,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
     # ПОЧЕМУ ДЕСЯТЬ СТРОК, А НЕ ОДНА. Режимы различаются не только семейством, но и постановкой
     # (политика сохранения инструментов, число инструментов, сохраняемые части, сторона отсечения,
     # вид преобразования), и переносить вывод одного на другой запрещено. Режима «объединение
-    # разнесённых тел» в составе НЕТ — требование снято решением заказчика 19.09.2026, поэтому нет
+    # разнесённых тел» в составе НЕТ — требование снято решением заказчика, поэтому нет
     # и строки rebuild для него. Нумерация строк сохраняет пропуск на месте удалённой `B3.34`:
     # переиспользовать её номер значило бы выдать новое утверждение за прежнее.
 
@@ -27929,14 +27880,12 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
                     ((env or {}).get("revision_after") or rev), error_code(env))
         return build
 
-    # ОБЪЯВЛЕННОЕ ОЖИДАНИЕ ЗДЕСЬ — СУММА ОБЪЁМОВ ТЕЛ ДОКУМЕНТА, посчитанная аналитически в строке,
-    # а не объём тела-результата. Так решено заказчиком 09.10.2026 (наряд PRE_RELEASE_0_6_0, П1.1):
-    # смысл `expected_volume_mm3` — тот, что продукт ДЕЙСТВИТЕЛЬНО сверяет, то есть сумма по документу
-    # (решение группы B3M от 18.09.2026, см. врезку в `volume_unconfirmed` и строки B3.01…B3.05,
-    # B3.20). Прежние ожидания этих строк объявляли объём РЕЗУЛЬТАТА, и под прежним правилом (пометка)
-    # расхождение не замечалось. Формула: слагаемые — тела, которые строка ожидает в документе после
-    # операции (S — посторонний куб 1000; сохранённый инструмент B — 24000).
-    #
+    # ОБЪЯВЛЕННОЕ ОЖИДАНИЕ — СУММА ОБЪЁМОВ ТЕЛ ДОКУМЕНТА, посчитанная аналитически в строке, а не
+    # объём тела-результата: таково решение заказчика, и это тот смысл `expected_volume_mm3`, который
+    # продукт ДЕЙСТВИТЕЛЬНО сверяет (см. врезку в `volume_unconfirmed` и строки B3.01…B3.05, B3.20).
+    # Прежние ожидания объявляли объём РЕЗУЛЬТАТА, и под прежним правилом расхождение не замечалось.
+    # Формула: слагаемые — тела, которые строка ожидает в документе после операции (S — посторонний
+    # куб 1000; сохранённый инструмент B — 24000).
     # 4.1 SM-15.union.explicit_target_and_tools — A∪B = 36000 плюс посторонний S = 1000
     rebuild_case("B3.29", "SM-15.union.explicit_target_and_tools",
                  build_boolean_mode("union", False, ["B"], 36000.0 + 1000.0),
@@ -27998,7 +27947,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
     # Зачем отдельная строка. Проверка, которая НИ РАЗУ не сработала, ничего не доказывает: она может
     # быть написана так, что всегда отвечает «подтверждено». Поэтому здесь объявляется заведомо
     # НЕВЕРНАЯ величина — объём результата (36000) при сумме тел 37000. ДЕЙСТВУЮЩЕЕ ПРАВИЛО (решение
-    # заказчика 09.10.2026, смягчение после стопа выпуска 0.6.0): несбывшееся заявленное ожидание —
+# заказчика, смягчение после стопа выпуска): несбывшееся заявленное ожидание —
     # УСПЕХ с проваленной проверкой, предупреждением и уровнем не выше structure_checked, а не отказ.
     # Прежние редакции строки требовали сначала пометки `expected_volume_mismatch`, затем ОТКАЗА; оба
     # правила ЗАМЕНЕНЫ. Это тот же приём, что и у контрольной строки `4/tan`: у прибора обязан быть
@@ -28045,19 +27994,13 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
         close(doc)
 
     # ═══════════ B3.41 многотельное выдавливание: приращение ОТДЕЛЬНО от суммы по документу ═══════════
-    # Дефект EXTRUDE-VOLUME-DELTA-ON-MULTIBODY, найденный клиентской приёмкой B3 (19.09.2026, 13 строк
-    # с verdict_as_measured=FAIL). Проверка с именем `volume_delta` сравнивала СУММУ объёмов всего
-    # документа (`volume_mm3`) с `profile_area × depth` ОДНОГО признака. На первом теле документа эти
-    # величины совпадают, поэтому дефект был невидим; на втором и третьем они расходятся ровно на объём
-    # уже стоящих тел (49 000 против 1 000), и ВЕРНАЯ геометрия получала level=call_returned с
-    # unverified_aspects=["volume_delta_not_confirmed"] — то есть продукт занижал доказанность.
-    #
-    # Строка проверяет три величины, каждую своим источником:
-    #   * приращение — против ОБЪЯВЛЕННОЙ аналитики (profile_area × depth), а не против наблюдённого;
-    #   * сумму по документу — независимым чтением ВСЕХ тел (list_bodies + measure);
-    #   * приращение НЕ РАВНО сумме по документу на втором и третьем теле. Это и есть различающая
-    #     часть: без неё строка проходила бы и на дефектной поставке, где observed=49000 при
-    #     expected=1000. На дефектных бинарях строка обязана ОТКАЗАТЬ — см. отрицательный контроль.
+    # Дефект EXTRUDE-VOLUME-DELTA-ON-MULTIBODY: `volume_delta` сравнивала СУММУ объёмов всего документа
+    # (`volume_mm3`) с `profile_area × depth` ОДНОГО признака. На первом теле величины совпадают, и
+    # дефект был невидим; на втором и третьем они расходятся ровно на объём уже стоящих тел, и ВЕРНАЯ
+    # геометрия получала `volume_delta_not_confirmed` — продукт занижал доказанность.
+    # Строка проверяет три величины своими источниками: приращение — против ОБЪЯВЛЕННОЙ аналитики,
+    # сумму по документу — независимым чтением ВСЕХ тел (list_bodies + measure), и приращение НЕ РАВНО
+    # сумме на втором и третьем теле. Без третьей части строка проходила бы и на дефекте.
     def extrude_facts(env):
         ver = (env or {}).get("verification") or {}
         res = (env or {}).get("result") or {}
@@ -28158,7 +28101,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
     # берётся у ОБЪЯВЛЕННОГО тела, постороннее тело не двигается, а объём ЦЕЛИ у boss растёт, у cut
     # убывает. Ожидания аналитические: бобышка 10×10 глубиной 5 — ровно 500 мм³.
     #
-    # ИСПРАВЛЕНО 19.09.2026 (первый прогон строки, врезка). Прежняя редакция ставила эскиз на z = 0,
+    # ИСПРАВЛЕНО (первый прогон строки, врезка). Прежняя редакция ставила эскиз на z = 0,
     # то есть ВНУТРЬ плиты [0,40]×[0,30]×[0,20]: бобышка добавляла материал в уже занятый объём, и
     # ядро честно отвечало NO_GEOMETRY_CHANGE. Ожидание «Δ=500» было неверным, а не поведение ядра —
     # и строка это показала. Теперь эскиз стоит на ВЕРХНЕЙ грани (z = 20), бобышка выходит наружу,
@@ -28182,7 +28125,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
         # эскиз на ВЕРХНЕЙ грани с direction=positive снимает материал ВНИЗ (в тело), а
         # direction=negative от той же грани снимает пустоту и даёт NO_GEOMETRY_CHANGE. Поэтому
         # отсечение бобышки идёт тем же positive, что и её создание, а не «обратным знаком».
-        # Первый прогон строки (19.09.2026) ставил negative и получил NO_GEOMETRY_CHANGE: ошибка
+        # Первый прогон строки ставил negative и получил NO_GEOMETRY_CHANGE: ошибка
         # была в ОЖИДАНИИ, а не в поведении ядра.
         steps = (
             ("boss", "boss", "positive", top, 24500.0, 500.0),
@@ -28194,7 +28137,7 @@ def b3_solid_ops_checks(client, rep, app_id, workdir):
             # Габарит цели берётся ДО шага: у бобышки это ещё исходная плита, у отсечения — уже
             # плита с бобышкой.
             #
-            # ПОВТОР С ОТЧЁТОМ О ЧИСЛЕ ПОПЫТОК — НЕ молчаливый retry. ИЗМЕРЕНО 19.09.2026:
+            # ПОВТОР С ОТЧЁТОМ О ЧИСЛЕ ПОПЫТОК — НЕ молчаливый retry. ИЗМЕРЕНО:
             # построение БОБЫШКИ на верхней грани изредка отвечает GEOMETRY_FAILED — 1 прогон
             # группы `--b3-only` из 6 ПОДРЯД на одной и той же поставке (остальные пять и оба
             # прогона предыдущей приёмки — PASS). Это НЕ предмет строки: строка утверждает, что
@@ -28814,7 +28757,7 @@ def b3_consecutive_transform_checks(client, rep, app_id, workdir):
         # Пара после ПЕРВОЙ мутации публикуется отдельно и СРАЗУ после неё. Без этого шага
         # расхождение, увиденное позже, нельзя отнести ни к переносу, ни к повороту, ни к отказу
         # между ними — и «причина» свелась бы к догадке. ДЕФЕКТ ПРИБОРА, найденный здесь
-        # 19.09.2026: прежде в доказательство печаталась пара «revision_after ПОЗДНЕЙШЕЙ мутации»
+        # прежде в доказательство печаталась пара «revision_after ПОЗДНЕЙШЕЙ мутации»
         # против «свежего чтения после ПОВОРОТА», то есть значения, взятые в РАЗНЫЕ моменты, и
         # `совпало=False` получалось само собой. Расхождение двух опубликованных ревизий на этом
         # было объявлено находкой о ПРОДУКТЕ — то есть прибор описал себя. Пара обязана читаться
@@ -29034,15 +28977,13 @@ def b3_consecutive_transform_checks(client, rep, app_id, workdir):
 
 
     # ═════════ B3.53 два переноса подряд и поворот, плюс преобразование ДРУГОГО тела ═════════
-    # Наряд §4.3 требует этого дополнительно к основной постановке. Здесь важно, что четыре
-    # преобразования сосуществуют в одном дереве, что каждое адресуется СВОЕЙ ссылкой и что правка
-    # одного не двигает остальные.
-    #
+    # Наряд §4.3 требует этого дополнительно к основной постановке: четыре преобразования сосуществуют
+    # в одном дереве, каждое адресуется СВОЕЙ ссылкой, и правка одного не двигает остальные.
     # Геометрия посчитана ДО вызовов, по правилу, измеренному B3.13 и B3.48: поворот +90° вокруг +Z
     # через начало координат переводит (x,y) в (−y,x). A после двух переносов стоит в
     # (15,0,0)…(35,10,5), значит поворот даёт (−10,15,0)…(0,35,5). Правка признака считается от ЕГО
     # исходного входа (B3.48), поэтому перенос S на [0,20,0], переписанный на [0,−20,0], ставит S в
-    # (100,−20,0)…(110,−10,10), а НЕ домой: домой его вернул бы вектор в ноль.
+    # (100,−20,0)…(110,−10,10), а НЕ домой: домой вернул бы вектор в ноль.
     T2_LO, T2_HI = (15.0, 0.0, 0.0), (35.0, 10.0, 5.0)
     R53_LO, R53_HI = (-10.0, 15.0, 0.0), (0.0, 35.0, 5.0)
     S_UP_LO, S_UP_HI = (100.0, 20.0, 0.0), (110.0, 30.0, 10.0)
@@ -29431,17 +29372,13 @@ def b4_pattern_checks(client, rep, app_id, workdir):
         close(doc)
 
     # ═════════════ B4.01b единицы: angle1_deg уводит направление С ПОСТРОЕННОЙ ОСИ ═════════════
-    # ПЕРВАЯ РЕДАКЦИЯ СЧИТАЛА, ЧТО angle1_deg = angle2_deg = 90° ЗАДАЮТ ПРЯМОУГОЛЬНУЮ СЕТКУ. Это
-    # опровергнуто замером строки B4M.02: при оси X и шаге 20 копии ушли на ось Y, и вместо шести
-    # отверстий в пластине оказались два — (20,20) и (20,40); копии на y = 60 и всё второе
-    # направление вышли за габарит пластины. Под сомнение поставлено ОЖИДАНИЕ, а не измерение.
-    #
-    # ЧТО ИМЕННО ИЗМЕРЯЕТСЯ. Два вызова в ОДНОЙ постановке, отличающиеся только углом:
-    #   angle1_deg = 0  → три отверстия на оси X: (20,20), (40,20), (60,20);
-    #   angle1_deg = 90 → направления уходят с оси X, и в пластине остаются (20,20) и (20,40).
-    # Различие наборов и есть измерение. ЧЕГО ЭТОТ ЗАМЕР НЕ РЕШАЕТ: является ли угол абсолютным
-    # (от оси X детали) или относительным (от построенной оси) — при оси, совпадающей с X, обе
-    # трактовки дают одно и то же. Это названо здесь, а не выдано за разрешённый вопрос.
+    # ПЕРВАЯ РЕДАКЦИЯ СЧИТАЛА, ЧТО angle1_deg = angle2_deg = 90° ЗАДАЮТ ПРЯМОУГОЛЬНУЮ СЕТКУ — это
+    # опровергнуто замером B4M.02: при оси X и шаге 20 копии ушли на ось Y, и вместо шести отверстий
+    # в пластине оказались два, (20,20) и (20,40). Под сомнение поставлено ОЖИДАНИЕ, не измерение.
+    # ЧТО ИЗМЕРЯЕТСЯ. Два вызова в ОДНОЙ постановке, отличающиеся только углом: angle1_deg = 0 даёт
+    # три отверстия на оси X, angle1_deg = 90 — направления уходят с неё. Различие наборов и есть
+    # измерение. НЕ РЕШАЕТ: угол абсолютный или относительный — при оси, совпадающей с X, обе
+    # трактовки дают одно, и это названо, а не выдано за разрешённый вопрос.
     angle_rows = {}
     for tag, ang in (("zero", 0.0), ("ninety", 90.0)):
         doc, rev, cut_ref, err = plate_with_hole("B4_angle_" + tag)
@@ -30811,19 +30748,13 @@ def b4_pattern_checks(client, rep, app_id, workdir):
                          "кольцо между r=5 и r=7,5 в документе с массивом. Воспроизводится в обоих "
                          "порядках. Причина не установлена; это маршрут правки эскиза, а не массив"})
 # ═══════════ Группа PO: ориентация экземпляров кругового массива (наряд MCP-015) ═══════════
-#
-# Источник - клиентский отчёт OBS-014 и разбор ревьюера MCP-015: диск R20 × 2, паз 19..21 × −0,5..0,5
-# насквозь, массив ВЫРЕЗА count2 = 73 вокруг Z. Флаг save_initial_orientation не был задан, и
-# умолчание продукта (true) переносило экземпляры БЕЗ доворота: объём выходил 2373,607 вместо
-# ожидаемых 2367,578. Дефект - в умолчании MCP, а не в ядре КОМПАС.
-#
-# ЭТАЛОНЫ СЧИТАЮТСЯ ЗДЕСЬ ФОРМУЛАМИ, а не переписываются из наряда: площадь диска πR², площадь
-# пересечения прямоугольника с кругом - точным разрезом по x (первообразная от sqrt(R²−x²)), объём -
-# (площадь диска − удалённая площадь) × толщина. Два варианта удалённой площади:
-#   * экземпляры ПОВЁРНУТЫ (false) - угловой шаг 4,9315° больше углового размаха паза 3,0149°,
-#     поэтому 73 повёрнутые копии не пересекаются и удалённая площадь равна 73 × площадь одного паза;
-#   * экземпляры ТОЛЬКО ПЕРЕНЕСЕНЫ (true) - 73 ОДИНАКОВО ориентированных прямоугольника, удалённая
-#     площадь - площадь их объединения ∩ диск (тот же точный разрез по x).
+# Источник - клиентский отчёт OBS-014: диск R20 × 2, паз 19..21 × −0,5..0,5 насквозь, массив
+# ВЫРЕЗА count2 = 73 вокруг Z. Флаг save_initial_orientation не был задан, и умолчание продукта
+# (true) переносило экземпляры БЕЗ доворота: объём выходил 2373,607 вместо 2367,578. Дефект — в
+# умолчании MCP, а не в ядре КОМПАС.
+# ЭТАЛОНЫ СЧИТАЮТСЯ ЗДЕСЬ ФОРМУЛАМИ: площадь диска πR², площадь пересечения прямоугольника с кругом
+# — точным разрезом по x (первообразная от sqrt(R²−x²)), объём — (площадь диска − удалённая площадь)
+# × толщина. Повёрнутые копии не пересекаются (шаг 4,9315° больше размаха паза 3,0149°).
 PO_R = 20.0
 PO_THICK = 2.0
 PO_HW = 1.0
@@ -31732,7 +31663,7 @@ def e08_checks(client, rep, app_id, workdir):
             "operation_id": str(uuid.uuid4())})
         pchk = checks_of(penv)
         declared_check = pchk.get("document_volume") or {}
-        # ДЕЙСТВУЮЩЕЕ ПРАВИЛО (решение заказчика 09.10.2026, смягчение после стопа выпуска 0.6.0):
+# ДЕЙСТВУЮЩЕЕ ПРАВИЛО (решение заказчика, смягчение после стопа выпуска):
         # заведомо неверное заявленное ожидание объёма — УСПЕХ с проваленной проверкой,
         # предупреждением и уровнем не выше structure_checked, а не отказ. Прежние редакции строки
         # требовали сначала пометки `document_volume_not_confirmed`, затем ОТКАЗА; оба правила ЗАМЕНЕНЫ.
@@ -32232,16 +32163,14 @@ def cb9_checks(client, rep, app_id, workdir):
                        match_measure))
             close(doc)
 
-    # ── CB9.7 (OBS-025): занятый файл отвергается ДО COM кодом FILE_LOCKED ──────────────────────────
+    # ── CB9.7 (OBS-025): занятый файл отвергается ДО COM кодом FILE_LOCKED ───────────────────────
     # Документ сохраняется в sandbox-путь, закрывается, файл удерживается открытым на запись ЭТИМ
-    # процессом (то есть другим по отношению к Worker), затем open. КОМПАС при этом не вызывается.
-    #
-    # ЧТО ЗДЕСЬ ИЗМЕНЕНО (наряд PRE_RELEASE_0_6_0 П3.2). Прежняя редакция читала ответ Хоста как есть:
-    # когда отказ опаздывал, Хост отдавал `status = running` без ошибки, и строка падала с `code=None`
-    # — на ВЕРНОМ продукте, потому что задержку давал поиск владельца через Restart Manager (измерено:
-    # до 15 с, ровно бюджет синхронизации). Теперь строка: (1) измеряет, что отказ пришёл БЫСТРЕЕ
-    # бюджета синхронизации, и (2) требует, чтобы владелец был назван ИЛИ была названа причина. Опрос
-    # по `operation_id` при `running` делает общий помощник `Client.tool`, а не эта строка.
+    # процессом (другим по отношению к Worker), затем open. КОМПАС при этом не вызывается.
+    # ЧТО ЗДЕСЬ ИЗМЕНЕНО (наряд PRE_RELEASE_0_6_0 П3.2). Прежняя редакция читала ответ Хоста как
+    # есть: когда отказ опаздывал, Хост отдавал `status = running` без ошибки, и строка падала с
+    # `code=None` на ВЕРНОМ продукте, потому что задержку давал поиск владельца через Restart
+    # Manager (измерено: до 15 с, ровно бюджет синхронизации). Теперь строка измеряет, что отказ
+    # пришёл БЫСТРЕЕ бюджета, и требует, чтобы владелец был назван ИЛИ была названа причина.
     locked_path = os.path.join(workdir, "cb9-locked.m3d")
     if os.path.exists(locked_path):
         try:
@@ -34199,7 +34128,7 @@ def base_extrusion_lifecycle_checks(client, rep, app_id, workdir):
     rs_ver = (rs_env or {}).get("verification") or {}
     bodies_restored = bodies(doc)
     # Объём читается ПЕРЕЧИТАННОЙ ссылкой. Прежняя редакция требовала ещё и `new_body != body_ref`
-    # («ссылка ДРУГАЯ, потому что тело пересоздано») — и это требование СНЯТО 09.10.2026 как
+    # («ссылка ДРУГАЯ, потому что тело пересоздано») — и это требование СНЯТО как
     # неверное: оно выполнялось только потому, что реестр порождал ссылку заново на каждый вызов, и
     # мерило поведение реестра, а не продукт. После исправления (одна живая ссылка на тело на
     # ревизию, строка EC9.11) ссылка та же — тело опознано по IUnknown, и объём по ней читается
@@ -34546,7 +34475,7 @@ def entity_create_checks(client, rep, app_id, workdir):
     snapshot_complete = (isinstance(snapshot, dict) and set(snapshot.keys()) == SNAPSHOT_KEYS
                          and all(v is not None for v in snapshot.values()))
     # Строка НЕ требует отказа и НЕ требует успеха: она требует, чтобы исход был НАЗВАН. Общее
-    # `GEOMETRY_FAILED` без снимка — именно то состояние, из которого 09.10.2026 нельзя было
+    # `GEOMETRY_FAILED` без снимка — именно то состояние, из которого нельзя было
     # разобрать причину, поэтому оно и есть FAIL. `NO_GEOMETRY_CHANGE` — названный и измеряемый
     # вердикт; его правдивость проверяет следующая строка, а не эта.
     named = (client_code in (None, "NO_GEOMETRY_CHANGE")
@@ -35708,7 +35637,7 @@ def extrusion_direction_and_target_checks(client, rep, app_id, workdir):
     # Набор инструментов, ОБЪЯВЛЯЮЩИХ operation_id, прибор читает из `tools/list` поставки
     # (Client.declares_operation_id): вписанный руками список расходится с поставкой ровно тогда,
     # когда её меняют. Поле, которого схема не объявляет, отвергается Host'ом ДО COM — и отказ
-    # ПРИБОРА выдаётся за отказ продукта. Измерено 21.09.2026: два новых инструмента чтения не
+    # ПРИБОРА выдаётся за отказ продукта. Измерено: два новых инструмента чтения не
     # попали в список, и все 13 их вызовов отвечали INVALID_ARGUMENT с путём `$/operation_id`.
 
     def call(tool, args, timeout=240):
@@ -36114,7 +36043,7 @@ def extrusion_direction_and_target_checks(client, rep, app_id, workdir):
                             "заготовка: тел=" + str(len(rows)) + " code=" + str(code))
                 close(doc)
             else:
-                # Тела различаем ПО ГАБАРИТУ, а не по ссылке. Измерено пробой 16.09.2026:
+                # Тела различаем ПО ГАБАРИТУ, а не по ссылке. Измерено пробой:
                 # `kompas_list_bodies` возвращает НОВУЮ строку ссылки на каждом вызове (четыре
                 # вызова подряд без единой мутации дали четыре разных строки на одно и то же
                 # тело), а прежняя ссылка при этом остаётся рабочей для `measure`. Значит
@@ -36789,7 +36718,7 @@ def fillet_checks(client, rep, app_id, workdir):
     # существовало. Поле добавлено (radius_mm), и строка переписана в измерение ПРИМЕНЕНИЯ:
     # подгонять её обратно под отказ значило бы утверждать неправду.
     #
-    # Маршрут — API7 (IFillet.Radius1), а не определение API5. Измерено 16.09.2026 (FL04r):
+    # Маршрут — API7 (IFillet.Radius1), а не определение API5. Измерено (FL04r):
     # запись в ksFilletDefinition.radius + entity.Update() + RebuildDocument() возвращают успех,
     # определение перечитывает новый радиус, а объём остаётся ПРЕЖНИМ — то есть API5 принимает
     # значение и игнорирует его. Поэтому FL04r существует ровно для того, чтобы зафиксировать этот
@@ -36934,23 +36863,13 @@ def fillet_checks(client, rep, app_id, workdir):
             f"err={error_code(gf_env)}")
 
     # ═════════ FL07r: радиус читается из ОПРЕДЕЛЕНИЯ API5, а не только из IFillet ═════════
-    #
-    # FL07 выше проверяет ЧТЕНИЕ ЧЕРЕЗ MCP, а MCP отдаёт radius_mm так: api7?.RadiusMm ?? api5Radius
-    # — то есть при живом мосте API7 значение берётся из IFillet, и путь через определение API5
-    # маскируется. Строка SM-09.fillet.read_radius_back заявляет именно чтение ИЗ ОПРЕДЕЛЕНИЯ,
-    # поэтому её нельзя закрывать одним FL07: это разные источники.
-    #
-    # Проверяем косвенно, но строго: определение API5 участвует в СОПОСТАВЛЕНИИ признака с IFillet
-    # (Api5Session.ReadFillet: FindIndexesByIdenticalRadius(container, fillet.radius)). Если бы
-    # определение отдавало неверный радиус, сопоставление не нашлось бы, и семейство не
-    # распозналось бы вовсе. Плюс прямое свидетельство из FL04: api5_sees_the_change — определение
-    # API5 перечитало новое число после правки (в прогоне нет ни одного api5_definition_stale).
-    #
-    # Отсюда проверка: семейство распознано (значит определение участвовало и совпало) и радиус
-    # прочитан и равен правленому. Про radius2_mm здесь НЕ утверждается ничего: измерено, что при
-    # способе ksFilletCircleArc поле отдаёт 1 — это значение по умолчанию неиспользуемого второго
-    # радиуса, а не признак ошибки. Первая версия теста требовала null и упала на своей догадке:
-    # ожидание было неверным, а не поведение.
+    # FL07 проверяет чтение через MCP, а MCP отдаёт `radius_mm` из IFillet при живом мосте API7, и
+    # путь через определение API5 маскируется; строка SM-09.fillet.read_radius_back заявляет именно
+    # чтение ИЗ ОПРЕДЕЛЕНИЯ, поэтому одним FL07 не закрывается: источники разные.
+    # MEASURED: определение API5 участвует в сопоставлении признака с IFillet
+    # (`FindIndexesByIdenticalRadius`); при неверном радиусе семейство не распозналось бы вовсе, а
+    # FL04 показал `api5_sees_the_change` без единого `api5_definition_stale`.
+    # LIMIT: при способе ksFilletCircleArc `radius2_mm` отдаёт 1 — умолчание второго радиуса, не ошибка.
     rep.add("FL07r", "радиус перечитан из определения API5: сопоставление признака состоялось",
             "PASS" if error_code(gf_env) is None and gf.get("family") == "fillet"
             and gf.get("definition_interface") is not None
@@ -36967,7 +36886,7 @@ def fillet_checks(client, rep, app_id, workdir):
     # ═════════ FL07e: из признака читается и НАБОР рёбер, а не только радиус ═════════
     #
     # Строка профиля называется «Чтение радиуса И НАБОРА РЁБЕР из признака», и набор — это
-    # отдельный факт, который FL07/FL07r не покрывают. Измерено пробой 16.09.2026 на живой модели:
+    # отдельный факт, который FL07/FL07r не покрывают. Измерено пробой на живой модели:
     # kompas_get_feature по скруглению четырёх углов отдаёт
     #   {"radius_mm": 3, "radius2_mm": 1, "tangent": false,
     #    "building_type": "ksFilletCircleArc", "base_object_count": 4}
@@ -36988,7 +36907,7 @@ def fillet_checks(client, rep, app_id, workdir):
 
     # ═════════ FL10: правка НАБОРА рёбер — ПОЛОЖИТЕЛЬНЫЙ результат (маршрут API7) ═════════
     #
-    # Маршрут ИЗМЕНЁН 17.09.2026 и перенесён в продукт. Прежние строки FL10…FL10p проверяли
+    # Маршрут ИЗМЕНЁН и перенесён в продукт. Прежние строки FL10…FL10p проверяли
     # ОТРИЦАТЕЛЬНЫЙ результат маршрута через определение API5 (ksFilletDefinition.array():
     # Clear, затем Add): набор схлопывался, edges_read_back=0, объём уходил на пластину.
     # Этот отрицательный результат ОСТАЁТСЯ ВЕРНЫМ и не отменяется — но он относится к
@@ -37021,7 +36940,7 @@ def fillet_checks(client, rep, app_id, workdir):
     # угла, размер набора 1 → 1, объём при любом угле одинаков (79980.6858347058) — а состав
     # обязан сместиться. Именно этот опыт и отличает адресацию от пересчёта.
     #
-    # ЧЕГО ЗДЕСЬ НЕ ПРОВЕРИТЬ И ПОЧЕМУ — с исправлением прежнего объяснения (17.09.2026).
+    # ЧЕГО ЗДЕСЬ НЕ ПРОВЕРИТЬ И ПОЧЕМУ — с исправлением прежнего объяснения.
     # Раньше тут было написано: «Ссылки входов признака и ссылки рёбер тела лежат в РАЗНЫХ
     # контекстах (входы 1073742065–67 против выжившего углового ребра тела 1073742080 — измерено
     # H2.7)». Как объяснение отказа это НЕВЕРНО: замер на FL10x дал СОСЕДНИЕ полосы (перенесённое
@@ -37183,7 +37102,7 @@ def fillet_checks(client, rep, app_id, workdir):
                  # редакция предъявляла здесь ДУГИ тела — признак схлопывался в пластину
                  # (V=79999.99999999999, level=call_returned), и это было не «сломано», а
                  # НЕВЫРАЗИМО: у входа признака не было строки реестра. Расширение контракта
-                 # 17.09.2026 их выдаёт (base_object_input_refs), и строка становится выразимой.
+                 # их выдаёт (base_object_input_refs), и строка становится выразимой.
                  rev_e_now, _ = ctx(doc_e)
                  handles_before = fillet_input_handles(fil_e)
                  if not handles_before or len(handles_before) < 3:
@@ -37538,7 +37457,7 @@ def fillet_checks(client, rep, app_id, workdir):
         "edge_refs": vertical[:1], "expected_revision": rev_now - 500, "radius_mm": fillet_r,
         "operation_id": str(uuid.uuid4())})
     rev_after_stale, _ = ctx(doc)
-    # Измерено пробой 16.09.2026 (часть 3): мёртвая ссылка на ребро перебивает проверку ревизии.
+    # Измерено пробой (часть 3): мёртвая ссылка на ребро перебивает проверку ревизии.
     # Сравнивались два вызова, различавшиеся ТОЛЬКО ревизией, с одними и теми же мёртвыми рёбрами:
     # устаревшая ревизия → STALE_REFERENCE и верная ревизия → ТОЖЕ STALE_REFERENCE. Одинаковый
     # ответ при разной ревизии доказывает порядок «сначала разрешение ссылок, потом GuardRevision».
@@ -37972,7 +37891,7 @@ def fillet_checks(client, rep, app_id, workdir):
         # Угол предъявляется по ГЕОМЕТРИИ: выпуклые — те, чей XY совпал с выпуклой вершиной
         # контура, посчитанной из L_POINTS. Входящий угол (10,10) в набор не попадает намеренно:
         # его скругление ДОБАВЛЯЕТ материал, и арифметика строки (минус removed_l1) к нему
-        # неприменима — именно на этом строка покраснела 18.09.2026 (см. `_convex_vertices`).
+        # неприменима — именно на этом строка покраснела (см. `_convex_vertices`).
         convex_l = _at_vertices(corner_l, _convex_vertices(L_POINTS))
         concave_l = [(r, xy) for r, xy in corner_l if (r, xy) not in convex_l]
         if err_bl or not body_l or len(corner_l) != 6 or len(convex_l) != 5:
@@ -38086,7 +38005,7 @@ def fillet_checks(client, rep, app_id, workdir):
     # Строка измеряет две вещи, которых не покрывала ни одна существующая строка группы.
     #
     # (1) СТОРОНА УГЛА МЕНЯЕТ ЗНАК. На входящем углу скругление материал ДОБАВЛЯЕТ, а не снимает
-    #     (docs/04 §4.5.1), поэтому обещание «объём обязан уменьшиться» здесь ложно, а ожидание
+# (docs/04 §4.5), поэтому обещание «объём обязан уменьшиться» здесь ложно, а ожидание
     #     входит со знаком минус: «до − после» = −(1−π/4)·r²·h. До наряда FILLET_REBUILD_STABILITY
     #     схема вообще не принимала отрицательное ожидание, а проверка направления объёма была
     #     односторонней — верная геометрия получала бы call_returned.
@@ -38661,7 +38580,7 @@ def chamfer_checks(client, rep, app_id, workdir):
                         f"перечитано={up2checks.get('parameters_read_back', {}).get('observed')} "
                         f"V={up2.get('volume_after_mm3')} ожидание={plate - removed_5} "
                         f"err={error_code(up2_env)} msg={describe(up2_env)[1]}")
-                # Правка угла маршрутом API7 — с 16.09.2026 измеренный маршрут, а не «неизмеренный».
+                # Правка угла маршрутом API7 — измеренный маршрут, а не «неизмеренный».
                 # Эта строка стояла здесь как отказ и переписана на успех. Смысл её теперь другой и
                 # намеренно проверяет ДРУГОЙ случай, чем CH24: там была угловая фаска, а здесь —
                 # фаска двумя катетами 5×5 (оставлена CH09). У такой фаски угол уже 45°, поэтому
@@ -38910,7 +38829,7 @@ def chamfer_checks(client, rep, app_id, workdir):
     close(docA)
 
     # ═══════════════ CH19…CH21: подавление, восстановление и удаление фаски ═══════════════
-    # Зачем отдельная группа. У режима SM-11.chamfer.mode_two_distances к 16.09.2026 были
+    # Зачем отдельная группа. У режима SM-11.chamfer.mode_two_distances были
     # подтверждены 8 действий из 10, и не хватало ровно двух: suppress_restore и
     # delete_dependencies. Именно из-за них режим оставался 'implemented', а не 'verified', и
     # метрика профиля выпуска держалась на 0.0%: профиль требует ВСЕ действия, а не большинство.
@@ -38998,7 +38917,7 @@ def chamfer_checks(client, rep, app_id, workdir):
         close(docS)
 
     # ═══════════ CH22…CH27: второй способ фаски — чтение, перестроение, reopen ═══════════
-    # Зачем отдельная группа. У строки SM-11.chamfer.mode_distance_angle к 16.09.2026 были
+    # Зачем отдельная группа. У строки SM-11.chamfer.mode_distance_angle были
     # подтверждены 4 действия из 10, и не хватало трёх: read, rebuild, save_reopen. Ограничение
     # строки прямо говорило «измерялись для двух катетов; переносить их на API7-признак без строки
     # приёмки нельзя» — то есть этот пробел был ЗАЯВЛЕН, а не забыт. Здесь он закрывается.
@@ -39090,7 +39009,7 @@ def chamfer_checks(client, rep, app_id, workdir):
         # контрактом, и попытка править по ним дала бы STALE_REFERENCE — то есть строку про
         # мёртвую ссылку, а не про достижимость правки.
         #
-        # ── CH24: ПРАВКА УГЛА МАРШРУТОМ API7 (16.09.2026) ──
+        # ── CH24: ПРАВКА УГЛА МАРШРУТОМ API7 ──
         # До этого дня правка угла отвергалась: IChamfer.Angle был подтверждён пробой только как
         # СОЗДАНИЕ (F.10), а запись угла в существующий признак не измерялась. Теперь маршрут
         # измерен и работает: признак берётся из IModelContainer.Chamfers по совпадению первого
@@ -39135,10 +39054,10 @@ def chamfer_checks(client, rep, app_id, workdir):
                 revG = revG_after
 
             # ── CH24b: ЗАЩИТА ОТ ТИХОЙ ПОДМЕНЫ СПОСОБА ──
-            # Регрессионная строка на найденный дефект, а не украшение. До 16.09.2026 правка
+            # Регрессионная строка на найденный дефект, а не украшение. Прежде правка
             # катета БЕЗ angle_deg на угловой фаске проходила «успешно», но молча меняла способ
             # построения: ksChamferSideAngle → ksChamferTwoSides, угол 30° → 45°, второй катет
-            # 1.1547005383792515 → 3, V 79896.07695154587 (чего ждал клиент) → 79820 (что вышло),
+            # 1,1547 → 3, V 79896.07695154587 (чего ждал клиент) → 79820 (что вышло),
             # расхождение 76.08 мм³. Теперь маршрут API5 к угловой фаске не применяется вовсе:
             # вызов без angle_deg обязан быть ОТВЕРГНУТ ДО мутации, а способ — остаться прежним.
             # Строка перечитывает способ ПОСЛЕ вызова: именно это отличает «отказали» от
@@ -39289,7 +39208,7 @@ def chamfer_checks(client, rep, app_id, workdir):
             close(docG2)
 
     # ═══════════ CH28: save_reopen для способа «направление» (mode_direction) ═══════════
-    # У строки SM-11.chamfer.mode_direction к 16.09.2026 не хватало ровно одного действия —
+    # У строки SM-11.chamfer.mode_direction не хватало ровно одного действия —
     # save_reopen; остальные девять уже подтверждены (CH04, CH17 и общая группа). Здесь
     # проверяется, что направление, которое объёмом НЕ различается (площадь снятого треугольника
     # симметрична к перестановке катетов), переживает сохранение и читается с диска как то же
@@ -39371,7 +39290,7 @@ def chamfer_checks(client, rep, app_id, workdir):
     # грани, смежные с ЗАПРОШЕННЫМ ребром, на заданные катеты — то есть строка падает на переносе
     # поверхности, который объёмом неразличим.
     #
-    # CH30 — ВХОДЯЩИЙ угол. Опыт 13.10.2026 показал: КОМПАС создаёт признак фаски (Create()=true,
+    # CH30 — ВХОДЯЩИЙ угол. Опыт показал: КОМПАС создаёт признак фаски (Create()=true,
     # признак в дереве) и НЕ МЕНЯЕТ тело — фаска материала не добавляет. Строка поэтому утверждает
     # не «фаска построена», а ЧЕСТНЫЙ ХАРАКТЕР ОТВЕТА, ровно как FL25: либо материал добавлен
     # (V = 68020, geometry_checked), либо отказ НАЗВАН и тело не тронуто. Молчаливый успех при
@@ -40822,7 +40741,7 @@ def hole_checks(client, rep, app_id, workdir):
         close(doc_d)
 
     # ═════════════ HO.26: отверстие, которое КОМПАС не построил, - отказ, а не succeeded ═════════════
-    # Дефект заказчика 15.10.2026: на боковой грани X=120 плиты 120×80×32 вызов kompas_hole отвечал
+    # Дефект заказчика: на боковой грани X=120 плиты 120×80×32 вызов kompas_hole отвечал
     # status=succeeded и error=null, а материал не снимался: признак «Отверстие:N» оставался в дереве
     # с object_error=32, число граней не менялось (6→6), объём не менялся, и это переживало
     # save→close→reopen. До правки вызов объявлял успех уровнем call_returned, предлагая «перечитать
@@ -41079,7 +40998,7 @@ def rotation_checks(client, rep, app_id, workdir):
     # ВЫРЕЗАНИЕ СНИМАЕТ РОВНО ПЕРЕСЕЧЕНИЕ ИНСТРУМЕНТА С ТЕЛОМ — и при полном обороте на плите,
     # которая ЦЕЛИКОМ содержит тело вращения, это весь цилиндр.
     #
-    # ИСПРАВЛЕНО 18.09.2026. Прежняя редакция этой строки стояла на `half` и утверждала, что
+    # ИСПРАВЛЕНО. Прежняя редакция этой строки стояла на `half` и утверждала, что
     # вырезание «насыщается на половине»: при 180°, 270° и 360° снималось одно и то же —
     # 25132.7412287183. Это был ДЕФЕКТ ПРОБЫ, а не факт о КОМПАС. Проба F.8 строила плиту через
     # Api5.BasePlate(120,120,40), а то выдавливание идёт ОТ плоскости эскиза В ОДНУ сторону, то
@@ -41088,7 +41007,7 @@ def rotation_checks(client, rep, app_id, workdir):
     # ЭТОЙ постановки — не насыщением. Контроль в той же пробе не различал эти два объяснения,
     # потому что у него была та же плита.
     #
-    # ИЗМЕРЕНО 18.09.2026 (проба FullTurnProbe, прогон a7f66e3e7c934b24be15a7ef0df0dd6f, шаги
+    # ИЗМЕРЕНО (проба FullTurnProbe, шаги
     # F.9/F.10/F.11, отчёт docs/acceptance/api7/full-turn.json, 21 pass / 0 fail) на плите,
     # которая содержит цилиндр ЦЕЛИКОМ: снятое равно аналитическому сектору —
     #   * 360° → 50265.4824574366 (= π·20²·40),
@@ -41254,7 +41173,7 @@ def rotation_checks(client, rep, app_id, workdir):
     # начинается с нуля.
     #
     # ПОЧЕМУ ЗДЕСЬ 360, А НЕ 180. Прежняя редакция брала 180 и объявляла полный оборот
-    # недостижимым. Полный оборот — обязательный режим B2, и он измерен 18.09.2026 (F.1: профиль
+    # недостижимым. Полный оборот — обязательный режим B2, и он измерен (F.1: профиль
     # 20×40, ось по кромке, 360° → V = 50265.4824574366, одно тело, цилиндрическая грань R20;
     # независимое слепое чтение файла подтвердило). Поэтому основной строкой стал 360, а 180
     # осталась КОНТРОЛЕМ отношения (RO.3b): если бы угол игнорировался, 180 дало бы столько же,
@@ -41262,8 +41181,8 @@ def rotation_checks(client, rep, app_id, workdir):
     #
     # BOSS ЗДЕСЬ НЕТ, И ЭТО ОСОЗНАННОЕ РЕШЕНИЕ, А НЕ ПРОПУСК: у boss своя постановка (плита
     # толщиной 10, а не 40) и своя строка RO.2 ниже. Прежняя редакция этого абзаца утверждала,
-    # что boss НЕ СЛИВАЕТСЯ с телом, и опиралась на F.6/F.7. Это ОПРОВЕРГНУТО 18.09.2026
-    # (FullTurnProbe, прогон a7f66e3e7c934b24be15a7ef0df0dd6f): проба F.6/F.7 писала в признак
+    # что boss НЕ СЛИВАЕТСЯ с телом, и опиралась на F.6/F.7. Это ОПРОВЕРГНУТО
+    # (FullTurnProbe): проба F.6/F.7 писала в признак
     # ksOperationNewBody, то есть сама просила второе тело, и получала ровно его. Управляемый опыт
     # F.10 на одной и той же геометрии, где менялось ТОЛЬКО поле OperationResult, дал Union → тел
     # 1→1 и прирост 37699.1118430774 (объём минус пересечение), NewBody → тел 1→2 и прирост
@@ -41305,7 +41224,7 @@ def rotation_checks(client, rep, app_id, workdir):
             #
             # ГЛУБИНА ЗДЕСЬ 20, А НЕ 40, И ЭТО ИЗМЕРЕНО, А НЕ ВЫБРАНО ПО ВКУСУ: direction
             # "symmetric" — это «в обе стороны», то есть depth_mm задаёт ПОЛОВИНУ габарита, и
-            # плита выходит толщиной 2·depth_mm. ИЗМЕРЕНО 18.09.2026 строкой RO.18: выдавливание
+            # плита выходит толщиной 2·depth_mm. ИЗМЕРЕНО строкой RO.18: выдавливание
             # 120×120 на 40 с direction="symmetric" дало объём 1152000 = 120·120·80, то есть
             # z∈[−40,40]. Аналитический эталон наряда (§5.1) — плита z∈[−20,20], V0=576000 — при
             # этом не выполняется, и подгонять эталон под наблюдённое запрещено. Исправлена
@@ -41365,8 +41284,8 @@ def rotation_checks(client, rep, app_id, workdir):
     # ═════════════ RO.2: boss к существующему телу СРАЩИВАЕТСЯ — соединение ИЗМЕРЕНО ═════════════
     # Строка ПОЛОЖИТЕЛЬНАЯ: она требует, чтобы приклейка произошла, и называет число, которым это
     # подтверждается. Прежняя редакция требовала ОТКАЗА и была основана на выводе «boss не
-    # сливается»; вывод опровергнут 18.09.2026 (FullTurnProbe, прогон
-    # a7f66e3e7c934b24be15a7ef0df0dd6f, отчёт docs/acceptance/api7/full-turn.json).
+    # сливается»; вывод опровергнут (FullTurnProbe, отчёт
+    # docs/acceptance/api7/full-turn.json).
     #
     # Причина прежнего вывода — в ПОСТАНОВКЕ пробы, а не в продукте: F.6/F.7 записывали в признак
     # ksOperationNewBody, то есть просили второе тело, и получали ровно его. Управляемый опыт F.10
@@ -41534,7 +41453,7 @@ def rotation_checks(client, rep, app_id, workdir):
     # действительно измерено: у normal ось X лежит ВНУТРИ габарита, а у middle_plane сектор
     # съезжает, и различитель — куда сдвинулась ось сектора.
     #
-    # ВТОРАЯ ОШИБКА ОЖИДАНИЯ (18.09.2026): строки стояли на ПОЛНОМ обороте 360°. Тело вращения на
+    # ВТОРАЯ ОШИБКА ОЖИДАНИЯ: строки стояли на ПОЛНОМ обороте 360°. Тело вращения на
     # полном обороте осесимметрично, поэтому «сектор переехал» на нём неотличимо по построению —
     # габарит совпадает при любом направлении, и это свойство геометрии, а не отказ маршрута.
     # Различитель существует только на НЕПОЛНОМ обороте, поэтому строки переведены на 180°, а
@@ -41614,7 +41533,7 @@ def rotation_checks(client, rep, app_id, workdir):
     # Отказные строки требуют НЕИЗМЕНЁННОЙ модели, поэтому заготовка приводится в известное
     # состояние ПЕРЕД группой: любой разрез, оставшийся от предыдущих строк, снимается удалением
     # признака. Без этого группа мерила бы ревизию предыдущей строки, а не поведение продукта
-    # (измерено 18.09.2026: RO.8b/RO.8c/RO.8d/RO.8e/RO.8f получали REVISION_CONFLICT на верном
+    # (измерено: RO.8b/RO.8c/RO.8d/RO.8e/RO.8f получали REVISION_CONFLICT на верном
     # отказе и падали «на ревизии», а не на сути).
     doc_n, rev_n, err_n = new_doc("SM03-negative")
     if not doc_n:
@@ -41645,7 +41564,7 @@ def rotation_checks(client, rep, app_id, workdir):
                 # Ревизия берётся ФУНКЦИЕЙ, а не снимком: RO.8 меняет модель (и ревизию), поэтому
                 # снимок, сделанный здесь, для последующих отказных строк уже устарел, и они падали
                 # REVISION_CONFLICT на ВЕРНОМ отказе продукта — то есть мерили устаревшую ревизию
-                # зонда, а не границу контракта (измерено 18.09.2026).
+                # зонда, а не границу контракта (измерено).
                 def base_call(**over):
                     call = {"sketch_ref": sk_n, "expected_revision": rev_n, "operation": "cut",
                             "angle_deg": 180.0,
@@ -41780,9 +41699,9 @@ def rotation_checks(client, rep, app_id, workdir):
 
                 # ── работа на МНОГОТЕЛЬНОЙ детали: отдельная измеренная граница ───────────────────
                 # ── RO.9d: работа на МНОГОТЕЛЬНОЙ детали — поведение ИЗМЕРЕНО ─────────────────────
-                # Прежняя редакция требовала здесь ОТКАЗА. Отказ снят 18.09.2026 по измерению, а не
-                # по удобству: проба FullTurnProbe, шаг F.11 (прогон
-                # a7f66e3e7c934b24be15a7ef0df0dd6f, docs/acceptance/api7/full-turn.json) поставила
+                # Прежняя редакция требовала здесь ОТКАЗА. Отказ снят по измерению, а не
+                # по удобству: проба FullTurnProbe, шаг F.11 (отчёт
+                # docs/acceptance/api7/full-turn.json) поставила
                 # в деталь из ДВУХ тел инструмент, пересекающий ТОЛЬКО плиту, и получила: тел 2→2,
                 # тронуто РОВНО ОДНО тело, причём ПЕРЕСЕКАЕМОЕ, а не первое в коллекции. КОМПАС
                 # переставляет тела после операции ([144000; 16000] → [16000; 181699.111843077]),
@@ -42112,10 +42031,10 @@ def rotation_checks(client, rep, app_id, workdir):
     # ═════════════ RO.17…: жизненный цикл БОБЫШКИ на полном обороте ═════════════
     # Зачем отдельная группа. Режим SM-03.boss_rotated.full_turn объявляет действия read, edit,
     # rebuild, save_reopen, suppress_restore, delete_dependencies, negative_tests и
-    # geometry_validation. До 18.09.2026 ни одно из них не проверялось: маршрут boss'а считался
+    # geometry_validation. ни одно из них не проверялось: маршрут boss'а считался
     # несуществующим из-за отказа по «несращиванию», а сам отказ был следствием дефекта пробы —
     # F.6/F.7 писали ksOperationNewBody, то есть просили второе тело и получали ровно его. Отказ
-    # снят измерением: проба FullTurnProbe, прогон a7f66e3e7c934b24be15a7ef0df0dd6f, шаги
+    # снят измерением: проба FullTurnProbe, шаги
     # F.10/F.11, отчёт docs/acceptance/api7/full-turn.json. Здесь каждое действие проверяется
     # отдельной строкой, как у base это сделано строками BG19…BG22 и RO.16.
     #
@@ -42230,7 +42149,7 @@ def rotation_checks(client, rep, app_id, workdir):
                 # исправление ожидания, а не послабление. Схема объявляет у angle_deg maximum 360,
                 # поэтому 361 отвергается ещё на разборе аргументов, и текст правила («за полный
                 # оборот развёртки нет») недостижим из tools/call по построению: до него не
-                # доходит ни одно значение. ИЗМЕРЕНО 18.09.2026: «Аргументы не прошли контракт:
+                # доходит ни одно значение. ИЗМЕРЕНО: «Аргументы не прошли контракт:
                 # Значение 361 больше допустимого 360». Прежняя редакция требовала именно текст
                 # правила и падала на ВЕРНОМ отказе продукта — то есть утверждала порядок проверок
                 # внутри сервера, а не отказ. Утверждение осталось отказом ДО мутации: код,
@@ -42367,7 +42286,7 @@ def rotation_checks(client, rep, app_id, workdir):
                 # Ссылка на признак берётся ЗАНОВО после перестроения, и это контракт, а не
                 # обход: Rebuild вызывает BumpRevision(..., invalidateAll: true) — «дескрипторы
                 # прежней ревизии перестают разрешаться», потому что решатель мог выдать другие
-                # грани и рёбра (Api5Session.Geometry.cs, Rebuild). ИЗМЕРЕНО 18.09.2026: та самая
+                # грани и рёбра (Api5Session.Geometry.cs, Rebuild). ИЗМЕРЕНО: та самая
                 # ссылка, которой строки RO.17e дважды правили угол, после RO.17r ответила
                 # STALE_REFERENCE — «Ссылка 'feature:493f…' не найдена в реестре». Переиспользовать
                 # её значило бы проверять не подавление, а память зонда. Клиент после перестроения
@@ -42517,23 +42436,14 @@ def rotation_checks(client, rep, app_id, workdir):
                         f"недостижим; сам отказ измерен строкой BG21")
             close(doc_bp2)
 
-    # ═════════════ RO.18…: правка угла, перестроение и форма у ВЫРЕЗАНИЯ ═════════════
-    # Читаемость, подавление, восстановление, удаление и переживание диска у ВЫРЕЗАНИЯ уже
-    # проверены строками RO.10…RO.14, а отказные случаи маршрута — строками RO.8b…RO.9c: они все
-    # подают operation="cut". Здесь закрыты три оставшихся действия режима
-    # SM-03.cut_rotated.full_turn: geometry_validation, edit и rebuild. Повторять уже
-    # проверенное здесь нельзя — дубль строки читался бы как второе, независимое подтверждение.
-    #
-    # Числа: плита 120×120×40 выдавлена СИММЕТРИЧНО (z∈[−20,20]) и содержит тело вращения целиком,
-    # поэтому снятое равно объёму инструмента: 360° → 50265.4824574366 (V=525734.5175425634),
-    # 180° → 25132.7412287183 (V=550867.2587712817). Полуоборот здесь не зависит от того, какую
-    # половину заметает развёртка: плита содержит обе.
-    #
-    # ЧЕГО ЗДЕСЬ НЕ ХВАТАЕТ, И ЭТО ЗАПИСАНО: маршрут правки угла измерен пробой F.2 на семействе
-    # BASE. Для ВЫРЕЗАНИЯ он не измерялся ни одним шагом, поэтому RO.18e — первое измерение
-    # маршрута на этом семействе, и её провал будет НОВЫМ ФАКТОМ о продукте, а не регрессом.
-    # Утверждение при этом не ослаблено: если правка не доводит геометрию до аналитической,
-    # строка обязана упасть.
+    # ═════════ RO.18…: правка угла, перестроение и форма у ВЫРЕЗАНИЯ ═════════
+    # Читаемость, подавление, восстановление, удаление и переживание диска уже проверены
+    # RO.10…RO.14, отказные случаи маршрута — RO.8b…RO.9c (все подают `operation="cut"`). Здесь
+    # закрыты три оставшихся действия SM-03.cut_rotated.full_turn: geometry_validation, edit и rebuild.
+    # MEASURED: плита 120×120×40 выдавлена симметрично (z∈[−20,20]) и содержит тело вращения целиком,
+    # поэтому снятое равно объёму инструмента при 360° и половине при 180°.
+    # ГРАНИЦА: маршрут правки угла измерен пробой F.2 на BASE, на ВЫРЕЗАНИИ — нет: провал RO.18e будет
+    # новым фактом о продукте, а не регрессией.
     doc_cl, rev_cl, err_cl = new_doc("SM03-cut-life")
     cut_life_rows = (
         ("RO.18g", "форма и положение вырезания полным оборотом: цилиндр R20 h40, габарит плиты"),
@@ -42955,22 +42865,13 @@ def sketch_status_checks(client, rep, app_id, workdir):
         close(doc)
 
     # ========= KS.08: save → close → reopen, ссылка выдаётся заново =========
-    # Продуктовая проверка того, что видел только зонд: состояние не хранится в сеансе создания и
-    # выживает переоткрытие файла. Рецепт измерен отдельным зондом 18.09.2026, а не собран на
-    # догадке:
-    #
-    #   * путь сохранения передаётся полем `target_path` (не `path`) — измерено: `path` даёт
-    #     `INVALID_ARGUMENT` с `details.violations[0].path = "$/path"`;
-    #   * открытие требует `access` — измерено: без него `INVALID_ARGUMENT`, `violations = "$/access"`;
-    #   * закрытие идёт `dirty_policy="refuse"`: документ уже сохранён, dirty-флага нет. `"save"`
-    #     здесь не нужен, а `dirty_policy="discard"` молча выбросил бы сохранённое;
-    #   * ссылка, выпущенная ДО закрытия, после reopen мертва — измерено: `STALE_REFERENCE`.
-    #     Документ открывается как НОВАЯ запись с новой ревизией, и реестр чистится закрытием.
-    #     Поэтому эскиз адресуется заново: `kompas_list_features` объявляет поле `sketch_ref`
-    #     ровно для этого случая (`sketch_reference_not_resolved`), и выдавливание его заполняет.
-    #   * контрольная точка того, что проверка что-то проверяет: эскиз здесь ОДИН, и у него есть
-    #     выдавливание. Выдавливания нет — дерево пусто, брать нечего, и это надо сказать, а не
-    #     объявить успех.
+    # Состояние не хранится в сеансе создания и выживает переоткрытие файла. Рецепт измерен зондом, а не
+    # собран на догадке: путь сохранения идёт полем `target_path` (`path` даёт `INVALID_ARGUMENT` с
+    # `details.violations[0].path = "$/path"`), открытие требует `access`, закрытие идёт
+    # `dirty_policy="refuse"` (документ уже сохранён, а `discard` молча выбросил бы сохранённое).
+    # INVARIANT: ссылка, выпущенная ДО закрытия, после reopen мертва (`STALE_REFERENCE`): документ
+    # открывается НОВОЙ записью с новой ревизией, и эскиз адресуется заново через `sketch_ref`.
+    # Контроль — эскиз здесь ОДИН и у него есть выдавливание, иначе брать нечего.
     path = os.path.join(workdir, "ks-reopen.m3d")
     clear_path(path)
     doc, rev, err = new_doc("KS-reopen")
@@ -43041,7 +42942,7 @@ def sketch_status_checks(client, rep, app_id, workdir):
     # случайно удовлетворить документом, который сценарий только что сделал сам.
     #
     # Статус читается по ссылке из дерева признаков — того же маршрута, которым адресуется эскиз
-    # переоткрытого документа (измерено зондом 18.09.2026 и проверено строкой KS.08). Если посева
+    # переоткрытого документа (измерено зондом и проверено строкой KS.08). Если посева
     # не было, строка честно сообщает UNKNOWN: отсутствие образца — это отсутствие измерения, а не
     # успех.
     outside_path = os.path.join(workdir, "ks-outside.m3d")
@@ -44004,7 +43905,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
     # гранях) и подтверждается прогоном через MCP: сходятся два независимых маршрута.
     SHELL_FACES_TWO = SHELL_BOX - 96.0 * 76.0 * 10.0     # 7040
 
-    # Типы признаков трёх семейств В ДЕРЕВЕ. Измерено 20.09.2026 (шаг B5.12): номер типа в дереве НЕ
+    # Типы признаков трёх семейств В ДЕРЕВЕ. Измерено (шаг B5.12): номер типа в дереве НЕ
     # равен номеру создания — NewEntity(45) виден под 46, ILofts.Add(31) под 31, NewEntity(43) под
     # 43. Семейство всё равно подтверждается ВТОРЫМ источником (`kompas_get_feature.family`), потому
     # что таблица типов — это прибор, и ошибка прибора уже стоила строк B4M.04/B4M.08.
@@ -44154,7 +44055,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
             return doc, rev, None, perr
         if arc:
             # ГЕОМЕТРИЯ ДУГИ ВЫБРАНА ТАК, ЧТОБЫ ПРОФИЛЬ СТОЯЛ В ЕЁ НАЧАЛЕ, и это не украшение.
-            # ДЕФЕКТ ПРИБОРА, измеренный 20.09.2026 первым прогоном группы: дуга была задана с
+            # ДЕФЕКТ ПРИБОРА, измеренный первым прогоном группы: дуга была задана с
             # центром в начале координат (от (50,0) до (0,50)), а профиль-окружность R10 стоит в
             # начале координат — то есть в ЦЕНТРЕ дуги, а не на её начале, и операция дала 1047.2
             # вместо 24674.0. Различающая постановка пробы B5.2 строит дугу с центром (0, 50) от
@@ -44405,7 +44306,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
             u_checks = ((u_res.get("verification") or {}).get("checks")) or []
             # И ПРОВЕРКИ ПРОДУКТА ВХОДЯТ В ПРИГОВОР. Строка, прошедшая по своему правилу в тот
             # момент, когда ответ продукта несёт `passed: false`, — это ЛОЖНЫЙ ПРОХОД: измерено
-            # 20.09.2026 на строках B5S.02 (`coupling_chains_replaced: false` при вердикте PASS) и
+            # на строках B5S.02 (`coupling_chains_replaced: false` при вердикте PASS) и
             # B5K.01/B5K.02 (`shift_mode_read_back: false` при вердикте PASS). Вердикт строки обязан
             # быть не слабее собственного вердикта продукта о том же действии.
             u_checks_failed = [c.get("name") for c in u_checks if not c.get("passed")]
@@ -44645,7 +44546,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
     # которых правка убирает СРЕДНЕЕ. Вход режима — массив `Sketchs[]` («порядок массива и есть
     # порядок сечений», каталог), поэтому правка входа и есть изменение этого массива. Свежесозданный
     # эскиз для этого не годится дважды: созданный ПОСЛЕ признака признак в себя не берёт (измерено
-    # 20.09.2026: Update = true, сечений 2, тело прежнее), а созданный ДО признака недостижим — его
+    # Update = true, сечений 2, тело прежнее), а созданный ДО признака недостижим — его
     # ссылка мертва после создания признака. Свежие ссылки даёт только чтение признака.
     LOFT_STACK = [(50.0, 0.0), (10.0, 15.0), (30.0, 30.0)]
 
@@ -44654,7 +44555,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
         return h / 3.0 * (a1 + a2 + (a1 * a2) ** 0.5)
 
     # ОБЪЁМ ТРЁХСЕКЦИОННОГО ПРИЗНАКА — ИЗМЕРЕННОЕ ЧИСЛО, А НЕ ВЫВЕДЕННОЕ, и это названо прямо.
-    # Ожидание «сумма двух усечённых пирамид» (22000 = 15500 + 6500) ОТВЕРГНУТО измерением 20.09.2026:
+    # Ожидание «сумма двух усечённых пирамид» (22000 = 15500 + 6500) ОТВЕРГНУТО измерением:
     # признак по ТРЁМ сечениям даёт не сумму линейных участков, а гладкую поверхность через них.
     # Поэтому число взято из прогона и служит опорой только для повторяемости: строка проверяет, что
     # построение воспроизводится, а различающее ожидание несёт ПРАВКА (двухсекционный результат
@@ -44701,7 +44602,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
         if unsupported_mode:
             # Значение вне документированного перечня (parallel/keep_angle/orthogonal) обязано быть
             # отвергнуто ДО COM, а не приведено к умолчанию молча.
-            # ДЕФЕКТ ПРИБОРА, исправленный 20.09.2026: первая редакция подавала значение «auto»
+            # ДЕФЕКТ ПРИБОРА, исправленный: первая редакция подавала значение «auto»
             # ВМЕСТЕ С УСТАРЕВШИМИ ссылками и БЕЗ `expected_revision`, поэтому схема отчитывалась
             # ещё и об отсутствующем обязательном поле, и отказ переставал различать «значение вне
             # перечня» от «запрос неполон». Теперь у случая СВОЯ свежая заготовка, ссылки живые, а
@@ -44757,7 +44658,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
         # ЗАМЕЧАНИЕ О ЖИВУЧЕСТИ ССЫЛОК, и оно измеренное, а не предположенное: оба случая ниже
         # («одно и то же сечение дважды» и «конфликт ревизии») отвергаются РАНЬШЕ разрешения ссылок —
         # дубликат ловится `ValidateLoftSectionRefs`, а ревизия — до маршрута вовсе. Измерено на
-        # прогоне 20.09.2026: оба случая приходят своими кодами, хотя ссылки заготовки к этому
+        # прогоне: оба случая приходят своими кодами, хотя ссылки заготовки к этому
         # моменту уже мертвы. Поэтому ссылки здесь берутся из последней заготовки, а не выводятся
         # заново; если порядок проверок в продукте изменится, случаи покраснеют — и это будет
         # правильный сигнал, а не шум.
@@ -44788,7 +44689,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
             cases.append(neg_case("одно и то же сечение дважды", "kompas_loft", {
                 "document_id": doc, "section_refs": [sections[0], sections[0]],
                 "expected_revision": revision_of(doc)}, "INVALID_ARGUMENT", target_doc=doc))
-        # НЕПУСТЫЕ ЦЕПОЧКИ НА СУЩЕСТВУЮЩЕМ ПРИЗНАКЕ. Измерено 20.09.2026 (строки B5S.01/B5S.02):
+        # НЕПУСТЫЕ ЦЕПОЧКИ НА СУЩЕСТВУЮЩЕМ ПРИЗНАКЕ. Измерено (строки B5S.01/B5S.02):
         # AddCoupling() регистрирует цепочку, но построение её не несёт, поэтому запрос непустого
         # соответствия отвергается ПО ИМЕНИ — иначе «выполнено» было бы выдано за тело, которого
         # нет. Заготовка СВОЯ, и это существенно: случай не должен трогать главный документ, иначе
@@ -44831,7 +44732,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
             # вовсе: true обязано быть ОТВЕРГНУТО, а не принято и проигнорировано.
             # ИМЕНОВАННЫЙ КОД — `CAPABILITY_UNAVAILABLE`, а не `INVALID_ARGUMENT`: запрос не
             # противоречит контракту аргументов, он требует возможности, которой у этого маршрута
-            # нет. Ожидание было объявлено неверно и исправлено ПО ИЗМЕРЕНИЮ (20.09.2026), а не
+            # нет. Ожидание было объявлено неверно и исправлено ПО ИЗМЕРЕНИЮ, а не
             # подгонкой продукта под ожидание.
             cases.append(neg_case("касательные грани (в API5 члена нет)", "kompas_shell", {
                 "document_id": doc, "face_refs": [top], "thickness_mm": 2.0, "tangent_faces": True,
@@ -44952,7 +44853,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
         # создания к этому моменту мертва — перестроение отзывает все ссылки документа. Правка —
         # изменение НАБОРА: порядок концентрических сечений тело не различает (B5.03), цепочка на
         # существующем признаке построением не переносится, а свежесозданный эскиз признак в себя не
-        # берёт (измерено 20.09.2026).
+        # берёт (измерено).
         edit_patch=loft_section_edit_patch,
         vol_created=LOFT3_CREATED, vol_edit=loft_order_edit_rule,
         vol_suppress=0.0, vol_delete=0.0,
@@ -44966,7 +44867,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
         make=lambda name: mk_loft(name, couplings=[{"offsets_mm": [0.0, 20.0]}], want=LOFT_TWISTED),
         # Соответствие правится ЯВНЫМ ПУСТЫМ СПИСКОМ: это единственная выполнимая правка
         # соответствия на существующем признаке — непустой список отвергается по имени, потому что
-        # построение цепочку не несёт (измерено 20.09.2026). Снятие запрошено явно, а не умолчано,
+        # построение цепочку не несёт (измерено). Снятие запрошено явно, а не умолчано,
         # и признак читается БЕЗ цепочек — «снято» и «не прочитано» здесь разные вещи.
         edit_patch=lambda doc, rev: {"section_refs": loft_sections_now(doc), "couplings": []},
         vol_created=LOFT_TWISTED, vol_edit=loft_couplings_cleared_rule,
@@ -45130,7 +45031,7 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
 
     # B5.06 — КЛАСС ДЕФЕКТА «ОБЪЯВЛЕНО И ПРОГЛОЧЕНО». Параметр, объявленный в схеме под именем,
     # которого не знает запись команды, для продукта невидим: вызов проходит, значение исчезает, а
-    # поведение остаётся умолчанием. Измерено 20.09.2026 на `kompas_shell`: поле `direction`
+    # поведение остаётся умолчанием. Измерено на `kompas_shell`: поле `direction`
     # принималось и не доходило до команды (объём 21631.999999999996 — «внутрь» при запросе
     # «наружу»), а единственное имя, которое команда связывает (`thin_direction`), схемой
     # ЗАПРЕЩАЛОСЬ. Здесь проверяется, что у КАЖДОГО семейства есть параметр, влияние которого видно
@@ -45279,15 +45180,14 @@ F08_ACTIONS = ("discover", "create", "read", "edit", "rebuild",
 # ради удобства — запрещено. Состояние в матрице — `blocked_api`: маршрут действия для этого режима
 # на опубликованной поверхности отсутствует (не «не успели» и не «предметно неприменимо»).
 F08_LOWERED = {
-    # ПУСТО С 21.09.2026, И ЭТО СНЯТИЕ ИЗМЕРЕНИЕМ, А НЕ РЕШЕНИЕМ. Единственная запись —
+    # ПУСТО, И ЭТО СНЯТИЕ ИЗМЕРЕНИЕМ, А НЕ РЕШЕНИЕМ. Единственная запись —
     # `AUX-SKETCH.plane_and_profile_lifecycle.edit` — снята нарядом
     # `AUX_SKETCH_PLANE_EDIT_DEVELOPER_PROMPT.md` §3.4 после публикации `kompas_set_sketch_plane`
     # (документированный `ksSketchDefinition.SetPlane`): обе половины действия — и правка профиля, и
     # смена ОПОРНОЙ геометрии — доказываются ОДНОЙ постановкой, см. `AUXS.01.edit`/`AUXS.02.*` ниже.
-    # Прежняя причина понижения НЕ переписана: она была верна на момент записи (из 43 опубликованных
-    # схем плоскость задавал только `kompas_create_sketch`, и только при СОЗДАНИИ) и снята новой
-    # поставкой, а не ослаблением утверждения. Механизм оставлен рабочим: он нужен строкам, где
-    # действие действительно не выражается поверхностью.
+    # Прежняя причина понижения не переписана: она была верна (из 43 опубликованных схем плоскость
+    # задавал только `kompas_create_sketch`, и только при СОЗДАНИИ) и снята новой поставкой.
+    # Механизм оставлен рабочим: он нужен строкам, где действие действительно не выражается.
 }
 
 
@@ -45355,7 +45255,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
     # Набор инструментов, ОБЪЯВЛЯЮЩИХ operation_id, прибор читает из `tools/list` поставки
     # (Client.declares_operation_id): вписанный руками список расходится с поставкой ровно тогда,
     # когда её меняют. Поле, которого схема не объявляет, отвергается Host'ом ДО COM — и отказ
-    # ПРИБОРА выдаётся за отказ продукта. Измерено 21.09.2026: два новых инструмента чтения не
+    # ПРИБОРА выдаётся за отказ продукта. Измерено: два новых инструмента чтения не
     # попали в список, и все 13 их вызовов отвечали INVALID_ARGUMENT с путём `$/operation_id`.
 
     # ── аналитические эталоны, посчитанные ЗДЕСЬ, а не взятые из ответов сервера ───────────────
@@ -45689,7 +45589,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
                           "expected_types": sorted(types), "readout": res_d})
 
             # ── read: параметры ИЗ МОДЕЛИ. Ссылка — ИЗ ОТВЕТА СОЗДАНИЯ, и это ИЗМЕРЕНО ────────
-            # Зонд scratch/_f08_ref_probe.py, шаг R1b (20.09.2026, бинари поставки), на паре
+            # Зонд scratch/_f08_ref_probe.py, шаг R1b (бинари поставки), на паре
             # «база + бобышка» в ОДНОМ документе: ссылка создания семейства РАЗЛИЧАЕТ
             # (24 → base_extrusion, 25 → boss_extrusion), а ссылка ИЗ ДЕРЕВА — НЕ различает: обе
             # строки дерева несут тип 25, и оба признака читаются как boss_extrusion. Это тот же
@@ -45921,7 +45821,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
 
     # ── семейные считыватели: чем подтверждается «параметры прочитаны ИЗ МОДЕЛИ» ───────────────
     # Направление выдавливания в модели: ИЗМЕРЕНО в этом сеансе по строкам `read` всей группы
-    # (20.09.2026, бинари поставки) — positive 0 (F08.01/03/04/05/06/09), negative 1 (F08.02),
+    # (бинари поставки) — positive 0 (F08.01/03/04/05/06/09), negative 1 (F08.02),
     # symmetric 2 (F08.07/08). Таблица, а не догадка: каждое значение прочитано у признака,
     # созданного ИМЕННО этим направлением.
     DIRECTION_TYPE = {"positive": 0, "negative": 1, "symmetric": 2}
@@ -46447,7 +46347,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
     # что ось взята ЗАПИСАННАЯ, — ось ВНЕ профиля: она даёт кольцо 75398.22368615499, тогда как
     # ось по умолчанию (по кромке x=0) дала бы сплошной цилиндр 50265.4824574366.
     AXIS_XM5 = {"axis_point1_mm": [-5.0, 0.0, 0.0], "axis_point2_mm": [-5.0, 40.0, 0.0]}
-    # ИЗМЕРЕНО зондом, шаг P9 (20.09.2026): базовое вращение лежит в дереве под типом 28,
+    # ИЗМЕРЕНО зондом, шаг P9: базовое вращение лежит в дереве под типом 28,
     # вырезание вращением — под 29. Приклейка вращением в зонде дала GEOMETRY_FAILED на пробной
     # постановке, поэтому её номер НЕ измерен; набор взят объединением 27/28/29 — все три числа
     # названы номерами семейства вращения в исходнике адаптера (Api5Session.cs, o3d_baseRotated /
@@ -47309,7 +47209,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
                 # ГРАНИЦЫ ФОРМЫ `plane` — ТЕПЕРЬ ЭТО ОТКАЗЫ, А НЕ «КОНТРАКТ НЕ ПРОПУСКАЕТ». Прежняя
                 # редакция записывала здесь, что форма «только reference» контрактом не пропускается:
                 # `base` был обязателен, а `base = null` не проходил перечисление, поэтому проверка ВИДА
-                # ссылки была недостижима вовсе. Наряд 07.10.2026 это снял (`base` не обязателен, `null`
+                # ссылки была недостижима вовсе. Наряд это снял (`base` не обязателен, `null`
                 # входит в перечисление), и все пять форм спрашиваются у ОБОИХ инструментов. Ни одна из
                 # них не имеет права дойти до COM — это видно по НАЗВАННОЙ причине в сообщении, — и все
                 # они обязаны оставить модель неизменной. Форма «только reference» здесь НЕ вызывается:
@@ -47496,8 +47396,8 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
 
     # ── AUXS-REF: опора-ССЫЛКА на плоскость — то, что было недостижимо ─────────────────────────
     #
-    # ПОЧЕМУ ЭТА ПОСТАНОВКА СУЩЕСТВУЕТ. Клиентские приёмки 06.10.2026 назвали: «kompas_create_sketch.plane
-    # не умеет ссылку на грань». Разбор наряда 07.10.2026 показал, что дело НЕ в грани: документированная
+    # ПОЧЕМУ ЭТА ПОСТАНОВКА СУЩЕСТВУЕТ. Клиентские приёмки назвали: «kompas_create_sketch.plane
+    # не умеет ссылку на грань». Разбор наряда показал, что дело НЕ в грани: документированная
     # опора — ПЛОСКОСТЬ, а плоскость, совпадающая с гранью, строится продуктом (`kompas_create_aux_geometry`,
     # `plane/offset`, `base_face_ref`). Недостижим был ВТОРОЙ шаг: форма «только reference» отвергалась
     # схемой клиента (`base` был обязателен, `base = null` не проходил перечисление). Здесь этот шаг
@@ -47665,16 +47565,14 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
                 if not sk_from_tree:
                     problems_b.append("эскиз-потребитель после reopen не найден")
 
-                # ОПОРА ЧИТАЕТСЯ ОБРАТНО ИЗ МОДЕЛИ — и читается ДОСТИЖИМОЙ формой. Ссылки прежнего
-                # сеанса после закрытия мертвы, поэтому плоскость НАХОДИТСЯ В МОДЕЛИ перечислением
-                # (`kompas_list_aux_geometry`, include=planes) по её имени, и ответ называет опору,
-                # прочитанную GetPlane ДО правки: если бы опора не пережила reopen, support_type_before
-                # был бы не 14, а опора сменилась бы вместе с геометрией.
-                #
-                # НОВАЯ ПЛОСКОСТЬ ЗДЕСЬ НЕ СТРОИТСЯ, и это требование карточки 15: плоскость,
-                # созданная ПОСЛЕ эскиза, стоит ниже него и оставляет его без базовой плоскости —
-                # продукт обязан на такой постановке отказать, а строка доказывает переживание опоры,
-                # а не отказ. Прежняя редакция строила плоскость заново и проверяла запрещённый сценарий.
+                # ОПОРА ЧИТАЕТСЯ ОБРАТНО ИЗ МОДЕЛИ — и читается ДОСТИЖИМОЙ формой. Ссылки прежнего сеанса
+                # после закрытия мертвы, поэтому плоскость НАХОДИТСЯ В МОДЕЛИ перечислением
+                # (`kompas_list_aux_geometry`, include=planes) по её имени, а ответ несёт опору, прочитанную
+                # GetPlane ДО правки: если бы опора не пережила reopen, support_type_before был бы не 14.
+                # НОВАЯ ПЛОСКОСТЬ ЗДЕСЬ НЕ СТРОИТСЯ — требование карточки 15: плоскость, созданная ПОСЛЕ
+                # эскиза, стоит ниже него и оставляет его без базовой плоскости, и продукт обязан отказать;
+                # эта строка доказывает переживание опоры, а не отказ. Прежняя редакция строила плоскость
+                # заново и проверяла запрещённый сценарий.
                 aux_rows = []
                 _e, aux_env, _r = client.tool("kompas_list_aux_geometry", {
                     "document_id": doc2, "include": "planes"})
@@ -47769,12 +47667,10 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
         # ── C: set_sketch_plane ТОЛЬКО с reference — опора МЕНЯЕТСЯ, геометрия ЕДЕТ ─────────────
         # Отличающая величина та же, что в AUXS.01: у эскиза на xy+15 десятимиллиметровое протяжение
         # лежит по Z, а после перепривязки на плоскость XZ обязано перейти на Y при сохранённом объёме.
-        #
-        # ПЛОСКОСТЬ СТРОИТСЯ ДО ЭСКИЗА, И ЭТО ЧАСТЬ ПОСТАНОВКИ, А НЕ УДОБСТВО. Карточка 15 (наряд
-        # CLIENT_BUGS_AURENDER_A) требует, чтобы опора не оказывалась НИЖЕ эскиза: опора, созданная
-        # после эскиза, оставляет его без базовой плоскости, и продукт обязан ответить отказом.
-        # Прежняя редакция строила XZ-плоскость после тела и потому проверяла ровно тот сценарий,
-        # который теперь запрещён; здесь повторяется ЗАКОННАЯ постановка — ранняя опора.
+        # ПЛОСКОСТЬ СТРОИТСЯ ДО ЭСКИЗА, И ЭТО ЧАСТЬ ПОСТАНОВКИ, А НЕ УДОБСТВО. Карточка 15 требует,
+        # чтобы опора не оказывалась НИЖЕ эскиза: опора, созданная после эскиза, оставляет его без
+        # базовой плоскости, и продукт обязан ответить отказом. Прежняя редакция строила XZ-плоскость
+        # после тела и проверяла ровно запрещённый сценарий; здесь повторена ЗАКОННАЯ постановка.
         c = {"expected_volume": 60.0 * 40.0 * 10.0, "expected_thin_axis": "y"}
         problems_c = []
         doc3, rev3 = new_doc("AUXS-ref-edit")
@@ -47937,7 +47833,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
             emit(nn, "edit", row, "PASS" if auxs["ok"] else "FAIL", auxs["detail"],
                  details=auxs["details"])
             # ── ОПОРА-ССЫЛКА: строки AUXS.03/AUXS.04/AUXS.05 ─────────────────────────────────
-            # То, ради чего выдан наряд 07.10.2026: форма «ТОЛЬКО reference» должна проходить схему
+            # То, ради чего выдан наряд: форма «ТОЛЬКО reference» должна проходить схему
             # клиента и доводить дело до геометрии, а не до отказа контракта. Каждая строка судится
             # ЧИСЛОМ (объём, габарит, тонкая ось), а не исходом вызова.
             refs = auxs_plane_reference_scenario()
@@ -48047,7 +47943,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
 #     (center_mm = null), поэтому грань не находилась вовсе.
 #
 #  3. `kompas_list_features` отдаёт для признака `sketch_ref`, НЕ равный `id`, который вернул
-#     kompas_create_sketch (измерено: sketch:fa733c08… против sketch:89a9b31c…). Поэтому признак
+# kompas_create_sketch (измерено: `sketch_ref` расходится с `id`). Поэтому признак
 #     адресуется ПРОЧИТАННЫМИ ПАРАМЕТРАМИ (у ступицы прочитанная глубина 40 — уникальна), а не
 #     ссылкой на эскиз и не порядковым номером в дереве.
 #
@@ -48272,7 +48168,7 @@ def mania_references():
     # прямоугольник 11 × 28 (см. шаг 09), выдавленный симметрично на SAWCUT_W/2, то есть толщиной
     # SAWCUT_W. Инструмент остаётся отдельным телом (keep_tools=true), поэтому объявленное ожидание
     # многотельной детали — СУММА по документу, и инструмент в неё входит (наряд PRE_RELEASE_0_6_0,
-    # П1.1; решение группы B3M от 18.09.2026).
+    # П1.1; решение группы B3M).
     sawcut_tool = 11.0 * 28.0 * MANIA_SAWCUT_W
     return {
         "contour_area_green": a_out,
@@ -48300,7 +48196,7 @@ def mania_references():
         "sawcut_tool": sawcut_tool,
         "arc_quarter": math.pi * 30.0 ** 2 / 4.0 * 20.0,
         # Полный круг той же дугой R30: доля круга = 360/360 = 1, то есть объём цилиндра целиком.
-        # Формула, а не число «на глаз»: π·R²·h. Измерено 20.09.2026: дуга (0°, +360°) и дуга
+        # Формула, а не число «на глаз»: π·R²·h. Измерено: дуга (0°, +360°) и дуга
         # (−180°, +360°) дают ОДИН И ТОТ ЖЕ объём 56548.667764616344 — то есть запись полного круга
         # не зависит от того, с какого угла он начат.
         "arc_full": math.pi * 30.0 ** 2 * 20.0,
@@ -48369,7 +48265,7 @@ def mania_scenario_checks(client, rep, app_id, workdir):
     # Набор инструментов, ОБЪЯВЛЯЮЩИХ operation_id, прибор читает из `tools/list` поставки
     # (Client.declares_operation_id): вписанный руками список расходится с поставкой ровно тогда,
     # когда её меняют. Поле, которого схема не объявляет, отвергается Host'ом ДО COM — и отказ
-    # ПРИБОРА выдаётся за отказ продукта. Измерено 21.09.2026: два новых инструмента чтения не
+    # ПРИБОРА выдаётся за отказ продукта. Измерено: два новых инструмента чтения не
     # попали в список, и все 13 их вызовов отвечали INVALID_ARGUMENT с путём `$/operation_id`.
     ref = mania_references()
 
@@ -48764,7 +48660,7 @@ def mania_scenario_checks(client, rep, app_id, workdir):
         if tool:
             # ОБЪЯВЛЕННОЕ ОЖИДАНИЕ — СУММА ПО ДОКУМЕНТУ, а не объём главного тела: инструмент пропила
             # сохранён отдельным телом (keep_tools=true), и продукт сверяет сумму (наряд PRE_RELEASE_0_6_0
-            # П1.1; решение группы B3M 18.09.2026). Слагаемые посчитаны аналитически в `mania_references`.
+            # П1.1; решение группы B3M). Слагаемые посчитаны аналитически в `mania_references`.
             env, c9b = call("kompas_boolean", {
                 "document_id": doc, "expected_revision": revision(),
                 "target_body_ref": main_row()["ref"], "tool_body_refs": [tool],
@@ -49102,7 +48998,7 @@ def mania_scenario_checks(client, rep, app_id, workdir):
         q_ref = ref["arc_quarter"]
         full_ref = ref["arc_full"]
 
-        # ДЕФЕКТ ПРИБОРА, найденный 20.09.2026 (зонд scratch/_mania_body_addressing_probe.py) и
+        # ДЕФЕКТ ПРИБОРА, найденный (зонд scratch/_mania_body_addressing_probe.py) и
         # исправленный ЗДЕСЬ. Прежняя редакция строила ВСЕ секторы в ОДНОМ документе `q_doc` и
         # читала объём тела `bs[0]` — ПЕРВОГО в списке. Измерено: выдавливание `operation: base`
         # ДОБАВЛЯЕТ тело (тел 1 → 2 → 3, объёмы по индексам 14137.166941 / 28274.333882 /
@@ -49182,17 +49078,13 @@ def mania_scenario_checks(client, rep, app_id, workdir):
         pair_ok = (c_pos is None and c_neg is None and near(v_pos, q_ref) and near(v_neg, q_ref))
 
         # ── 17-б: КОНЕЧНЫЙ УГОЛ ЗА ПРЕДЕЛОМ ±360° ────────────────────────────────────────────
-        # ДЕФЕКТ ПРОДУКТА №2, найденный тем же сценарием (F-10). Схема объявляет
-        # `start_deg`/`sweep_deg` до ±720°, а вызов ОТКАЗЫВАЛ, когда конечный угол покидал
-        # [−360°, 360°]. Измерено зондом `scratch/_arc_angle_range_probe.py`: один и тот же сектор
-        # R30, записанный двумя способами, давал ОТКАЗ против успеха — R2↔R1 (конец 450° против 90°),
-        # R5↔R6 (405° против 45°), R7↔R8 (−440° против −80°); при этом старт РОВНО 360° (R3) и
-        # конец РОВНО 360° (R4) проходили, то есть триггер — именно ВЫХОД ЗА ±360°.
-        #
-        # Проверка РАЗЛИЧАЮЩАЯ, а не подтверждающая: каждая пара — это ОДИН сектор, записанный
-        # углами за пределом и внутри диапазона, и оба обязаны дать один и тот же объём. При дефекте
-        # первый отказывал, поэтому совпадения быть не могло. Сторон ДВЕ: за +360° и за −360°,
-        # иначе правило выведено из половины наблюдений.
+        # ДЕФЕКТ ПРОДУКТА №2 того же сценария (F-10). Схема объявляет `start_deg`/`sweep_deg` до ±720°,
+        # а вызов ОТКАЗЫВАЛ, когда конечный угол покидал [−360°, 360°]. MEASURED зондом
+        # `scratch/_arc_angle_range_probe.py`: один сектор R30, записанный двумя способами, давал отказ
+        # против успеха (конец 450° против 90°, 405° против 45°, −440° против −80°), а старт или конец
+        # РОВНО 360° проходили — триггер именно ВЫХОД ЗА ±360°.
+        # Проверка РАЗЛИЧАЮЩАЯ: каждая пара — ОДИН сектор за пределом и внутри диапазона, оба обязаны
+        # дать один объём; сторон ДВЕ (+360° и −360°), иначе правило выведено из половины наблюдений.
         range_pairs = []
         for tag, out_start, out_sweep, in_start, in_sweep in (
                 ("+360°", 360.0, 90.0, 0.0, 90.0),
@@ -49231,7 +49123,7 @@ def mania_scenario_checks(client, rep, app_id, workdir):
         # ПОСЛЕДНЯЯ НЕИЗМЕРЕННАЯ ВЕТВЬ представления дуги: |sweep_deg| > 360 при конечном угле
         # ВНУТРИ диапазона — то, чего правка `ArcEndpoints` НЕ касается (она сдвигает углы, но
         # размах не меняет). Схема объявляет ±720°, то есть такой вход ОБЪЯВЛЕН ДОПУСТИМЫМ, и
-        # вызывающий может его подать. Измерено 20.09.2026 (зонд `scratch/_arc_sweep_over_turn_probe.py`):
+        # вызывающий может его подать. Измерено (зонд `scratch/_arc_sweep_over_turn_probe.py`):
         # продукт ОТКАЗЫВАЕТ ИМЕНОВАННО, до COM, сообщением «Дуга не может перекрыть N градусов».
         # Проверка различающая по ПРЕДСТАВЛЕНИЮ: берутся ДВА написания одного размаха — то, которое
         # правка сдвигает (конец за пределом), и то, которое она не трогает (конец внутри). Отказ
@@ -49311,7 +49203,7 @@ def mania_scenario_checks(client, rep, app_id, workdir):
         f2 = result(env)
         f2 = f2 if isinstance(f2, list) else []
         # ССЫЛКИ НА ПРИЗНАКИ ЧИТАЮТСЯ ЗАНОВО У ПЕРЕОТКРЫТОГО ДОКУМЕНТА. Измерено прогоном
-        # 20.09.2026: ссылка, прочитанная у исходного документа, после save→close→reopen даёт
+        # ссылка, прочитанная у исходного документа, после save→close→reopen даёт
         # STALE_REFERENCE — тот же класс, что и ссылка на тело до операции.
         params2 = {}
         for f in f2:
@@ -50132,7 +50024,7 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
         bad_declared = [c for c in bad_checks if c.get("имя") == "volume_after_suppression"]
         bad_warn = bad.get("suppress_warnings") or []
         bad_unver = bad.get("suppress_unverified") or []
-        # ДЕЙСТВУЮЩЕЕ ПРАВИЛО (решение заказчика 09.10.2026, смягчение после стопа выпуска 0.6.0):
+# ДЕЙСТВУЮЩЕЕ ПРАВИЛО (решение заказчика, смягчение после стопа выпуска):
         # неверное заявленное ожидание — успех с проваленной проверкой, предупреждением и уровнем не
         # выше structure_checked, а не отказ. Прежняя редакция строки требовала отказа; ЗАМЕНЕНА.
         bad_ok = (bad.get("suppress_code") is None
@@ -50182,9 +50074,9 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
 # «доказательство, названное по имени» (`mode_named_rows`), и без него код был бы неотличим от
 # произвольной метки.
 #
-# КОД `DRB` УДАЛЁН 21.09.2026 вместе с проверками снятого требования (наряд
+# КОД `DRB` УДАЛЁН вместе с проверками снятого требования (наряд
 # `DEPENDENCIES_FULL_CLOSURE_DEVELOPER_PROMPT.md` §2.3). Требование `dep.bodies.remove_selected`
-# снято решением заказчика: члены маршрута отсутствуют в поставленной сборке 24.0.0.2799
+# снято решением заказчика: члены маршрута отсутствуют в поставленной сборке 24.
 # (TYPE_NOT_FOUND, измерено прибором tools/KompasMcp.InteropScan). Удалены ПРОВЕРКИ неверного
 # требования, а не результат: прежние отчёты с их FAIL остаются историей и не переписываются, а
 # удаление проверки НЕ является реализованной функцией.
@@ -50707,27 +50599,14 @@ def image_checks(client, rep, app_id, workdir):
             details={"pin_isometric": pinned["result"], "swap_up": swap["result"],
                      "read_back_by_third_call": probe_z["result"], "restore_note": restore_note})
 
-    # IMG.22 — прежний вид свежего документа ВОССТАНОВИМ (диметрия опубликована как `dimetric`), и
-    # отказ `view` без `keep_view` на непрочитанной прежней проекции доказывается чтением.
-    #
-    # ЧТО ИЗМЕНЕНО ПО НАРЯДУ `BLENDER_IDEAS_VIEW_POLISH_DEVELOPER_PROMPT.md` п. 1. Прежняя редакция
-    # принимала ОБА исхода (A: отказ; B: снимок с возвратом) и этим не могла упасть, если отказ
-    # пропадёт вовсе. Требование наряда: строка ожидает ОДИН заранее названный исход.
-    #
-    # ИЗМЕРЕНИЕ, НА КОТОРОМ СТОИТ ОЖИДАНИЕ (проверяется ниже, а не предполагается). Свежий документ
-    # сервера показывает диметрию (`ksViewProjectionType` 8): она ЧИТАЕТСЯ обратным чтением и, после
-    # публикации имени `dimetric`, ВОССТАНОВИМА. Значит первый `view` без `keep_view` на свежем
-    # документе обязан УСПЕШНО снять снимок и вернуть диметрию — это и есть ожидаемый исход.
-    #
-    # НЕПОДВИЖНОСТЬ ОКНА ДОКАЗЫВАЕТСЯ ЧТЕНИЕМ, а не сравнением двух непрочитанных значений (прежний
-    # дефект: `before_state`/`after_state` без `view` давали `applied_view = null`, и сравнение
-    # `None == None` было истинно всегда). Здесь оба сравнения НЕПУСТЫЕ:
-    #
-    #   * первый вызов `view="up"` без `keep_view` — снимок с возвратом. `previous_view` этого вызова
-    #     обязан быть НЕПУСТЫМ именем прежнего вида (`dimetric`): так подтверждается, что прежний вид
-    #     был ПРОЧИТАН и ВОЗВРАЩЁН, а не подменён;
-    #   * затем `view="front", keep_view=true` — читает прежний вид. Он обязан равняться `dimetric`:
-    #     это доказывает, что окно стоит на диметрии, то есть вызов `up` её действительно вернул.
+    # IMG.22 — прежний вид свежего документа ВОССТАНОВИМ (диметрия опубликована как `dimetric`).
+    # MEASURED: номер типа остающегося вида читается обратным чтением, поэтому первый `view` без
+    # `keep_view` на свежем документе обязан УСПЕШНО снять снимок и вернуть диметрию.
+    # INVARIANT: строка ожидает ОДИН названный исход, а не «любой из двух»: при пропаже возврата
+    # вида второе ожидание проходило бы.
+    # INVARIANT: неподвижность окна доказывается ЧТЕНИЕМ: `previous_view` вызова `up` НЕПУСТОЙ и
+    # равен `dimetric`, а `view="front", keep_view=true` читает `dimetric`; два `None` не в счёт.
+    # History: docs/decisions/tests.md#probe-comments-0-17
     fresh_doc, fresh_rev = build_plate()
     refusals = {}
     if fresh_doc:
@@ -51134,7 +51013,7 @@ DEP_EXTERNAL_CANDIDATES = (
 
 # Сколько признаков внешней модели опрашивается на «опознан ли он сервером». Ограничение названо
 # числом, а не умолчанием: цена опроса — вызов COM на каждый признак. Число 32 выбрано ПО ЗАМЕРУ
-# (проба `scratch/_dpu_fixture_probe.py`, 21.09.2026): у вендорских деталей поставки признаков
+# (проба `scratch/_dpu_fixture_probe.py`): у вендорских деталей поставки признаков
 # 7…30, а неопознанный признак у `Receptacle.m3d` стоит ШЕСТНАДЦАТЫМ — предел 12 его не доставал,
 # и постановка отвергала годный эталон.
 DEP_UNKNOWN_SCAN_LIMIT = 32
@@ -51695,8 +51574,8 @@ def nested_contour_checks(client, rep, app_id, workdir, repeat_k=0, second_insta
              "cut: кольцо R10/r5 вырезано из плиты — убыль равна площади КОЛЬЦА, а не сумме кругов",
              "cut", 5.0, PLATE_V - RING_AREA * 5.0, PLATE_D)
 
-    # ── NEST.08/NEST.09: вложенность ГЛУБИНЫ 2 на boss и cut (добавлено 04.10.2026) ───────────────
-    # До этого наряда глубина 2 была измерена ТОЛЬКО на `base` (24.09.2026: 2481.8581963359516 =
+    # ── NEST.08/NEST.09: вложенность ГЛУБИНЫ 2 на boss и cut (добавлено) ───────────────
+    # До этого наряда глубина 2 была измерена ТОЛЬКО на `base` (: 2481.8581963359516 =
     # π(100−25+4)·10 для кругов R10, r5, r2), а `boss`/`cut` — нет; несделанное было названо в
     # `docs/acceptance/NESTED_CONTOURS_ACCEPTANCE.md` §5. Здесь то же, но приклеенным и вырезанным
     # материалом, глубиной 5: правило чётности вложенности обязано дать приращение/убыль
@@ -51917,7 +51796,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         payload = dict(args)
         # operation_id приписывается ТОЛЬКО инструменту, который объявил его САМ, в своей
         # опубликованной схеме. Вписанный руками список «инструментов чтения» здесь стоял до
-        # 21.09.2026 и разошёлся с поставкой: два новых инструмента чтения в него не попали, и
+        # и разошёлся с поставкой: два новых инструмента чтения в него не попали, и
         # прибор посылал им поле, запрещённое их же схемой (`additionalProperties: false`) —
         # восемь отказов из восьми и пять из пяти с путём `$/operation_id`, то есть отказ ПРИБОРА,
         # выданный за отказ продукта.
@@ -52269,7 +52148,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         # Прежняя редакция требовала `layer_after == 7` и получала FAIL. Требование зависимости
         # `dep.sketch.entities` НЕ называет слои: его действие `edit` — «изменение сущностей», а
         # критерий — «невозможность безопасного изменения сообщает конкретную ошибку».
-        # ИЗМЕРЕНО 21.09.2026 (scratch/_probe_dse_layer.py; перебор номеров 0/1/2/3 на бинарях
+        # ИЗМЕРЕНО (scratch/_probe_dse_layer.py; перебор номеров 0/1/2/3 на бинарях
         # publish-deproutes-20260921-g, затем инвентарь слоёв на publish-deproutes-20260921-h):
         #   слой 0 → применяется (чтение обратно 0); слои 1, 2, 3 → НЕ применяются (чтение обратно 0);
         #   состав слоёв фрагмента: «слоёв: групп 0» — у фрагмента эскиза слоёв НЕТ ВООБЩЕ.
@@ -52984,7 +52863,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         # ПОРЯДОК ЗДЕСЬ — ЧАСТЬ ИЗМЕРЕНИЯ, а не оформление. Прежняя редакция стояла ПОСЛЕ
         # `save_reopen`, а тот закрывает документ: все три вызова получали DOCUMENT_NOT_FOUND и
         # STALE_REFERENCE — то есть отказ от ЗАКРЫТОГО документа, выданный за отказ по аргументу.
-        # Измерено 21.09.2026: `{"incomplete": "DOCUMENT_NOT_FOUND", "foreign_field":
+        # Измерено: `{"incomplete": "DOCUMENT_NOT_FOUND", "foreign_field":
         # "DOCUMENT_NOT_FOUND", "degenerate_axis": "STALE_REFERENCE"}`. Здесь проверки идут на
         # ЖИВОМ документе, и ожидаемые коды — про аргументы, а не про состояние сессии.
         env, code_nf = call("kompas_create_aux_geometry", {
@@ -53294,15 +53173,13 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         # применяется: применяется годность ссылки.
         ref = ref_id(got[0].get("id")) if got else None
         # ЧТЕНИЕ АДРЕСУЕМОГО ОБЪЕКТА ЧЕРЕЗ ОБЪЯВЛЕННЫЙ МАРШРУТ СТРОКИ. Строка матрицы объявляет
-        # `read_route` — маршрут, которым действие `read` этой зависимости читает объект по его
-        # адресу, — и сторож проверяет ИМЕННО его и ИМЕННО в окне ЭТОЙ строки. Прежняя редакция
-        # предъявляла только ГОДНОСТЬ разрешённой ссылки, а сам вызов разрешения лежал в окне
-        # СОСЕДНЕЙ строки (`discover`): доказательство было чужим, и строка `read` закрывалась
-        # вызовом, которого не делала. Повторное разрешение по ссылке на тело читает поля адреса
-        # ЗАНОВО и принадлежит этой строке.
-        #
-        # ПРЕДИКАТ — ТОТ ЖЕ, что у `discover`: строка обязана читать ТОТ ЖЕ объект, а не подходящий
-        # под ослабленное условие. Мутации между строками нет, поэтому кандидат ровно один.
+        # `read_route` — маршрут, которым действие `read` этой зависимости читает объект по адресу, —
+        # и сторож проверяет ИМЕННО его и ИМЕННО в окне ЭТОЙ строки. Прежняя редакция предъявляла
+        # только годность разрешённой ссылки, а сам вызов разрешения лежал в окне СОСЕДНЕЙ строки
+        # (`discover`): доказательство было чужим, и строка `read` закрывалась вызовом, которого не
+        # делала.
+        # ПРЕДИКАТ — ТОТ ЖЕ, что у `discover`: строка обязана читать ТОТ ЖЕ объект, а не подходящий под
+        # ослабленное условие. Мутации между строками нет, поэтому кандидат ровно один.
         env, code_re = call("kompas_resolve_selection", {
             "body_ref": body, "predicate": predicate, "require_unique": True, "limit": 10})
         reread = result(env)
@@ -53393,7 +53270,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
              {"codes": list(codes), "volume": vol2, "depth_mm": depth2})
 
         # ПОДАВЛЕНИЕ. Ссылка берётся ДО подавления и НЕ перечитывается после — и это ИЗМЕРЕНО, а не
-        # выбрано. Проба `scratch/_dlc_probe.py` (21.09.2026) показала: подавленный признак в
+        # выбрано. Проба `scratch/_dlc_probe.py` показала: подавленный признак в
         # перечислении ОТСУТСТВУЕТ (дерево после подавления пусто), значит перечитать ссылку нечем;
         # а та же ссылка, взятая до подавления, снятие подавления выполняет — при ТЕКУЩЕЙ ревизии
         # в `expected_revision`. Прежняя редакция перечитывала ссылку после подавления, получала
@@ -53516,17 +53393,11 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
              {"no_target": code_no_target})
         close(doc)
 
-    # ПРОВЕРКИ СНЯТОГО ТРЕБОВАНИЯ `dep.bodies.remove_selected` (пять строк `DEP.DRB.*`) УДАЛЕНЫ
-    # 21.09.2026 — наряд `DEPENDENCIES_FULL_CLOSURE_DEVELOPER_PROMPT.md` §2.3, решение заказчика.
-    # Здесь стояла функция `m_drb`, чьи пять строк получали FAIL: причина была ИЗМЕРЕНА и верна
-    # (в поставленной сборке 24.0.0.2799 типов `IBodySurfaceRemovers`/`IBodySurfaceRemover` нет
-    # вовсе — `TYPE_NOT_FOUND`, прибор `tools/KompasMcp.InteropScan`), но само ТРЕБОВАНИЕ
-    # противоречило поставленной целевой сборке и снято решением заказчика.
-    #
-    # УДАЛЕНЫ ПРОВЕРКИ НЕВЕРНОГО ТРЕБОВАНИЯ, А НЕ РЕЗУЛЬТАТ: прежние отчёты с этими FAIL остаются
-    # историей и не переписываются (последний — `scratch/mcp-smoke/delivery-deproutes-r2-20260921/`),
-    # а удаление проверки НЕ является реализованной функцией: знаменатель уменьшается, счётчик
-    # закрытых не растёт. В технический долг и в архив требование НЕ переносится.
+    # ПРОВЕРКИ СНЯТОГО ТРЕБОВАНИЯ `dep.bodies.remove_selected` (пять строк `DEP.DRB.*`) УДАЛЕНЫ —
+    # наряд `DEPENDENCIES_FULL_CLOSURE_DEVELOPER_PROMPT.md` §2.3, решение заказчика. Функция `m_drb`
+    # давала пять FAIL по ИЗМЕРЕННОЙ и верной причине (типов `IBodySurfaceRemovers` в сборке нет —
+    # `TYPE_NOT_FOUND`), но ТРЕБОВАНИЕ противоречило поставленной сборке. УДАЛЕНЫ ПРОВЕРКИ НЕВЕРНОГО
+    # ТРЕБОВАНИЯ, А НЕ РЕЗУЛЬТАТ: отчёты с этими FAIL остаются историей, счётчик закрытых не растёт.
     # ══════════════════════════════════════════════════════════════════════════════════════════
     # 3.6. Основа, единицы и ассоциативность
     # ══════════════════════════════════════════════════════════════════════════════════════════
@@ -53552,7 +53423,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
             # НЕ СОБИРАЛАСЬ: вырез отвечал NO_GEOMETRY_CHANGE, а четыре строки DAS и одна DUN
             # получали FAIL с формулировкой «постановка не собрана».
             #
-            # ИЗМЕРЕНО 21.09.2026 (scratch/_probe_das_dir.py по бинарям
+            # ИЗМЕРЕНО (scratch/_probe_das_dir.py по бинарям
             # publish-deproutes-20260921-f: шесть одинаковых опытов, отличающихся одним —
             # направлением, условием окончания и стороной эскиза):
             #   эскиз z=0,  positive, blind 4   → NO_GEOMETRY_CHANGE
@@ -53862,7 +53733,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
             # КОПИЯ ЧИТАЕТСЯ У ОТКАЗА, А НЕ У УСПЕХА. Успешная мутация копию УДАЛЯЕТ по построению
             # (`control_copy_deleted_after_success`), и файла на диске после неё нет. Прежняя
             # редакция требовала существования файла сразу после успешного rebuild и тем самым
-            # обрекала строку на FAIL при живом продукте: измерено 05.10.2026 — продукт ответил
+            # обрекала строку на FAIL при живом продукте: измерено — продукт ответил
             # `control_copy_made: true, control_copy_deleted_after_success: true`, а строка объявила
             # «копия не снята». Здесь копию надо читать у ТОЙ мутации, которая отказала ВНУТРИ
             # (после снятия копии, до правки модели): только тогда копия остаётся на диске, и её
@@ -53872,16 +53743,13 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
                                     if isinstance(res_rb, dict) else None)
 
             # СБОЙ ПОСЛЕ СОХРАНЕНИЯ: отказ внутри мутации обязан ВЕРНУТЬ ФАЙЛ к состоянию до неё.
-            # Сбой воспроизводится ПОСТАНОВКОЙ, а не эмуляцией вердикта: прибор не подставляет код
-            # отказа, а получает его от продукта.
-            #
-            # ПОЧЕМУ ЗДЕСЬ ОБЕ ОПОРЫ СРАЗУ, А НЕ НЕОБЪЯВЛЕННАЯ ПЛОСКОСТЬ. Прежняя редакция подавала
+            # Сбой воспроизводится ПОСТАНОВКОЙ, а не эмуляцией вердикта: прибор получает отказ от продукта.
+            # ПОЧЕМУ ОБЕ ОПОРЫ СРАЗУ, А НЕ НЕОБЪЯВЛЕННАЯ ПЛОСКОСТЬ. Прежняя редакция подавала
             # `base_plane: "ab"`, и Host отвергал вызов НА СХЕМЕ (`base_plane` объявлен перечислением
-            # xy/xz/yz) — до Worker'а вызов не доходил, контрольная копия не снималась, восстановление
-            # не запускалось, и строка показывала `control_copy_made: false` при живом продукте.
-            # Измерено 21.09.2026. Здесь отказ приходит ИЗ ПРОДУКТА: `base_plane` и `base_face_ref`
-            # заданы одновременно, и это отвергает `ResolvePlaneSupport` внутри мутации — то есть
-            # ПОСЛЕ снятия копии и ДО правки модели.
+            # xy/xz/yz): до Worker'а вызов не доходил, копия не снималась, и строка показывала
+            # `control_copy_made: false` при живом продукте. Здесь `base_plane` и `base_face_ref` заданы
+            # одновременно, и это отвергает `ResolvePlaneSupport` внутри мутации — ПОСЛЕ снятия копии и
+            # ДО правки модели.
             before_bytes = file_sha256(saved)
             env, code_fail = call("kompas_create_aux_geometry", {
                 "document_id": doc_c, "expected_revision": ctx(doc_c), "kind": "plane",
@@ -54018,7 +53886,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
             return
 
         # ОПОРА СОХРАННОСТИ — МЕСТО В ДЕРЕВЕ И ТИП, А НЕ ИМЯ. Измерено пробой
-        # `scratch/_dpu_edit_probe.py` (21.09.2026) на `Bracket.m3d`: после шести добавленных
+        # `scratch/_dpu_edit_probe.py` на `Bracket.m3d`: после шести добавленных
         # отверстий совпали 27 из 27 пар «позиция + тип», и ровно одна пара разошлась по ИМЕНИ —
         # у признака типа 49 имя было пустым, а стало « Зеркально отразить все:2». Это не потеря
         # и не подмена: имя ЗАПОЛНИЛОСЬ. Прибор, считающий тождество по имени, объявил бы это
@@ -54044,7 +53912,7 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
 
         # ПРАВКА: свой признак на внешней детали, и это ОТДЕЛЬНЫЙ ОТРЕЗОК ИЗМЕРЕНИЯ, а не догадка.
         #
-        # ПОЧЕМУ НЕ ОТВЕРСТИЕ. Измерено 21.09.2026 пробой `scratch/_dpu_fixture_scan.py` по восьми
+        # ПОЧЕМУ НЕ ОТВЕРСТИЕ. Измерено пробой `scratch/_dpu_fixture_scan.py` по восьми
         # вендорским деталям: отверстие САДИТСЯ измеримо только на `Bracket.m3d` и `Receptacle.m3d`,
         # и обе УЖЕ содержат своё отверстие, поэтому правка отвергается `CAPABILITY_UNAVAILABLE`
         # («отверстий в документе 2, а адрес существующего признака — индекс в IHoles3D»); а на
@@ -54082,8 +53950,8 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         radius_read, radius_applied, code_r = None, False, "правки не было"
         if fillet_feat:
             # БАЗА СНИМАЕТСЯ ЗДЕСЬ, А НЕ ДО ПОСАДКИ СКРУГЛЕНИЯ. Измерено в прогоне `dep-r6`
-            # (21.09.2026): с базой, взятой до посадки, `removed_r2` складывал ДВА съёма — от самого
-            # скругления (0.10145992299658246) и от правки радиуса, — и `edit_applied` требовало
+            # с базой, взятой до посадки, `removed_r2` складывал ДВА съёма — от самого
+            # скругления (0,10146) и от правки радиуса, — и `edit_applied` требовало
             # «стало больше, чем сняло скругление», то есть сравнивало разные величины. Это дефект
             # прибора: он мерил сумму там, где объявлена разность одного шага.
             vol_edit_before = volume(main_body(doc))
@@ -55147,7 +55015,7 @@ def shutdown_checks(host, config, workdir, rep):
         force_stop(pid)
 
     # ═══════════ SD.11: attach к СВОЕМУ процессу - конец связи спасает и его документы ═══════════
-    # ИЗМЕРЕНО клиентской приёмкой 0.14.0 (строка R3.session_end): сеанс поднял КОМПАС
+# ИЗМЕРЕНО клиентской приёмкой (строка R3.session_end): сеанс поднял КОМПАС
     # (`kompas_connect mode=launch`), затем присоединился к ТОМУ ЖЕ процессу (`mode=attach` тем же PID) —
     # в сеансе стало ДВЕ записи об одном процессе. Несохранённые документы принадлежали присоединённой
     # записи, а завершение спасало документы только записи launch: спасательных копий нет, документы
@@ -57756,7 +57624,7 @@ def checkpoint_paths_checks(host, config, workdir, rep):
     # ── CP.16 the client's setup VERBATIM: the installer's copy directory, the detail created ────
     # INVARIANT: the copy directory is the INSTALLER's own, and the detail is CREATED in the session
     # and stays open: a setup that differs from the client's cannot say that the defect is absent.
-    # DOC: the client's journal (delivery-v0.13.0-a40171a/client/operations.jsonl): the detail is
+    # DOC: the client's journal (`client/operations.jsonl` of the delivery): the detail is
     # created, sketched, extruded, saved, exported and never closed; the assembly is created in the
     # session, the component is inserted, the assembly is saved, the scenario runs on it.
     # The scenario call itself is NOT in the journal - only its child operations are (checkpoint-save,
@@ -58332,7 +58200,7 @@ def ops_checks(host, config, workdir, rep):
                 "все три найдены, схемы совпали" if not problems else "; ".join(problems))
 
         # ── OPS.19.health_after_async_connect: подключение за синхронным бюджетом ──────────────
-        # ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ 0.16.0 (часть 1, F1). ИЗМЕРЕНО: запуск КОМПАС v25 шёл 13,7 с,
+# ДЕФЕКТ КЛИЕНТСКОЙ ПРИЁМКИ (часть 1, F1). ИЗМЕРЕНО: запуск КОМПАС v25 шёл 13,7 с,
         # kompas_connect ответил running, исход забрали kompas_operation_status, а kompas_health дважды
         # назвал application=null с причиной «этот Хост не подключался» - причина ЛОЖНА.
         # Строка требует три вещи: health, спрошенный ДО опроса статуса, называет ТОТ ЖЕ объект (ответ
@@ -58605,17 +58473,12 @@ def ops_checks(host, config, workdir, rep):
 
         # ── OPS.09.reconcile: a DEFINITE outcome on a live document ─────────────────────
         # WHAT THIS PROVES. A mutation addressed by REFERENCE (sketch_ref, no document_id) gets its
-        # document into the journal BEFORE the command leaves, so reconciliation answers `applied` -
-        # the revision grew and no other record of that document started in the same window - instead
-        # of "undetermined". The previous edition of this row measured the opposite state of affairs
-        # ("a reference cannot be reconciled", debt line 84); `undetermined` and NAMED are no longer
-        # acceptable expectations here.
-        # HOW outcome_unknown IS PRODUCED ON A LIVE DOCUMENT. The TERMINAL journal write cannot land
-        # while the journal file is read-only, and the command is already applied: the record keeps
-        # needs_reconciliation although the model moved. The long sketch edit is the window - the
-        # `running` answer proves the INTENT line is durable, so the attribute is set after it and
-        # before the terminal write. The negative control is the same measurement: when the write DOES
-        # land the record comes back `succeeded`, and the row retries instead of claiming the route.
+        # document into the journal BEFORE the command leaves, so reconciliation answers `applied` - the
+        # revision grew and no other record of that document started in the same window - instead of
+        # "undetermined"; `undetermined` and NAMED are no longer acceptable expectations here.
+        # HOW outcome_unknown IS PRODUCED. The TERMINAL journal write cannot land while the journal file
+        # is read-only, and the command is already applied. The long sketch edit is the window: the
+        # `running` answer proves the INTENT line is durable; the negative control lands it and answers `succeeded`.
         bind_journal = None
         try:
             with open(cfg_small, encoding="utf-8-sig") as fh:
@@ -59216,7 +59079,7 @@ def update_checks(host, config, workdir, rep):
                 f"строка в инструкциях={'доступна' in line}")
 
         # --- UN.04: выключатель ---------------------------------------------------------------
-        # Фид намеренно несёт ОТДЕЛЬНУЮ версию (999.0.0): по ней и только по ней видно, писал ли файл
+# Фид намеренно несёт ОТДЕЛЬНУЮ версию: по ней и только по ней видно, писал ли файл
         # итога ЭТОТ Хост. Выключенная проверка не должна была его читать вовсе.
         clear_cache()
         write_feed(release("v999.0.0"))
@@ -59837,7 +59700,7 @@ def sections_checks(client, rep, app_id, workdir):
             f"код={bad_code}")
 
     # ===== SEC-14: сечение сборки при включённом разнесённом виде (сценарий клиента) =====
-    # Сценарий клиентской приёмки поставки 0.10.0: три детали, разнесённый вид, плоскость xz 25 мм,
+# Сценарий клиентской приёмки поставки: три детали, разнесённый вид, плоскость xz 25 мм,
     # mode в том же вызове. Измерено пробой: ядро отдаёт объект сечения, но сечение в модель не входит
     # (счётчик 0, section.Update() = FALSE) при любых прочих факторах, а при выключенном режиме то же
     # создаётся. Поэтому ожидание - НАЗВАННЫЙ отказ ДО записи и неизменённый счётчик, а не успех.
@@ -60638,7 +60501,7 @@ def specification_checks(client, rep, app_id, workdir):
         os.remove(copy_path)
 
     # ===== SPEC-01: документ, открытый инструментом, закрывается по id ИЗ ОТВЕТА =====
-    # ИЗМЕРЕНО клиентской приёмкой 0.14.0: ответ открытия по path называл path/kind/opened_by_tool, но
+# ИЗМЕРЕНО клиентской приёмкой: ответ открытия по path называл path/kind/opened_by_tool, но
     # НЕ document_id, поэтому закрыть открытый инструментом .spw можно было только перебором
     # kompas_list_documents. Здесь проверяются ДВА разных утверждения: поле есть, и ИМ закрывается.
     # Первое без второго пропустило бы поле, которым нельзя адресовать документ.
@@ -62510,7 +62373,7 @@ def specification_checks(client, rep, app_id, workdir):
         else (None, "no_ref", {})
     missing_text = str(((missing_env or {}).get("error") or {}).get("message") or "")
     # Длинная зона отвергается ДО мутации: ИЗМЕРЕНО, что иначе КОМПАС кладёт в ячейку «@100~)» и дописывает
-    # текст в «Примечание» - колонку, которую вызов не называл (дефект клиентской приёмки 0.15.0).
+# текст в «Примечание» - колонку, которую вызов не называл (дефект клиентской приёмки).
     # История: docs/decisions/bom.md#spec-spw-zone-text
     long_zone_rel = spw_row({"rows": spw_read(negatives_write)[0]}, "SPW.801.001")
     long_zone_ref = spw_ref_of(negatives_write, long_zone_rel[0]) if long_zone_rel else None
@@ -64863,7 +64726,7 @@ def e5_checks(client, rep, app_id, workdir):
         close(single_doc)
 
     # ── E5.TAN.client_fillet_face: постановка клиента дословно (наряд CLIENT_FINDINGS_0_13_0) ──
-    # ИЗМЕРЕНО КЛИЕНТОМ на 0.13.0: брусок 60 x 40 x 10, скругление r10 по ОДНОМУ вертикальному ребру,
+# ИЗМЕРЕНО КЛИЕНТОМ: брусок 60 x 40 x 10, скругление r10 по ОДНОМУ вертикальному ребру,
     # названа грань САМОГО скругления (цилиндр, касательный двум плоскостям); сдвиг 2 и 0,5 мм в обе
     # стороны БЕЗ tangent_group - GEOMETRY_FAILED, код КОМПАС 33 «Объекты пересекаются с ошибкой».
     # Прежняя клетка E5.TAN.single_on_tangent мерила ДРУГУЮ постановку: названа ПЛОСКАЯ грань 40x30,
@@ -66812,7 +66675,7 @@ def events_checks(client, rep, app_id, workdir):
     ctx, ctx_err = ev_context(client, doc)
     part_mode = str(ctx.get("external_change_detection") or "").lower()
     # INVARIANT: `reliable` is NOT claimed for any kind. The reason is DELIVERY, not absence: MEASURED in
-    # клиентской приёмке 0.13.0 обе правки - в окне КОМПАС и чужим процессом через COM с RebuildDocument -
+# клиентской приёмке обе правки - в окне КОМПАС и чужим процессом через COM с RebuildDocument -
     # прошли ПУТЁМ СОБЫТИЯ (ревизия +1 без маркера). Событие не приходит на правку без RebuildDocument
     # (таблица docs/decisions/adapter-core.md#document-events), поэтому доставка не гарантирована для всех
     # маршрутов, и документ отвечает `conservative`. Маркер чужого изменения держат строки
@@ -66870,7 +66733,7 @@ def events_checks(client, rep, app_id, workdir):
     # ── EV.external.marker: маркер, который читает клиент, а не только ревизия ────────────────────
     # ДО ПРАВКИ СТРОКА ПАДАЕТ: событие поднимало ревизию через BumpRevision, тот снимал новый
     # отпечаток и считал изменение СВОИМ, поэтому unverified_aspects оставался пустым при живом
-    # изменении (клиентская приёмка 0.13.0, part2 F2). После правки событийный путь публикует маркер
+# изменении (клиентская приёмка, part2 F2). После правки событийный путь публикует маркер
     # один раз - в первом чтении контекста. История: docs/decisions/adapter-core.md#external-change-marker
     def marker_notes(ctx):
         return [line for line in ((ctx or {}).get("unverified_aspects") or [])
@@ -68896,7 +68759,7 @@ def assembly_nested_checks(client, rep, app_id, workdir):
             f"код={code} сообщение={emsg(env)} было={nested10.get('source_path')} "
             f"стало={nested11.get('source_path')}")
     # ── ASM.11.fixed_component: зафиксированный компонент отвергается ДО записи, с причиной ──
-    # Находка 3 части 2 приёмки 0.14.0: с fixed=true тот же вызов отвечал VERIFICATION_FAILED с
+# Находка 3 части 2 приёмки: с fixed=true тот же вызов отвечал VERIFICATION_FAILED с
     # partial_effects и БЕЗ причины. DOC: kspart_fixedcomponent.html - «Если компонент зафиксирован, то
     # нельзя изменить его местоположение»; ipart7_fixed.html - IPart7.Fixed у вложенного. Строка требует
     # названной причины (details.cause=component_fixed) и отсутствия записи, а не «не совпало».
@@ -69001,7 +68864,7 @@ EXTRA_GROUP_CHECKS = {
     # Group CP runs its own Hosts: the copy directory comes from the configuration at process start, so
     # it needs the executable path and the configuration rather than the shared session's app_id.
     "checkpoint_paths": lambda c, r, a, w, v, p: checkpoint_paths_checks(c.host_exe, c.config, w, r),
-    # Группа DG собирает пакет из журнала и лога своего сеанса: свежий сеанс ей нужен, чтобы канарейка стояла в живом документе.
+    # Группа DG собирает пакет из журнала и лога своего сеанса: свежий сеанс нужен для канарейки.
     "diag": lambda c, r, a, w, v, p: diag_checks(c, r, a, w, p),
 }
 

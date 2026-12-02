@@ -27,7 +27,7 @@ INSTALLED_STATE = "installed.json"
 
 # DOC: `@deepseek-ai/dsh-mcp-client` README, "Minimal configuration": a dsh profile patch layer holds
 # one entry per server as `- id:` / `name: '@deepseek-ai/dsh-mcp-client'` / `config: {...}`. The
-# acceptance client is `dsh web` (decision 06.11.2026), and its patch layer is the record to read.
+# acceptance client is `dsh web` (decision), and its patch layer is the record to read.
 MCP_CLIENT_PLUGIN = "@deepseek-ai/dsh-mcp-client"
 _DSH_WEB_PROFILE = os.path.join(".dsh", "profiles", "web", "cordis.patch.yml")
 

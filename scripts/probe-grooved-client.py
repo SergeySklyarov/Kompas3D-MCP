@@ -48,7 +48,7 @@ RESULT_MODEL = os.path.join(HANDOFF, "result", "inductor_core_grooved.m3d")
 CLIENT_STL = os.path.join(HANDOFF, "diagnostics", "native-mcp-stl", "inductor_core_grooved.stl")
 CLIENT_FINE_STL = os.path.join(HANDOFF, "diagnostics", "native-mcp-stl", "inductor_core_grooved_fine.stl")
 
-# Четыре дуги профиля A из журнала заказчика (вызов `823bfe41-f73d-49c5-a7d1-583188c6b689`).
+# Четыре дуги профиля A из журнала заказчика (вызов COM-метода заказчика).
 PROFILE_A = [
     {"kind": "arc", "center_mm": [8.0, 0.0], "radius_mm": 3.5,
      "start_deg": -75.52248781407008, "sweep_deg": 151.04497562814015},

@@ -63,7 +63,7 @@ OWN_ASSEMBLIES = [
 ]
 
 # INVARIANT (release scope): the profile list and EVERY number in it come from the release profiles
-# themselves, measured by acceptance-levels.py - never from a literal that can go stale. The 0.6.0
+# themselves, measured by acceptance-levels.py - never from a literal that can go stale. The
 # release stopped because a hand-kept list missed one profile; here a profile present in
 # coverage/solid-v24/release-profiles/ cannot be omitted, and its ratio is measured, not claimed.
 # Only the wording below is editorial: a release title cannot be measured. A profile without wording
@@ -522,7 +522,7 @@ def self_test():
         (notes_problems("n.md", "# KompasMCP 0.4.1 - другое\n", "KompasMCP 0.4.1 - уклоны") != [],
          "заметки под другим заголовком отвергнуты"),
         (notes_problems("n.md", None, "KompasMCP 0.4.1 - уклоны") != [], "нет заметок - отказ"),
-        # The 0.10.0 delivery publishes 14 tools for 105 operations: the two numbers must be told apart.
+# The delivery publishes 14 tools for 105 operations: the two numbers must be told apart.
         (manifest_counts({"package": {"tools_count": 14}}, ["op%d" % i for i in range(105)])
          == {"tools_count": 14, "operations_count": 105}, "числа манифеста из своих источников"),
         (manifest_counts({"package": {}}, ["op"])["tools_count"] is None, "нет числа инструментов - отказ"),

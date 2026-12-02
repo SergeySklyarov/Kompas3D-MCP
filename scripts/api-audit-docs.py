@@ -101,7 +101,7 @@ HIER_META = re.compile(r"Иерархия:\s*([A-Za-z_][A-Za-z0-9_]*(?:\s+[A-Za-
 # entry (the interface links to other interfaces as «Интерфейс IX», with no separator).
 ENTRY = re.compile(r"\s+[-–—]\s+")
 
-# Customer exception of 11.10.2026: `ksCBisector` is supported on a MEASURED role assignment (the
+# Customer exception of: `ksCBisector` is supported on a MEASURED role assignment (the
 # object is the bisector itself, the partner and the direction are named separately), and that
 # measurement - not a help page - is its basis. It is named here as an EXCEPTION with a reference to
 # the record, never as "documented".
@@ -192,7 +192,7 @@ USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHT
               "Chrome/124.0 Safari/537.36")
 # Network failures (a dropped connection, a timeout): the server is there, the request did not arrive.
 RETRY_DELAYS = (3.0, 8.0)
-# THE PAUSE BETWEEN REQUESTS - MEASURED, not chosen. Measured 13.10.2026 against
+# THE PAUSE BETWEEN REQUESTS - MEASURED, not chosen. Measured against
 # `https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/`: a burst of 1500 requests with NO pause (2.3
 # requests/s) was served - 1467 answered 200, 33 dropped the connection and the next request
 # answered 200 again - and 20 distinct pages at 0.5 s spacing answered 20/20. 1.0 s therefore sits
@@ -200,7 +200,7 @@ RETRY_DELAYS = (3.0, 8.0)
 POLITE_DELAY_S = 1.0
 # REFUSALS THAT MEAN "SLOW DOWN", and the backoff for them. `429` is the standard status and `445` is
 # this server's own; both are transient, so neither may be written down as "the member is
-# undocumented". MEASURED 13.10.2026: the `445` could NOT be reproduced - 1500 rapid requests drew
+# undocumented". MEASURED: the `445` could NOT be reproduced - 1500 rapid requests drew
 # only dropped connections, which recovered on the very next request - while the earlier ~2000-request
 # burst (recorded in `docs/decisions/api-audit.md`) made the server answer `445` to every page "for
 # several minutes". The first wait is therefore the shortest value that record admits (one minute),

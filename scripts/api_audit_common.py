@@ -24,7 +24,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The audited build is the Release build of the clean commit: the work order audits BEFORE the 0.8.0
+# The audited build is the Release build of the clean commit: the work order audits BEFORE the
 # delivery exists, so there is no published package to measure yet.
 RELEASE_DIR = os.path.join(ROOT, "src", "KompasMcp.Host", "bin", "x64", "Release", "net10.0-windows")
 RELEASE_HOST = os.path.join(RELEASE_DIR, "KompasMcp.Host.exe")

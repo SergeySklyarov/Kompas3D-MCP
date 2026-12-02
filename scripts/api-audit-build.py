@@ -29,7 +29,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kompas_install  # noqa: E402
 from api_audit_common import (CATALOG, MATRIX, PROFILES_DIR, ROOT, SCHEMAS_DIR, build_identity,  # noqa: E402
-                              file_sha256, git_output, load_json, output_text,
+                              build_kind, file_sha256, git_output, load_json, output_text,
                               route_tool_names, save_json, stamp)
 
 JSON_OUT = os.path.join(ROOT, "docs", "API_COMPLIANCE.json")
@@ -359,7 +359,37 @@ def repo_relative(path):
         return path.replace("\\", "/")
 
 
-def build(evidence_dir):
+def measured_delivery(wire, host=None, worker=None):
+    """`build_identity` of the build the wire was read from; a different Host.dll is a refusal.
+
+    INVARIANT: the `delivery` block names the build that was actually driven. MEASURED: the builder
+    took the dll hash from the wire but every path and the build itself from its own defaults, so a
+    delivery on the wire was published as a tree build with a literal version (debt row 111).
+    History: docs/decisions/api-audit.md#delivery-identity
+    """
+    identity = build_identity(host=host, worker=worker)
+    on_wire = (wire.get("build") or {}).get("host_dll_sha256")
+    if not on_wire or on_wire != identity["host_dll_sha256"]:
+        raise SystemExit("KompasMcp.Host.dll не та сборка, что предъявлялась проводу: "
+                         f"провод {on_wire}, диск {identity['host_dll_sha256']}. "
+                         "Назовите тот же --host, на котором снимался провод.")
+    return identity
+
+
+def delivery_block(build_id, wire, claims):
+    """The published `meta.delivery`: the measured identity plus the run's counts, nothing re-typed.
+
+    INVARIANT: the block names the build `build_identity` measured. A field written here again is a
+    second source for the same fact, and debt row 111 was exactly such a literal.
+    History: docs/decisions/api-audit.md#delivery-identity
+    """
+    return {**build_id,
+            "tools_count": (wire.get("counts") or {}).get("tools_on_wire"),
+            "rows_complete_run": claims.get("acceptance_rows"),
+            "failed": None}
+
+
+def build(evidence_dir, host=None, worker=None):
     evidence = load_evidence(evidence_dir)
     matrix = load_json(MATRIX)
     catalog = load_json(CATALOG)
@@ -370,9 +400,7 @@ def build(evidence_dir):
     docs_by_route = {item["route"]: item["status"] for item in docs.get("routes") or []}
     docs_record = {item["route"]: item for item in docs.get("routes") or []}
 
-    build_id = build_identity()
-    build_id["host_dll_sha256"] = (wire.get("build") or {}).get("host_dll_sha256") \
-        or build_id["host_dll_sha256"]
+    build_id = measured_delivery(wire, host=host, worker=worker)
     for key in ("dir", "host_path", "worker_path"):
         build_id[key] = repo_relative(build_id.get(key))
     document = {
@@ -418,11 +446,7 @@ def build(evidence_dir):
                                          if (item.get("reason") or "").startswith("HTTP ")]),
                           "not_verified": (docs.get("statuses") or {}).get("не проверено", 0)},
             },
-            "delivery": {**build_id, "tools_count": (wire.get("counts") or {}).get("tools_on_wire"),
-                         "rows_complete_run": claims.get("acceptance_rows"),
-                         "failed": None,
-                         "identity_source": "сборка Release чистого коммита (поставка 0.8.0 ещё не "
-                                            "выпущена)"},
+            "delivery": delivery_block(build_id, wire, claims),
             "verdict_vocabulary": VOCABULARY,
             "scope": "Все опубликованные инструменты на проводе, все строки матрицы покрытия, все "
                      "режимы и варианты каталога, все COM-маршруты адаптера с установленным типом "
@@ -512,9 +536,8 @@ def render(document):
         f"- Документация: {meta['documentation_source']['url']}, прочитано по проводу; "
         f"интерфейсов {meta['documentation_source']['pages_read']}, маршрутов "
         f"{meta['documentation_source']['routes_checked']}.",
-        f"- Измеряемая сборка: `{meta['delivery']['kind']}`, коммит "
-        f"`{meta['delivery']['source_commit']}`, дерево "
-        f"{'ГРЯЗНОЕ' if meta['delivery']['source_tree_dirty'] else 'чистое'}; "
+        f"- Измеряемая сборка: `{meta['delivery']['kind']}`; "
+        f"{meta['delivery']['identity_source']}; путь `{meta['delivery']['dir']}`; "
         f"`KompasMcp.Host.dll` sha256 `{meta['delivery']['host_dll_sha256']}`.",
         "",
         "## 2. Сверка полноты",
@@ -679,6 +702,58 @@ def self_test():
         os.utime(measured, (3_000_000, 3_000_000))
         fresh = freshness(measured, [source])
         check("омоложенное измерение пропущено", fresh["fresh"] is True, str(fresh))
+    # The delivery block names the build presented to the wire: both branches, and the refusal when the
+    # dll on disk is not the one the wire measured. `tree_dir` is a parameter, so both branches are
+    # exercised without a real Release build on the machine.
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = os.path.join(tmp, "tree")
+        delivery = os.path.join(tmp, "delivery")
+        os.makedirs(tree)
+        os.makedirs(delivery)
+        commit = "a" * 40
+        for folder in (tree, delivery):
+            for name in ("KompasMcp.Host.exe", "KompasMcp.Host.dll",
+                         "KompasMcp.Worker.exe", "KompasMcp.Worker.dll"):
+                with open(os.path.join(folder, name), "wb") as handle:
+                    handle.write(("x0.16.0+" + commit + "x").encode("utf-8"))
+        host = os.path.join(delivery, "KompasMcp.Host.exe")
+        check("каталог дерева назван сборкой дерева", build_kind(tree, tree) == "release_build")
+        check("каталог вне дерева назван поставкой", build_kind(delivery, tree) == "delivery")
+        seen = build_identity(host=host)
+        check("поставка берёт версию и коммит из штампа",
+              (seen["kind"], seen["version"], seen["source_commit"])
+              == ("delivery", "0.16.0", "aaaaaaa"), str(seen))
+        check("работник поставки взят рядом с Хостом",
+              os.path.dirname(seen["worker_path"]) == delivery, seen["worker_path"])
+        again = measured_delivery({"build": {"host_dll_sha256": seen["host_dll_sha256"]}}, host=host)
+        check("сборка с провода и с диска одна",
+              again["host_dll_sha256"] == seen["host_dll_sha256"])
+        block = delivery_block(seen, {"counts": {"tools_on_wire": 14}}, {"acceptance_rows": 2383})
+        check("блок delivery повторяет измеренное имя сборки, а не своё",
+              block["identity_source"] == seen["identity_source"]
+              and block["tools_count"] == 14 and block["rows_complete_run"] == 2383, str(block))
+        try:
+            measured_delivery({"build": {"host_dll_sha256": "0" * 64}}, host=host)
+            check("другой хеш Host.dll - отказ, а не подмена", False)
+        except SystemExit:
+            check("другой хеш Host.dll - отказ, а не подмена", True)
+        try:
+            measured_delivery({}, host=host)
+            check("без хеша провода - отказ, а не догадка", False)
+        except SystemExit:
+            check("без хеша провода - отказ, а не догадка", True)
+        tree_seen = build_identity(host=os.path.join(tree, "KompasMcp.Host.exe"), tree_dir=tree)
+        check("сборка дерева называет коммит и чистоту",
+              tree_seen["kind"] == "release_build"
+              and tree_seen["identity_source"].startswith("сборка дерева, коммит ")
+              and "version" not in tree_seen, str(tree_seen))
+        with open(os.path.join(delivery, "KompasMcp.Host.dll"), "ab") as handle:
+            handle.write(("1.2.3+" + "b" * 40).encode("utf-8"))
+        try:
+            build_identity(host=host)
+            check("два разных штампа - отказ, а не выбор", False)
+        except SystemExit:
+            check("два разных штампа - отказ, а не выбор", True)
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" - {failures}" if failures else ""))
     return 1 if failures else 0
@@ -691,6 +766,9 @@ def _leftover(text):
 def main():
     parser = argparse.ArgumentParser(description="Сборка docs/API_COMPLIANCE.json и рендер .md.")
     parser.add_argument("--evidence", default=None, help="каталог измерений этого аудита")
+    parser.add_argument("--host", default=None, help="KompasMcp.Host.exe той сборки, что снималась "
+                                                     "проводом")
+    parser.add_argument("--worker", default=None, help="KompasMcp.Worker.exe той же сборки")
     parser.add_argument("--json", default=JSON_OUT, help="куда писать машинный аудит")
     parser.add_argument("--md", default=MD_OUT, help="куда писать человекочитаемый аудит")
     parser.add_argument("--self-test", action="store_true", help="проверить прибор, ничего не измеряя")
@@ -701,7 +779,7 @@ def main():
 
     from api_audit_common import evidence_dir
     directory = args.evidence or evidence_dir()
-    document = build(directory)
+    document = build(directory, host=args.host, worker=args.worker)
     text = render(document)
     assert_no_placeholders(json.dumps(document, ensure_ascii=False))
     assert_no_placeholders(text)

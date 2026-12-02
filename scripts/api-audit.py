@@ -136,7 +136,7 @@ def main():
                               "--out", os.path.join(evidence, "docs.json")])
     run("api-audit-claims.py", ["--report", report,
                                 "--out", os.path.join(evidence, "claims.json")])
-    run("api-audit-build.py", ["--evidence", evidence])
+    run("api-audit-build.py", ["--evidence", evidence] + host_args)
     print(f"\nАудит собран. Доказательства: {evidence}")
     print("Результат: docs/API_COMPLIANCE.json и docs/API_COMPLIANCE.md")
     return 0

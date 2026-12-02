@@ -126,25 +126,84 @@ def stamp():
             + f", часы машины {machine_zone()}")
 
 
-def build_identity(host=None, worker=None):
-    """What was measured: files and hashes of the audited build, plus the source tree state."""
+# The SDK writes "<Version>+<commit>" into AssemblyInformationalVersion: UTF-8 in metadata and UTF-16
+# in the Win32 version resource. Either copy names the build; `package-release.py` reads the same form.
+STAMP_RE = re.compile(r"(\d+\.\d+\.\d+)\+([0-9a-f]{40})")
+
+
+def build_stamps(path):
+    """Every `(version, commit)` stamp found in one assembly; empty when the file is unreadable."""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        return set()
+    return (set(STAMP_RE.findall(data.decode("latin-1")))
+            | set(STAMP_RE.findall(data.decode("utf-16-le", "ignore"))))
+
+
+def worker_beside(host):
+    """The Worker the Host runs: the copy beside it, else the tree Release build.
+
+    The Host resolves `KompasMcp.Worker.exe` next to itself first (`WorkerSupervisor`), so a delivery
+    runs the Worker inside the delivery; naming the tree Worker there would describe another build.
+    """
+    candidate = os.path.join(os.path.dirname(host), "KompasMcp.Worker.exe")
+    return candidate if os.path.isfile(candidate) else RELEASE_WORKER
+
+
+def build_kind(directory, tree_dir=RELEASE_DIR):
+    """`delivery` or `release_build`: only the tree's own Release directory is the tree build.
+
+    ASSUMPTION: a build outside that directory is named a delivery, and its stamp - not this tree's
+    HEAD - names its version and commit. The alternative, reading HEAD for any path, is what made the
+    block certify a delivery it had never touched (debt row 111).
+    History: docs/decisions/api-audit.md#delivery-identity
+    """
+    same = (os.path.normcase(os.path.abspath(directory))
+            == os.path.normcase(os.path.abspath(tree_dir)))
+    return "release_build" if same else "delivery"
+
+
+def build_identity(host=None, worker=None, tree_dir=RELEASE_DIR):
+    """What was measured: files and hashes of the audited build, plus the build's own name.
+
+    INVARIANT: every field is read from the build presented to the wire. `tree_dir` is a parameter so
+    the self-test can exercise both branches without a real Release build on the machine.
+
+    History: docs/decisions/api-audit.md#delivery-identity
+    """
     host = os.path.abspath(host or RELEASE_HOST)
-    worker = os.path.abspath(worker or RELEASE_WORKER)
-    return {
-        "kind": "release_build",
-        "dir": os.path.dirname(host),
+    worker = os.path.abspath(worker or worker_beside(host))
+    host_dir = os.path.dirname(host)
+    worker_dir = os.path.dirname(worker)
+    identity = {
+        "kind": build_kind(host_dir, tree_dir),
+        "dir": host_dir,
         "host_path": host,
         "host_sha256": file_sha256(host),
-        "host_dll_sha256": file_sha256(os.path.join(os.path.dirname(host), "KompasMcp.Host.dll")),
+        "host_dll_sha256": file_sha256(os.path.join(host_dir, "KompasMcp.Host.dll")),
         "worker_path": worker,
         "worker_sha256": file_sha256(worker),
-        "worker_dll_sha256": file_sha256(os.path.join(os.path.dirname(worker),
-                                                      "KompasMcp.Worker.dll")),
-        "adapter_sha256": file_sha256(os.path.join(os.path.dirname(worker),
-                                                   "KompasMcp.Api5Adapter.dll")),
-        "source_commit": source_commit(),
-        "source_tree_dirty": tree_dirty(),
+        "worker_dll_sha256": file_sha256(os.path.join(worker_dir, "KompasMcp.Worker.dll")),
+        "adapter_sha256": file_sha256(os.path.join(worker_dir, "KompasMcp.Api5Adapter.dll")),
     }
+    if identity["kind"] == "release_build":
+        commit = source_commit()
+        identity["source_commit"] = commit
+        identity["source_tree_dirty"] = tree_dirty()
+        identity["identity_source"] = ("сборка дерева, коммит " + commit + ", дерево "
+                                       + ("грязное" if identity["source_tree_dirty"] else "чистое"))
+    else:
+        stamps = build_stamps(os.path.join(host_dir, "KompasMcp.Host.dll"))
+        if len(stamps) != 1:
+            raise SystemExit(f"{host_dir}: штамп сборки «версия+коммит» не найден однозначно: "
+                             f"{sorted(stamps)}")
+        version, commit = next(iter(stamps))
+        identity["version"] = version
+        identity["source_commit"] = commit[:7]
+        identity["identity_source"] = f"поставка {version}, коммит {commit[:7]} из штампа сборки"
+    return identity
 
 
 def evidence_dir(name=None):

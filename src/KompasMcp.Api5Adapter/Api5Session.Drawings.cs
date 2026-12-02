@@ -1244,7 +1244,8 @@ public sealed partial class Api5Session
                 readBack.Count.ToString(CultureInfo.InvariantCulture)),
         };
         var unverified = new List<string>();
-        if (matched != readBack.Count)
+        var outcome = TitleBlockCells.Classify(readBack.Count, matched, moved.Count);
+        if (outcome != TitleBlockWriteOutcome.Written)
         {
             // MEASURED: the write round-trips on a drawing created through the API7 route (IDocuments.Add)
             // and does NOT on one created through API5 ksCreateDocument — a property of the ROUTE, cause
@@ -1252,12 +1253,16 @@ public sealed partial class Api5Session
             // INVARIANT: "the literal did not land anywhere" is answered WITHOUT a revision bump and
             // WITHOUT a dirty flag — the document is exactly what it was.
             // History: docs/decisions/drawings.md#stamp-cells, #stamp-linked-cell
+            var mismatchedIds = readBack
+                .Where(row => !row.Matched)
+                .Select(row => row.CellId)
+                .ToList();
             var mismatched = readBack
                 .Where(row => !row.Matched)
                 .Select(row => $"ячейка {row.CellId}: записано «{row.Requested}», прочитано "
                                + $"«{row.ReadBack ?? "не прочитано"}»")
                 .ToList();
-            if (moved.Count == 0 && matched == 0)
+            if (outcome == TitleBlockWriteOutcome.NoneAccepted)
             {
                 throw new KompasContractException(
                     ErrorCodes.VerificationFailed,
@@ -1276,6 +1281,49 @@ public sealed partial class Api5Session
                         ["document_id"] = document.Id,
                         ["cells_requested"] = readBack.Count,
                         ["cells_matched"] = 0,
+                        ["cells_moved"] = Array.Empty<string>(),
+                        ["mismatched"] = mismatched,
+                        ["read_before"] = before.ToDictionary(pair => pair.Key, pair => pair.Value),
+                        ["revision_after"] = document.Revision,
+                        ["document_changed"] = false,
+                        ["kompas_document_changed_before"] = kompasBefore,
+                        ["kompas_document_changed_after"] = kompasAfter,
+                    });
+            }
+
+            if (outcome == TitleBlockWriteOutcome.UnchangedMixed)
+            {
+                // INVARIANT: a cell that already read the requested value did not change, so a call with
+                // such cells and cells the document refuses moved NOTHING: no partial effect, no revision.
+                var alreadyMatched = readBack
+                    .Where(row => row.Matched)
+                    .Select(row => row.CellId)
+                    .ToList();
+                // INVARIANT: "the document is unchanged" may only be said when the kernel flag did not
+                // move either; a flag that Update() raised is named, never covered by the cell readings.
+                var changeStatement = kompasBefore == false && kompasAfter == true
+                    ? "ядро при этом пометило документ изменённым (IKompasDocument.Changed: false → true), "
+                      + "хотя ни одна ячейка не изменилась: признак назван, ревизия Хоста не двигается"
+                    : "ДОКУМЕНТ НЕ ИЗМЕНЁН: ревизия "
+                      + document.Revision.ToString(CultureInfo.InvariantCulture)
+                      + ", признак изменения как до вызова";
+                throw new KompasContractException(
+                    ErrorCodes.VerificationFailed,
+                    "Ни одна ячейка не изменилась: ячейка(и) " + string.Join(", ", alreadyMatched)
+                    + " уже имела(и) запрошенное значение, а ячейка(и) "
+                    + string.Join(", ", mismatchedIds)
+                    + " его не приняла(и): " + string.Join("; ", mismatched)
+                    + ". " + changeStatement + ". Выход: задавать значение в МОДЕЛИ "
+                    + "(kompas_create_document name/marking, kompas_set_variable_value) либо заполнять "
+                    + "ячейки, которые документ принимает (проверьте раскладку kompas_get_title_block).",
+                    RetryPolicy.Never,
+                    partialEffects: false,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["document_id"] = document.Id,
+                        ["cells_requested"] = readBack.Count,
+                        ["cells_matched"] = matched,
+                        ["cells_already_matched"] = alreadyMatched,
                         ["cells_moved"] = Array.Empty<string>(),
                         ["mismatched"] = mismatched,
                         ["read_before"] = before.ToDictionary(pair => pair.Key, pair => pair.Value),

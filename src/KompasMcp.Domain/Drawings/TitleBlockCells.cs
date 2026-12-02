@@ -3,6 +3,26 @@ namespace KompasMcp.Domain.Drawings;
 /// <summary>One title-block cell whose value the document changed on its own.</summary>
 public sealed record TitleBlockCellChange(int CellId, string? Before, string? After);
 
+/// <summary>What a title-block write did, from the cells read back after <c>Update()</c>.</summary>
+/// <remarks>INVARIANT: the two refusals where NOTHING moved differ in what the answer may claim: when
+/// no requested value was accepted the cells are dictated by the document, and when some already held
+/// it the document was simply not changed. Neither is a partial effect, and neither may raise the
+/// revision. History: docs/decisions/drawings.md#stamp-mixed-cells</remarks>
+public enum TitleBlockWriteOutcome
+{
+    /// <summary>Every requested cell reads back the requested value.</summary>
+    Written,
+
+    /// <summary>No cell moved and no cell already held the requested value.</summary>
+    NoneAccepted,
+
+    /// <summary>No cell moved, but some cells already held the requested value.</summary>
+    UnchangedMixed,
+
+    /// <summary>At least one cell moved while another did not.</summary>
+    Partial,
+}
+
 /// <summary>Which title-block cells an operation refilled, and which cell ids follow a MODEL property.</summary>
 /// <remarks>DOC: <c>istamp_text.html</c> — <c>IStamp.Text(Id)</c> is a read-only property returning the
 /// cell's <c>IText</c>, so reading a cell changes nothing; <c>istamp_getnextcolumnid.html</c> —
@@ -20,6 +40,27 @@ public static class TitleBlockCells
         2 => "ksPart.marking",
         _ => null,
     };
+
+    /// <summary>The write outcome from the read-back: requested cells, cells reading the requested value,
+    /// cells whose value moved. INVARIANT: "nothing moved" is decided by the READINGS, so a refusal at
+    /// that point says the document was not changed and must not raise the revision. TEST:
+    /// <c>TitleBlockCellsTests.Classify_*</c>. History: docs/decisions/drawings.md#stamp-mixed-cells</summary>
+    public static TitleBlockWriteOutcome Classify(int requested, int matched, int moved)
+    {
+        if (matched == requested)
+        {
+            return TitleBlockWriteOutcome.Written;
+        }
+
+        if (moved > 0)
+        {
+            return TitleBlockWriteOutcome.Partial;
+        }
+
+        return matched == 0
+            ? TitleBlockWriteOutcome.NoneAccepted
+            : TitleBlockWriteOutcome.UnchangedMixed;
+    }
 
     /// <summary>Cells whose value differs between two reads, ordered by id; a cell present in one read
     /// only is a change too (an empty value is an empty string, not "absent").</summary>

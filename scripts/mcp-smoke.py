@@ -12661,6 +12661,53 @@ def drawing_checks(client, rep, app_id, workdir):
             f"после_переоткрытия={_name_after!r} литерал_сохранён={_name_kept_literal} "
             f"имя_модели={SOURCE_PART_NAME!r} прочитано_имя_модели={_name_follows_model} error={code}")
 
+    # СМЕСЬ ЯЧЕЕК (долг 113): ОДИН вызов просит повтор уже стоящего значения и литерал в ячейку,
+    # которую документ не принимает. ИЗМЕРЕНО на переоткрытом чертеже: ячейка 7 (поле листа) литерал
+    # не принимает и читается прежним значением, ячейка 32 читается форматом «A4», который задаёт
+    # документ (на СВЕЖЕМ документе обе принимали литерал). Ни одна ячейка не сдвигается, поэтому
+    # ответ обязан сказать «документ не изменён»: partial_effects=false, ревизия та же, а текст
+    # называет ОБЕ группы — ячейки, которые уже имели значение, и которые его не приняли.
+    # History: docs/decisions/drawings.md#stamp-mixed-cells
+    MIX_REFUSED_TEXT = "KompasMCP-mixed"
+    mix_cells = ["7", "32"]
+    env_mix_pre, _c_mix_pre = call("kompas_get_title_block",
+                                   {"document_id": drw04, "cell_ids": mix_cells})
+    mix_before = {c.get("cell_id"): (c.get("read_back") or "")
+                  for c in (result(env_mix_pre).get("cells") or [])}
+    mix_rev = current_rev(drw04)
+    env_mix, code_mix = call("kompas_set_title_block", {
+        "document_id": drw04, "expected_revision": mix_rev,
+        "cells": {"7": MIX_REFUSED_TEXT, "32": mix_before.get("32") or "A4"}})
+    mix_rev_after = current_rev(drw04)
+    mix_err = (env_mix or {}).get("error") or {}
+    mix_details = detail_of(env_mix) or {}
+    mix_message = mix_err.get("message") or ""
+    env_mix_post, _c_mix_post = call("kompas_get_title_block",
+                                     {"document_id": drw04, "cell_ids": mix_cells})
+    mix_after = {c.get("cell_id"): (c.get("read_back") or "")
+                 for c in (result(env_mix_post).get("cells") or [])}
+    mix_named_already = "уже имела" in mix_message
+    mix_named_refused = "не приняла" in mix_message
+    rep.add("DRW-04.title_block.mixed_cells",
+            "СМЕСЬ ячеек: повтор уже стоящего значения вместе с литералом в непринимающую ячейку "
+            "называет ОТКАЗ VERIFICATION_FAILED с partial_effects=false и document_changed=false, "
+            "ревизия не двигается, а текст называет и ячейки, которые уже имели значение, и "
+            "ячейки, которые его не приняли",
+            "PASS" if (code_mix == "VERIFICATION_FAILED"
+                       and mix_err.get("partial_effects") is False
+                       and mix_details.get("document_changed") is False
+                       and mix_rev_after == mix_rev
+                       and mix_after == mix_before
+                       and mix_named_already and mix_named_refused) else "FAIL",
+            f"error={code_mix} partial_effects={mix_err.get('partial_effects')!r} "
+            f"details.document_changed={mix_details.get('document_changed')!r} "
+            f"ревизия {mix_rev}->{mix_rev_after} просили={{'7': {MIX_REFUSED_TEXT!r}, "
+            f"'32': {mix_before.get('32')!r}}} было={mix_before} стало={mix_after} "
+            f"названы_уже_имели={mix_named_already} названы_не_приняли={mix_named_refused} "
+            f"details.mismatched={mix_details.get('mismatched')} "
+            f"details.cells_already_matched={mix_details.get('cells_already_matched')} "
+            f"message={mix_message[:200]!r}")
+
     drw06_path = os.path.join(work, "drw-01-demand.cdw")
     env, code = call("kompas_save_document", {"document_id": drw04,
                                               "expected_revision": current_rev(drw04),

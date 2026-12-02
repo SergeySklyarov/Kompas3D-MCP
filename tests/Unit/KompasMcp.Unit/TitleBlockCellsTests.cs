@@ -68,4 +68,34 @@ public class TitleBlockCellsTests
         Assert.Null(TitleBlockCells.ModelPropertyOf(0));
         Assert.Null(TitleBlockCells.ModelPropertyOf(6));
     }
+
+    /// <summary>Every requested cell read back the requested value: the write is done, no refusal.</summary>
+    [Fact]
+    public void Classify_EveryCellWrittenIsASuccess()
+    {
+        Assert.Equal(TitleBlockWriteOutcome.Written, TitleBlockCells.Classify(2, 2, 0));
+    }
+
+    /// <summary>Nothing moved and nothing already held the value: the document dictates every cell.</summary>
+    [Fact]
+    public void Classify_NoCellAcceptedIsNotAPartialEffect()
+    {
+        Assert.Equal(TitleBlockWriteOutcome.NoneAccepted, TitleBlockCells.Classify(1, 0, 0));
+    }
+
+    /// <summary>The defect of debt row 113: a repeat of a value already in place plus a refused cell
+    /// moved nothing, so the answer must not claim a partial effect and must not raise the revision.</summary>
+    [Fact]
+    public void Classify_MixedCellsThatDidNotMoveAreNotAPartialEffect()
+    {
+        Assert.Equal(TitleBlockWriteOutcome.UnchangedMixed, TitleBlockCells.Classify(2, 1, 0));
+    }
+
+    /// <summary>One cell moved while another did not: a real partial effect, the revision follows.</summary>
+    [Fact]
+    public void Classify_OneMovedCellIsAPartialEffect()
+    {
+        Assert.Equal(TitleBlockWriteOutcome.Partial, TitleBlockCells.Classify(2, 1, 1));
+        Assert.Equal(TitleBlockWriteOutcome.Partial, TitleBlockCells.Classify(3, 0, 2));
+    }
 }

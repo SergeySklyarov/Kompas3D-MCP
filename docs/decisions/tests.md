@@ -1448,3 +1448,348 @@ docstring `dsh_patch_entries`. Самопроверки обоих прибор�
 **Что им не проверяется.** Сами чтения (тела, грани, ревизия, ординал измерителя) требуют КОМПАС и
 проверяются пробой `scripts/probes/gap-assembly-component` и строкой приёмки; снимок в ответе клиента
 не наблюдался ни разу, потому что сбой на снимке A5 не воспроизводится.
+
+## <a id="probe-comments-0-17"></a>Правила комментариев приборов и снятые из них факты (наряд `DEBT_GUARD_PY_0_17`, 03.12.2026)
+
+Страж `scripts/long-comment-blocks.py` распространён на `.py` (решение и доводы -
+`docs/decisions/releases.md#guard-py-comments`). При этом сжаты длинные блоки и сняты из
+комментариев `scripts/` факты прогонов: даты, номера версий и сборок, хеши прогонов, имена
+сторонних клиентов. Сами правила и измеренные зависимости остались в сокращённом тексте;
+прежние редакции строк - в коммите `3e93b47` (родитель наряда). Что именно снято:
+
+### Длинные блоки, сжатые до правила
+
+| место | было строк | стало |
+|---|---|---|
+| `scripts/make-delivery-passport.py:925` | 12 | 8 |
+| `scripts/make-delivery-passport.py:945` | 9 | 8 |
+| `scripts/mcp-smoke.py:846` | 13 | 8 |
+| `scripts/mcp-smoke.py:860` | 16 | 8 |
+| `scripts/mcp-smoke.py:1599` | 10 | 8 |
+| `scripts/mcp-smoke.py:3474` | 9 | 8 |
+| `scripts/mcp-smoke.py:5770` | 11 | 8 |
+| `scripts/mcp-smoke.py:6014` | 10 | 8 |
+| `scripts/mcp-smoke.py:7212` | 10 | 8 |
+| `scripts/mcp-smoke.py:8433` | 10 | 8 |
+| `scripts/mcp-smoke.py:11877` | 12 | 8 |
+| `scripts/mcp-smoke.py:12382` | 13 | 8 |
+| `scripts/mcp-smoke.py:12507` | 9 | 8 |
+| `scripts/mcp-smoke.py:17317` | 9 | 8 |
+| `scripts/mcp-smoke.py:21428` | 10 | 8 |
+| `scripts/mcp-smoke.py:22400` | 9 | 8 |
+| `scripts/mcp-smoke.py:27623` | 16 | 8 |
+| `scripts/mcp-smoke.py:27932` | 9 | 8 |
+| `scripts/mcp-smoke.py:28047` | 14 | 8 |
+| `scripts/mcp-smoke.py:29036` | 10 | 8 |
+| `scripts/mcp-smoke.py:29433` | 12 | 8 |
+| `scripts/mcp-smoke.py:30813` | 14 | 8 |
+| `scripts/mcp-smoke.py:32235` | 10 | 8 |
+| `scripts/mcp-smoke.py:36936` | 18 | 8 |
+| `scripts/mcp-smoke.py:42520` | 17 | 8 |
+| `scripts/mcp-smoke.py:42957` | 17 | 8 |
+| `scripts/mcp-smoke.py:45282` | 9 | 8 |
+| `scripts/mcp-smoke.py:47668` | 10 | 8 |
+| `scripts/mcp-smoke.py:47769` | 9 | 8 |
+| `scripts/mcp-smoke.py:49184` | 12 | 8 |
+| `scripts/mcp-smoke.py:50710` | 21 | 8 |
+| `scripts/mcp-smoke.py:53296` | 10 | 8 |
+| `scripts/mcp-smoke.py:53519` | 14 | 8 |
+| `scripts/mcp-smoke.py:53874` | 11 | 8 |
+| `scripts/mcp-smoke.py:58606` | 13 | 8 |
+| `scripts/record-b2-rows.py:666` | 9 | 8 |
+| `scripts/record-b2-rows.py:1357` | 11 | 8 |
+| `scripts/record-b2-rows.py:2497` | 11 | 8 |
+| `scripts/record-b2-rows.py:2725` | 9 | 8 |
+| `scripts/record-b2-rows.py:2978` | 10 | 8 |
+| `scripts/record-b2-rows.py:3116` | 9 | 8 |
+| `scripts/verify-publish-set.py:1112` | 9 | 8 |
+| `scripts/verify-publish-set.py:1347` | 9 | 8 |
+
+### Снятые факты прогонов
+
+| место | что снято |
+|---|---|
+| `scripts/acceptance-levels.py:57` | `0.6.0` |
+| `scripts/acceptance-levels.py:201` | `21.09.2026` |
+| `scripts/acceptance-levels.py:223` | `06.10.2026` |
+| `scripts/acceptance-levels.py:508` | `21.09.2026` |
+| `scripts/acceptance-levels.py:526` | `06.10.2026` |
+| `scripts/acceptance-levels.py:622` | `06.10.2026` |
+| `scripts/api-audit-docs.py:104` | `11.10.2026` |
+| `scripts/api-audit-docs.py:195` | `13.10.2026` |
+| `scripts/api-audit-docs.py:203` | `13.10.2026` |
+| `scripts/api_audit_common.py:27` | `0.8.0` |
+| `scripts/emit-coverage-matrix.py:215` | `06.10.2026` |
+| `scripts/emit-coverage-matrix.py:242` | `17.09.2026` |
+| `scripts/emit-coverage-matrix.py:423` | `0.0.2799` |
+| `scripts/localconfig.py:30` | `06.11.2026` |
+| `scripts/make-delivery-passport.py:60` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:211` | `19.09.2026`, `d6517d8f` |
+| `scripts/make-delivery-passport.py:670` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:672` | `4efcde36` |
+| `scripts/make-delivery-passport.py:734` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:752` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:759` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:763` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:766` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:790` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:833` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:842` | `18.09.2026` |
+| `scripts/make-delivery-passport.py:871` | `19.09.2026` |
+| `scripts/make-delivery-passport.py:875` | `20.09.2026` |
+| `scripts/make-delivery-passport.py:882` | `20.09.2026` |
+| `scripts/make-delivery-passport.py:889` | `20.09.2026` |
+| `scripts/make-delivery-passport.py:895` | `21.09.2026` |
+| `scripts/make-delivery-passport.py:902` | `04.10.2026` |
+| `scripts/make-delivery-passport.py:908` | `06.10.2026` |
+| `scripts/make-delivery-passport.py:917` | `21.09.2026` |
+| `scripts/make-delivery-passport.py:927` | `05.10.2026` |
+| `scripts/make-delivery-passport.py:1010` | `19.09.2026` |
+| `scripts/make-delivery-passport.py:1018` | `19.09.2026` |
+| `scripts/make-delivery-passport.py:1028` | `05.10.2026` |
+| `scripts/make-delivery-passport.py:1066` | `05.10.2026` |
+| `scripts/make-delivery-passport.py:1099` | `05.10.2026` |
+| `scripts/make-delivery-passport.py:1123` | `19.09.2026` |
+| `scripts/make-delivery-passport.py:1126` | `21.09.2026` |
+| `scripts/make-delivery-passport.py:1168` | `05.10.2026` |
+| `scripts/make-delivery-passport.py:1289` | `05.10.2026` |
+| `scripts/make-delivery-passport.py:1303` | `19.09.2026` |
+| `scripts/make-delivery-passport.py:1351` | `19.09.2026` |
+| `scripts/mcp-smoke.py:1111` | `10.10.2026` |
+| `scripts/mcp-smoke.py:1322` | `12.10.2026` |
+| `scripts/mcp-smoke.py:2469` | `20.09.2026` |
+| `scripts/mcp-smoke.py:2798` | `09.10.2026` |
+| `scripts/mcp-smoke.py:3115` | `06.10.2026` |
+| `scripts/mcp-smoke.py:3199` | `04.10.2026` |
+| `scripts/mcp-smoke.py:3283` | `05.10.2026` |
+| `scripts/mcp-smoke.py:3329` | `18.09.2026` |
+| `scripts/mcp-smoke.py:3593` | `0.15.0` |
+| `scripts/mcp-smoke.py:3660` | `04.10.2026` |
+| `scripts/mcp-smoke.py:3738` | `21.09.2026` |
+| `scripts/mcp-smoke.py:3840` | `05.10.2026` |
+| `scripts/mcp-smoke.py:4522` | `0.5.0` |
+| `scripts/mcp-smoke.py:5770` | `11.10.2026` |
+| `scripts/mcp-smoke.py:5822` | `11.10.2026` |
+| `scripts/mcp-smoke.py:6946` | `22.10.2026` |
+| `scripts/mcp-smoke.py:8465` | `21.09.2026` |
+| `scripts/mcp-smoke.py:11140` | `11.11.2026` |
+| `scripts/mcp-smoke.py:11353` | `06.10.2026` |
+| `scripts/mcp-smoke.py:11407` | `11.11.2026` |
+| `scripts/mcp-smoke.py:11409` | `12.11.2026` |
+| `scripts/mcp-smoke.py:11437` | `0.16.0`, `d44445a` |
+| `scripts/mcp-smoke.py:12221` | `0.13.0` |
+| `scripts/mcp-smoke.py:12607` | `11.11.2026` |
+| `scripts/mcp-smoke.py:12608` | `12.11.2026` |
+| `scripts/mcp-smoke.py:12640` | `0.14.0` |
+| `scripts/mcp-smoke.py:12734` | `0.14.0` |
+| `scripts/mcp-smoke.py:14853` | `09.10.2026` |
+| `scripts/mcp-smoke.py:15214` | `0.13.0`, `Codex` |
+| `scripts/mcp-smoke.py:17319` | `10.10.2026` |
+| `scripts/mcp-smoke.py:22049` | `0.3.0` |
+| `scripts/mcp-smoke.py:22054` | `0.4.0` |
+| `scripts/mcp-smoke.py:22108` | `0.6.0` |
+| `scripts/mcp-smoke.py:22113` | `0.11.0` |
+| `scripts/mcp-smoke.py:22118` | `0.13.0`, `Codex` |
+| `scripts/mcp-smoke.py:22306` | `18.09.2026` |
+| `scripts/mcp-smoke.py:22362` | `12.10.2026` |
+| `scripts/mcp-smoke.py:22386` | `09.10.2026` |
+| `scripts/mcp-smoke.py:22465` | `5.5.2`, `910352f0`, `WorkBuddy AI` |
+| `scripts/mcp-smoke.py:22468` | `18.09.2026` |
+| `scripts/mcp-smoke.py:23889` | `06.10.2026` |
+| `scripts/mcp-smoke.py:23894` | `05.10.2026` |
+| `scripts/mcp-smoke.py:23924` | `0.3.0` |
+| `scripts/mcp-smoke.py:23929` | `0.4.0` |
+| `scripts/mcp-smoke.py:24002` | `09.10.2026` |
+| `scripts/mcp-smoke.py:24440` | `19.09.2026` |
+| `scripts/mcp-smoke.py:24444` | `a336120926fc4652a8bf737562568271` |
+| `scripts/mcp-smoke.py:25645` | `19.09.2026` |
+| `scripts/mcp-smoke.py:25804` | `19.09.2026` |
+| `scripts/mcp-smoke.py:26286` | `c9cd7660468c44aa97b410e253ee2cb1` |
+| `scripts/mcp-smoke.py:26289` | `a2f5cf0a2ad342c59c36807101a65d51` |
+| `scripts/mcp-smoke.py:27186` | `19.09.2026` |
+| `scripts/mcp-smoke.py:27832` | `19.09.2026` |
+| `scripts/mcp-smoke.py:27933` | `09.10.2026` |
+| `scripts/mcp-smoke.py:27935` | `18.09.2026` |
+| `scripts/mcp-smoke.py:28001` | `09.10.2026`, `0.6.0` |
+| `scripts/mcp-smoke.py:28048` | `19.09.2026` |
+| `scripts/mcp-smoke.py:28161` | `19.09.2026` |
+| `scripts/mcp-smoke.py:28185` | `19.09.2026` |
+| `scripts/mcp-smoke.py:28197` | `19.09.2026` |
+| `scripts/mcp-smoke.py:28817` | `19.09.2026` |
+| `scripts/mcp-smoke.py:31735` | `09.10.2026`, `0.6.0` |
+| `scripts/mcp-smoke.py:34202` | `09.10.2026` |
+| `scripts/mcp-smoke.py:34549` | `09.10.2026` |
+| `scripts/mcp-smoke.py:35711` | `21.09.2026` |
+| `scripts/mcp-smoke.py:36117` | `16.09.2026` |
+| `scripts/mcp-smoke.py:36792` | `16.09.2026` |
+| `scripts/mcp-smoke.py:36970` | `16.09.2026` |
+| `scripts/mcp-smoke.py:36991` | `17.09.2026` |
+| `scripts/mcp-smoke.py:37024` | `17.09.2026` |
+| `scripts/mcp-smoke.py:37186` | `17.09.2026` |
+| `scripts/mcp-smoke.py:37541` | `16.09.2026` |
+| `scripts/mcp-smoke.py:37975` | `18.09.2026` |
+| `scripts/mcp-smoke.py:38089` | `4.5.1` |
+| `scripts/mcp-smoke.py:38664` | `16.09.2026` |
+| `scripts/mcp-smoke.py:38913` | `16.09.2026` |
+| `scripts/mcp-smoke.py:39001` | `16.09.2026` |
+| `scripts/mcp-smoke.py:39093` | `16.09.2026` |
+| `scripts/mcp-smoke.py:39138` | `16.09.2026` |
+| `scripts/mcp-smoke.py:39141` | `1547005383792515` |
+| `scripts/mcp-smoke.py:39292` | `16.09.2026` |
+| `scripts/mcp-smoke.py:39374` | `13.10.2026` |
+| `scripts/mcp-smoke.py:40825` | `15.10.2026` |
+| `scripts/mcp-smoke.py:41082` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41091` | `18.09.2026`, `a7f66e3e7c934b24be15a7ef0df0dd6f` |
+| `scripts/mcp-smoke.py:41257` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41265` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41266` | `a7f66e3e7c934b24be15a7ef0df0dd6f` |
+| `scripts/mcp-smoke.py:41308` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41368` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41369` | `a7f66e3e7c934b24be15a7ef0df0dd6f` |
+| `scripts/mcp-smoke.py:41537` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41617` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41648` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41783` | `18.09.2026` |
+| `scripts/mcp-smoke.py:41785` | `a7f66e3e7c934b24be15a7ef0df0dd6f` |
+| `scripts/mcp-smoke.py:42115` | `18.09.2026` |
+| `scripts/mcp-smoke.py:42118` | `a7f66e3e7c934b24be15a7ef0df0dd6f` |
+| `scripts/mcp-smoke.py:42233` | `18.09.2026` |
+| `scripts/mcp-smoke.py:42370` | `18.09.2026` |
+| `scripts/mcp-smoke.py:42959` | `18.09.2026` |
+| `scripts/mcp-smoke.py:43044` | `18.09.2026` |
+| `scripts/mcp-smoke.py:44007` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44157` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44408` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44648` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44657` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44704` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44760` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44791` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44834` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44955` | `20.09.2026` |
+| `scripts/mcp-smoke.py:44969` | `20.09.2026` |
+| `scripts/mcp-smoke.py:45133` | `20.09.2026` |
+| `scripts/mcp-smoke.py:45282` | `21.09.2026` |
+| `scripts/mcp-smoke.py:45358` | `21.09.2026` |
+| `scripts/mcp-smoke.py:45692` | `20.09.2026` |
+| `scripts/mcp-smoke.py:45924` | `20.09.2026` |
+| `scripts/mcp-smoke.py:46450` | `20.09.2026` |
+| `scripts/mcp-smoke.py:47312` | `07.10.2026` |
+| `scripts/mcp-smoke.py:47499` | `06.10.2026` |
+| `scripts/mcp-smoke.py:47500` | `07.10.2026` |
+| `scripts/mcp-smoke.py:47940` | `07.10.2026` |
+| `scripts/mcp-smoke.py:48050` | `fa733c08`, `89a9b31c` |
+| `scripts/mcp-smoke.py:48275` | `18.09.2026` |
+| `scripts/mcp-smoke.py:48303` | `20.09.2026` |
+| `scripts/mcp-smoke.py:48372` | `21.09.2026` |
+| `scripts/mcp-smoke.py:48767` | `18.09.2026` |
+| `scripts/mcp-smoke.py:49105` | `20.09.2026` |
+| `scripts/mcp-smoke.py:49234` | `20.09.2026` |
+| `scripts/mcp-smoke.py:49314` | `20.09.2026` |
+| `scripts/mcp-smoke.py:50135` | `09.10.2026`, `0.6.0` |
+| `scripts/mcp-smoke.py:50185` | `21.09.2026` |
+| `scripts/mcp-smoke.py:50187` | `0.0.2799`, `24.0.0.2799` |
+| `scripts/mcp-smoke.py:51137` | `21.09.2026` |
+| `scripts/mcp-smoke.py:51698` | `04.10.2026` |
+| `scripts/mcp-smoke.py:51699` | `24.09.2026` |
+| `scripts/mcp-smoke.py:51920` | `21.09.2026` |
+| `scripts/mcp-smoke.py:52272` | `21.09.2026` |
+| `scripts/mcp-smoke.py:52987` | `21.09.2026` |
+| `scripts/mcp-smoke.py:53396` | `21.09.2026` |
+| `scripts/mcp-smoke.py:53520` | `21.09.2026` |
+| `scripts/mcp-smoke.py:53522` | `0.0.2799`, `24.0.0.2799` |
+| `scripts/mcp-smoke.py:53555` | `21.09.2026` |
+| `scripts/mcp-smoke.py:53865` | `05.10.2026` |
+| `scripts/mcp-smoke.py:53882` | `21.09.2026` |
+| `scripts/mcp-smoke.py:54021` | `21.09.2026` |
+| `scripts/mcp-smoke.py:54047` | `21.09.2026` |
+| `scripts/mcp-smoke.py:54085` | `21.09.2026` |
+| `scripts/mcp-smoke.py:54086` | `10145992299658246` |
+| `scripts/mcp-smoke.py:55150` | `0.14.0` |
+| `scripts/mcp-smoke.py:57759` | `a40171a` |
+| `scripts/mcp-smoke.py:58335` | `0.16.0` |
+| `scripts/mcp-smoke.py:59219` | `999.0.0` |
+| `scripts/mcp-smoke.py:59840` | `0.10.0` |
+| `scripts/mcp-smoke.py:60641` | `0.14.0` |
+| `scripts/mcp-smoke.py:62513` | `0.15.0` |
+| `scripts/mcp-smoke.py:64866` | `0.13.0` |
+| `scripts/mcp-smoke.py:66815` | `0.13.0` |
+| `scripts/mcp-smoke.py:66873` | `0.13.0` |
+| `scripts/mcp-smoke.py:68899` | `0.14.0` |
+| `scripts/measure-client-shutdown.py:78` | `0.8.0` |
+| `scripts/merge-inventory-drafts.py:47` | `19.09.2026` |
+| `scripts/package-release.py:66` | `0.6.0` |
+| `scripts/package-release.py:525` | `0.10.0` |
+| `scripts/probe-grooved-client.py:51` | `823bfe41`, `583188c6b689` |
+| `scripts/record-b2-rows.py:210` | `17.09.2026` |
+| `scripts/record-b2-rows.py:442` | `18.09.2026` |
+| `scripts/record-b2-rows.py:610` | `18.09.2026` |
+| `scripts/record-b2-rows.py:651` | `17.09.2026` |
+| `scripts/record-b2-rows.py:681` | `17.09.2026` |
+| `scripts/record-b2-rows.py:708` | `17.09.2026` |
+| `scripts/record-b2-rows.py:888` | `17.09.2026` |
+| `scripts/record-b2-rows.py:927` | `17.09.2026` |
+| `scripts/record-b2-rows.py:1047` | `17.09.2026` |
+| `scripts/record-b2-rows.py:1055` | `17.09.2026` |
+| `scripts/record-b2-rows.py:1123` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1153` | `13.10.2026` |
+| `scripts/record-b2-rows.py:1155` | `10.10.2026` |
+| `scripts/record-b2-rows.py:1166` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1284` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1362` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1363` | `a336120926fc4652a8bf737562568271` |
+| `scripts/record-b2-rows.py:1505` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1511` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1540` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1651` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1720` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1722` | `19.09.2026` |
+| `scripts/record-b2-rows.py:1850` | `20.09.2026` |
+| `scripts/record-b2-rows.py:1868` | `20.09.2026` |
+| `scripts/record-b2-rows.py:1877` | `21.09.2026` |
+| `scripts/record-b2-rows.py:1965` | `21.09.2026` |
+| `scripts/record-b2-rows.py:2123` | `21.09.2026` |
+| `scripts/record-b2-rows.py:2124` | `21.09.2026` |
+| `scripts/record-b2-rows.py:2400` | `20.09.2026` |
+| `scripts/record-b2-rows.py:2406` | `21.09.2026` |
+| `scripts/record-b2-rows.py:2553` | `20.09.2026` |
+| `scripts/record-b2-rows.py:2726` | `17.09.2026` |
+| `scripts/record-b2-rows.py:2777` | `17.09.2026` |
+| `scripts/record-b2-rows.py:2841` | `17.09.2026` |
+| `scripts/record-b2-rows.py:2979` | `19.09.2026` |
+| `scripts/record-b2-rows.py:3155` | `19.09.2026` |
+| `scripts/record-b2-rows.py:3164` | `19.09.2026` |
+| `scripts/record-b2-rows.py:3403` | `17.09.2026` |
+| `scripts/record-b2-rows.py:3531` | `19.09.2026` |
+| `scripts/sync-matrix-rows.py:42` | `17.09.2026` |
+| `scripts/sync-matrix-rows.py:180` | `17.09.2026` |
+| `scripts/verify-client-entry.py:558` | `19.09.2026` |
+| `scripts/verify-client-entry.py:601` | `18.09.2026` |
+| `scripts/verify-publish-set.py:78` | `23.09.2026` |
+| `scripts/verify-publish-set.py:82` | `08.10.2026` |
+| `scripts/verify-publish-set.py:127` | `23.09.2026` |
+| `scripts/verify-publish-set.py:139` | `22.09.2026` |
+| `scripts/verify-publish-set.py:155` | `22.09.2026` |
+| `scripts/verify-publish-set.py:201` | `23.09.2026` |
+| `scripts/verify-publish-set.py:232` | `23.09.2026` |
+| `scripts/verify-publish-set.py:244` | `22.09.2026` |
+| `scripts/verify-publish-set.py:249` | `17.14.0.0`, `1.0.0.0`, `24.0.0.0`, `10.0.40219.1` |
+| `scripts/verify-publish-set.py:253` | `2280df87568840828fae6e4c84249352` |
+| `scripts/verify-publish-set.py:276` | `22.09.2026` |
+| `scripts/verify-publish-set.py:897` | `22.09.2026` |
+| `scripts/verify-publish-set.py:929` | `23.09.2026` |
+| `scripts/verify-publish-set.py:944` | `22.09.2026` |
+| `scripts/verify-publish-set.py:984` | `22.09.2026` |
+| `scripts/verify-publish-set.py:1015` | `22.09.2026` |
+| `scripts/verify-publish-set.py:1048` | `22.09.2026` |
+| `scripts/verify-publish-set.py:1117` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1148` | `22.09.2026` |
+| `scripts/verify-publish-set.py:1171` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1201` | `22.09.2026` |
+| `scripts/verify-publish-set.py:1221` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1231` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1269` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1282` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1453` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1565` | `23.09.2026` |
+| `scripts/verify-publish-set.py:1566` | `05.10.2026` |

@@ -153,6 +153,17 @@ internal sealed partial class SpecProbe : IDisposable
                 case "open-desc-inactive":
                     RunSavedStage(stage, modelPath);
                     break;
+                case "api5-setup":
+                case "api5-part-three-rows":
+                case "api5-part-three-rows-read":
+                case "api5-hidden-part":
+                case "api5-hidden-part-read":
+                case "api5-hidden-asm":
+                case "api5-hidden-asm-read":
+                case "api5-part-sections":
+                case "api5-hidden-part-second":
+                    RunApi5Stage(stage, modelPath);
+                    break;
                 default:
                     Record("stage", "известное имя стадии", stage, "FAIL");
                     break;

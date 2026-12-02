@@ -10,26 +10,21 @@ using KompasMcp.Domain.Com;
 namespace KompasMcp.Api5Adapter;
 
 /// <summary>Creation of one row of a specification — a MODEL document or a <c>.spw</c> DOCUMENT.</summary>
-/// <remarks>DOC: <c>ispecificationbaseobjects_add.html</c> — «После вызова метода Add объект будет
-/// добавлен в коллекцию, но в документе не появится. Для отображения объекта в документе нужно задать его
-/// параметры и вызвать метод ISpecificationObject::Update»; <c>ispecificationobject_update.html</c> — тем
-/// же методом создаётся объект; <c>ispecificationcolumnitem_value.html</c> — значение элемента по
-/// <c>ValueType</c>; <c>ikompasdocument_specificationdescriptions.html</c> — the collection is the BASE
-/// document's property, so a <c>.spw</c> goes through the same route.
-/// MEASURED: the columns written BEFORE the first <c>Update()</c> reach the file, the ones written after it do
-/// not (main columns), which is why <c>extra_columns</c> exists only on creation.
-/// INVARIANT: a row whose values the document did not answer back — through API7 AND through API5 — is not
-/// a success: the answer is a refusal with a snapshot of what the document holds.
-/// History: docs/decisions/bom.md#spec-add-row, docs/decisions/bom.md#spec-spw-row-write</remarks>
+/// <remarks>ROUTE: a MODEL through API5 <c>ksSpcObjectCreate … ksSpcObjectEnd</c>; a <c>.spw</c> through API7
+/// <c>BaseObjects.Add(section, 0) → Update()</c>.
+/// MEASURED: API5 creates the row of a document opened into a hidden session, where API7 answers false; a PART
+/// takes one row per description on both roads; <c>ksSpcCount(1, "1")</c> answers 0 with the value in place.
+/// INVARIANT: a row the document did not answer back through BOTH roads is a refusal with a snapshot, not a
+/// success. History: docs/decisions/bom.md#spec-add-row-saved-model, #spec-spw-row-write</remarks>
 public partial class Api5Session
 {
     private const string SpecificationRowRoute =
-        "api7:IKompasDocument.SpecificationDescriptions.Active (или Add(\"\", 0, \"\")) → "
-        + "ISpecificationDescription.BaseObjects.Add(section, 0) → ISpecificationObject.Columns / "
-        + "AdditionalColumns → ColumnItems.Value по типу колонки → Update(); перечитывание - описание заново, "
-        + "строка = новый объект Objects, затем api5:ksDocument3D.GetSpecification() (модель) или "
-        + "SpcActiveDocument().GetSpecification() (.spw) → ksGetSpcObject → ksGetSpcObjectNumber + "
-        + "ksGetSpcObjectColumnText";
+        "модель: api5:ksDocument3D.GetSpecification() → ksSpcObjectCreate(\"\", 0, раздел, 0, 0, 0) → "
+        + "ksSetSpcObjectColumnText(тип, 1, 0) / ksSpcCount(1) / ksSpcPosition → ksSpcObjectEnd; "
+        + ".spw: api7:SpecificationDescriptions.Active → BaseObjects.Add(section, 0) → Columns / "
+        + "AdditionalColumns → ColumnItems.Value по типу колонки → Update(); перечитывание в обоих случаях - "
+        + "api7:Objects → UniqueNumber → Columns → ColumnItems и api5:ksGetSpcObject → ksGetSpcObjectNumber "
+        + "+ ksGetSpcObjectColumnText";
 
     /// <summary>Create the row and answer what the document holds afterwards.</summary>
     public AddSpecificationRowResult AddSpecificationRow(AddSpecificationRowCommand command)
@@ -103,6 +98,29 @@ public partial class Api5Session
             .Select(number => number!.Value)
             .ToHashSet();
 
+        // A MODEL row is created through API5 — the road that also reaches a document opened into a hidden
+        // session — and a .spw row through the API7 road the acceptance holds. One road per document kind, so
+        // neither answer is a fallback from the other.
+        // History: docs/decisions/bom.md#spec-add-row-saved-model
+        return document.Kind is DocumentKind.Specification
+            ? AddRowThroughApi7(document, command, specification, description, sections, numbersBefore, extra,
+                descriptionCreated, notes, checks)
+            : AddRowThroughApi5(document, command, specification, numbersBefore, extra, descriptionCreated,
+                notes, checks);
+    }
+
+    /// <summary>Create a <c>.spw</c> row through the API7 collection and <c>Update()</c>.</summary>
+    /// <remarks>DOC: <c>ispecificationbaseobjects_add.html</c> — the object enters the COLLECTION only, and
+    /// <c>ispecificationobject_update.html</c> — <c>Update()</c> creates it in the document.
+    /// The road is unchanged by the model migration: a <c>.spw</c> carries its own description, the acceptance
+    /// SPEC-05 proves this write, and switching it was neither measured nor needed by the debt.
+    /// History: docs/decisions/bom.md#spec-spw-row-write</remarks>
+    private AddSpecificationRowResult AddRowThroughApi7(
+        DocumentEntry document, AddSpecificationRowCommand command, ksSpecification specification,
+        ISpecificationDescription description, Dictionary<int, string> sections, HashSet<double> numbersBefore,
+        IReadOnlyList<SpecificationExtraColumn> extra, bool descriptionCreated, List<string> notes,
+        List<NamedCheck> checks)
+    {
         var baseObjects = BaseObjectsOf(description, document, command, descriptionCreated);
         var created = AddBaseObject(baseObjects, document, command, descriptionCreated, sections);
         var fields = RowFields(command);
@@ -120,6 +138,239 @@ public partial class Api5Session
             document, specification, handleUnique, numbersBefore, fields, extra, command, checks, notes,
             descriptionCreated);
 
+        return RowResult(document, command, row, documentUnique, checks, notes);
+    }
+
+    /// <summary>Create a MODEL row through <c>ksSpcObjectCreate … ksSpcObjectEnd</c>.</summary>
+    /// <remarks>DOC: <c>ksspecification_ksspcobjectcreate.html</c> — «Объект спецификации - составной объект.
+    /// Его создание завершается функцией ksSpcObjectEnd»; <c>ksspecification_ksspcobjectend.html</c> — «Если
+    /// объект новый, он подключается к соответствующему описанию спецификации текущего документа»;
+    /// <c>ksspecification_kssetspcobjectcolumntext.html</c>, <c>ksspecification_ksspccount.html</c>,
+    /// <c>ksspecification_ksspcposition.html</c>, <c>ksspecification_ksspcmassa.html</c>.
+    /// MEASURED: this road creates the row of a document opened into a HIDDEN session, where API7 answers
+    /// <c>Update() = false</c>; a PART still takes one row per description and is refused BEFORE the call.
+    /// INVARIANT: nothing is read after a refused creation — that read fails <c>RPC_E_SERVERFAULT</c> in the same
+    /// session (measured) — so the refusal carries what was attempted, not a re-read description.
+    /// History: docs/decisions/bom.md#spec-add-row-saved-model</remarks>
+    private AddSpecificationRowResult AddRowThroughApi5(
+        DocumentEntry document, AddSpecificationRowCommand command, ksSpecification specification,
+        HashSet<double> numbersBefore, IReadOnlyList<SpecificationExtraColumn> extra, bool descriptionCreated,
+        List<string> notes, List<NamedCheck> checks)
+    {
+        var snapshot = new Dictionary<string, object?>
+        {
+            ["document_id"] = document.Id,
+            ["document_kind"] = document.Kind.ToString(),
+            ["section_number"] = command.SectionNumber,
+            ["marking"] = command.Marking,
+            ["name"] = command.Name,
+            ["quantity"] = command.Quantity,
+            ["position"] = command.Position,
+            ["existing_rows"] = numbersBefore.Count,
+            ["description_created"] = descriptionCreated,
+        };
+
+        // The limit is named BEFORE creation: a refused call costs the client the answer AND the reading of the
+        // row the document already holds. History: docs/decisions/bom.md#spec-add-row-saved-model
+        if (SpecificationRowLimit.Refuse(document.Kind is DocumentKind.Part, numbersBefore.Count) is { } limited)
+        {
+            snapshot["create_attempted"] = false;
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                limited,
+                RetryPolicy.Never,
+                partialEffects: descriptionCreated,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["section_number"] = command.SectionNumber,
+                    ["description_created"] = descriptionCreated,
+                    ["failure_snapshot"] = snapshot,
+                });
+        }
+
+        var fields = RowFields(command);
+
+        // DOC: «1 - в случае удачного завершения, 0 - в случае неудачи». The section number is the documented
+        // input, so no other value is substituted and no retry is made.
+        var created = Int(() => specification.ksSpcObjectCreate(
+            string.Empty, 0, command.SectionNumber, 0, 0, 0));
+        if (created != 1)
+        {
+            snapshot["ksSpcObjectCreate"] = created is null ? "не прочитан" : created;
+            snapshot["create_attempted"] = true;
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                $"ksSpecification.ksSpcObjectCreate(\"\", 0, {command.SectionNumber}, 0, 0, 0) вернул "
+                + (created is null
+                    ? "непрочитанный результат"
+                    : created.Value.ToString(CultureInfo.InvariantCulture))
+                + ": объект спецификации не создан, и этот вызов документ не изменил"
+                + (descriptionCreated ? " (описание спецификации по умолчанию уже создано)." : "."),
+                RetryPolicy.Never,
+                partialEffects: descriptionCreated,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["section_number"] = command.SectionNumber,
+                    ["description_created"] = descriptionCreated,
+                    ["failure_snapshot"] = snapshot,
+                });
+        }
+
+        // Every setter answers 1 on success (its own page says so), but the answer is NOT a verdict on the
+        // write: MEASURED, ksSpcCount(1, "1") answers 0 on a new row whose quantity already is 1, and the value
+        // is there. A non-1 answer is recorded, the row is closed, and the read-back decides.
+        var applied = new List<string>();
+        var notConfirmed = new List<string>();
+        string? failedField = null;
+        string? failedReason = null;
+        foreach (var (field, text, type) in fields)
+        {
+            if (failedField is not null)
+            {
+                break;
+            }
+
+            var answer = field switch
+            {
+                "quantity" => Int(() => specification.ksSpcCount(SpecificationColumnNumbers.FirstOfType, text)),
+                "position" => Int(() => specification.ksSpcPosition(command.Position ?? 0)),
+                _ => Int(() => specification.ksSetSpcObjectColumnText(
+                    (int)type, SpecificationColumnNumbers.FirstOfType, SpecificationColumnNumbers.MainBlock,
+                    text)),
+            };
+            if (answer is null)
+            {
+                failedField = field;
+                failedReason = "вызов прервался, результат не прочитан";
+                break;
+            }
+
+            if (answer != 1)
+            {
+                notConfirmed.Add($"{field}={answer}");
+            }
+
+            applied.Add(field);
+        }
+
+        // A mass goes through its own documented setter, every other extra column through the column text by
+        // type, number and block. DOC: ksspecification_ksspcmassa.html,
+        // ksspecification_kssetspcobjectcolumntext.html. History: docs/decisions/bom.md#spec-spw-columns
+        foreach (var column in extra)
+        {
+            if (failedField is not null)
+            {
+                break;
+            }
+
+            var key = SpecificationColumnKeys.KeyOf(column.Type, column.Number);
+            if (SpecificationColumnKeys.NarrowTextRefusalMessage(key, column.Type, column.Value) is { } overCell)
+            {
+                failedField = key;
+                failedReason = overCell;
+                break;
+            }
+
+            var answer = column.Type == (int)ksSpecificationColumnTypeEnum.ksSColumnMass
+                ? Int(() => specification.ksSpcMassa(column.Value))
+                : Int(() => specification.ksSetSpcObjectColumnText(
+                    column.Type, column.Number, column.Block, column.Value));
+            if (answer is null)
+            {
+                failedField = key;
+                failedReason = "вызов прервался, результат не прочитан";
+                break;
+            }
+
+            if (answer != 1)
+            {
+                notConfirmed.Add($"{key}={answer}");
+            }
+
+            applied.Add(key);
+        }
+
+        // The closing call answers the POINTER of the object, not 1 on success: it is read as an address and the
+        // row is confirmed by the document afterwards, never by this return.
+        var ended = Int(() => specification.ksSpcObjectEnd());
+
+        // The document changed: the revision moves before anything is read back, so a refusal still names the
+        // revision the client has to continue from.
+        BumpRevision(document, "specification.add_row");
+
+        snapshot["applied_by_setters"] = applied.ToArray();
+        snapshot["setters_answered_not_one"] = notConfirmed.ToArray();
+        snapshot["failed_field"] = failedField;
+        snapshot["failed_reason"] = failedReason;
+        snapshot["ksSpcObjectEnd"] = ended is null
+            ? "указатель не прочитан"
+            : "вернул указатель " + ended.Value.ToString(CultureInfo.InvariantCulture);
+        if (failedField is not null || ended is null or <= 0)
+        {
+            snapshot["create_attempted"] = true;
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                (failedField is null
+                    ? "ksSpecification.ksSpcObjectEnd() не дал указатель на объект спецификации: строка в "
+                      + "документ не подключена"
+                    : $"Создание строки прервалось на поле {failedField} ({failedReason}); ksSpcObjectEnd "
+                      + (ended is null or <= 0 ? "указателя не дал" : "вызван"))
+                + ". Сеттеры вызваны для полей: "
+                + (applied.Count == 0 ? "ни одного" : string.Join(", ", applied))
+                + (notConfirmed.Count > 0 ? "; ответили не 1: " + string.Join(", ", notConfirmed) : "")
+                + ". Описание спецификации после отказа НЕ перечитывается: на этом маршруте такое чтение "
+                + "падает (RPC_E_SERVERFAULT, измерено). Отказ с частичными эффектами: документ мог остаться "
+                + "изменённым — принимайте его по контексту и чтению спецификации, а не по этому ответу.",
+                RetryPolicy.ReacquireContext,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["section_number"] = command.SectionNumber,
+                    ["failed_field"] = failedField,
+                    ["failure_snapshot"] = snapshot,
+                });
+        }
+
+        var unique = Double(() => specification.ksGetSpcObjectNumber(ended.Value));
+        if (unique is null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "Строка создана (ksSpcObjectEnd вернул указатель "
+                + ended.Value.ToString(CultureInfo.InvariantCulture) + "), но её уникальный номер не прочитан: "
+                + "строку нельзя ни назвать, ни найти обратным чтением.",
+                RetryPolicy.ReacquireContext,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["section_number"] = command.SectionNumber,
+                    ["failure_snapshot"] = snapshot,
+                });
+        }
+
+        var (row, documentUnique) = VerifyRowBack(
+            document, specification, unique.Value, numbersBefore, fields, extra, command, checks, notes,
+            descriptionCreated);
+
+        if (notConfirmed.Count > 0)
+        {
+            notes.Add("specification_setter_answer_not_one — сеттеры ответили не 1: "
+                + string.Join(", ", notConfirmed) + "; это не отказ записи (измерено: ksSpcCount(1, \"1\") "
+                + "отвечает 0, когда количество новой строки уже 1), и значения подтверждены перечитыванием");
+        }
+
+        return RowResult(document, command, row, documentUnique, checks, notes);
+    }
+
+    /// <summary>The answer a successful creation builds, whichever road created the row.</summary>
+    private static AddSpecificationRowResult RowResult(
+        DocumentEntry document, AddSpecificationRowCommand command, SpecificationLineDto row,
+        double documentUnique, List<NamedCheck> checks, List<string> notes)
+    {
         notes.Insert(0, $"specification_row_created — строка создана и прочитана обратно: "
             + $"unique_number={Fmt(documentUnique)}, раздел {command.SectionNumber}, документ "
             + DocumentKindName(document.Kind));

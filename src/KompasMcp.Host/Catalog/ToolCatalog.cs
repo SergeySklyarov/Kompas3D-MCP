@@ -683,18 +683,21 @@ public static class ToolCatalog
                 WorkerCommands.GetSpecificationDocument,
                 requiresOperationId: false),
 
-            // SPEC-02: the first WRITE of the block — a MODEL row. Add() only fills the collection, Update()
-            // creates the row, and the answer is decided by reading it back through both roads.
-            // MEASURED: a PART takes only the FIRST row of a description; a second Add answers null on v24 and
-            // v25 under every documented re-entry, while an assembly takes rows one after another. The tool
-            // names that limit in its description instead of promising a row it cannot create.
-            // History: docs/decisions/bom.md#spec-add-row
+            // SPEC-02: the first WRITE of the block — a MODEL row through API5 (ksSpcObjectCreate … End), a
+            // .spw row through API7 (BaseObjects.Add + Update). The answer is decided by reading the row back
+            // through both roads, not by the call's return.
+            // MEASURED: a PART takes only the FIRST row of a description — both roads refuse the next one on v24
+            // and v25 — while an assembly takes rows one after another. The description names that limit.
+            // History: docs/decisions/bom.md#spec-add-row-saved-model
             Mutation("kompas_specification_add_row", "Создать строку спецификации (модель или .spw)",
                 "Создаёт СТРОКУ спецификации — в модели (детали или сборки) либо в ДОКУМЕНТЕ-спецификации "
-                + ".spw — и подтверждает её обратным чтением. Маршрут — API7: SpecificationDescriptions.Active "
-                + "(у .spw описание уже есть) → BaseObjects.Add(раздел, 0) "
-                + "добавляет объект только в КОЛЛЕКЦИЮ, значения пишутся в колонки по ИХ ТИПУ "
-                + "(ksSColumnMark/ksSColumnName/ksSColumnCount/ksSColumnPosition), а в документе строка "
+                + ".spw — и подтверждает её обратным чтением. Маршрут — у МОДЕЛИ документированный API5: "
+                + "ksDocument3D.GetSpecification() → ksSpcObjectCreate(\"\", 0, раздел, 0, 0, 0) → "
+                + "ksSetSpcObjectColumnText(тип, 1, 0) / ksSpcCount(1) / ksSpcPosition → ksSpcObjectEnd "
+                + "(«Если объект новый, он подключается к соответствующему описанию спецификации текущего "
+                + "документа»). У .spw — API7: SpecificationDescriptions.Active (описание у него уже есть) → "
+                + "BaseObjects.Add(раздел, 0) наполняет только КОЛЛЕКЦИЮ, значения пишутся в колонки по ИХ "
+                + "ТИПУ (ksSColumnMark/ksSColumnName/ksSColumnCount/ksSColumnPosition), а в документе строка "
                 + "появляется только после ISpecificationObject.Update(). Поэтому успех — не возврат "
                 + "вызова: строка перечитывается ОБЕИМИ дорогами (API7: Objects → UniqueNumber → Columns → "
                 + "ColumnItems; API5: ksGetSpcObject → ksGetSpcObjectNumber → ksGetSpcObjectColumnText), и "
@@ -705,8 +708,9 @@ public static class ToolCatalog
                 + "НЕ пишется — сохранение "
                 + "делает kompas_save_document, и переживание строки сохранением проверяет приёмка. "
                 + "extra_columns — колонки СВЕРХ четырёх полей (Формат, Зона, Примечание, Масса, Материал, "
-                + "Пользовательская, Код, Завод, Номер/Наименование/Код документа, Код ОКП): они пишутся ДО "
-                + "первого Update(), потому что записанное после него в файл не попадает (измерено), и "
+                + "Пользовательская, Код, Завод, Номер/Наименование/Код документа, Код ОКП): они пишутся "
+                + "при создании, у .spw — до первого Update(), потому что записанное после него в файл не "
+                + "попадает (измерено), и "
                 + "проверяются тем же перечитыванием с типом значения своей колонки. Раздел берётся по номеру "
                 + "в СТИЛЕ спецификации (обычно 20 «Детали»), а не по порядку "
                 + "ГОСТ; если у документа нет описания спецификации, создаётся описание по умолчанию, и это "
@@ -716,19 +720,20 @@ public static class ToolCatalog
                 + "измеренной ёмкости ячейки «Формат»/«Зона» у .spw, неизвестный ключ "
                 + "или повтор колонки в extra_columns), "
                 + "WRONG_DOCUMENT_KIND (ни модель, ни .spw: чертёж), CAPABILITY_UNAVAILABLE (раздела нет в "
-                + "стиле — с перечнем доступных; BaseObjects.Add(раздел, 0) вернул null — тоже с перечнем "
-                + "разделов стиля или с прямым «перечень не прочитан»; в стиле нет колонки нужного типа — "
+                + "стиле — с перечнем доступных; у .spw BaseObjects.Add(раздел, 0) вернул null — тоже с "
+                + "перечнем разделов стиля или с прямым «перечень не прочитан»; у модели ksSpcObjectCreate "
+                + "вернул 0 или ksSpcObjectEnd не дал указатель; в стиле нет колонки нужного типа — "
                 + "с перечнем доступных "
-                + "колонок; Update() = false; .spw не активен так, что API5-дорога недоступна; .spw открыт "
-                + "только для чтения), "
+                + "колонок; у .spw Update() = false; .spw не активен так, что API5-дорога недоступна; .spw "
+                + "открыт только для чтения), "
                 + "VERIFICATION_FAILED (чтение назад не подтвердило строку). ПРЕДЕЛ (измерено на v24 и v25): у "
-                + "ДЕТАЛИ в описании спецификации создаётся только ПЕРВАЯ строка — повторный "
-                + "BaseObjects.Add(раздел, 0) возвращает null при любом номере раздела и атрибута, после "
-                + "Update(), RebuildDocument, повторного чтения описания и документированного AddWithParam; "
-                + "документированного условия, снимающего это, справка не называет, а у сборки те же вызовы "
-                + "создают строки подряд. Документ, открытый из файла в СКРЫТОМ сеансе (так открывает "
-                + "kompas_open_document при documents_visible=false), строку не принимает: Update() отвечает "
-                + "false, а открытый видимо — принимает. Обе ветки отвечают названным отказом, а не успехом. "
+                + "ДЕТАЛИ в описании спецификации создаётся только ПЕРВАЯ строка — вторая не создаётся ни "
+                + "API7 (BaseObjects.Add(раздел, 0) отвечает null при любом номере раздела и атрибута, после "
+                + "Update(), RebuildDocument, повторного чтения описания и документированного AddWithParam), "
+                + "ни API5 (ksSpcObjectCreate отвечает 0 и в том же разделе, и в другом, и на переоткрытой "
+                + "детали с существующей строкой); документированного условия, снимающего это, справка не "
+                + "называет, а у сборки обе дороги создают строки подряд. На вторую строку детали отказ "
+                + "выдаётся ДО обращения к созданию, и модель не меняется. "
                 + "ПРЕДЕЛ: строка живёт в документе до "
                 + "сохранения; доп. колонки пишутся только при СОЗДАНИИ (правка их у существующей строки — "
                 + "отдельный наряд); связь строки с компонентом этим инструментом НЕ создаётся — она "

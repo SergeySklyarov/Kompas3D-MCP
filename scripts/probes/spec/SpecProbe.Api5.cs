@@ -72,6 +72,9 @@ internal sealed partial class SpecProbe
             case "api5-hidden-part-second":
                 Api5HiddenPartSecond(Path.Combine(directory, "api5-hidden-part.m3d"));
                 break;
+            case "api5-count-default":
+                Api5CountDefault();
+                break;
             default:
                 Record("stage", "известное имя стадии API5", stage, "FAIL");
                 break;
@@ -216,6 +219,57 @@ internal sealed partial class SpecProbe
         }
 
         doc7.Close(DocumentCloseOptions.kdDoNotSaveChanges);
+    }
+
+    /// <summary>What <c>ksSpcCount</c> answers for a new row, with and without the call.</summary>
+    /// <remarks>WHY: the product's creation checked the return as a verdict and refused a row that the document
+    /// DID create with the requested quantity. The page names only «1 - в случае удачного завершения (если в
+    /// объекте существует колонка с типом Количество)», so each quantity's answer is recorded and the document
+    /// is read back. History: docs/decisions/bom.md#spec-add-row-saved-model</remarks>
+    private void Api5CountDefault()
+    {
+        foreach (var (label, quantity) in new[]
+                 {
+                     ("default", (string?)null), ("one", "1"), ("two", "2"), ("nine", "9"),
+                 })
+        {
+            var (doc5, doc7) = NewDocument(isDetail: true);
+            doc5.RebuildDocument();
+            var specification = doc5.GetSpecification() as ksSpecification;
+            var description = Api5Description(doc7, "api5-count-" + label);
+            if (specification is null || description is null)
+            {
+                continue;
+            }
+
+            var numbersBefore = ObjectsOf(description.Objects)
+                .Select(item => (double)item.UniqueNumber)
+                .ToHashSet();
+            var create = specification.ksSpcObjectCreate(string.Empty, 0, Api5CreateSection, 0, 0, 0);
+            Record($"api5-count-{label}_create", "ksSpcObjectCreate",
+                create.ToString(CultureInfo.InvariantCulture), create == 1 ? "PASS" : "FAIL");
+            var mark = specification.ksSetSpcObjectColumnText(
+                (int)ksSpecificationColumnTypeEnum.ksSColumnMark, 1, 0, "SPC.951.00" + (label.Length + 1));
+            var name = specification.ksSetSpcObjectColumnText(
+                (int)ksSpecificationColumnTypeEnum.ksSColumnName, 1, 0, Api5Name);
+            var answer = quantity is null ? (int?)null : specification.ksSpcCount(1, quantity);
+            var pointer = specification.ksSpcObjectEnd();
+            var appeared = ObjectsOf(description.Objects)
+                .Where(item => !numbersBefore.Contains((double)item.UniqueNumber))
+                .ToList();
+            var readBack = appeared.Count == 1
+                ? ReadColumn(appeared[0], ksSpecificationColumnTypeEnum.ksSColumnCount)
+                : null;
+            Record($"api5-count-{label}",
+                quantity is null
+                    ? "ksSpcCount не вызывался; количество новой строки"
+                    : $"ksSpcCount(1, \"{quantity}\")",
+                $"mark={mark}, name={name}, "
+                + $"ksSpcCount={answer?.ToString(CultureInfo.InvariantCulture) ?? "не вызывался"}, "
+                + $"end={pointer}, прочитано={readBack ?? "<null>"}",
+                "INFO");
+            doc7.Close(DocumentCloseOptions.kdDoNotSaveChanges);
+        }
     }
 
     /// <summary>The description the API5 creation attaches to; created by the documented API7 call when absent.</summary>

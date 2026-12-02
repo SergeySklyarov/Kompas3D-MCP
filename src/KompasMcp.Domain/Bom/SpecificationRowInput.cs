@@ -3,6 +3,27 @@ namespace KompasMcp.Domain.Bom;
 /// <summary>The field a row request named wrong, and the rule it broke.</summary>
 public sealed record SpecificationRowRefusal(string Field, string Message);
 
+/// <summary>The measured limit of a PART specification description: its FIRST row only.</summary>
+/// <remarks>MEASURED: a part takes the first row and refuses every next one on BOTH documented roads —
+/// API7 <c>BaseObjects.Add</c> answers null, API5 <c>ksSpcObjectCreate</c> answers 0 — in the same and in
+/// another section, while an assembly takes rows one after another.
+/// INVARIANT: the refusal happens BEFORE the creation call: after a refused API5 creation the description
+/// cannot be read in the same session (<c>RPC_E_SERVERFAULT</c>, measured), so the caller would lose the
+/// row the document already holds. DOC: neither page names a condition that lifts the limit.
+/// TEST: SpecificationRowTests. History: docs/decisions/bom.md#spec-add-row-saved-model</remarks>
+public static class SpecificationRowLimit
+{
+    /// <summary>The refusal, or <c>null</c> when the document may take the row.</summary>
+    public static string? Refuse(bool part, int existingRows) =>
+        part && existingRows > 0
+            ? "У ДЕТАЛИ в описании спецификации уже есть строка: создаётся только ПЕРВАЯ. Вторая не "
+              + "создаётся ни одной документированной дорогой (измерено на v24 и v25: "
+              + "ISpecificationBaseObjects.Add отвечает null, ksSpcObjectCreate — 0, и в другом разделе тоже); "
+              + "документированного условия, снимающего предел, справка не называет. У сборки предела нет. "
+              + "Документ не тронут."
+            : null;
+}
+
 /// <summary>What a specification row needs before KOMPAS is asked, pure and testable.</summary>
 /// <remarks>INVARIANT: a blank required field and a section number below 1 are the SAME refusal class —
 /// INVALID_ARGUMENT before the journal and before COM — and the zero section keeps the vendor's wording.

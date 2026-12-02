@@ -136,21 +136,40 @@ public class SpecificationRowTests
         Assert.Contains("0.0.", description, StringComparison.Ordinal);
         Assert.Contains("ДОКУМЕНТЕ-спецификации .spw", description, StringComparison.Ordinal);
         Assert.Contains("extra_columns", description, StringComparison.Ordinal);
-        Assert.Contains("ДО первого Update()", description, StringComparison.Ordinal);
+        Assert.Contains("до первого Update()", description, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheDescriptionNamesTheMeasuredLimitsOfAPartAndOfAShadowSession()
+    public void TheDescriptionNamesTheMeasuredLimitOfAPartOnBothRoads()
     {
         var description = Tool("kompas_specification_add_row").Description;
 
-        // MEASURED: a part takes one row per description, and a document opened into a HIDDEN session takes
-        // none. A client must learn both from the description, not from a refusal after a failed call.
-        // History: docs/decisions/bom.md#spec-add-row
+        // MEASURED: a part takes one row per description on BOTH documented roads; a document opened into a
+        // hidden session is no longer a limit — the API5 road creates its row. A client must learn the limit
+        // from the description, not from a refusal after a failed call.
+        // History: docs/decisions/bom.md#spec-add-row-saved-model
         Assert.Contains("ПЕРВАЯ строка", description, StringComparison.Ordinal);
         Assert.Contains("у сборки", description, StringComparison.Ordinal);
-        Assert.Contains("СКРЫТОМ сеансе", description, StringComparison.Ordinal);
+        Assert.Contains("ksSpcObjectCreate", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("СКРЫТОМ сеансе", description, StringComparison.Ordinal);
         Assert.Contains("перечень не прочитан", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePartLimitIsRefusedOnlyForACreationIntoAnExistingDescription()
+    {
+        // A part refuses its SECOND row; the first one and every assembly row are not limited.
+        // History: docs/decisions/bom.md#spec-add-row-saved-model
+        Assert.Null(SpecificationRowLimit.Refuse(part: true, existingRows: 0));
+        Assert.Null(SpecificationRowLimit.Refuse(part: false, existingRows: 0));
+        Assert.Null(SpecificationRowLimit.Refuse(part: false, existingRows: 3));
+
+        var refusal = SpecificationRowLimit.Refuse(part: true, existingRows: 1);
+
+        Assert.NotNull(refusal);
+        Assert.Contains("ПЕРВАЯ", refusal, StringComparison.Ordinal);
+        Assert.Contains("У сборки предела нет", refusal, StringComparison.Ordinal);
+        Assert.Contains("Документ не тронут", refusal, StringComparison.Ordinal);
     }
 
     [Fact]

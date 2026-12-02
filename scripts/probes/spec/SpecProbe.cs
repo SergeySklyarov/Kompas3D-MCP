@@ -162,6 +162,7 @@ internal sealed partial class SpecProbe : IDisposable
                 case "api5-hidden-asm-read":
                 case "api5-part-sections":
                 case "api5-hidden-part-second":
+                case "api5-count-default":
                     RunApi5Stage(stage, modelPath);
                     break;
                 default:

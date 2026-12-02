@@ -155,12 +155,11 @@ public sealed record GetSpecificationDocumentResult(
 
 /// <summary>Create one row of a specification — block <c>SPEC-02.row.create</c> for a MODEL, block
 /// <c>SPEC-05.spw.row.create</c> for a <c>.spw</c> DOCUMENT.</summary>
-/// <remarks>ROUTE: <c>ISpecificationDescription.BaseObjects.Add(section, 0)</c> puts the object into the
-/// COLLECTION only; the columns and <c>Update()</c> are what create it in the document
-/// (<c>ispecificationbaseobjects_add.html</c>, <c>ispecificationobject_update.html</c>).
-/// INVARIANT: the answer is not "the call returned" — the row is read back through BOTH documented roads
-/// and compared with the request; a disagreement is a refusal with a snapshot, never a success.
-/// History: docs/decisions/bom.md#spec-add-row, docs/decisions/bom.md#spec-spw-row-write</remarks>
+/// <remarks>ROUTE: a MODEL through API5 <c>ksSpcObjectCreate</c> → columns → <c>ksSpcObjectEnd</c>
+/// (<c>ksspecification_ksspcobjectcreate.html</c>); a <c>.spw</c> through <c>BaseObjects.Add(section, 0)</c> and
+/// <c>Update()</c> (<c>ispecificationbaseobjects_add.html</c>, <c>ispecificationobject_update.html</c>).
+/// INVARIANT: a row the document did not answer back through BOTH roads is a refusal with a snapshot, never
+/// a success. History: docs/decisions/bom.md#spec-add-row-saved-model, #spec-spw-row-write</remarks>
 public sealed record AddSpecificationRowCommand
 {
     /// <summary>A part, an assembly or a <c>.spw</c> document: each has its own specification rows.</summary>
@@ -180,7 +179,7 @@ public sealed record AddSpecificationRowCommand
     /// <summary>Row position; null leaves the numbering to the document.</summary>
     public int? Position { get; init; }
 
-    /// <summary>Columns beyond the four fields, written BEFORE the first <c>Update()</c>.</summary>
+    /// <summary>Columns beyond the four fields, written at creation.</summary>
     /// <remarks>LIMIT: an existing row's extra columns are not edited by this call — a column written after
     /// <c>Update()</c> does not reach the file for the main columns (measured), so the write is create-only.
     /// DOC: <c>ksspecificationcolumntypeenum.html</c> names the types, <c>ispecificationcolumns_column.html</c>
@@ -204,10 +203,10 @@ public sealed record SpecificationExtraColumnDto(string Type, int? Number, int? 
 public sealed record SpecificationRowRefDto(string DocumentId, double UniqueNumber, string? Marking);
 
 /// <summary>The created row, read back through both roads, plus what stayed unverified.</summary>
-/// <remarks>INVARIANT: <c>Row</c> is the row the DOCUMENT answered after <c>Update()</c>, not a retelling of
+/// <remarks>INVARIANT: <c>Row</c> is the row the DOCUMENT answered after the creation call, not a retelling of
 /// the request; a field the document did not give stays null. The verification level names only what the
 /// checks confirmed, and the aspects list what they do not cover (the file itself is not written here).
-/// History: docs/decisions/bom.md#spec-add-row</remarks>
+/// History: docs/decisions/bom.md#spec-add-row-saved-model</remarks>
 public sealed record AddSpecificationRowResult(
     SpecificationRowRefDto RowRef,
     SpecificationLineDto Row,

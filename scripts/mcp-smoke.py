@@ -60925,6 +60925,224 @@ def specification_checks(client, rep, app_id, workdir):
             f"создание_названо={description_named} notes={part_notes[:160]!r} строка={part_row}")
     close(part_doc)
 
+    # ===== SPEC-02: строка на детали С ФАЙЛОМ и ВТОРАЯ строка детали (наряд DEBT_SPEC_ADD_ROW_SAVED_0_17) =====
+    # Долг 112: на модели с файлом строка не создавалась, а у детали не создавалась вторая. Создание строки
+    # МОДЕЛИ переведено на документированный API5 (ksSpcObjectCreate … ksSpcObjectEnd): он пишет и в деталь,
+    # ОТКРЫТУЮ из файла скрыто (так открывает kompas_open_document), где API7 отвечал Update()=false.
+    # Вторая строка детали отвергается НАЗВАННЫМ отказом ДО создания. Строка проверяется читателем и файлом
+    # после переоткрытия, а не ответом создания.
+    part_file_path = os.path.join(fixture_dir, "spec-part-saved.m3d")
+    empty_part_path = os.path.join(fixture_dir, "spec-part-empty.m3d")
+    two_rows_assembly_path = os.path.join(fixture_dir, "spec-asm-two-rows.m3d")
+    for stale_file in (part_file_path, empty_part_path, two_rows_assembly_path):
+        if os.path.isfile(stale_file):
+            os.remove(stale_file)
+
+    def add_row(document_id, revision, marking, name, quantity):
+        env, code = call("kompas_specification_add_row",
+                         {"document_id": document_id, "expected_revision": revision,
+                          "section_number": 20, "marking": marking, "name": name,
+                          "quantity": quantity}) if document_id else ({}, "no_document")
+        return result(env), code, ((env or {}).get("error") or {})
+
+    def rows_with_marking(document_id, marking):
+        answer, answer_code = specification_of(document_id)
+        return [r for r in rows(answer) if str(r.get("marking") or "") == marking], answer_code
+
+    # --- деталь, СОХРАНЁННАЯ в этом сеансе: первая строка, затем отказ на вторую ---
+    saved_part_env, _saved_part_open = call("kompas_create_document",
+                                            {"application_id": app_id, "kind": "part"})
+    saved_part = doc_id(saved_part_env)
+    saved_part_state, saved_part_state_code = context_of(saved_part)
+    first_part_row, first_part_code, first_part_error = add_row(
+        saved_part, saved_part_state.get("revision"), "SPC.405.001", "Строка сохранённой детали", "3")
+    first_part_checks = (first_part_row.get("verification") or {}).get("checks") or []
+    first_part_failed = [c.get("name") for c in first_part_checks if not c.get("passed")]
+    rep.add("SPEC-02.part_saved_first_row",
+            "первая строка ДЕТАЛИ создаётся документированным API5 (ksSpcObjectCreate … ksSpcObjectEnd) и "
+            "перечитывается обеими дорогами: уровень structure_checked, все проверки прошли, ссылка несёт "
+            "unique_number",
+            "PASS" if (saved_part and not first_part_code and not saved_part_state_code
+                       and (first_part_row.get("verification") or {}).get("level") == "structure_checked"
+                       and not first_part_failed
+                       and (first_part_row.get("row_ref") or {}).get("unique_number") is not None
+                       and str((first_part_row.get("row") or {}).get("marking") or "") == "SPC.405.001") else "FAIL",
+            f"код={first_part_code},{saved_part_state_code} строка={first_part_row.get('row')} "
+            f"непрошедшие={first_part_failed} notes={str(first_part_row.get('notes') or '')[:120]!r}")
+
+    second_part_state, second_part_state_code = context_of(saved_part)
+    second_part_row, second_part_code, second_part_error = add_row(
+        saved_part, second_part_state.get("revision"), "SPC.405.002", "Вторая строка детали", "1")
+    second_part_message = str(second_part_error.get("message") or "")
+    second_part_snapshot = (second_part_error.get("details") or {}).get("failure_snapshot") or {}
+    first_row_intact, first_row_intact_code = rows_with_marking(saved_part, "SPC.405.001")
+    rep.add("SPEC-02.part_second_row_refused",
+            "вторая строка ДЕТАЛИ отвергается CAPABILITY_UNAVAILABLE ДО создания (create_attempted=false, "
+            "документ не тронут), отказ называет предел, а после него kompas_get_specification ОТВЕЧАЕТ и "
+            "первая строка цела: чтение описания не сорвано (RPC_E_SERVERFAULT не спровоцирован)",
+            "PASS" if (second_part_code == "CAPABILITY_UNAVAILABLE" and "ПЕРВАЯ" in second_part_message
+                       and second_part_snapshot.get("create_attempted") is False
+                       and not first_row_intact_code and len(first_row_intact) == 1) else "FAIL",
+            f"код={second_part_code},{second_part_state_code},{first_row_intact_code} "
+            f"текст={second_part_message[:200]!r} снимок={second_part_snapshot} "
+            f"первая_строка={first_row_intact}")
+
+    # --- та же деталь в ФАЙЛЕ: сохранение и переоткрытие строки ---
+    saved_part_save_state, _ = context_of(saved_part)
+    _saved_part_save_env, saved_part_save_code = call(
+        "kompas_save_document",
+        {"document_id": saved_part, "expected_revision": saved_part_save_state.get("revision"),
+         "target_path": part_file_path}) if saved_part else ({}, "no_document")
+    close(saved_part)
+    reopened_part_env, reopened_part_open_code = call(
+        "kompas_open_document", {"application_id": app_id, "path": part_file_path, "access": "edit"})
+    reopened_part = doc_id(reopened_part_env)
+    reopened_part_rows, reopened_part_rows_code = rows_with_marking(reopened_part, "SPC.405.001")
+    rep.add("SPEC-02.part_saved_save_reopen",
+            "строка детали, созданной и сохранённой в этом сеансе, переживает kompas_save_document и "
+            "переоткрытие файла: её показывает независимый читатель",
+            "PASS" if (not saved_part_save_code and not reopened_part_open_code
+                       and not reopened_part_rows_code and len(reopened_part_rows) == 1
+                       and str(reopened_part_rows[0].get("name") or "") == "Строка сохранённой детали") else "FAIL",
+            f"save_код={saved_part_save_code} переоткрытие={reopened_part_open_code},"
+            f"{reopened_part_rows_code} строка={reopened_part_rows}")
+
+    # --- деталь, ОТКРЫТАЯ из файла: вторая строка тоже названный отказ ---
+    reopened_part_state, _ = context_of(reopened_part)
+    reopened_second_row, reopened_second_code, reopened_second_error = add_row(
+        reopened_part, reopened_part_state.get("revision"), "SPC.405.003",
+        "Вторая строка переоткрытой детали", "1")
+    reopened_first_intact, reopened_first_intact_code = rows_with_marking(reopened_part, "SPC.405.001")
+    rep.add("SPEC-02.part_second_row_refused_from_file",
+            "у детали, ОТКРЫТОЙ из файла, вторая строка тоже отвергается названным отказом до создания, и "
+            "после отказа читатель отвечает, а первая строка цела",
+            "PASS" if (reopened_second_code == "CAPABILITY_UNAVAILABLE"
+                       and not reopened_first_intact_code and len(reopened_first_intact) == 1) else "FAIL",
+            f"код={reopened_second_code},{reopened_first_intact_code} "
+            f"текст={str(reopened_second_error.get('message') or '')[:160]!r} "
+            f"первая_строка={reopened_first_intact}")
+    close(reopened_part)
+
+    # --- деталь, ОТКРЫТАЯ из файла с ПУСТОЙ спецификацией: первая строка и переживание сохранением ---
+    empty_part_env, _empty_part_open = call("kompas_create_document",
+                                            {"application_id": app_id, "kind": "part"})
+    empty_part = doc_id(empty_part_env)
+    empty_part_state, _ = context_of(empty_part)
+    _empty_part_save_env, empty_part_save_code = call(
+        "kompas_save_document",
+        {"document_id": empty_part, "expected_revision": empty_part_state.get("revision"),
+         "target_path": empty_part_path}) if empty_part else ({}, "no_document")
+    close(empty_part)
+    file_part_env, file_part_open_code = call(
+        "kompas_open_document", {"application_id": app_id, "path": empty_part_path, "access": "edit"})
+    file_part = doc_id(file_part_env)
+    file_part_state, _ = context_of(file_part)
+    file_part_row, file_part_code, file_part_error = add_row(
+        file_part, file_part_state.get("revision"), "SPC.407.001", "Строка детали из файла", "2")
+    rep.add("SPEC-02.part_opened_from_file_first_row",
+            "деталь, ОТКРЫТАЯ из файла (так документы открывает kompas_open_document — скрыто), принимает "
+            "первую строку: это ветка, ради которой заведён долг 112, и API7 её не выполнял",
+            "PASS" if (not empty_part_save_code and not file_part_open_code and not file_part_code
+                       and (file_part_row.get("verification") or {}).get("level") == "structure_checked"
+                       and str((file_part_row.get("row") or {}).get("marking") or "") == "SPC.407.001") else "FAIL",
+            f"коды={empty_part_save_code},{file_part_open_code},{file_part_code} "
+            f"текст={str(file_part_error.get('message') or '')[:200]!r} строка={file_part_row.get('row')}")
+    file_part_save_state, _ = context_of(file_part)
+    _file_part_save_env, file_part_save_code = call(
+        "kompas_save_document",
+        {"document_id": file_part, "expected_revision": file_part_save_state.get("revision")}) if file_part \
+        else ({}, "no_document")
+    close(file_part)
+    file_part_reopen_env, file_part_reopen_code = call(
+        "kompas_open_document", {"application_id": app_id, "path": empty_part_path, "access": "read_only"})
+    file_part_reopen = doc_id(file_part_reopen_env)
+    file_part_reopen_rows, file_part_reopen_rows_code = rows_with_marking(file_part_reopen, "SPC.407.001")
+    rep.add("SPEC-02.part_opened_from_file_save_reopen",
+            "строка, созданная у детали, открытой из файла, переживает сохранение и переоткрытие: она живёт "
+            "в файле, а не только в сеансе создания",
+            "PASS" if (not file_part_save_code and not file_part_reopen_code
+                       and not file_part_reopen_rows_code and len(file_part_reopen_rows) == 1) else "FAIL",
+            f"save_код={file_part_save_code} переоткрытие={file_part_reopen_code},"
+            f"{file_part_reopen_rows_code} строка={file_part_reopen_rows}")
+    close(file_part_reopen)
+
+    # --- сборка, ОТКРЫТАЯ из файла: ДВЕ строки подряд, предела детали у неё нет ---
+    shutil.copyfile(os.path.join(evidence, "spec-asm.m3d"), two_rows_assembly_path)
+    two_rows_assembly_env, two_rows_assembly_open_code = call(
+        "kompas_open_document", {"application_id": app_id, "path": two_rows_assembly_path,
+                                 "access": "edit"})
+    two_rows_assembly = doc_id(two_rows_assembly_env)
+    two_rows_state, _ = context_of(two_rows_assembly)
+    assembly_first_row, assembly_first_code, assembly_first_error = add_row(
+        two_rows_assembly, two_rows_state.get("revision"), "SPC.406.001", "Строка сборки из файла", "1")
+    two_rows_state2, _ = context_of(two_rows_assembly)
+    assembly_second_row, assembly_second_code, assembly_second_error = add_row(
+        two_rows_assembly, two_rows_state2.get("revision"), "SPC.406.002", "Вторая строка сборки", "2")
+    assembly_first_read, assembly_first_read_code = rows_with_marking(two_rows_assembly, "SPC.406.001")
+    assembly_second_read, assembly_second_read_code = rows_with_marking(two_rows_assembly, "SPC.406.002")
+    rep.add("SPEC-02.assembly_rows_from_file",
+            "у СБОРКИ, открытой из файла, две строки создаются ПОДРЯД (предела «одна строка» у неё нет), и "
+            "обе видны читателю: предел детали на сборку не перенесён",
+            "PASS" if (not two_rows_assembly_open_code and not assembly_first_code
+                       and not assembly_second_code and not assembly_first_read_code
+                       and not assembly_second_read_code
+                       and len(assembly_first_read) == 1 and len(assembly_second_read) == 1) else "FAIL",
+            f"коды={two_rows_assembly_open_code},{assembly_first_code},{assembly_second_code} "
+            f"ошибки={str(assembly_first_error.get('message') or '')[:120]!r},"
+            f"{str(assembly_second_error.get('message') or '')[:120]!r} "
+            f"строки={assembly_first_read},{assembly_second_read}")
+    # Колонки СВЕРХ четырёх полей у МОДЕЛИ: их пишут сеттеры API5 (ksSetSpcObjectColumnText по типу, номеру и
+    # блоку; Масса - ksSpcMassa), и они обязаны попасть в документ и в файл, иначе обещание extra_columns у
+    # модели осталось бы непроверенным. DOC: ksspecification_kssetspcobjectcolumntext.html,
+    # ksspecification_ksspcmassa.html.
+    extra_row_state, _ = context_of(two_rows_assembly)
+    assembly_extra_env, assembly_extra_code = call(
+        "kompas_specification_add_row",
+        {"document_id": two_rows_assembly, "expected_revision": extra_row_state.get("revision"),
+         "section_number": 20, "marking": "SPC.406.003", "name": "Строка с колонками", "quantity": "5",
+         "extra_columns": [{"type": "format", "value": "А4"}, {"type": "mass", "value": "1.25"}]}) \
+        if two_rows_assembly else ({}, "no_document")
+    assembly_extra = result(assembly_extra_env)
+    assembly_extra_error = (assembly_extra_env or {}).get("error") or {}
+    assembly_extra_columns = (assembly_extra.get("row") or {}).get("columns") or {}
+    assembly_extra_mass = assembly_extra_columns.get("mass")
+    rep.add("SPEC-02.assembly_row_with_extra_columns",
+            "колонки сверх четырёх полей у строки МОДЕЛИ пишутся сеттерами API5 и подтверждаются "
+            "перечитыванием: ответ несёт Формат текстом и Массу числом",
+            "PASS" if (not assembly_extra_code
+                       and str(assembly_extra_columns.get("format") or "") == "А4"
+                       and isinstance(assembly_extra_mass, (int, float))
+                       and abs(float(assembly_extra_mass) - 1.25) < 1e-9) else "FAIL",
+            f"код={assembly_extra_code} текст={str(assembly_extra_error.get('message') or '')[:200]!r} "
+            f"колонки={assembly_extra_columns}")
+
+    save_two_rows_state, _ = context_of(two_rows_assembly)
+    _two_rows_save_env, two_rows_save_code = call(
+        "kompas_save_document",
+        {"document_id": two_rows_assembly, "expected_revision": save_two_rows_state.get("revision")}) \
+        if two_rows_assembly else ({}, "no_document")
+    close(two_rows_assembly)
+    two_rows_reopen_env, two_rows_reopen_code = call(
+        "kompas_open_document", {"application_id": app_id, "path": two_rows_assembly_path,
+                                 "access": "read_only"})
+    two_rows_reopen = doc_id(two_rows_reopen_env)
+    two_rows_reopen_first, two_rows_reopen_first_code = rows_with_marking(two_rows_reopen, "SPC.406.001")
+    two_rows_reopen_second, _ = rows_with_marking(two_rows_reopen, "SPC.406.002")
+    two_rows_reopen_extra, _ = rows_with_marking(two_rows_reopen, "SPC.406.003")
+    two_rows_extra_columns = (two_rows_reopen_extra[0].get("columns")
+                             if len(two_rows_reopen_extra) == 1 else {}) or {}
+    rep.add("SPEC-02.assembly_rows_from_file_save_reopen",
+            "обе строки сборки, открытой из файла, переживают сохранение и переоткрытие, и доп. колонки "
+            "третьей строки тоже: предела детали у сборки нет, и строки с колонками живут в файле",
+            "PASS" if (not two_rows_save_code and not two_rows_reopen_code
+                       and not two_rows_reopen_first_code and len(two_rows_reopen_first) == 1
+                       and len(two_rows_reopen_second) == 1 and len(two_rows_reopen_extra) == 1
+                       and str(two_rows_extra_columns.get("format") or "") == "А4") else "FAIL",
+            f"save_код={two_rows_save_code} переоткрытие={two_rows_reopen_code},"
+            f"{two_rows_reopen_first_code} строки={two_rows_reopen_first},{two_rows_reopen_second} "
+            f"колонки_третьей={two_rows_extra_columns}")
+    close(two_rows_reopen)
+
     # ===== SPEC-02: отказы =====
     refuse_env, refuse_open = call("kompas_open_document",
                                    {"application_id": app_id, "path": model_path, "access": "edit"})

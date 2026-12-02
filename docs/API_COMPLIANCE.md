@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-02T11:37:23+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-02T23:12:36+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 180, маршрутов 837.
-- Измеряемая сборка: `release_build`, коммит `7b4ffbe`, дерево чистое; `KompasMcp.Host.dll` sha256 `05fbabf8840a74be69c6fe3e888d985b0e9b1e7d270b8fe929ceb06499d1d818`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 180, маршрутов 838.
+- Измеряемая сборка: `release_build`; сборка дерева, коммит f297f27, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `63af24099c0f8f242e9eaf8fa59a780900b1824530fb065ac5efd0a771caa276`.
 
 ## 2. Сверка полноты
 
@@ -21,9 +21,9 @@
 | schemas_matching_wire_by_shape | 11 |
 | matrix_rows | 242 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 848 |
-| com_routes_confirmed_by_documentation | 837 |
-| com_routes_confirmed_over_wire | 837 |
+| com_routes | 849 |
+| com_routes_confirmed_by_documentation | 838 |
+| com_routes_confirmed_over_wire | 838 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -37,16 +37,16 @@
 | rows_action_without_dedicated_row | 34 |
 | rows_actions_without_required_calls | 41 |
 | rows_status_lowered_by_unsupported_actions | 41 |
-| acceptance_rows | 2383 |
-| acceptance_calls_journal | 20933 |
-| acceptance_rows_with_call_window | 2383 |
+| acceptance_rows | 2393 |
+| acceptance_calls_journal | 20983 |
+| acceptance_rows_with_call_window | 2393 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 548, 'api5': 289, 'adapter-twins': 11}.
+COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-twins': 11}.
 
 ## 3. Инструменты
 
@@ -1848,7 +1848,7 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 289, 'adapter-
 | `ISpecificationBaseObject.UniqueNumber` | api7 | property | `prop Double UniqueNumber` | 6 | Подтверждено | перечень интерфейса |
 | `ISpecificationBaseObject.Section` | api7 | property | `prop Int32 Section` | 2 | Подтверждено | перечень интерфейса |
 | `ksSpecification.ksGetSpcObject` | api5 | method | `Int32 ksGetSpcObject(Double objNumb)` | 7 | Подтверждено | перечень интерфейса |
-| `ksSpecification.ksGetSpcObjectNumber` | api5 | method | `Double ksGetSpcObjectNumber(Int32 spcObj)` | 6 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksGetSpcObjectNumber` | api5 | method | `Double ksGetSpcObjectNumber(Int32 spcObj)` | 7 | Подтверждено | перечень интерфейса |
 | `ksSpecification.ksGetSpcSectionName` | api5 | method | `String ksGetSpcSectionName(Int32 spcObj)` | 2 | Подтверждено | перечень интерфейса |
 | `ksSpecification.ksGetSpcObjectColumnText` | api5 | method | `String ksGetSpcObjectColumnText(Int32 spcObj, Int32 columnType, Int32 ` | 2 | Подтверждено | перечень интерфейса |
 | `ISpecificationDescription.SpecificationStyle` | api7 | property | `prop SpecificationStyle SpecificationStyle` | 1 | Подтверждено | перечень интерфейса |
@@ -1862,6 +1862,12 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 289, 'adapter-
 | `ISpecificationColumn.ColumnType` | api7 | property | `prop ksSpecificationColumnTypeEnum ColumnType` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationColumn.ColumnTypeNumber` | api7 | property | `prop Int32 ColumnTypeNumber` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationColumn.ValueType` | api7 | property | `prop ksValueTypeEnum ValueType` | 1 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksSpcObjectCreate` | api5 | method | `Int32 ksSpcObjectCreate(String nameLib, Int32 styleNumb, Int32 secNumb` | 1 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksSpcCount` | api5 | method | `Int32 ksSpcCount(Int16 ispoln, String sCount)` | 2 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksSpcPosition` | api5 | method | `Int32 ksSpcPosition(Int32 pos)` | 2 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksSetSpcObjectColumnText` | api5 | method | `Int32 ksSetSpcObjectColumnText(Int32 columnType, Int32 ispoln, Int32 b` | 4 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksSpcMassa` | api5 | method | `Int32 ksSpcMassa(String sMassa)` | 2 | Подтверждено | перечень интерфейса |
+| `ksSpecification.ksSpcObjectEnd` | api5 | method | `Int32 ksSpcObjectEnd()` | 2 | Подтверждено | перечень интерфейса |
 | `ISpecificationDescriptions.Active` | api7 | property | `prop SpecificationDescription Active` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationDescriptions.Add` | api7 | method | `SpecificationDescription Add(String LayoutName, Int32 StyleID, String ` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationDescription.BaseObjects` | api7 | property | `prop SpecificationBaseObjects BaseObjects` | 1 | Подтверждено | перечень интерфейса |
@@ -1869,11 +1875,6 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 289, 'adapter-
 | `ISpecificationBaseObject.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationObject.Delete` | api7 | method | `Boolean Delete()` | 1 | Подтверждено | перечень интерфейса |
 | `ksSpecification.ksSpcObjectEdit` | api5 | method | `Int32 ksSpcObjectEdit(Int32 spcObj)` | 1 | Подтверждено | перечень интерфейса |
-| `ksSpecification.ksSpcCount` | api5 | method | `Int32 ksSpcCount(Int16 ispoln, String sCount)` | 1 | Подтверждено | перечень интерфейса |
-| `ksSpecification.ksSpcPosition` | api5 | method | `Int32 ksSpcPosition(Int32 pos)` | 1 | Подтверждено | перечень интерфейса |
-| `ksSpecification.ksSetSpcObjectColumnText` | api5 | method | `Int32 ksSetSpcObjectColumnText(Int32 columnType, Int32 ispoln, Int32 b` | 2 | Подтверждено | перечень интерфейса |
-| `ksSpecification.ksSpcMassa` | api5 | method | `Int32 ksSpcMassa(String sMassa)` | 1 | Подтверждено | перечень интерфейса |
-| `ksSpecification.ksSpcObjectEnd` | api5 | method | `Int32 ksSpcObjectEnd()` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationBaseObject.State` | api7 | property | `prop ksSpecificationObjectStateEnum State` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationBaseObject.SyncronizeWithProperties` | api7 | property | `prop Boolean SyncronizeWithProperties` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationDescription.SpecificationTuning` | api7 | property | `prop SpecificationTuning SpecificationTuning` | 1 | Подтверждено | перечень интерфейса |

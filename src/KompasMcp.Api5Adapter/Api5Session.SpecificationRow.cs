@@ -104,7 +104,7 @@ public partial class Api5Session
             .ToHashSet();
 
         var baseObjects = BaseObjectsOf(description, document, command, descriptionCreated);
-        var created = AddBaseObject(baseObjects, document, command, descriptionCreated);
+        var created = AddBaseObject(baseObjects, document, command, descriptionCreated, sections);
         var fields = RowFields(command);
         WriteRowFields(created, fields, document, command, descriptionCreated);
         WriteExtraColumns(created, extra, document, command, descriptionCreated);
@@ -117,7 +117,8 @@ public partial class Api5Session
 
         var handleUnique = ReadCreatedRow(created, document, command, updated);
         var (row, documentUnique) = VerifyRowBack(
-            document, specification, handleUnique, numbersBefore, fields, extra, command, checks, notes);
+            document, specification, handleUnique, numbersBefore, fields, extra, command, checks, notes,
+            descriptionCreated);
 
         notes.Insert(0, $"specification_row_created — строка создана и прочитана обратно: "
             + $"unique_number={Fmt(documentUnique)}, раздел {command.SectionNumber}, документ "
@@ -339,10 +340,12 @@ public partial class Api5Session
     /// <summary><c>BaseObjects.Add</c> puts the object into the COLLECTION — the document shows nothing yet.</summary>
     /// <remarks>DOC: <c>ispecificationbaseobjects_add.html</c>, including the note that section 0 cannot be
     /// used. A null answer means the section did not take the object: the call names the section and the
-    /// available ones rather than reporting a bare failure.</remarks>
+    /// available ones rather than reporting a bare failure. The description promises that list, so a style
+    /// that could not be read is NAMED as unread instead of being printed as an empty list.
+    /// History: docs/decisions/bom.md#spec-add-row</remarks>
     private ISpecificationBaseObject AddBaseObject(
         ISpecificationBaseObjects baseObjects, DocumentEntry document, AddSpecificationRowCommand command,
-        bool descriptionCreated)
+        bool descriptionCreated, Dictionary<int, string> sections)
     {
         ISpecificationBaseObject? created;
         try
@@ -370,10 +373,12 @@ public partial class Api5Session
             return created;
         }
 
+        var available = DescribeSections(sections);
         throw new KompasContractException(
             ErrorCodes.CapabilityUnavailable,
             $"ISpecificationBaseObjects.Add({command.SectionNumber}, 0) вернул null: объект в коллекцию не "
-            + "добавлен. Раздел должен существовать в стиле спецификации.",
+            + "добавлен. Раздел должен существовать в стиле спецификации. Доступные разделы стиля: "
+            + available + ".",
             RetryPolicy.Never,
             partialEffects: descriptionCreated,
             details: new Dictionary<string, object?>
@@ -381,10 +386,13 @@ public partial class Api5Session
                 ["document_id"] = document.Id,
                 ["section_number"] = command.SectionNumber,
                 ["description_created"] = descriptionCreated,
+                ["available_sections"] = available,
                 ["failure_snapshot"] = new Dictionary<string, object?>
                 {
                     ["requested_section"] = command.SectionNumber,
                     ["add_returned_null"] = true,
+                    ["available_sections"] = available,
+                    ["description_created"] = descriptionCreated,
                 },
             });
     }
@@ -705,7 +713,7 @@ public partial class Api5Session
         DocumentEntry document, ksSpecification specification, double handleUnique, HashSet<double> numbersBefore,
         List<(string Field, string Text, ksSpecificationColumnTypeEnum Type)> fields,
         IReadOnlyList<SpecificationExtraColumn> extra, AddSpecificationRowCommand command,
-        List<NamedCheck> checks, List<string> notes)
+        List<NamedCheck> checks, List<string> notes, bool descriptionCreated)
     {
         var readNotes = new List<string>();
 
@@ -764,7 +772,7 @@ public partial class Api5Session
                 + $"{appeared.Count}, совпадений по значениям — "
                 + $"{objects.Count(item => RowMatchesRequest(item, command))}. Документ не показал ровно "
                 + "одну новую строку, и угадывать её нельзя.",
-                readNotes, null, null, observed);
+                readNotes, null, null, observed, descriptionCreated);
         }
 
         var specification5 = specification;
@@ -780,7 +788,7 @@ public partial class Api5Session
                 "ksGetSpcObject(" + Fmt(unique) + ") + ksGetSpcObjectNumber не подтвердили строку: указатель "
                 + (pointer is > 0 ? "отвечает номером " + Fmt(numberReadBack) : "не получен")
                 + ". Тексты чужой строки под этим номером не публикуются.",
-                readNotes, null, null, observed);
+                readNotes, null, null, observed, descriptionCreated);
         }
 
         var api7 = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -822,7 +830,7 @@ public partial class Api5Session
             throw RowReadRefusal(document, command, unique,
                 "Строка найдена, но её поля не прочитаны документированным маршрутом (API5-указатель и "
                 + "тексты колонок): прочитанное не публикуется как строка.",
-                readNotes, api7, api5, observed);
+                readNotes, api7, api5, observed, descriptionCreated);
         }
 
         if (checks.Any(check => !check.Passed))
@@ -830,7 +838,7 @@ public partial class Api5Session
             throw RowReadRefusal(document, command, unique,
                 "Прочитанные назад значения расходятся с запрошенными: документ держит не то, что просил "
                 + "клиент. Публиковать это как успех нельзя.",
-                readNotes, api7, api5, observed);
+                readNotes, api7, api5, observed, descriptionCreated);
         }
 
         notes.AddRange(readNotes);
@@ -948,7 +956,7 @@ public partial class Api5Session
     private static KompasContractException RowReadRefusal(
         DocumentEntry document, AddSpecificationRowCommand command, double unique, string message,
         IReadOnlyList<string> readNotes, Dictionary<string, string?>? api7, Dictionary<string, string?>? api5,
-        IReadOnlyList<Dictionary<string, object?>>? observed = null) =>
+        IReadOnlyList<Dictionary<string, object?>>? observed = null, bool descriptionCreated = false) =>
         new(
             ErrorCodes.VerificationFailed,
             message,
@@ -958,11 +966,14 @@ public partial class Api5Session
             {
                 ["document_id"] = document.Id,
                 ["unique_number"] = unique,
+                ["description_created"] = descriptionCreated,
                 ["failure_snapshot"] = new Dictionary<string, object?>
                 {
                     ["document_id"] = document.Id,
                     ["unique_number"] = unique,
                     ["section_number"] = command.SectionNumber,
+                    ["description_created"] = descriptionCreated,
+                    ["collection_objects_listed"] = observed?.Count,
                     ["requested"] = new Dictionary<string, object?>
                     {
                         ["marking"] = command.Marking,
@@ -979,8 +990,7 @@ public partial class Api5Session
 
     /// <summary>Section number to "number «name»" for the refusal that lists what DOES exist.</summary>
     private static string DescribeSections(Dictionary<int, string> sections) =>
-        string.Join(", ", sections.OrderBy(pair => pair.Key)
-            .Select(pair => pair.Key.ToString(CultureInfo.InvariantCulture) + " «" + pair.Value + "»"));
+        SpecificationStyleSections.Describe(sections);
 
     /// <summary>Two unique numbers are the same number; COM hands a double and it is compared as one.</summary>
     private static bool SameUniqueNumber(double? left, double right) =>

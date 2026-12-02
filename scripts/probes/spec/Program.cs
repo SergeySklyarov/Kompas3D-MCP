@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Text;
 using Kompas6API5;
 using Kompas6Constants;
@@ -14,6 +14,10 @@ namespace SpecProbe;
 /// History: docs/decisions/bom.md#spec-ext</remarks>
 internal static class Program
 {
+    /// <remarks>STA: the Worker initialises its thread with <c>COINIT_APARTMENTTHREADED</c>, and API7 row
+    /// writes answer <c>Update() = false</c> on an MTA thread - a probe on another apartment would measure
+    /// the probe, not the product. History: docs/decisions/bom.md#spec-add-row</remarks>
+    [STAThread]
     private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;

@@ -685,6 +685,9 @@ public static class ToolCatalog
 
             // SPEC-02: the first WRITE of the block — a MODEL row. Add() only fills the collection, Update()
             // creates the row, and the answer is decided by reading it back through both roads.
+            // MEASURED: a PART takes only the FIRST row of a description; a second Add answers null on v24 and
+            // v25 under every documented re-entry, while an assembly takes rows one after another. The tool
+            // names that limit in its description instead of promising a row it cannot create.
             // History: docs/decisions/bom.md#spec-add-row
             Mutation("kompas_specification_add_row", "Создать строку спецификации (модель или .spw)",
                 "Создаёт СТРОКУ спецификации — в модели (детали или сборки) либо в ДОКУМЕНТЕ-спецификации "
@@ -713,10 +716,20 @@ public static class ToolCatalog
                 + "измеренной ёмкости ячейки «Формат»/«Зона» у .spw, неизвестный ключ "
                 + "или повтор колонки в extra_columns), "
                 + "WRONG_DOCUMENT_KIND (ни модель, ни .spw: чертёж), CAPABILITY_UNAVAILABLE (раздела нет в "
-                + "стиле — с перечнем доступных; в стиле нет колонки нужного типа — с перечнем доступных "
+                + "стиле — с перечнем доступных; BaseObjects.Add(раздел, 0) вернул null — тоже с перечнем "
+                + "разделов стиля или с прямым «перечень не прочитан»; в стиле нет колонки нужного типа — "
+                + "с перечнем доступных "
                 + "колонок; Update() = false; .spw не активен так, что API5-дорога недоступна; .spw открыт "
                 + "только для чтения), "
-                + "VERIFICATION_FAILED (чтение назад не подтвердило строку). ПРЕДЕЛ: строка живёт в документе до "
+                + "VERIFICATION_FAILED (чтение назад не подтвердило строку). ПРЕДЕЛ (измерено на v24 и v25): у "
+                + "ДЕТАЛИ в описании спецификации создаётся только ПЕРВАЯ строка — повторный "
+                + "BaseObjects.Add(раздел, 0) возвращает null при любом номере раздела и атрибута, после "
+                + "Update(), RebuildDocument, повторного чтения описания и документированного AddWithParam; "
+                + "документированного условия, снимающего это, справка не называет, а у сборки те же вызовы "
+                + "создают строки подряд. Документ, открытый из файла в СКРЫТОМ сеансе (так открывает "
+                + "kompas_open_document при documents_visible=false), строку не принимает: Update() отвечает "
+                + "false, а открытый видимо — принимает. Обе ветки отвечают названным отказом, а не успехом. "
+                + "ПРЕДЕЛ: строка живёт в документе до "
                 + "сохранения; доп. колонки пишутся только при СОЗДАНИИ (правка их у существующей строки — "
                 + "отдельный наряд); связь строки с компонентом этим инструментом НЕ создаётся — она "
                 + "документирована (ISpecificationBaseObjects.AddWithParam + IPropertyKeeper) и делается "

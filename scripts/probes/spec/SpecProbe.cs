@@ -135,6 +135,24 @@ internal sealed partial class SpecProbe : IDisposable
                 case "model-columns-read":
                     ModelColumnsRead();
                     break;
+                case "unsaved-active":
+                case "unsaved-two-rows":
+                case "unsaved-inactive":
+                case "add-with-param":
+                case "part-second-variants":
+                case "two-rows-assembly":
+                case "add-variants":
+                case "two-rows-minimal":
+                case "saved-plain":
+                case "saved-desc":
+                case "open-plain-visible":
+                case "open-plain":
+                case "saved-row":
+                case "open-row":
+                case "open-desc":
+                case "open-desc-inactive":
+                    RunSavedStage(stage, modelPath);
+                    break;
                 default:
                     Record("stage", "известное имя стадии", stage, "FAIL");
                     break;
@@ -165,7 +183,9 @@ internal sealed partial class SpecProbe : IDisposable
 
         _app5 = Activator.CreateInstance(type) as KompasObject
             ?? throw new InvalidOperationException("KompasObject is not reachable");
-        _app5.Visible = false;
+        // MEASURED: a completely hidden instance creates a document whose specification table has no
+        // window, and Update() of a new row answers false there. The product's instance keeps a window.
+        _app5.Visible = Environment.GetEnvironmentVariable("SPECPROBE_VISIBLE") == "1";
         _app7 = _app5.ksGetApplication7() as IApplication;
         Record("app7", "ksGetApplication7() даёт IApplication", _app7 is null ? "null" : "IApplication",
             _app7 is null ? "FAIL" : "PASS");

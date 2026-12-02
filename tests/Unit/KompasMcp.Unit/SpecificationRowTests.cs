@@ -140,6 +140,20 @@ public class SpecificationRowTests
     }
 
     [Fact]
+    public void TheDescriptionNamesTheMeasuredLimitsOfAPartAndOfAShadowSession()
+    {
+        var description = Tool("kompas_specification_add_row").Description;
+
+        // MEASURED: a part takes one row per description, and a document opened into a HIDDEN session takes
+        // none. A client must learn both from the description, not from a refusal after a failed call.
+        // History: docs/decisions/bom.md#spec-add-row
+        Assert.Contains("ПЕРВАЯ строка", description, StringComparison.Ordinal);
+        Assert.Contains("у сборки", description, StringComparison.Ordinal);
+        Assert.Contains("СКРЫТОМ сеансе", description, StringComparison.Ordinal);
+        Assert.Contains("перечень не прочитан", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheToolIsReachedThroughTheCatalogAndHasAGroup()
     {
         Assert.Equal("run", CompactCatalog.Reach("kompas_specification_add_row"));

@@ -3,6 +3,7 @@
 **MCP-сервер для КОМПАС-3D v24 и v25: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
 отвечает тем, что измерил на модели, а не тем, что вызов «прошёл».**
 
+[![Telegram: @kompas3d_mcp](https://img.shields.io/badge/Telegram-%40kompas3d__mcp-26A5E4?logo=telegram&logoColor=white)](https://t.me/kompas3d_mcp)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 ![KOMPAS-3D](https://img.shields.io/badge/%D0%9A%D0%9E%D0%9C%D0%9F%D0%90%D0%A1--3D-v24%2Fv25-0a5eb0)
@@ -16,6 +17,9 @@
 выгружать STEP и DXF. После каждого шага сервер перечитывает модель и сообщает, что именно
 подтверждено измерением.
 
+> **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
+> попросите своего ИИ-агента «обнови KompasMCP до последней версии».
+
 > *English summary.* An MCP server that lets an AI agent drive a real, licensed KOMPAS-3D v24 or v25 (x64):
 > parts, sketches, features, assemblies and mates (including component patterns and nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
@@ -24,7 +28,8 @@
 > editing (move, delete, restore), stiffening ribs, counterbored, countersunk, spherical-bottom and
 > conical holes, STEP/DXF/IGES export. Every mutating call reports a measured verification level, is
 > journaled for safe retries and is confined to configured disk roots. No arbitrary code execution.
-> Dual-licensed MIT / Apache-2.0. Documentation is in Russian.
+> Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release announcements:
+> [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp).
 
 ## Быстрая установка
 

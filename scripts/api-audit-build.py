@@ -743,8 +743,9 @@ def self_test():
         except SystemExit:
             check("без хеша провода - отказ, а не догадка", True)
         tree_seen = build_identity(host=os.path.join(tree, "KompasMcp.Host.exe"), tree_dir=tree)
-        check("сборка дерева называет коммит и чистоту",
+        check("сборка дерева называет коммит сборки и чистоту",
               tree_seen["kind"] == "release_build"
+              and tree_seen["source_commit"] == "aaaaaaa"
               and tree_seen["identity_source"].startswith("сборка дерева, коммит ")
               and "version" not in tree_seen, str(tree_seen))
         with open(os.path.join(delivery, "KompasMcp.Host.dll"), "ab") as handle:

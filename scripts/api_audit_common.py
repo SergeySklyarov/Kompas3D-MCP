@@ -188,21 +188,23 @@ def build_identity(host=None, worker=None, tree_dir=RELEASE_DIR):
         "worker_dll_sha256": file_sha256(os.path.join(worker_dir, "KompasMcp.Worker.dll")),
         "adapter_sha256": file_sha256(os.path.join(worker_dir, "KompasMcp.Api5Adapter.dll")),
     }
+    # The commit is the one the BUILD names in its stamp, not the tree's HEAD: a 35-minute audit
+    # outlives a plan commit, and HEAD then names source the build was not made from (measured here).
+    stamps = build_stamps(os.path.join(host_dir, "KompasMcp.Host.dll"))
+    if len(stamps) != 1:
+        raise SystemExit(f"{host_dir}: штамп сборки «версия+коммит» не найден однозначно: "
+                         f"{sorted(stamps)}")
+    version, commit = next(iter(stamps))
+    identity["source_commit"] = commit[:7]
     if identity["kind"] == "release_build":
-        commit = source_commit()
-        identity["source_commit"] = commit
-        identity["source_tree_dirty"] = tree_dirty()
-        identity["identity_source"] = ("сборка дерева, коммит " + commit + ", дерево "
-                                       + ("грязное" if identity["source_tree_dirty"] else "чистое"))
+        checks = tree_dirty()
+        identity["source_tree_dirty"] = checks
+        identity["identity_source"] = ("сборка дерева, коммит " + identity["source_commit"]
+                                       + ", дерево " + ("грязное" if checks else "чистое"))
     else:
-        stamps = build_stamps(os.path.join(host_dir, "KompasMcp.Host.dll"))
-        if len(stamps) != 1:
-            raise SystemExit(f"{host_dir}: штамп сборки «версия+коммит» не найден однозначно: "
-                             f"{sorted(stamps)}")
-        version, commit = next(iter(stamps))
         identity["version"] = version
-        identity["source_commit"] = commit[:7]
-        identity["identity_source"] = f"поставка {version}, коммит {commit[:7]} из штампа сборки"
+        identity["identity_source"] = (f"поставка {version}, коммит {identity['source_commit']} "
+                                       "из штампа сборки")
     return identity
 
 

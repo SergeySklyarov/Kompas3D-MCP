@@ -158,7 +158,6 @@ def build_kind(directory, tree_dir=RELEASE_DIR):
     ASSUMPTION: a build outside that directory is named a delivery, and its stamp - not this tree's
     HEAD - names its version and commit. The alternative, reading HEAD for any path, is what made the
     block certify a delivery it had never touched (debt row 111).
-    History: docs/decisions/api-audit.md#delivery-identity
     """
     same = (os.path.normcase(os.path.abspath(directory))
             == os.path.normcase(os.path.abspath(tree_dir)))

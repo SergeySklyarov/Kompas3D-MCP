@@ -365,7 +365,6 @@ def measured_delivery(wire, host=None, worker=None):
     INVARIANT: the `delivery` block names the build that was actually driven. MEASURED: the builder
     took the dll hash from the wire but every path and the build itself from its own defaults, so a
     delivery on the wire was published as a tree build with a literal version (debt row 111).
-    History: docs/decisions/api-audit.md#delivery-identity
     """
     identity = build_identity(host=host, worker=worker)
     on_wire = (wire.get("build") or {}).get("host_dll_sha256")
@@ -381,7 +380,6 @@ def delivery_block(build_id, wire, claims):
 
     INVARIANT: the block names the build `build_identity` measured. A field written here again is a
     second source for the same fact, and debt row 111 was exactly such a literal.
-    History: docs/decisions/api-audit.md#delivery-identity
     """
     return {**build_id,
             "tools_count": (wire.get("counts") or {}).get("tools_on_wire"),

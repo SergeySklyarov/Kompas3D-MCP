@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-01T18:58:27+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-02T11:37:23+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 179, маршрутов 832.
-- Измеряемая сборка: `release_build`, коммит `c8b1c7d`, дерево чистое; `KompasMcp.Host.dll` sha256 `a6c1c30ce2d704d5a0a9510f5e0fdbeadc2b3c99f779c22b907226532285f45d`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 180, маршрутов 837.
+- Измеряемая сборка: `release_build`, коммит `7b4ffbe`, дерево чистое; `KompasMcp.Host.dll` sha256 `05fbabf8840a74be69c6fe3e888d985b0e9b1e7d270b8fe929ceb06499d1d818`.
 
 ## 2. Сверка полноты
 
@@ -21,9 +21,9 @@
 | schemas_matching_wire_by_shape | 11 |
 | matrix_rows | 242 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 843 |
-| com_routes_confirmed_by_documentation | 832 |
-| com_routes_confirmed_over_wire | 832 |
+| com_routes | 848 |
+| com_routes_confirmed_by_documentation | 837 |
+| com_routes_confirmed_over_wire | 837 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -37,16 +37,16 @@
 | rows_action_without_dedicated_row | 34 |
 | rows_actions_without_required_calls | 41 |
 | rows_status_lowered_by_unsupported_actions | 41 |
-| acceptance_rows | 2379 |
-| acceptance_calls_journal | 20921 |
-| acceptance_rows_with_call_window | 2379 |
+| acceptance_rows | 2383 |
+| acceptance_calls_journal | 20933 |
+| acceptance_rows_with_call_window | 2383 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 543, 'api5': 289, 'adapter-twins': 11}.
+COM-маршрутов по сборкам: {'api7': 548, 'api5': 289, 'adapter-twins': 11}.
 
 ## 3. Инструменты
 
@@ -1453,7 +1453,7 @@ COM-маршрутов по сборкам: {'api7': 543, 'api5': 289, 'adapter-
 | `IDiametralDimension.Radius` | api7 | property | `prop Double Radius` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `IStamp.get_Text` | api7 | method | `Text get_Text(Int32 Id)` | 3 | Подтверждено | перечень интерфейса |
-| `IText.Str` | api7 | property | `prop String Str` | 2 | Подтверждено | перечень интерфейса |
+| `IText.Str` | api7 | property | `prop String Str` | 3 | Подтверждено | перечень интерфейса |
 | `IStamp.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.Text` | api7 | property | `prop Text Text` | 3 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.AutoPlacement` | api7 | property | `prop Boolean AutoPlacement` | 2 | Подтверждено | перечень интерфейса |
@@ -1485,6 +1485,11 @@ COM-маршрутов по сборкам: {'api7': 543, 'api5': 289, 'adapter-
 | `ksMathPointParam.y` | api5 | property | `prop Double y` | 2 | Подтверждено | групповая страница |
 | `IView.Valid` | api7 | property | `prop Boolean Valid` | 1 | Подтверждено | перечень интерфейса |
 | `ILayoutSheets.Count` | api7 | property | `prop Int32 Count` | 2 | Подтверждено | перечень интерфейса |
+| `IText.Count` | api7 | property | `prop Int32 Count` | 1 | Подтверждено | перечень интерфейса |
+| `IText.get_TextLine` | api7 | method | `TextLine get_TextLine(Int32 Index)` | 1 | Подтверждено | перечень интерфейса |
+| `ITextLine.Count` | api7 | property | `prop Int32 Count` | 1 | Подтверждено | перечень интерфейса |
+| `ITextLine.get_TextItem` | api7 | method | `TextItem get_TextItem(Int32 Index)` | 1 | Подтверждено | перечень интерфейса |
+| `ITextItem.ItemType` | api7 | property | `prop ksTextItemEnum ItemType` | 1 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.BlocksGabarits` | api7 | property | `prop Object BlocksGabarits` | 2 | Подтверждено | перечень интерфейса |
 | `ILayoutSheet.GetPlaceInsideFrames` | api7 | method | `Boolean GetPlaceInsideFrames(Double& Left, Double& Top, Double& Right,` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.AutoNominalValue` | api7 | property | `prop Boolean AutoNominalValue` | 1 | Подтверждено | перечень интерфейса |

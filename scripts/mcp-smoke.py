@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 134
+EXPECTED_TOOL_COUNT = 135
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -51386,7 +51386,7 @@ def image_checks(client, rep, app_id, workdir):
             "operation_id": str(uuid.uuid4())}, timeout=180)
         vis_rev = revision_of(env, vis_rev)
         aux_code = error_code(env)
-        aux_ref = (result(env) or {}).get("reference") or (result(env) or {}).get("ref")
+        aux_ref = (result(env) or {}).get("reference_id")
 
         plain1 = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0)
         hidden = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0,

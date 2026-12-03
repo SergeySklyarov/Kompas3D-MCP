@@ -4297,7 +4297,7 @@ public sealed partial class Api5Session
     /// <remarks>WHY API7: the API5 <c>ksBody</c> declares no visibility member at all, while
     /// <c>ibody7_hidden.html</c> does — the object is transferred by the same bridge the boolean route
     /// already uses. Null means NOT READ (no bridge, the transfer did not answer <c>IBody7</c>, or the
-    /// read refused), never "shown". History: docs/decisions/adapter-core.md#visibility</remarks>
+    /// read refused), never "shown". History: docs/decisions/adapter-core.md#object-visibility</remarks>
     private bool? BodyHidden(DocumentEntry document, object element)
     {
         try

@@ -8,7 +8,7 @@ namespace KompasMcp.Unit;
 /// <remarks>INVARIANT: the request and the <c>Update</c> return value are not observations. MEASURED on the
 /// documented members: <c>Hidden</c> is a property and <c>Update</c> answers «принято», so the verdict is
 /// built from a RE-READ, and an unread flag confirms nothing.
-/// History: docs/decisions/adapter-core.md#visibility</remarks>
+/// History: docs/decisions/adapter-core.md#object-visibility</remarks>
 public sealed class VisibilityVerdictTests
 {
     [Theory]

@@ -49,7 +49,7 @@ public static class WorkerCommands
     /// <summary>Show or hide one assembly component or one solid body by its published address.</summary>
     /// <remarks>DOC: <c>imodelobject_hidden.html</c> / <c>imodelobject_update.html</c> — the flag is a
     /// read/write property and takes effect after <c>Update</c>; <c>kspart_hidden.html</c> names the same
-    /// state for a component through API5. History: docs/decisions/adapter-core.md#visibility</remarks>
+    /// state for a component through API5. History: docs/decisions/adapter-core.md#object-visibility</remarks>
     public const string SetVisibility = "visibility.set";
 
     /// <summary>Creates one «Копия геометрии» operation from another part's saved file.</summary>
@@ -985,7 +985,7 @@ public sealed record ListBodiesCommand
 /// write is not an observation (<c>VisibilityVerdict</c>). LIMIT: visibility only; the object is neither
 /// deleted nor excluded from calculation, so volumes and masses stay what they were.
 /// DOC: <c>imodelobject_hidden.html</c>, <c>ibody7_hidden.html</c>, <c>imodelobject_update.html</c>.
-/// History: docs/decisions/adapter-core.md#visibility</remarks>
+/// History: docs/decisions/adapter-core.md#object-visibility</remarks>
 public sealed record SetVisibilityCommand
 {
     public required string DocumentId { get; init; }
@@ -3325,7 +3325,7 @@ public sealed record BodyRowDto
 
     /// <summary>Visibility state as the kernel reports it (<c>IBody7.Hidden</c>): TRUE — hidden, FALSE —
     /// shown. Null means NOT READ (the body does not transfer to API7 or the read refused), never "shown".
-    /// DOC: <c>ibody7_hidden.html</c>. History: docs/decisions/adapter-core.md#visibility</summary>
+    /// DOC: <c>ibody7_hidden.html</c>. History: docs/decisions/adapter-core.md#object-visibility</summary>
     public bool? Hidden { get; init; }
 }
 

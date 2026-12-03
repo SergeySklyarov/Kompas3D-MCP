@@ -6,7 +6,7 @@ namespace KompasMcp.Domain.Geometry;
 /// that returned TRUE, confirm nothing: the documented member is a property, and a property is
 /// measured by reading it back. DOC: <c>imodelobject_hidden.html</c> («TRUE - объект скрыт, FALSE -
 /// объект показан»), <c>imodelobject_update.html</c> («метод Update необходимо вызвать … чтобы эти
-/// изменения вступили в силу»). History: docs/decisions/adapter-core.md#visibility</remarks>
+/// изменения вступили в силу»). History: docs/decisions/adapter-core.md#object-visibility</remarks>
 public static class VisibilityVerdict
 {
     /// <summary>The kernel reports the object hidden.</summary>

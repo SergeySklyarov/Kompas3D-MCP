@@ -19,7 +19,7 @@ namespace KompasMcp.Api5Adapter;
 /// <c>imodelobject_update.html</c> («метод Update необходимо вызвать … чтобы эти изменения вступили в
 /// силу»), <c>ibody7_hidden.html</c>; the same component flag is read by
 /// <c>kompas_get_component_properties</c> through <c>kspart_hidden.html</c>.
-/// History: docs/decisions/adapter-core.md#visibility</remarks>
+/// History: docs/decisions/adapter-core.md#object-visibility</remarks>
 public sealed partial class Api5Session
 {
     public SetVisibilityResultDto SetVisibility(SetVisibilityCommand command)

@@ -511,6 +511,45 @@ PASS 2371 / NAMED 9 / UNKNOWN 3 / FAIL 0, `client_entry` PASS, клиентск�
   цикла. Решение - `docs/decisions/releases.md#guard-py-comments`; отчёт -
   `DEBT_GUARD_PY_0_17_REPORT_20261203.md`.
 
+**03.12.2026 - ответы инструментов описаны схемой, имя проверки набора тел единое**
+(`DEBT_OUTPUT_SCHEMAS_0_17`, попытка 1, коммит `969fd05`; строки долга 106 и 115 ЗАКРЫТЫ).
+
+- **Сделано.** У каждой из 137 записей каталога есть схема ответа: 134 операции реестра и 3
+  инструмента каталога. `tools/list` (14 инструментов: 11 публикуемых напрямую операций и 3 инструмента
+  каталога) публикует её полем `outputSchema`; операция реестра отдаёт её в `kompas_describe_operation`
+  полями `output_schema`/`output_schema_ref`. Один источник -
+  `src/KompasMcp.Host/Catalog/OutputSchemas.cs`, `--emit-schemas` пишет `schemas/output/`, входные
+  `schemas/*.json` не тронуты. Конверт описан целиком (12 полей, у каждого описание, `required` - все
+  12, объект закрыт); нагрузка `result` ОТКРЫТА и перечисляет имена полей, ИЗМЕРЕННЫЕ на зачётном
+  прогоне 02.12.2026 (88 инструментов, `Catalog/OutputResultFields.cs`), тип заявлен там, где
+  наблюдался один. Решение и границы - `docs/decisions/contracts.md#output-schema-depth`.
+- **Приборы.** `scripts/mcp-smoke.py` сверяет `structuredContent` каждого ответа по его же схеме
+  (`outputSchema` из `tools/list`, у операции реестра - `output_schema` из описания): FAIL называет
+  инструмент и путь поля; валидатор свой, на шесть ключевых слов, без новой зависимости; `--self-test`
+  131 проверка (было 123), восемь - о схеме ответа. `scripts/check-acceptance-prompt.py` судит пути
+  ответа: незаявленный путь конверта - находка `ОТВЕТ`, незаявленное поле нагрузки - список «НЕ
+  НАЗВАНО», имя, объявленное и в конверте, и в нагрузке (`verification.checks`/`result.checks`), -
+  находка; `--self-test` 23 проверки (было 16).
+- **Ломающее изменение (для заметок выпуска 0.17.0):** проверка набора тел после операции у
+  `kompas_loft` и `kompas_rib` переименована `body_count_kept` -> `body_set_outcome` (у `kompas_sweep`
+  это имя было); клиент, искавший старое имя в `verification.checks`/`result.checks`, должен читать
+  `body_set_outcome`. Переведены строка `R1-07`, `CB27.3`, `MCP-03` и описания каталога.
+- **Цена.** `tools/list` вырос с 25 341 до 81 334 символов (14 опубликованных инструментов несут один
+  и тот же конверт; `$ref` между документами `tools/list` MCP не разделяет); потолок
+  `ToolListSizeTests` поднят до 85 400 с записью причины.
+- **Проверки.** `dotnet build/test -c Debug` 0 / 2188 PASS; `-c Release` 0 / 2188 PASS;
+  `contract-diff.py` 0 ломок, `outputSchema` 0 -> 4051…4862 символа у 14 инструментов;
+  `update-tool-listing.py` 0 (правки нет); `--emit-schemas` без расхождений; `mcp-smoke.py --self-test`
+  0 (131); `check-acceptance-prompt.py --self-test` 0 (23); `verify-publish-set.py --self-test` 0;
+  `long-comment-blocks.py` 0; `lint-dashes.py` 0; `check-evidence-links.py` 0.
+- **Зачётные `--all`** (Release, `969fd05`, дерево чистое): **v24 24.0.7.0 - PASS 2381 / FAIL 1 /
+  NAMED 9 / UNKNOWN 3**, `scratch/mcp-smoke/runs/20261203-043150-all-969fd05`; FAIL `CH30` - класс
+  «отказ ядра» (`chamfer_on_other_edge`, снимок `new_faces` назван; `AGENTS.md`, 08.11.2026), по схеме
+  ответа FAIL 0. **v25 25.0.5.0 - PASS 2381 / FAIL 0 / NAMED 9 / UNKNOWN 3**,
+  `scratch/mcp-smoke/runs/20261203-100248-all-969fd05`, по схеме ответа FAIL 0; стенд возвращён на v24.
+- **Долг.** Строки 106 и 115 закрыты; строк 115, закрыто 114, открыто 1 (97) - на бюджете цикла.
+  Отчёт - `DEBT_OUTPUT_SCHEMAS_0_17_REPORT_20261203.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

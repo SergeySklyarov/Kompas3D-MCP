@@ -121,6 +121,27 @@ def wire_lossless_violations(text):
 # Список пополняется в `_tool_once` и привязывается к окну строки так же, как WIRE_VIOLATIONS.
 OUTPUT_SCHEMA_VIOLATIONS = []
 
+# СЧЁТЧИКИ СВЕРКИ ОТВЕТА СО СХЕМОЙ (наряд UPDATE_NOTICE_CONNECT §2). «Сверка была и всё сошлось» и
+# «схему не нашли, поэтому сверять было нечего» в отчёте выглядели одинаково: строка молчала в обоих
+# случаях. Счётчик называет ОБЪЁМ сверки, а имена инструментов - ответы, у которых схемы не нашлось.
+OUTPUT_SCHEMA_COUNTS = {"checked": 0, "missing": {}}
+
+
+def count_output_schema(name, envelope, schema, counts=None):
+    """Сверить ответ с его опубликованной схемой и посчитать объём сверки.
+
+    Возвращает нарушения (пусто - ответ сошёлся). Пустая схема - не «нарушений нет», а «сверять было
+    нечего»: такой ответ попадает в `missing` под именем инструмента, иначе пробел остался бы невидимым.
+    """
+    counts = OUTPUT_SCHEMA_COUNTS if counts is None else counts
+    if not isinstance(envelope, dict):
+        return []
+    if not schema:
+        counts["missing"][name] = counts["missing"].get(name, 0) + 1
+        return []
+    counts["checked"] += 1
+    return output_schema_violations(schema, envelope)
+
 
 def output_schema_violations(schema, value, path=""):
     """Пути полей ответа, разошедшихся с опубликованной схемой: (путь, правило, пояснение).
@@ -435,10 +456,8 @@ class Client:
         # операции реестра — из kompas_describe_operation; у kompas_run своя схема, а ответ здесь
         # принадлежит вызванной операции.
         if isinstance(env, dict):
-            output_schema = self.output_schema_of(name)
-            if output_schema:
-                for entry in output_schema_violations(output_schema, env):
-                    OUTPUT_SCHEMA_VIOLATIONS.append({"seq": seq, "tool": name, **entry})
+            for entry in count_output_schema(name, env, self.output_schema_of(name)):
+                OUTPUT_SCHEMA_VIOLATIONS.append({"seq": seq, "tool": name, **entry})
         return result.get("isError", False), env, result
 
     def output_schema_of(self, name):
@@ -2579,6 +2598,28 @@ def instrument_self_test():
                                        {"status": "made_up", "result": {}})
     check("outputSchema: значение вне перечисления названо",
           [v["rule"] for v in outside] == ["enum"], str(outside))
+
+    # Счётчики сверки (наряд UPDATE_NOTICE_CONNECT §2). Обе половины правила: ответ со схемой
+    # прибавляет к «сверено», ответ без схемы - к «схема не найдена» и назван ИМЕНЕМ инструмента;
+    # ответ, который вообще не конверт, не считается ни там, ни там.
+    counts = {"checked": 0, "missing": {}}
+    check("счётчик сверок: годный ответ со схемой посчитан",
+          count_output_schema("kompas_probe", {"status": "succeeded", "result": {}},
+                              response_schema, counts) == [] and counts["checked"] == 1,
+          str(counts))
+    check("счётчик сверок: ответ без схемы назван именем инструмента",
+          count_output_schema("kompas_ghost", {"status": "succeeded"}, None, counts) == []
+          and counts["missing"] == {"kompas_ghost": 1}, str(counts))
+    check("счётчик сверок: два ответа одного инструмента считаются вместе",
+          count_output_schema("kompas_ghost", {"status": "failed"}, {}, counts) == []
+          and counts["missing"] == {"kompas_ghost": 2}, str(counts))
+    check("счётчик сверок: не-конверт не считается",
+          count_output_schema("kompas_ghost", ["not", "an", "envelope"], None, counts) == []
+          and counts["missing"] == {"kompas_ghost": 2}, str(counts))
+    check("счётчик сверок: нарушение считается, но ответ остаётся сверенным",
+          count_output_schema("kompas_probe", {"status": 7, "result": {}},
+                              response_schema, counts)
+          and counts["checked"] == 2, str(counts))
 
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" — {failures}" if failures else ""))
@@ -22917,6 +22958,11 @@ def main():
         rep.context["kompas_version_source"] = "kompas_health.application.application_version"
         rep.context["kompas_session_install_root"] = (connect_block.get("install_root")
                                                       or health_block.get("install_root"))
+
+        # Строка о новом выпуске в первом connect сеанса: свой Хост со своим файлом итога (машинный
+        # `%TEMP%\kompas-mcp` общий с клиентским Хостом и не трогается), attach к УЖЕ поднятому
+        # экземпляру. History: docs/decisions/host.md#update-notice-connect
+        connect_update_notice_check(host, measured_config, workdir, app_pid, rep)
 
         # Часы сеанса прибора стартуют здесь — там же, где продукт регистрирует сеанс.
         global SESSION_CLOCK_START
@@ -54724,15 +54770,26 @@ def sketch_profile_checks(client, rep, app_id, workdir):
 
 def finish(rep, client):
     counts = rep.save()
+    # Объём сверки ответов со схемой: без него «сверено 0» было бы неотличимо от «схему не нашли».
+    schema_counts = {
+        "checked": OUTPUT_SCHEMA_COUNTS["checked"],
+        "missing": sum(OUTPUT_SCHEMA_COUNTS["missing"].values()),
+        "missing_tools": dict(sorted(OUTPUT_SCHEMA_COUNTS["missing"].items())),
+    }
     if rep.context.get("run_directory"):
         write_run_manifest(rep.context["run_directory"], {
             "state": "finished",
             "counts": counts,
+            "output_schema": schema_counts,
             "report_path": rep.path,
             "report_copies": rep.mirror_paths,
             "environment": run_environment(rep),
             "context": rep.context,
         })
+    missing_named = ", ".join(f"{name} ({n})" for name, n in schema_counts["missing_tools"].items())
+    print(f"\nСверка ответов с outputSchema: сверено {schema_counts['checked']}, "
+          f"схема не найдена у {schema_counts['missing']}"
+          + (" - " + missing_named if missing_named else ""))
     if client.log:
         print("\nЗаметки транспорта:")
         for line in client.log[:10]:
@@ -59280,6 +59337,107 @@ def update_checks(host, config, workdir, rep):
             os.remove(feed)
         except OSError:
             pass
+
+
+def connect_update_notice_check(host, config, workdir, app_pid, rep):
+    """C01c — строка о новом выпуске в ПЕРВОМ `kompas_connect` сеанса Хоста (наряд UPDATE_NOTICE_CONNECT).
+
+    ЧТО ДОКАЗЫВАЕТСЯ. Сохранённый ответ проверки (подставной файл итога) называет выпуск новее
+    установленного: первый успешный `kompas_connect` сеанса несёт в `result.notes` ровно одну строку -
+    установленную и доступную версии, `may_break` и указание на `kompas_health`; второй
+    `kompas_connect` ТОГО ЖЕ сеанса строки не несёт.
+
+    ПОЧЕМУ СВОЙ ХОСТ И СВОЙ КАТАЛОГ ИТОГА. Хост читает файл итога на СТАРТЕ, а каталог итога общего
+    Хоста прогона - машинный (`%TEMP%\\kompas-mcp`), общий с клиентским Хостом: подставной выпуск
+    пережил бы приёмку. Свой `TMP`/`TEMP` (как у группы UN) даёт и свой файл итога, и своё окружение.
+
+    ПОЧЕМУ attach К ЖИВОМУ ЭКЗЕМПЛЯРУ. Строка живёт в нагрузке УСПЕШНОГО ответа, а у отказа нагрузки
+    нет - доказать её отказом нельзя. Экземпляр прогона уже поднят, поэтому прибор ПРИСОЕДИНЯЕТСЯ к
+    нему и второго КОМПАСа не запускает; отсоединение идёт с `close_owned_application=false`, и
+    экземпляр прогона остаётся жив.
+
+    ПОЧЕМУ В ФАЙЛЕ ИТОГА НЕТ `host_version`. Подставному ответу неоткуда взять версию написавшего его
+    Хоста: более новый тег считается доступным независимо от неё, а строку сверяет сама проверка - она
+    называет версию, которую Хост вернул в `initialize.serverInfo`.
+    """
+    import json as _json
+
+    from localconfig import isolate_config
+
+    tmp_dir = os.path.join(workdir, "un-connect")
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    cache_dir = os.path.join(tmp_dir, "kompas-mcp")
+    os.makedirs(cache_dir)
+    cache = os.path.join(cache_dir, "update-check.json")
+    feed = os.path.join(workdir, "update-feed-connect.json")
+    tag = "v999.0.0"
+    release = {"tag_name": tag, "name": "Выпуск " + tag,
+               "html_url": "https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/" + tag,
+               "draft": False, "prerelease": False}
+    for path, body in ((feed, release),
+                       (cache, {"checked_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                                "tag": tag, "release_url": release["html_url"],
+                                "release_title": release["name"], "reason": None})):
+        with open(path, "w", encoding="utf-8") as fh:
+            _json.dump(body, fh, ensure_ascii=False)
+
+    probe = Client(host, isolate_config(config, workdir, "un-connect"),
+                   env={"TMP": tmp_dir, "TEMP": tmp_dir, "KOMPAS_MCP_UPDATE_FEED": feed})
+    installed, first, second = "", None, None
+    problems = []
+    try:
+        init = probe.call("initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "mcp-smoke-un-connect", "version": "0"}}, timeout=60)
+        probe.notify("notifications/initialized")
+        installed = ((init or {}).get("serverInfo") or {}).get("version") or ""
+        _e, first, _r = probe.tool("kompas_connect", {
+            "mode": "attach", "process_id": app_pid, "make_visible": False,
+            "operation_id": str(uuid.uuid4())}, timeout=300)
+        _e2, second, _r2 = probe.tool("kompas_connect", {
+            "mode": "attach", "process_id": app_pid, "make_visible": False,
+            "operation_id": str(uuid.uuid4())}, timeout=300)
+    finally:
+        for answer in (first, second):
+            app_id = ((answer or {}).get("result") or {}).get("application_id")
+            if app_id:
+                try:
+                    probe.tool("kompas_disconnect", {
+                        "application_id": app_id, "close_owned_application": False,
+                        "operation_id": str(uuid.uuid4())}, timeout=120)
+                except Exception as exc:  # noqa: BLE001 - уборка: отказ назван в details строки
+                    problems.append(f"disconnect {app_id}: {exc}")
+        try:
+            if probe.p.stdin:
+                probe.p.stdin.close()
+        except OSError:
+            pass
+        try:
+            probe.p.wait(timeout=60)
+        except Exception:
+            probe.p.kill()
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        try:
+            os.remove(feed)
+        except OSError:
+            pass
+
+    first_notes = ((first or {}).get("result") or {}).get("notes") or []
+    second_notes = ((second or {}).get("result") or {}).get("notes") or []
+    line = next((str(n) for n in first_notes if "999.0.0" in str(n)), "")
+    ok = (bool(app_pid) and bool(line) and installed and installed in line
+          and "may_break = true" in line and "kompas_health" in line
+          and len(first_notes) == 1 and not second_notes)
+    rep.add("C01c",
+            "первый kompas_connect сеанса несёт строку о новом выпуске, второй - нет",
+            "PASS" if ok else "FAIL",
+            f"версия={installed!r} первая_строка={line!r} всего_строк={len(first_notes)} "
+            f"второй_ответ_строк={len(second_notes)} "
+            f"соединение={((first or {}).get('status'), error_code(first))} "
+            f"второе={((second or {}).get('status'), error_code(second))} "
+            f"уборка={problems}",
+            details={"first_notes": first_notes, "second_notes": second_notes,
+                     "first": first, "second": second, "problems": problems})
 
 
 def copy_geometry_checks(client, rep, app_id, workdir):

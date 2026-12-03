@@ -48,6 +48,7 @@ public sealed class HostSession : IAsyncDisposable
     private readonly HostLog _log;
     private readonly HostOwnership _ownership;
     private readonly UpdateCheck? _update;
+    private readonly ConnectUpdateNotice _connectNotice = new();
     private readonly IReadOnlyList<string> _configErrors;
     private readonly IReadOnlyList<string> _configWarnings;
     private readonly SemaphoreSlim _transition = new(1, 1);
@@ -509,7 +510,8 @@ public sealed class HostSession : IAsyncDisposable
                 };
             }
 
-            return envelope;
+            // The session's first successful connect is where the client learns about a newer release.
+            return _connectNotice.Apply(toolName, envelope, _update);
         }
         finally
         {

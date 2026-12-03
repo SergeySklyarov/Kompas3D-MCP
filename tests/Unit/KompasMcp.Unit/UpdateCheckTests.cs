@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using KompasMcp.Contracts;
 using KompasMcp.Host;
 using Xunit;
 
@@ -315,4 +316,114 @@ public class UpdateCheckTests : IDisposable
         ["release_title"] = "Выпуск",
         ["reason"] = null,
     }.ToJsonString();
+
+    // ---- The line the first successful connect of a Host session carries ----
+
+    /// <summary>A connect answer as the Worker sends it: a payload on success, none on a refusal.</summary>
+    private static ResultEnvelope<JsonNode?> ConnectAnswer(OperationStatus status = OperationStatus.Succeeded) => new()
+    {
+        Status = status,
+        OperationId = Guid.NewGuid().ToString("N"),
+        Result = status == OperationStatus.Succeeded
+            ? new JsonObject { ["application_id"] = "0123456789abcdef0123456789abcdef", ["version"] = "24.0.7.0" }
+            : null,
+    };
+
+    private static string? NoticeLine(ResultEnvelope<JsonNode?> envelope) =>
+        (envelope.Result as JsonObject)?["notes"] is JsonArray { Count: > 0 } notes
+            ? notes[0]!.GetValue<string>()
+            : null;
+
+    private UpdateCheck SavedAnswer(string tag, bool enabled = true)
+    {
+        File.WriteAllText(CachePath, Cached(DateTimeOffset.UtcNow, tag));
+        return UpdateCheck.Open(CachePath, enabled);
+    }
+
+    [Fact]
+    public void FirstSuccessfulConnect_CarriesTheNotice()
+    {
+        var notice = new ConnectUpdateNotice();
+
+        var answer = notice.Apply("kompas_connect", ConnectAnswer(), SavedAnswer("v999.0.0"));
+        var line = NoticeLine(answer);
+
+        Assert.NotNull(line);
+        Assert.Contains(Program.ServerVersion, line);
+        Assert.Contains("доступна 999.0.0", line);
+        Assert.Contains("may_break = true", line);
+        Assert.Contains("kompas_health", line);
+    }
+
+    [Fact]
+    public void SecondConnectOfTheSession_DoesNotRepeatTheNotice()
+    {
+        var notice = new ConnectUpdateNotice();
+        var update = SavedAnswer("v999.0.0");
+
+        Assert.NotNull(NoticeLine(notice.Apply("kompas_connect", ConnectAnswer(), update)));
+        Assert.Null(NoticeLine(notice.Apply("kompas_connect", ConnectAnswer(), update)));
+    }
+
+    [Fact]
+    public void RefusedConnect_LeavesTheNoticeForTheFirstSuccessfulOne()
+    {
+        // The payload is where the line lives, and a refusal has none: the refusal neither shows the
+        // line nor spends the session's single notice.
+        var notice = new ConnectUpdateNotice();
+        var update = SavedAnswer("v999.0.0");
+
+        Assert.Null(NoticeLine(notice.Apply("kompas_connect", ConnectAnswer(OperationStatus.Failed), update)));
+        Assert.NotNull(NoticeLine(notice.Apply("kompas_connect", ConnectAnswer(), update)));
+    }
+
+    [Fact]
+    public void OtherTool_NeverCarriesTheNoticeAndDoesNotSpendIt()
+    {
+        var notice = new ConnectUpdateNotice();
+        var update = SavedAnswer("v999.0.0");
+
+        Assert.Null(NoticeLine(notice.Apply("kompas_health", ConnectAnswer(), update)));
+        Assert.NotNull(NoticeLine(notice.Apply("kompas_connect", ConnectAnswer(), update)));
+    }
+
+    [Fact]
+    public void DisabledCheck_CarriesNoNotice()
+    {
+        var notice = new ConnectUpdateNotice();
+
+        Assert.Null(NoticeLine(notice.Apply(
+            "kompas_connect", ConnectAnswer(), SavedAnswer("v999.0.0", enabled: false))));
+    }
+
+    [Fact]
+    public void NoNewerReleaseOrNoAnswer_CarriesNoNotice()
+    {
+        var notice = new ConnectUpdateNotice();
+
+        Assert.Null(NoticeLine(notice.Apply(
+            "kompas_connect", ConnectAnswer(), SavedAnswer(Tag(Current())))));
+        File.Delete(CachePath);
+        Assert.Null(NoticeLine(notice.Apply(
+            "kompas_connect", ConnectAnswer(), UpdateCheck.Open(CachePath, enabled: true))));
+    }
+
+    [Fact]
+    public async Task Notice_ComesFromTheSavedAnswerAndStartsNoRequest()
+    {
+        // TEST: the answer on disk names v98, the source would name v99. The line reports v98 and the
+        // cache is byte-identical afterwards — no request was started and nothing was rewritten.
+        File.WriteAllText(CachePath, Cached(DateTimeOffset.UtcNow, "v98.0.0"));
+        WriteFeed(Release("v99.0.0"));
+        var before = File.ReadAllText(CachePath);
+
+        var notice = new ConnectUpdateNotice();
+        var line = NoticeLine(notice.Apply(
+            "kompas_connect", ConnectAnswer(), UpdateCheck.Open(CachePath, enabled: true)));
+
+        Assert.Contains("доступна 98.0.0", line);
+        Assert.Equal(before, File.ReadAllText(CachePath));
+        await Task.Delay(300);
+        Assert.Equal(before, File.ReadAllText(CachePath));
+    }
 }

@@ -144,6 +144,19 @@ public sealed class UpdateCheck
         }
 
         RefreshIfStale();
+        return SnapshotState();
+    }
+
+    /// <summary>The state of the answer already on disk, without asking for a new one.</summary>
+    /// <remarks>INVARIANT: a caller that must not start a check reads THIS, never <see cref="State"/>:
+    /// that one starts the background request, and an answer that depends on the network is not the
+    /// snapshot the notice promises. History: docs/decisions/host.md#update-notice-connect</remarks>
+    private string SnapshotState()
+    {
+        if (!_enabled)
+        {
+            return Disabled;
+        }
 
         if (_record is not { } record)
         {
@@ -211,6 +224,23 @@ public sealed class UpdateCheck
         ? $"Установлена версия {Program.ServerVersion}, доступна {latest.Major}.{latest.Minor}.{latest.Patch}: "
           + "подробности и порядок обновления — kompas_health, поле update."
         : null;
+
+    /// <summary>The one line the first <c>kompas_connect</c> of a Host session carries, or <c>null</c>.</summary>
+    /// <remarks>INVARIANT: the line is built from the answer already on disk. <see cref="State"/> starts a
+    /// background check, so it is NOT used here: a connect must not wait for the network or start it.
+    /// History: docs/decisions/host.md#update-notice-connect</remarks>
+    public string? ConnectNotice()
+    {
+        if (SnapshotState() != Available || _record is not { } record
+            || !TryTag(record.Tag, out var latest) || !TryVersion(Program.ServerVersion, out var current))
+        {
+            return null;
+        }
+
+        var mayBreak = BreaksContract(current, latest) ? "true" : "false";
+        return $"Установлена версия {Program.ServerVersion}, доступна {latest.Major}.{latest.Minor}.{latest.Patch}, "
+            + $"may_break = {mayBreak}: подробности и порядок обновления — kompas_health, поле update.";
+    }
 
     /// <summary>Whether a version change may break the contract: a new MAJOR, or a new MINOR while the
     /// product is still pre-release (MAJOR 0).</summary>

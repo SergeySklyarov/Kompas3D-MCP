@@ -2582,10 +2582,11 @@ public static class ToolCatalog
                 "(unverified_aspects называет причину). Коническая " +
                 "базовая поверхность и подгонка базового объекта в профиль threads-minimal-v1 не входят. " +
                 "ПОЛЯ v25: designation и standard читаются из модели (IThreadsParameters.Designation/Standard, " +
-                "только чтение, «КОМПАС v25»); на v24 полей нет, и warnings называет версию. Граничные точки " +
-                "(IThread.GetLimitPoints) документированы в v25, но НЕ публикуются: поставляемый interop член " +
-                "не объявляет, а постановка через IDispatch отвечает DISP_E_BADPARAMCOUNT (измерено, " +
-                "docs/decisions/kompas-v25.md#new-members).",
+                "только чтение, «КОМПАС v25»), limit_points - граничные точки на оси резьбы " +
+                "(IThread.GetLimitPoints, только чтение); на v24 полей нет, и warnings называет версию. " +
+                "Маршрут - типизированный двойник интерфейса по установленной kAPI7.tlb: поставляемый interop " +
+                "этих членов не объявляет, а вызов по имени через IDispatch на v25 отвечает " +
+                "DISP_E_BADPARAMCOUNT и повреждает сеанс (docs/decisions/kompas-v25.md#new-members).",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("edge_ref", Sch.Described(

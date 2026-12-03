@@ -629,6 +629,49 @@ PASS 2371 / NAMED 9 / UNKNOWN 3 / FAIL 0, `client_entry` PASS, клиентск�
   Новых строк долга нет. Решение - `docs/decisions/kompas-v25.md#new-members`; отчёт -
   `V25_NEW_MEMBERS_REPORT_20261203.md`.
 
+**03.12.2026 - снимок умеет скрывать вспомогательную геометрию, видимость экземпляра и тела адресная**
+(`VISIBILITY_CARDS_12_14`, попытка 1; коммиты `9c9aada`, `0e4d991`, `be8af00`, база `5834e21`). Карточки
+12 и 14 отчёта «Aurender CM5», новая возможность 0.17.
+
+- **Карточка 12.** Необязательное поле `hide_auxiliary` у `kompas_export_image`: общий флаг
+  `ksDocument3D.hideAllAuxiliaryGeom` (`ksdocument3d_hideallauxiliarygeom.html`, чтение И запись) ЧИТАЕТСЯ
+  до снимка, ставится на время снимка и возвращается в `finally`, в том числе при отказе. Не прочиталось -
+  отказ `CAPABILITY_UNAVAILABLE`, а не скрытие наугад. Ответ называет `auxiliary_hidden_before/during`,
+  `auxiliary_scope` (`document`/`insertions` по `hideInComponentsMode`) и `auxiliary_restored`;
+  восстанавливается ОБЩИЙ флаг, пообъектное состояние не читается и названо в `unverified_aspects`.
+  Чертеж отвергается `INVALID_ARGUMENT` до COM: у `ksDocument2D` такого члена нет.
+- **Карточка 14.** Новый инструмент `kompas_set_visibility` (один адрес: `component_ref` XOR `body_ref`,
+  `visible`) плюс поле `hidden` у `kompas_list_bodies`. Маршрут - `IModelObject.Hidden` + `Update`
+  (`imodelobject_hidden.html`, `imodelobject_update.html`): экземпляр через `IPart7` (работает и
+  вложенный), тело через `IBody7` тем же мостом API7. Чтение экземпляра уже было -
+  `kompas_get_component_properties`; ответ записи - НАБЛЮДЕНИЕ (`hidden_before/after`, `observed_state`),
+  не подтвердилось - `VERIFICATION_FAILED`. Ревизия растёт только при измеренном изменении;
+  `document_changed_before/after` - признак ядра. Скрытие не удаляет и не исключает из расчёта.
+- **Для заметок выпуска 0.17.0:** закрыты карточки заказчика 12 (плоскости и оси больше не попадают в кадр
+  по просьбе) и 14 (видимость экземпляра и тела читается и меняется по адресу, без удаления в
+  несохраняемой копии). Новых инструментов 1 (`kompas_set_visibility`), новых необязательных полей 2
+  (`hide_auxiliary`, `hidden`), операций 135.
+- **Проверки.** Release 0/0; `dotnet test -c Release --no-build` 2234/2234; `--emit-schemas` 135 + 138 без
+  расхождений; `update-tool-listing.py` 0; `contract-diff.py` - одна НАМЕРЕННАЯ ломка (`+/hide_auxiliary`
+  у `kompas_export_image`), без неё 0; `mcp-smoke.py --self-test` 0; `long-comment-blocks.py`,
+  `lint-dashes.py`, `check-evidence-links.py` - 0. Потолок `tools/list` не тронут: опубликованных
+  инструментов по-прежнему 14, `tools_array_compact` 81663 при 85400 (запас 3737).
+- **Зачётные `--all`** (Release, `be8af00`, дерево чистое, одна сборка `ad6bc79f…`): **v24 24.0.7.0 -
+  PASS 2392 / NAMED 9 / UNKNOWN 3 / FAIL 0** (`scratch/mcp-smoke/runs/20261203-203207-all-be8af00`,
+  сверок 21032); **v25 25.0.5.0 - PASS 2393 / NAMED 9 / UNKNOWN 3 / FAIL 0**
+  (`scratch/mcp-smoke/runs/20261203-211253-all-be8af00`, сверок 21036); «схема не найдена» 0 на обеих,
+  не-PASS - прежние 12 строк. Стенд возвращён на v24.
+- **Прогоны по четыре, и вот почему.** Первая пара `--all` (`0e4d991`) дала те же счёты, но строки
+  видимости экземпляра назывались `ASM.09.read`/`ASM.09.negative_tests` - id уже занят клеткой ASM-09
+  (массив компонентов), и в отчёте получались две неразличимые строки. Строки переименованы в `VISC.01.*`,
+  и зачётная пара снята заново на `be8af00`: прибор зачётного прогона обязан совпадать с закоммиченным.
+  Первая пара в зачёт не идёт.
+- **Другое.** `<Version>` не поднималась (необязательные поля - MINOR, номер поднимает наряд выпуска).
+  Новых строк долга нет. Решения - `docs/decisions/adapter-core.md#aux-visibility` и `#visibility`; отчёт -
+  `VISIBILITY_CARDS_12_14_REPORT_20261203.md`. Замечено вне наряда: чистая сборка базового коммита сегодня
+  падает на новой версии SonarAnalyzer (`S3358`/`S8949` в `Contracts`), к наряду не относится, не
+  исправлялось.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

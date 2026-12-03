@@ -514,6 +514,37 @@ public static class ToolCatalog
                 requiresDocument: true,
                 requiresOperationId: false),
 
+            Mutation("kompas_set_visibility", "Скрыть или показать экземпляр или тело",
+                "Меняет признак видимости ОДНОГО объекта по адресу, которым уже пользуются инструменты "
+                + "продукта: component_ref из kompas_list_components (вложенный экземпляр тоже — маршрут "
+                + "API7, адрес API5 не нужен) либо body_ref из kompas_list_bodies. Ровно один адрес: ни "
+                + "одного или оба — INVALID_ARGUMENT до COM. ЧТЕНИЕ: состояние экземпляра отдаёт "
+                + "kompas_get_component_properties (поле hidden, маршрут API5 ksPart.hidden), состояние "
+                + "тела — поле hidden строк kompas_list_bodies (маршрут API7 IBody7.Hidden). ЗАПИСЬ: "
+                + "imodelobject_hidden.html объявляет Hidden читаемым и записываемым, "
+                + "imodelobject_update.html требует Update, поэтому ОТВЕТ — НАБЛЮДЕНИЕ, прочитанное "
+                + "ПОСЛЕ записи (hidden_before/hidden_after, observed_state = hidden|visible|not_read), "
+                + "а не возврат сеттера; запись, не подтверждённая обратным чтением, — VERIFICATION_FAILED, "
+                + "а не успех. Ревизия поднимается только когда состояние действительно изменилось; "
+                + "document_changed_before/after — признак «документ изменён» самого ядра "
+                + "(IKompasDocument.Changed). СКРЫТИЕ НЕ УДАЛЯЕТ И НЕ ИСКЛЮЧАЕТ ИЗ РАСЧЁТА: справка "
+                + "называет Hidden состоянием видимости объекта; объём и масса этим вызовом не "
+                + "перечитываются, и это названо в unverified_aspects. Предпросмотр «в окне» — "
+                + "существующая видимость приложения (kompas_connect: make_visible), отдельного режима "
+                + "у этого инструмента нет.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("component_ref", Sch.Nullable(Sch.Str(
+                        "Ссылка на экземпляр из kompas_list_components. Взаимоисключающе с body_ref."))),
+                    ("body_ref", Sch.Nullable(Sch.Str(
+                        "Ссылка на тело из kompas_list_bodies. Взаимоисключающе с component_ref."))),
+                    ("visible", Sch.Bool(
+                        "true — объект виден, false — скрыт. Обязателен: это и есть предмет записи."))),
+                WorkerCommands.SetVisibility,
+                requiresDocument: true,
+                requiresRevision: true),
+
             // ===== BOM domain (block BOM_MINIMAL, profile bom-minimal-v1) =====
             // The route is the one measured by the BOM probe: ksDocument3D.PartCollection(true) → ksPart,
             // with the filters applied by the TOOL (an excluded/hidden instance stays in the collection).
@@ -3938,7 +3969,10 @@ public static class ToolCatalog
                 "вызов с keep_view=false отказывает VIEW_UNAVAILABLE ДО смены вида, не трогая окно. keep_view=true " +
                 "- согласие оставить запрошенную проекцию. Смена вида НЕ помечает документ изменённым и ревизию не " +
                 "двигает. СНИМОК - ВСПОМОГАТЕЛЬНЫЙ КАНАЛ, А НЕ ДОКАЗАТЕЛЬСТВО: изображение сервером не разбирается " +
-                "и не подтверждает ни геометрию, ни размеры. РАЗМЕР БЕЗ ПАРАМЕТРОВ ПОДБИРАЕТСЯ В ДВА ПРОХОДА: если " +
+                "и не подтверждает ни геометрию, ни размеры. ВСПОМОГАТЕЛЬНАЯ ГЕОМЕТРИЯ: hide_auxiliary "
+                + "скрывает плоскости, оси и прочие вспомогательные объекты на время снимка и возвращает "
+                + "прежнее значение флага после, в том числе при отказе снимка; восстанавливается ОБЩИЙ "
+                + "флаг, пообъектное состояние не читается, и ответ это называет. РАЗМЕР БЕЗ ПАРАМЕТРОВ ПОДБИРАЕТСЯ В ДВА ПРОХОДА: если " +
                 "не заданы ни resolution, ни scale, сервер делает ПРОБНЫЙ снимок в память с умолчанием ядра, " +
                 "измеряет длинную сторону и вычисляет масштаб так, чтобы итоговая длинная сторона была около " +
                 "long_side_px (по умолчанию 1024). Формулы базы растра нет: длинная сторона строго пропорциональна " +
@@ -4004,7 +4038,18 @@ public static class ToolCatalog
                         + "INVALID_ARGUMENT, потому что сохранять было бы нечего. Обязателен, когда "
                         + "прежний вид не читается (видимое окно до первого SetCurrent): "
                         + "keep_view=true — согласие оставить запрошенную проекцию, без него вызов "
-                        + "отказывает VIEW_UNAVAILABLE, не меняя вид окна.", false)))),
+                        + "отказывает VIEW_UNAVAILABLE, не меняя вид окна.", false))),
+                    ("hide_auxiliary", Sch.Nullable(Sch.Bool(
+                        "Скрыть вспомогательную геометрию на время снимка и вернуть прежнее значение "
+                        + "после — в том числе при отказе снимка. По умолчанию false: поведение не "
+                        + "меняется. Значение флага ЧИТАЕТСЯ до записи и ВОССТАНАВЛИВАЕТСЯ после "
+                        + "(ksDocument3D.hideAllAuxiliaryGeom: «Получить свойство», «Установить "
+                        + "свойство»); не прочиталось — отказ, а не скрытие наугад. Область действия "
+                        + "флага задаёт hideInComponentsMode, и ответ называет её в auxiliary_scope "
+                        + "(document — объекты самого документа, insertions — вставки сборки). ТОЛЬКО "
+                        + "3D: у ksDocument2D такого члена нет, на чертеже вызов отвергается "
+                        + "INVALID_ARGUMENT. Восстанавливается ОБЩИЙ флаг, пообъектное состояние "
+                        + "отдельных объектов не читается — это названо в unverified_aspects.", false)))),
                 WorkerCommands.ExportImage,
                 requiresDocument: true,
                 requiresRevision: true),

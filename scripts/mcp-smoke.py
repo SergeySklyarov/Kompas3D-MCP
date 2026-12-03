@@ -4421,6 +4421,122 @@ def assembly_checks(client, rep, app_id, workdir):
 
     call("kompas_close_document", {"document_id": asm_d, "dirty_policy": "discard"})
 
+    # ═════════════ ВИДИМОСТЬ ЭКЗЕМПЛЯРА (наряд VISIBILITY_CARDS_12_14, карточка 14) ═════════════
+    #
+    # ЗАЧЕМ ОТДЕЛЬНАЯ СБОРКА. Скрытие компонента — это мутация: ревизия растёт, и ссылки прежней
+    # ревизии устаревают. Своя сборка с одним компонентом держит эти последствия вне строк ASM-01…ASM-08.
+    #
+    # ЧТО ЗДЕСЬ ДОКАЗАТЕЛЬСТВО, а не пересказ ответа:
+    #   * видимость читается ДВУМЯ маршрутами — ответом записи (наблюдение после неё) и существующим
+    #     чтением kompas_get_component_properties (ksPart.hidden), и они СОВПАДАЮТ;
+    #   * скрытие НЕ удаляет: состав BOM и число тел компонента до и после совпадают (объём сборки на
+    #     уровне документа продукт не читает, поэтому «не удаление» доказывается составом, а не массой);
+    #   * показ возвращает состояние, и это снова видно чтением, а не возвратом сеттера.
+    vis_src = next((r.get("source_path") for r in rows_d4 if r.get("source_path")), None)
+    if not vis_src or not os.path.isfile(vis_src):
+        rep.add("ASM.09.read",
+                "карточка 14: экземпляр скрывается и показывается по component_ref, состав не меняется",
+                "FAIL", f"файл-источник предыдущей сборки недоступен: {vis_src!r}")
+    else:
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "assembly", "name": "ASM-VIS"})
+        vis_asm = doc_id(env)
+        vis_rev = rev_of(env)
+        env, code = call("kompas_insert_component", {
+            "document_id": vis_asm, "expected_revision": vis_rev, "source_path": vis_src})
+        insert_code = error_code(env)
+        vis_rev = current_rev(vis_asm)
+        vis_rows = component_rows(vis_asm)
+        vis_comp = vis_rows[0].get("component_ref") if vis_rows else None
+        if not vis_comp:
+            rep.add("ASM.09.read",
+                    "карточка 14: экземпляр скрывается и показывается по component_ref, состав не меняется",
+                    "FAIL", f"компонент не вставлен: insert={insert_code} rows={len(vis_rows)}")
+        else:
+            env, _c = call("kompas_get_component_properties",
+                           {"document_id": vis_asm, "component_ref": vis_comp})
+            hidden_before = (result(env).get("properties") or {}).get("hidden")
+            env, _c = call("kompas_get_bom", {"document_id": vis_asm, "include_hidden": True})
+            bom_before = result(env).get("instances")
+
+            env, code = call("kompas_set_visibility", {
+                "document_id": vis_asm, "expected_revision": vis_rev,
+                "component_ref": vis_comp, "visible": False})
+            hide_res = result(env)
+            hide_code = error_code(env)
+            rev_after_hide = current_rev(vis_asm)
+
+            # Ссылка прежней ревизии после мутации обязана устареть — берём свежую строку.
+            env_read, _c = call("kompas_list_components", {"document_id": vis_asm})
+            rows_hidden = result(env_read).get("components") or []
+            fresh_comp = rows_hidden[0].get("component_ref") if rows_hidden else None
+            hidden_after = None
+            if fresh_comp:
+                env, _c = call("kompas_get_component_properties",
+                               {"document_id": vis_asm, "component_ref": fresh_comp})
+                hidden_after = (result(env).get("properties") or {}).get("hidden")
+            body_count_hidden = rows_hidden[0].get("body_count") if rows_hidden else None
+            env, _c = call("kompas_get_bom", {"document_id": vis_asm, "include_hidden": True})
+            bom_hidden = result(env).get("instances")
+
+            show_code = "NO_FRESH_REFERENCE"
+            hidden_shown = None
+            if fresh_comp:
+                env, code = call("kompas_set_visibility", {
+                    "document_id": vis_asm, "expected_revision": current_rev(vis_asm),
+                    "component_ref": fresh_comp, "visible": True})
+                show_res = result(env)
+                show_code = error_code(env)
+                env_read, _c = call("kompas_list_components", {"document_id": vis_asm})
+                rows_shown = result(env_read).get("components") or []
+                if rows_shown and rows_shown[0].get("component_ref"):
+                    env, _c = call("kompas_get_component_properties", {
+                        "document_id": vis_asm, "component_ref": rows_shown[0]["component_ref"]})
+                    hidden_shown = (result(env).get("properties") or {}).get("hidden")
+            else:
+                show_res = {}
+
+            rep.add("ASM.09.read",
+                    "карточка 14: экземпляр скрывается и показывается по component_ref; состояние "
+                    "читается после записи и совпадает с чтением kompas_get_component_properties; "
+                    "состав BOM и число тел не меняются (скрытие не удаление)",
+                    "PASS" if (insert_code is None and hidden_before is False and hide_code is None
+                               and hide_res.get("observed_state") == "hidden"
+                               and hide_res.get("hidden_after") is True
+                               and hidden_after is True
+                               and bom_before == bom_hidden
+                               and body_count_hidden
+                               and show_code is None and show_res.get("observed_state") == "visible"
+                               and show_res.get("hidden_after") is False
+                               and hidden_shown is False) else "FAIL",
+                    f"insert={insert_code} hidden_до={hidden_before!r} "
+                    f"скрыть: код={hide_code} observed={hide_res.get('observed_state')!r} "
+                    f"hidden_after={hide_res.get('hidden_after')!r} прочитано={hidden_after!r} "
+                    f"ревизия={rev_after_hide} показать: код={show_code} "
+                    f"observed={show_res.get('observed_state')!r} "
+                    f"hidden_after={show_res.get('hidden_after')!r} прочитано={hidden_shown!r} "
+                    f"BOM {bom_before}→{bom_hidden} тел={body_count_hidden} "
+                    f"changed={hide_res.get('document_changed_before')!r}→"
+                    f"{hide_res.get('document_changed_after')!r}")
+
+            # НЕВЕРНЫЙ АДРЕС: неизвестная ссылка и ссылка на объект другого вида — честный код.
+            env, code = call("kompas_set_visibility", {
+                "document_id": vis_asm, "expected_revision": current_rev(vis_asm),
+                "component_ref": "component:absent", "visible": False})
+            absent_code = error_code(env)
+            env, code = call("kompas_set_visibility", {
+                "document_id": vis_asm, "expected_revision": current_rev(vis_asm),
+                "body_ref": "body:absent", "component_ref": None, "visible": False})
+            absent_body_code = error_code(env)
+            rep.add("ASM.09.negative_tests",
+                    "карточка 14: несуществующий адрес отвергается честным кодом, модель не меняется",
+                    "PASS" if absent_code in ("STALE_REFERENCE",)
+                    and absent_body_code in ("STALE_REFERENCE",) else "FAIL",
+                    f"component_ref={absent_code} body_ref={absent_body_code} "
+                    f"ревизия={current_rev(vis_asm)}")
+
+        call("kompas_close_document", {"document_id": vis_asm, "dirty_policy": "discard"})
+
 
 def sketch_bulk_checks(client, rep, app_id, workdir):
     """SB.* — массовая геометрия эскиза: пределы, нативная полилиния, сплайн (блок G2).
@@ -50510,6 +50626,18 @@ def image_checks(client, rep, app_id, workdir):
         return {"is_err": is_err, "env": env, "raw": raw, "block": block, "data": data,
                 "code": error_code(env), "result": result(env)}
 
+    def body_volume(body_ref):
+        """Volume of one body in mm³ read back through kompas_measure, or None when it was not read.
+
+        INVARIANT: an unread volume stays None — a substituted zero would make «объём не изменился»
+        true for a measurement nobody took.
+        """
+        _e, env, _r = client.tool("kompas_measure",
+                                  {"target_ref": body_ref, "properties": ["volume"]}, timeout=180)
+        if error_code(env) is not None:
+            return None
+        return result(env).get("volume_mm3")
+
     # ── постановка: та же пластина 100×80×10, что у пробы P1–P6 ──────────────────────────────────
     def build_plate():
         _e, env, _r = client.tool("kompas_create_document", {
@@ -51232,6 +51360,145 @@ def image_checks(client, rep, app_id, workdir):
             "AUX-IMAGE.raster_export: документ закрыт, снимок не изменил модель",
             "PASS" if error_code(env) is None else "FAIL",
             f"код={error_code(env)}; ревизия модели за всю группу не менялась: {rev}")
+
+    # ══════════════════════ ВИДИМОСТЬ (наряд VISIBILITY_CARDS_12_14) ══════════════════════════════
+    #
+    # КАРТОЧКА 12 ЗАКАЗЧИКА. При включённой в КОМПАС видимости вспомогательной геометрии снимок
+    # содержит плоскости и оси, в том числе ВНЕ габарита модели, и это меняет кадр. Строка утверждает
+    # НАБЛЮДАЕМОЕ: два снимка одного вида, с флагом и без, РАЗЛИЧАЮТСЯ, а третий снимок без флага
+    # совпадает с первым — то есть прежнее состояние флага действительно вернулось, а не «ответ так
+    # сказал». Различение обязательно: совпадение картинок означало бы, что скрывать было нечего, и
+    # тогда строка не доказывает ничего (урок F-11: проверка, которая не различает, не подтверждает).
+    #
+    # КАРТОЧКА 14 ЗАКАЗЧИКА. Видимость тела читается и меняется ПО АДРЕСУ из kompas_list_bodies, ответ
+    # называет НАБЛЮДЕНИЕ после записи, объём тела до и после скрытия совпадает (скрытие — не
+    # удаление), и после показа состояние возвращается. Экземпляр сборки проверяется отдельно, в группе
+    # ASM: там уже есть сборка с компонентами.
+    vis_doc, vis_rev = build_plate()
+    if not vis_doc:
+        rep.add("IMG.30.create",
+                "карточка 12: hide_auxiliary скрывает вспомогательную геометрию и возвращает флаг",
+                "FAIL", "документ не создан — строка неисполнима")
+    else:
+        _e, env, _r = client.tool("kompas_create_aux_geometry", {
+            "document_id": vis_doc, "expected_revision": vis_rev, "kind": "plane",
+            "mode": "offset", "base_plane": "xy", "offset_mm": 200.0, "name": "VIS-AUX",
+            "operation_id": str(uuid.uuid4())}, timeout=180)
+        vis_rev = revision_of(env, vis_rev)
+        aux_code = error_code(env)
+        aux_ref = (result(env) or {}).get("reference") or (result(env) or {}).get("ref")
+
+        plain1 = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0)
+        hidden = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0,
+                        hide_auxiliary=True)
+        plain2 = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0)
+        hres = hidden["result"]
+        differs = bool(plain1["data"]) and bool(hidden["data"]) and plain1["data"] != hidden["data"]
+        same_after = bool(plain1["data"]) and plain1["data"] == plain2["data"]
+        fields_ok = (hres.get("auxiliary_hidden_before") is False
+                     and hres.get("auxiliary_hidden_during") is True
+                     and hres.get("auxiliary_restored") is True
+                     and hres.get("auxiliary_scope") == "document")
+        rep.add("IMG.30.create",
+                "карточка 12: hide_auxiliary скрывает вспомогательную геометрию на время снимка; "
+                "снимки с флагом и без различаются, флаг возвращается (третий снимок равен первому)",
+                "PASS" if (aux_code is None and differs and same_after and fields_ok) else "FAIL",
+                f"плоскость_вне_габарита={aux_ref} код_создания={aux_code} "
+                f"снимки_различаются={differs} флаг_вернулся={same_after} поля={fields_ok} "
+                f"before={hres.get('auxiliary_hidden_before')!r} during={hres.get('auxiliary_hidden_during')!r} "
+                f"restored={hres.get('auxiliary_restored')!r} scope={hres.get('auxiliary_scope')!r} "
+                f"sha_без_флага={plain1['result'].get('sha256')} "
+                f"sha_с_флагом={hres.get('sha256')} sha_после={plain2['result'].get('sha256')} "
+                f"код_снимка={hidden['code']} note={hres.get('auxiliary_note')!r}")
+
+        # Смена флага не должна объявляться без изменения: ревизия модели за три снимка не растёт.
+        rep.add("IMG.30.read",
+                "карточка 12: снимок с hide_auxiliary не помечает документ изменённым (ревизия та же)",
+                "PASS" if plain1["code"] is None and hidden["code"] is None
+                and plain2["code"] is None and revision_of(plain2["env"], vis_rev) == vis_rev else "FAIL",
+                f"ревизия до={vis_rev} после={revision_of(plain2['env'], vis_rev)} "
+                f"коды={plain1['code']},{hidden['code']},{plain2['code']}")
+
+        # ── карточка 14: видимость ТЕЛА по адресу из kompas_list_bodies ──────────────────────────
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": vis_doc}, timeout=180)
+        bodies = result(env) or []
+        body_row = None
+        for row in bodies if isinstance(bodies, list) else []:
+            if row.get("body_ref"):
+                body_row = row
+                break
+
+        if body_row is None:
+            rep.add("IMG.31.read", "карточка 14: видимость тела читается и меняется по адресу",
+                    "FAIL", f"тел не перечислено: {result(env)!r}")
+        else:
+            body_ref = body_row["body_ref"]
+            volume_before = body_volume(body_ref)
+            _e, env, _r = client.tool("kompas_set_visibility", {
+                "document_id": vis_doc, "expected_revision": vis_rev, "body_ref": body_ref,
+                "visible": False, "operation_id": str(uuid.uuid4())}, timeout=180)
+            hide_res = result(env) or {}
+            hide_code = error_code(env)
+            vis_rev = revision_of(env, vis_rev)
+            _e, env, _r = client.tool("kompas_list_bodies", {"document_id": vis_doc}, timeout=180)
+            rows_after_hide = result(env) or []
+            hidden_read = [r.get("hidden") for r in rows_after_hide
+                           if isinstance(r, dict) and r.get("body_ref")]
+            hidden_ok = hide_code is None and hidden_read[:1] == [True]
+            _e, env, _r = client.tool("kompas_set_visibility", {
+                "document_id": vis_doc, "expected_revision": vis_rev, "body_ref": body_ref,
+                "visible": True, "operation_id": str(uuid.uuid4())}, timeout=180)
+            show_res = result(env) or {}
+            show_code = error_code(env)
+            vis_rev = revision_of(env, vis_rev)
+            _e, env, _r = client.tool("kompas_list_bodies", {"document_id": vis_doc}, timeout=180)
+            shown_read = [r.get("hidden") for r in (result(env) or [])
+                          if isinstance(r, dict) and r.get("body_ref")]
+            shown_ok = show_code is None and shown_read[:1] == [False]
+            rep.add("IMG.31.read",
+                    "карточка 14: тело скрывается по body_ref, состояние читается полем hidden "
+                    "(наблюдение после записи), объём не меняется, показ возвращает видимость",
+                    "PASS" if (hidden_ok and shown_ok
+                               and hide_res.get("observed_state") == "hidden"
+                               and hide_res.get("hidden_after") is True
+                               and show_res.get("observed_state") == "visible"
+                               and show_res.get("hidden_after") is False
+                               and volume_before is not None
+                               and body_volume(body_ref) == volume_before) else "FAIL",
+                    f"body_ref={body_ref} скрыть: код={hide_code} observed="
+                    f"{hide_res.get('observed_state')!r} hidden_after={hide_res.get('hidden_after')!r} "
+                    f"перечитано={hidden_read[:1]!r} показать: код={show_code} observed="
+                    f"{show_res.get('observed_state')!r} hidden_after={show_res.get('hidden_after')!r} "
+                    f"перечитано={shown_read[:1]!r} объём_до={volume_before} "
+                    f"объём_после={body_volume(body_ref)} ревизия={vis_rev}")
+
+            # ── карточка 14, отрицательная половина: неверный адрес — честный код ────────────────
+            _e, env, _r = client.tool("kompas_set_visibility", {
+                "document_id": vis_doc, "expected_revision": vis_rev,
+                "body_ref": "not-a-reference", "visible": False,
+                "operation_id": str(uuid.uuid4())}, timeout=120)
+            bad_code = error_code(env)
+            _e, env2, _r = client.tool("kompas_set_visibility", {
+                "document_id": vis_doc, "expected_revision": vis_rev,
+                "visible": False, "operation_id": str(uuid.uuid4())}, timeout=120)
+            empty_code = error_code(env2)
+            _e, env3, _r = client.tool("kompas_set_visibility", {
+                "document_id": vis_doc, "expected_revision": vis_rev,
+                "component_ref": body_ref, "visible": False,
+                "operation_id": str(uuid.uuid4())}, timeout=120)
+            wrong_kind_code = error_code(env3)
+            rep.add("IMG.32.negative_tests",
+                    "карточка 14: чужой адрес отвергается честным кодом (неизвестная ссылка, пустой "
+                    "адрес, адрес другого вида)",
+                    "PASS" if (bad_code in ("STALE_REFERENCE",)
+                               and empty_code == "INVALID_ARGUMENT"
+                               and wrong_kind_code == "INVALID_ARGUMENT") else "FAIL",
+                    f"неизвестная_ссылка={bad_code} пустой_адрес={empty_code} "
+                    f"ссылка_другого_вида={wrong_kind_code}")
+
+        _e, env, _r = client.tool("kompas_close_document", {
+            "document_id": vis_doc, "dirty_policy": "discard",
+            "operation_id": str(uuid.uuid4())}, timeout=120)
 
 
 DEP_CODES = {

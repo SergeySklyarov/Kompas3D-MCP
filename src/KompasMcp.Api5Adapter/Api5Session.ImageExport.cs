@@ -109,6 +109,23 @@ public sealed partial class Api5Session
                 details: new Dictionary<string, object?> { ["keep_view"] = true });
         }
 
+        // DOC: the flag lives on ksDocument3D (ksdocument3d_hideallauxiliarygeom.html); ksDocument2D
+        // has no such member, so a drawing is refused by NAME before COM instead of taking a picture
+        // that quietly keeps every auxiliary object.
+        if (command.HideAuxiliary && document.Kind == DocumentKind.Drawing)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "hide_auxiliary задан для чертежа: флаг hideAllAuxiliaryGeom объявлен у "
+                + "ksDocument3D, у ksDocument2D такого члена нет. Снимите снимок без hide_auxiliary.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["hide_auxiliary"] = true,
+                    ["document_kind"] = document.Kind.ToString(),
+                });
+        }
+
         if (!command.ReturnImageContent && command.SavePath is null)
         {
             throw new KompasContractException(
@@ -175,8 +192,69 @@ public sealed partial class Api5Session
 
         byte[]? data = null;
         var viewState = ViewSwapState.NotRequested;
+
+        // THE AUXILIARY FLAG IS MEASURED BEFORE IT IS TOUCHED. An unread previous value refuses the call:
+        // hiding and then "restoring" a guess would leave the caller's document different from what it was.
+        // DOC: ksdocument3d_hideallauxiliarygeom.html is read AND written; the scope of the flag is named
+        // by hideInComponentsMode (ksdocument3d_hideincomponentsmode.html).
+        // History: docs/decisions/adapter-core.md#aux-visibility
+        var auxiliaryPrevious = command.HideAuxiliary ? AuxiliaryVisibilitySwap.Read(document) : null;
+        var auxiliaryDecision = AuxiliaryVisibilityPlan.Decide(command.HideAuxiliary, auxiliaryPrevious);
+        if (auxiliaryDecision == AuxiliaryHideDecision.RefuseUnreadable)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "hide_auxiliary запрошен, но текущее значение флага hideAllAuxiliaryGeom не прочитано: "
+                + "скрыть и вернуть нечем, поэтому документ не тронут и снимок не снят.",
+                RetryPolicy.SameOperationId,
+                details: new Dictionary<string, object?>
+                {
+                    ["hide_auxiliary"] = true,
+                    ["auxiliary_state_read"] = false,
+                });
+        }
+
+        var auxiliaryScope = command.HideAuxiliary ? AuxiliaryVisibilitySwap.ReadScope(document) : null;
+        var auxiliaryState = AuxVisibilityState.NotRequested;
+        var documentChangedBefore = command.HideAuxiliary ? KompasDocumentChanged(document) : null;
+        bool? documentChangedAfter = null;
         try
         {
+            if (auxiliaryDecision == AuxiliaryHideDecision.Apply)
+            {
+                try
+                {
+                    auxiliaryState = AuxiliaryVisibilitySwap.Apply(document, auxiliaryPrevious, auxiliaryScope);
+                }
+                catch (COMException ex)
+                {
+                    // The finally still runs: the setter may have moved the flag before throwing.
+                    throw new KompasContractException(
+                        ErrorCodes.CapabilityUnavailable,
+                        "Документ не дал установить флаг hideAllAuxiliaryGeom: " + ex.Message
+                        + ". Снимок не снят, прежнее значение флага возвращается.",
+                        RetryPolicy.SameOperationId,
+                        hresult: ex.HResult);
+                }
+
+                if (!auxiliaryState.Applied)
+                {
+                    // The picture would otherwise be labelled "auxiliary geometry hidden" while it still
+                    // shows it: the read-back, not the setter, decides.
+                    throw new KompasContractException(
+                        ErrorCodes.VerificationFailed,
+                        "Флаг hideAllAuxiliaryGeom не подтверждён обратным чтением: прочитано "
+                        + $"{auxiliaryState.HiddenDuring?.ToString() ?? "null"}, ожидалось true. Снимок "
+                        + "не снят: подписывать кадр скрытой вспомогательной геометрией нельзя.",
+                        RetryPolicy.SameOperationId,
+                        details: new Dictionary<string, object?>
+                        {
+                            ["hide_auxiliary"] = true,
+                            ["auxiliary_hidden_before"] = auxiliaryState.HiddenBefore,
+                            ["auxiliary_hidden_during"] = auxiliaryState.HiddenDuring,
+                        });
+                }
+            }
             // The view is applied BEFORE the render and restored AFTER it, ONCE for BOTH passes: two
             // switches would move the caller's window twice and make `keep_view` mean two things.
             // The swap is a separate object so that the restore happens in a `finally` even when the
@@ -254,6 +332,21 @@ public sealed partial class Api5Session
                 viewState.Restored = restored;
                 viewState.RestoreNote = restoreNote;
             }
+
+            // THE AUXILIARY FLAG IS PUT BACK HERE TOO, and for the same reason: a refused render must not
+            // cost the caller the planes and axes their document was showing. The gate is Attempted, not
+            // Applied — a read-back that did not confirm the write leaves the flag in an unknown state, and
+            // that is exactly when putting it back matters.
+            if (auxiliaryState.Attempted)
+            {
+                AuxiliaryVisibilitySwap.Restore(document, auxiliaryState, out var auxiliaryRestored,
+                    out var restoreAuxNote);
+                auxiliaryState.Restored = auxiliaryRestored;
+                auxiliaryState.RestoreNote = restoreAuxNote;
+            }
+
+            // Read AFTER the restore: the question is what the document looks like when the call ends.
+            documentChangedAfter = command.HideAuxiliary ? KompasDocumentChanged(document) : null;
         }
 
         if (data is null || data.Length == 0)
@@ -374,6 +467,37 @@ public sealed partial class Api5Session
             unverified.Add(note);
         }
 
+        if (command.HideAuxiliary)
+        {
+            // INVARIANT: the answer names what it restored. The DOCUMENT flag is read and put back; the
+            // per-object state of individual planes and axes is not readable here, so "the document looks
+            // exactly as before" is NOT claimed for a document whose objects were hidden one by one.
+            // History: docs/decisions/adapter-core.md#aux-visibility
+            unverified.Add(
+                "auxiliary_object_state_not_captured — восстановлен ОБЩИЙ флаг hideAllAuxiliaryGeom; "
+                + "пообъектное состояние отдельных плоскостей и осей не читается, поэтому документ, где "
+                + "часть объектов была скрыта по отдельности, может выглядеть не так, как до снимка");
+
+            if (auxiliaryState.RestoreNote is { Length: > 0 } auxiliaryRestoreNote)
+            {
+                unverified.Add(auxiliaryRestoreNote);
+            }
+
+            if (documentChangedBefore is false && documentChangedAfter is true)
+            {
+                unverified.Add(
+                    "hide_auxiliary_marks_document_changed — ядро пометило документ изменённым "
+                    + "(IKompasDocument.Changed: false → true), хотя флаг возвращён прежним: сохранение "
+                    + "запишет это состояние");
+            }
+            else if (documentChangedBefore is null || documentChangedAfter is null)
+            {
+                unverified.Add(
+                    "document_changed_not_read — признак «документ изменён» (IKompasDocument.Changed) не "
+                    + "прочитан, поэтому «скрытие не помечает документ изменённым» не утверждается");
+            }
+        }
+
         // HIT CHECK. The second pass is measured like the first: a miss beyond 10 % is NAMED in the
         // response, not passed off as a hit — the law the scale was computed from is measured, and a
         // measured law is not a guarantee.
@@ -387,6 +511,19 @@ public sealed partial class Api5Session
                     + $"{targetLongSide} px на {deviation * 100:0.#} % (> 10 %); пробная сторона была "
                     + $"{probedSide} px";
             }
+        }
+
+        // The flag's story in one sentence: what was asked, what happened, and whether it is back. The
+        // restore outcome is stated by the read-back, not by "the setter was called".
+        var auxiliaryNote = auxiliaryState.Note;
+        if (auxiliaryState.Attempted)
+        {
+            auxiliaryNote += auxiliaryState.Restored switch
+            {
+                true => "; флаг hideAllAuxiliaryGeom возвращён прежним, обратное чтение это подтвердило",
+                false => "; флаг вернуть не удалось — что осталось изменённым, названо в unverified_aspects",
+                null => "; возврат флага не выполнялся",
+            };
         }
 
         return new ExportImageResultDto
@@ -416,6 +553,13 @@ public sealed partial class Api5Session
             ViewReadFailures = requestedView is null ? null : viewState.ReadFailures,
             ViewCause = requestedView is null ? null : viewState.Cause,
             ViewProjectionScheme = viewState.Scheme,
+            AuxiliaryHiddenBefore = auxiliaryState.HiddenBefore,
+            AuxiliaryHiddenDuring = auxiliaryState.HiddenDuring,
+            AuxiliaryScope = auxiliaryState.Scope,
+            AuxiliaryRestored = auxiliaryState.Restored,
+            AuxiliaryNote = auxiliaryNote,
+            DocumentChangedBefore = documentChangedBefore,
+            DocumentChangedAfter = documentChangedAfter,
             ImageBase64 = base64,
             Sha256 = FileHash.Sha256(data),
             CapturedAt = capturedAt,

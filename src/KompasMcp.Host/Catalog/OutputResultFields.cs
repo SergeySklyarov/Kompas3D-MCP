@@ -365,8 +365,12 @@ public static class OutputResultFields
             },
             ["kompas_export_image"] = new[]
             {
-            ("applied_scale", "number"), ("applied_view", "string"), ("bytes_count", "integer"),
-                ("captured_at", "string"), ("document_id", "string"), ("format", "string"),
+            ("applied_scale", "number"), ("applied_view", "string"),
+                ("auxiliary_hidden_before", "boolean"), ("auxiliary_hidden_during", "boolean"),
+                ("auxiliary_note", "string"), ("auxiliary_restored", "boolean"),
+                ("auxiliary_scope", "string"), ("bytes_count", "integer"),
+                ("captured_at", "string"), ("document_changed_after", "boolean"),
+                ("document_changed_before", "boolean"), ("document_id", "string"), ("format", "string"),
                 ("image_base64", "string"), ("mime_type", "string"), ("pixel_height", "integer"),
                 ("pixel_width", "integer"), ("previous_view", "string"), ("probe_long_side_px", "integer"),
                 ("raster_route", "string"), ("reached_level", "string"), ("requested_view", "string"),
@@ -714,6 +718,14 @@ public static class OutputResultFields
                 ("mode", "string"), ("name", "string"), ("read_back_verified", "boolean"),
                 ("rebuild_result", "boolean"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("value_after", "integer"), ("value_before", "integer")
+            },
+            ["kompas_set_visibility"] = new[]
+            {
+            ("document_changed_after", "boolean"), ("document_changed_before", "boolean"),
+                ("document_id", "string"), ("hidden_after", "boolean"), ("hidden_before", "boolean"),
+                ("notes", "array"), ("observed_state", "string"), ("requested_visible", "boolean"),
+                ("revision", "integer"), ("target", "string"), ("target_ref", "string"),
+                ("verification", "object")
             },
             ["kompas_shell"] = new[]
             {

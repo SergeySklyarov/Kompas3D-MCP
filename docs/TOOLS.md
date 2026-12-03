@@ -8,7 +8,7 @@
      Источник - src/KompasMcp.Host/Catalog/ToolCatalog.cs. -->
 
 <!-- BEGIN TOOL LISTING -->
-Всего инструментов: 134.
+Всего инструментов: 135.
 
 | Инструмент | Путь вызова | Назначение | Что делает |
 |---|---|---|---|
@@ -32,6 +32,7 @@
 | `kompas_list_features` | run | Признаки | ОПЕРАЦИИ дерева модели с непрозрачными ссылками, привязанными к ревизии: перечисляется коллекция типа o3d_operationElement = 110 - по obj3dtype.html «Операции (от o3d_baseExtrusion до o3d_cylindricSpiral)». |
 | `kompas_list_sketches` | run | Эскизы | Перечисляет ЭСКИЗЫ детали с непрозрачными ссылками, привязанными к текущей ревизии. |
 | `kompas_list_bodies` | run | Тела | Тела документа: тип, габарит, число граней и уникальных рёбер. |
+| `kompas_set_visibility` | run | Скрыть или показать экземпляр или тело | Меняет признак видимости ОДНОГО объекта по адресу, которым уже пользуются инструменты продукта: component_ref из kompas_list_components (вложенный экземпляр тоже - маршрут API7, адрес API5 не нужен) либо body_ref из kompas_list_bodies. |
 | `kompas_get_bom` | run | Сводка BOM по сборке | Сводка состава сборки: строки {file, name, marking, material, instances} и итоги {instances, unique_files, skipped}. |
 | `kompas_export_bom` | run | Выгрузить BOM в файл | Пишет те же строки, что kompas_get_bom, в файл: формат выбирается расширением - .csv или .json (иное расширение отвергается). |
 | `kompas_get_component_properties` | run | Свойства компонента | Свойства одного экземпляра сборки: {file, name, marking, material, hidden, excluded, standard, multi_body}. |

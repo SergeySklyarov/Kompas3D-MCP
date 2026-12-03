@@ -431,6 +431,7 @@ public sealed class CommandDispatcher
             WorkerCommands.PatternPath => _sta.Run(() => PatternPath(request), "pattern.path", cancellationToken),
             WorkerCommands.PatternRead => _sta.Run(() => PatternRead(request), "pattern.read", cancellationToken),
             WorkerCommands.SuppressFeature => _sta.Run(() => SuppressFeature(request), "feat.suppress", cancellationToken),
+            WorkerCommands.SetVisibility => _sta.Run(() => SetVisibility(request), "visibility.set", cancellationToken),
             WorkerCommands.DeleteFeature => _sta.Run(() => DeleteFeature(request), "feat.delete", cancellationToken),
             WorkerCommands.Rebuild => _sta.Run(() => Rebuild(request), "doc.rebuild", cancellationToken),
             WorkerCommands.ExportStep => _sta.Run(() => ExportStep(request), "export.step", cancellationToken),
@@ -1433,6 +1434,31 @@ public sealed class CommandDispatcher
         var document = _session.DocumentForReference(command.FeatureRef);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.SetFeatureSuppressed(command), document);
+    }
+
+    /// <summary>Show or hide one component or body. The document is taken from the ADDRESS, because the
+    /// command names its object by reference and the reference registry is the only place that knows
+    /// which document owns it.</summary>
+    private object? SetVisibility(IpcFrame request)
+    {
+        var command = Argument<SetVisibilityCommand>(request);
+        var address = command.ComponentRef is { Length: > 0 } component ? component
+            : command.BodyRef is { Length: > 0 } body ? body
+            : null;
+        if (address is null)
+        {
+            // The adapter refuses this too; here it is refused BEFORE the reference registry is asked,
+            // because an absent address has no document to resolve.
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Видимость не записана: нужен РОВНО ОДИН адрес — component_ref (экземпляр сборки) "
+                + "или body_ref (тело детали).",
+                RetryPolicy.Never);
+        }
+
+        var document = _session.DocumentForReference(address);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.SetVisibility(command), document);
     }
 
     private object? DeleteFeature(IpcFrame request)

@@ -68,6 +68,36 @@
             "null"
           ]
         },
+        "auxiliary_hidden_before": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "auxiliary_hidden_during": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "auxiliary_note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auxiliary_restored": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "auxiliary_scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "bytes_count": {
           "type": [
             "integer",
@@ -77,6 +107,18 @@
         "captured_at": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "document_changed_after": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "document_changed_before": {
+          "type": [
+            "boolean",
             "null"
           ]
         },

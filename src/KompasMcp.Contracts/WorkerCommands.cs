@@ -46,6 +46,12 @@ public static class WorkerCommands
     public const string ListSketches = "sketch.list";
     public const string ListBodies = "body.list";
 
+    /// <summary>Show or hide one assembly component or one solid body by its published address.</summary>
+    /// <remarks>DOC: <c>imodelobject_hidden.html</c> / <c>imodelobject_update.html</c> — the flag is a
+    /// read/write property and takes effect after <c>Update</c>; <c>kspart_hidden.html</c> names the same
+    /// state for a component through API5. History: docs/decisions/adapter-core.md#visibility</remarks>
+    public const string SetVisibility = "visibility.set";
+
     /// <summary>Creates one «Копия геометрии» operation from another part's saved file.</summary>
     /// <remarks>DOC: <c>imodelcontainer_copiesgeometry.html</c> → <c>icopiesgeometry_add.html</c> →
     /// <c>icopygeometry_addinitialobjectsfromexternaldocument.html</c> →
@@ -972,6 +978,61 @@ public sealed record SketchListResult(
 public sealed record ListBodiesCommand
 {
     public required string DocumentId { get; init; }
+}
+
+/// <summary>Show or hide ONE object by its published address: an assembly component or a solid body.</summary>
+/// <remarks>INVARIANT: exactly one address, and the answer names the state READ BACK from the kernel — a
+/// write is not an observation (<c>VisibilityVerdict</c>). LIMIT: visibility only; the object is neither
+/// deleted nor excluded from calculation, so volumes and masses stay what they were.
+/// DOC: <c>imodelobject_hidden.html</c>, <c>ibody7_hidden.html</c>, <c>imodelobject_update.html</c>.
+/// History: docs/decisions/adapter-core.md#visibility</remarks>
+public sealed record SetVisibilityCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    /// <summary>Reference to the instance from <c>kompas_list_components</c> (nested ones included).</summary>
+    public string? ComponentRef { get; init; }
+
+    /// <summary>Reference to the body from <c>kompas_list_bodies</c>.</summary>
+    public string? BodyRef { get; init; }
+
+    /// <summary>What the caller wants: TRUE — the object is shown, FALSE — hidden.</summary>
+    public required bool Visible { get; init; }
+}
+
+/// <summary>Result of a visibility write: the state before and after, both READ from the kernel.</summary>
+public sealed record SetVisibilityResultDto
+{
+    /// <summary>What was addressed: <c>component</c> or <c>body</c>.</summary>
+    public required string Target { get; init; }
+
+    /// <summary>The address the call used, echoed so the answer names the object it measured.</summary>
+    public required string TargetRef { get; init; }
+
+    /// <summary>What the caller asked for.</summary>
+    public required bool RequestedVisible { get; init; }
+
+    /// <summary>The flag before the write; null — not read.</summary>
+    public bool? HiddenBefore { get; init; }
+
+    /// <summary>The flag after the write, read back; null — not read.</summary>
+    public bool? HiddenAfter { get; init; }
+
+    /// <summary>The observation as a word: <c>hidden</c>, <c>visible</c> or <c>not_read</c>
+    /// (<c>VisibilityVerdict</c>).</summary>
+    public required string ObservedState { get; init; }
+
+    /// <summary>The kernel's own «документ изменён с момента сохранения» flag before and after the write,
+    /// read through <c>IKompasDocument.Changed</c>; null — not read.</summary>
+    public bool? DocumentChangedBefore { get; init; }
+
+    public bool? DocumentChangedAfter { get; init; }
+
+    public required VerificationDto Verification { get; init; }
+
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>Copy geometry from another part's saved file into this document.</summary>
@@ -3051,6 +3112,17 @@ public sealed record ExportImageCommand
     /// whose current projection cannot be read, <c>keep_view=true</c> is REQUIRED: there is nothing to
     /// restore, and the call refuses rather than move the window silently.</summary>
     public bool KeepView { get; init; }
+
+    /// <summary>Hide the document's auxiliary geometry for the picture and put the previous value back
+    /// afterwards. Default — false: nothing is touched, the snapshot shows what the window shows.
+    /// The value is READ before it is written and restored in the call's <c>finally</c>, so a refused
+    /// snapshot does not cost the caller the flag; an unread value refuses instead of hiding.
+    /// DOC: <c>ksdocument3d_hideallauxiliarygeom.html</c> («Получить свойство», «Установить свойство»);
+    /// <c>ksdocument3d_hideincomponentsmode.html</c> — the flag's scope depends on that toggle, and the
+    /// answer names the scope it acted on. LIMIT: 3D documents only — <c>ksDocument2D</c> has no such
+    /// member, so a drawing is refused by name.
+    /// History: docs/decisions/adapter-core.md#aux-visibility</summary>
+    public bool HideAuxiliary { get; init; }
 }
 
 /// <summary>Raster snapshot result. The dimensions are READ FROM THE HEADER, not taken from the request: the parameter
@@ -3136,6 +3208,31 @@ public sealed record ExportImageResultDto
     /// <summary>Value of the collection's <c>viewProjectionScheme</c> — the document's orientation
     /// scheme, read alongside the projection type.</summary>
     public long? ViewProjectionScheme { get; init; }
+
+    /// <summary>The flag the call found before the snapshot; null — <c>hide_auxiliary</c> was not asked
+    /// for (or the read refused, in which case the call itself refused).</summary>
+    public bool? AuxiliaryHiddenBefore { get; init; }
+
+    /// <summary>The flag as read back while the snapshot was taken; null — not asked for.</summary>
+    public bool? AuxiliaryHiddenDuring { get; init; }
+
+    /// <summary>What the flag acts on, read from <c>hideInComponentsMode</c>: <c>document</c> — the
+    /// document's own auxiliary geometry; <c>insertions</c> — that of the assembly's insertions; null —
+    /// not read. DOC: <c>ksdocument3d_hideincomponentsmode.html</c>.</summary>
+    public string? AuxiliaryScope { get; init; }
+
+    /// <summary>Whether the flag was put back and the read-back confirms it; null — no restore was
+    /// needed.</summary>
+    public bool? AuxiliaryRestored { get; init; }
+
+    /// <summary>What was done with the flag, or why nothing was: one sentence, never empty.</summary>
+    public string AuxiliaryNote { get; init; } = string.Empty;
+
+    /// <summary>The kernel's own «документ изменён» flag before the hide and after the restore
+    /// (<c>IKompasDocument.Changed</c>); null — <c>hide_auxiliary</c> was not asked for, or not read.</summary>
+    public bool? DocumentChangedBefore { get; init; }
+
+    public bool? DocumentChangedAfter { get; init; }
 
     /// <summary>base64 of the picture. The Host moves it into an image block and REMOVES it from the
     /// structure.</summary>
@@ -3225,6 +3322,11 @@ public sealed record BodyRowDto
     public required int FaceCount { get; init; }
 
     public required int EdgeCount { get; init; }
+
+    /// <summary>Visibility state as the kernel reports it (<c>IBody7.Hidden</c>): TRUE — hidden, FALSE —
+    /// shown. Null means NOT READ (the body does not transfer to API7 or the read refused), never "shown".
+    /// DOC: <c>ibody7_hidden.html</c>. History: docs/decisions/adapter-core.md#visibility</summary>
+    public bool? Hidden { get; init; }
 }
 
 public sealed record FaceRowDto

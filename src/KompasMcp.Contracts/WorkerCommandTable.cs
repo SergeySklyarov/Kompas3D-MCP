@@ -196,6 +196,9 @@ public static class WorkerCommandTable
         Cad(WorkerCommands.Thread, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.UpdateFeature, WorkerAction.ModelMutation);
         Cad(WorkerCommands.SuppressFeature, WorkerAction.ModelMutation);
+        // A visibility write sets one documented flag, calls Update and re-reads it: no rebuild and no
+        // geometry work, so the common budget applies.
+        Cad(WorkerCommands.SetVisibility, WorkerAction.ModelMutation);
         Cad(WorkerCommands.DeleteFeature, WorkerAction.ModelMutation);
         Cad(WorkerCommands.PatternGrid, WorkerAction.ModelMutation);
         Cad(WorkerCommands.PatternCircular, WorkerAction.ModelMutation);

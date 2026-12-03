@@ -109,6 +109,7 @@ public static class CompactCatalog
         ["kompas_get_material"] = "variables", ["kompas_set_material"] = "variables",
         ["kompas_measure"] = "inspection", ["kompas_measure_gap"] = "inspection",
         ["kompas_read_topology"] = "inspection", ["kompas_list_bodies"] = "inspection",
+        ["kompas_set_visibility"] = "inspection",
         ["kompas_resolve_selection"] = "inspection",
         ["kompas_copy_geometry"] = "master", ["kompas_list_copies_geometry"] = "master",
         ["kompas_synchronise_copy"] = "master",

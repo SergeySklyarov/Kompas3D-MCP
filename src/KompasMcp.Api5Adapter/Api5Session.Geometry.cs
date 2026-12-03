@@ -4253,6 +4253,7 @@ public sealed partial class Api5Session
                 Bbox = ReadBodyBox(mainBody),
                 FaceCount = mainFaceCount,
                 EdgeCount = edgeCount,
+                Hidden = BodyHidden(document, mainBody),
             });
             return rows;
         }
@@ -4285,10 +4286,34 @@ public sealed partial class Api5Session
                 Bbox = ReadBodyBox(element),
                 FaceCount = faceCount,
                 EdgeCount = edgeCount,
+                Hidden = BodyHidden(document, element),
             });
         }
 
         return rows;
+    }
+
+    /// <summary>A body's visibility flag through the documented API7 member <c>IBody7.Hidden</c>.</summary>
+    /// <remarks>WHY API7: the API5 <c>ksBody</c> declares no visibility member at all, while
+    /// <c>ibody7_hidden.html</c> does — the object is transferred by the same bridge the boolean route
+    /// already uses. Null means NOT READ (no bridge, the transfer did not answer <c>IBody7</c>, or the
+    /// read refused), never "shown". History: docs/decisions/adapter-core.md#visibility</remarks>
+    private bool? BodyHidden(DocumentEntry document, object element)
+    {
+        try
+        {
+            var bridge = BridgeFor(document);
+            if (bridge.Application() is null)
+            {
+                return null;
+            }
+
+            return bridge.TransferTo7(element) is IBody7 body7 ? Bool(() => body7.Hidden) : null;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The reference to hand out for a body.</summary>

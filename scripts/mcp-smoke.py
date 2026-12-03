@@ -111,6 +111,90 @@ def wire_lossless_violations(text):
     return found
 
 
+# ОТВЕТ ПРОТИВ ОПУБЛИКОВАННОЙ СХЕМЫ ОТВЕТА (наряд DEBT_OUTPUT_SCHEMAS_0_17).
+#
+# Клиент проверяет `structuredContent` по `outputSchema`, поэтому ответ, разошедшийся со схемой, —
+# дефект продукта, а не стиль: лишнее обязательное поле или неверный тип ломает клиента на ГОДНОМ
+# ответе. Проверяется то подмножество JSON Schema, которым пользуется каталог: `type` (строкой или
+# списком), `required`, `properties`, `additionalProperties: false`, `items`, `enum`. Схема без
+# `type` (нагрузка операции) поля не судит — это и есть объявленное «поле любой формы».
+# Список пополняется в `_tool_once` и привязывается к окну строки так же, как WIRE_VIOLATIONS.
+OUTPUT_SCHEMA_VIOLATIONS = []
+
+
+def output_schema_violations(schema, value, path=""):
+    """Пути полей ответа, разошедшихся с опубликованной схемой: (путь, правило, пояснение).
+
+    Валидатор написан здесь, а не взят зависимостью: `jsonschema` в требованиях прибора нет, а
+    подмножество, которым каталог описывает ответы, — это шесть ключевых слов.
+    """
+    found = []
+
+    def fail(where, rule, message):
+        found.append({"path": where or "<ответ>", "rule": rule, "message": message})
+
+    if not isinstance(schema, dict):
+        return found
+
+    expected = schema.get("type")
+    if expected is not None:
+        allowed = expected if isinstance(expected, list) else [expected]
+        if not any(_json_type_matches(item, value) for item in allowed):
+            fail(path, "type", "ожидался тип %s, пришёл %s" % (allowed, _json_type_of(value)))
+
+    if "enum" in schema and value not in schema["enum"]:
+        fail(path, "enum", "значение %r вне перечисления %r" % (value, schema["enum"]))
+
+    if isinstance(value, dict):
+        for name in schema.get("required") or []:
+            if name not in value:
+                fail(name if not path else path + "." + name, "required",
+                     "обязательное поле отсутствует")
+        properties = schema.get("properties") or {}
+        for name, child in value.items():
+            if name in properties:
+                found.extend(output_schema_violations(
+                    properties[name], child, name if not path else path + "." + name))
+            elif schema.get("additionalProperties") is False:
+                fail(name if not path else path + "." + name, "additional_field",
+                     "поле не объявлено, а объект закрыт")
+    elif isinstance(value, list) and isinstance(schema.get("items"), dict):
+        for index, child in enumerate(value):
+            found.extend(output_schema_violations(schema["items"], child, "%s[%d]" % (path, index)))
+
+    return found
+
+
+def _json_type_of(value):
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    return type(value).__name__
+
+
+def _json_type_matches(expected, value):
+    actual = _json_type_of(value)
+    if expected == actual:
+        return True
+    # JSON Schema считает целое число числом: 1.0 приходит как float, но остаётся целым.
+    if expected == "integer" and actual == "number":
+        return float(value).is_integer()
+    if expected == "number" and actual == "integer":
+        return True
+    return False
+
+
 # ЖУРНАЛ ВЫЗОВОВ — ЭТО ИЗМЕРЕНИЕ, А НЕ ОТЛАДОЧНЫЙ СЛЕД (наряд F-08).
 #
 # Строка матрицы заявляет десять действий («create», «read», «edit», …), и до сих пор связь
@@ -342,10 +426,32 @@ class Client:
             "result": result,
         })
         # Проверка «без потерь» идёт по ТЕКСТУ ответа этого вызова и привязывается к его номеру в
-        # CALL_LOG: строка, сделавшая вызов, получает FAIL и путь поля (Report.add).
-        for entry in wire_lossless_violations(self._raw_by_id.get(self.n, "")):
+        # CALL_LOG: строка, сделавшая вызов, получает FAIL и путь поля (Report.add). Номер берётся до
+        # сверки со схемой: та спрашивает `kompas_describe_operation` и сдвинула бы `self.n`.
+        raw_id = self.n
+        for entry in wire_lossless_violations(self._raw_by_id.get(raw_id, "")):
             WIRE_VIOLATIONS.append({"seq": seq, "tool": name, **entry})
+        # Сверка ответа с ЕГО опубликованной схемой: у прямого инструмента — из tools/list, у
+        # операции реестра — из kompas_describe_operation; у kompas_run своя схема, а ответ здесь
+        # принадлежит вызванной операции.
+        if isinstance(env, dict):
+            output_schema = self.output_schema_of(name)
+            if output_schema:
+                for entry in output_schema_violations(output_schema, env):
+                    OUTPUT_SCHEMA_VIOLATIONS.append({"seq": seq, "tool": name, **entry})
         return result.get("isError", False), env, result
+
+    def output_schema_of(self, name):
+        """Опубликованная схема ОТВЕТА инструмента, или None у имени вне каталога.
+
+        Спрашивается у поставки, а не берётся из `schemas/`: прибор проверяет то, что клиент реально
+        получил в `tools/list`, иначе разошедшаяся схема осталась бы незамеченной.
+        """
+        if name in self.published():
+            return next((t.get("outputSchema") for t in self.tools() if t.get("name") == name), None)
+        if name in self.registry():
+            return (self.describe(name) or {}).get("output_schema")
+        return None
 
     def declares_operation_id(self, name):
         """Объявляет ли инструмент `operation_id` В СВОЕЙ ЖЕ опубликованной схеме.
@@ -501,10 +607,13 @@ class Report:
         # строгий клиент отверг, делает строку FAIL, и это должно случиться до записи доказательства.
         end = len(CALL_LOG)
         rejected = []
+        schema_rejected = []
         if end > self._mark:
             self._start = self._mark
             self._mark = end
             rejected = [v for v in WIRE_VIOLATIONS if self._start <= v["seq"] < self._mark]
+            schema_rejected = [v for v in OUTPUT_SCHEMA_VIOLATIONS
+                               if self._start <= v["seq"] < self._mark]
         if rejected and verdict != "FAIL":
             verdict = "FAIL"
             named = ", ".join(f"{v['tool']}: {v['path']} ({v['rule']})" for v in rejected[:5])
@@ -512,6 +621,15 @@ class Report:
                 f"ответ не переживает JSON без потерь ({WIRE_LOSSLESS_SOURCE}): {named}"
                 + ("" if len(rejected) <= 5 else f" и ещё {len(rejected) - 5}"))
             details = {**(details or {}), "lossless_json_violations": rejected}
+        if schema_rejected and verdict != "FAIL":
+            # Ответ разошёлся со своей outputSchema: строка называет инструмент и путь поля, потому
+            # что клиент валидирует тот же документ и упал бы на этом же месте.
+            verdict = "FAIL"
+            named = ", ".join(f"{v['tool']}: {v['path']} ({v['rule']})" for v in schema_rejected[:5])
+            detail = (detail + " | " if detail else "") + (
+                f"ответ расходится с outputSchema: {named}"
+                + ("" if len(schema_rejected) <= 5 else f" и ещё {len(schema_rejected) - 5}"))
+            details = {**(details or {}), "output_schema_violations": schema_rejected}
         row = {"id": cid, "description": desc, "verdict": verdict, "detail": clip(detail, 600)}
         if self.grouped:
             # Группа строки — для разбивки отчёта `--all`. Без разбивки поле не пишется, чтобы
@@ -2417,6 +2535,50 @@ def instrument_self_test():
                                                     root=os.path.join(tmp, "sandbox"))
         check("предусловие среды называет недоступную конфигурацию",
               bool(absent_config) and "no-config.json" in absent_config, str(absent_config))
+
+    # Сверка ответа с outputSchema (наряд DEBT_OUTPUT_SCHEMAS_0_17). Обе половины каждого правила:
+    # годный ответ проходит, ответ без обязательного поля и поле неверного типа названы ПУТЁМ, а
+    # незаявленное поле закрытого объекта и открытая нагрузка различаются.
+    response_schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["status", "result"],
+        "properties": {
+            "status": {"type": "string", "enum": ["succeeded", "failed"]},
+            "result": {
+                "additionalProperties": True,
+                "properties": {"volume_mm3": {"type": ["number", "null"]}},
+            },
+        },
+    }
+    check("outputSchema: годный ответ нарушений не даёт",
+          output_schema_violations(response_schema,
+                                   {"status": "succeeded", "result": None}) == [])
+    absent = output_schema_violations(response_schema, {"status": "succeeded"})
+    check("outputSchema: отсутствие обязательного поля названо",
+          [v["path"] for v in absent] == ["result"] and absent[0]["rule"] == "required",
+          str(absent))
+    wrong_type = output_schema_violations(response_schema, {"status": 7, "result": {}})
+    check("outputSchema: неверный тип назван путём и правилом",
+          ("status", "type") in [(v["path"], v["rule"]) for v in wrong_type], str(wrong_type))
+    stray = output_schema_violations(response_schema,
+                                     {"status": "succeeded", "result": {}, "stray": 1})
+    check("outputSchema: незаявленное поле закрытого объекта названо",
+          [v["path"] for v in stray] == ["stray"], str(stray))
+    nested = output_schema_violations(
+        response_schema, {"status": "succeeded", "result": {"volume_mm3": "20"}})
+    check("outputSchema: тип вложенного поля проверяется",
+          [(v["path"], v["rule"]) for v in nested] == [("result.volume_mm3", "type")], str(nested))
+    check("outputSchema: открытая нагрузка принимает незаявленное поле",
+          output_schema_violations(
+              response_schema, {"status": "succeeded", "result": {"any_field": 1}}) == [])
+    check("outputSchema: null принят там, где объявлен",
+          output_schema_violations(
+              response_schema, {"status": "succeeded", "result": {"volume_mm3": None}}) == [])
+    outside = output_schema_violations(response_schema,
+                                       {"status": "made_up", "result": {}})
+    check("outputSchema: значение вне перечисления названо",
+          [v["rule"] for v in outside] == ["enum"], str(outside))
 
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" — {failures}" if failures else ""))
@@ -15062,7 +15224,7 @@ def client_bugs_20261027_checks(client, rep, app_id, workdir):
 
     # ── CB27.3: приклеенный loft - критерий сохранения тела, а не роста (MCP-03) ──────────────
     if loft_ref:
-        kept = [c for c in checks_of(loft_res) if c.get("name") == "body_count_kept"]
+        kept = [c for c in checks_of(loft_res) if c.get("name") == "body_set_outcome"]
         grew = [c for c in checks_of(loft_res) if c.get("name") == "body_count_grew"]
         bodies = loft_res.get("body_count")
         volume = loft_res.get("volume_mm3")
@@ -15075,7 +15237,7 @@ def client_bugs_20261027_checks(client, rep, app_id, workdir):
               and bodies == 1
               and near(volume, ref["expected_volume_mm3"], ref["volume_tolerance_mm3"]))
         rep.add("CB27.3",
-                "MCP-03: у приклеенного loft проверка числа тел - body_count_kept и она ПРОЙДЕНА: "
+                "MCP-03: у приклеенного loft проверка числа тел - body_set_outcome и она ПРОЙДЕНА: "
                 "тел 1 -> 1 при выросшем объёме, класс исхода назван в observed; body_count_grew больше нет",
                 "PASS" if ok else "FAIL",
                 "проверки=%s тел=%s объём=%s observed=%s (плита %s, с приклеенным loft %s)"
@@ -65514,7 +65676,7 @@ def r1_checks(client, rep, app_id, workdir):
     rep.add("R1-07.geometry.checks", "проверки инструмента пройдены: объём, габарит, грани, тело",
             "PASS" if all(checks.get(name) is True for name in
                           ("volume_matches_contour", "bounds_grew", "face_count_grew",
-                           "body_count_kept")) else "FAIL",
+                           "body_set_outcome")) else "FAIL",
             "проверки=%s" % (checks,))
     rep.add("R1-08.geometry.level", "уровень ответа geometry_checked при совпавшем объёме",
             "PASS" if (rib.get("verification") or {}).get("level") == "geometry_checked" else "FAIL",

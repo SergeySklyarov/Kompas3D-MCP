@@ -14,19 +14,23 @@
   ИНСТРУМЕНТ - имени `kompas_*` нет в каталоге.
   АРГУМЕНТ   - имя стоит в перечне аргументов инструмента строки (сразу за его именем, через
                `,` `/` `и` `с`) и не является ни полем его входной схемы, ни значением `enum`.
-               Если имя - поле ДРУГОГО инструмента, находка его называет.
+               Если имя - поле ДРУГОГО инструмента или поле ОТВЕТА этого, находка его называет.
+  ОТВЕТ      - имя стоит НЕ в перечне аргументов, а пути ответа у инструмента нет: схема ответа
+               (`schemas/output/<имя>.json`, та же, что публикует `outputSchema`) такого пути не
+               объявляет. Так ловится `verification.checks` там, где проверки инструмента лежат в
+               `result.checks`, и опечатка в имени поля нагрузки.
   НЕ НАЗВАНО - имя не встречается в контракте нигде; оно выводится отдельным списком и не меняет
-               код возврата: так выглядит имя ответа, которого контракт не описывает.
+               код возврата: так выглядит имя, которое контракт не описывает.
 
-Код возврата 0 - находок ИНСТРУМЕНТ и АРГУМЕНТ нет; 1 - есть; 2 - вход не прочитан.
+Код возврата 0 - находок ИНСТРУМЕНТ, АРГУМЕНТ и ОТВЕТ нет; 1 - есть; 2 - вход не прочитан.
 
 Что не проверяется (предел, названный, а не угаданный):
-  - имена полей ОТВЕТА: опубликованного описания ответа нет ни у одного инструмента (у инструментов
-    нет `outputSchema`, а описания перечисляют ответ прозой и неполно), поэтому «поля ответа» прибор
-    не судит - он называет их списком «НЕ НАЗВАНО» и требует источника-измерения;
-  - имена проверок (`checks[].name`) и коды отказа: их множество из `schemas/` не выводится, а
-    написание совпадает с вердиктами процедуры приёмки (`NOT_PERFORMED_BY_CLIENT`), поэтому проба
-    дала бы ложные отказы;
+  - имена проверок (`checks[].name`) и коды отказа: в схеме ответа это `string` без `enum`, поэтому
+    их множество из контракта не выводится, а написание совпадает с вердиктами процедуры приёмки
+    (`NOT_PERFORMED_BY_CLIENT`), и проба дала бы ложные отказы;
+  - поля нагрузки, которые схема ответа не перечислила: она публикует измеренный набор и остаётся
+    ОТКРЫТОЙ, поэтому незаявленное поле допустимо (`additionalProperties: true`) и находкой не
+    считается - путь ответа судится только среди объявленных имён;
   - слова без подчёркивания (`notes`, `dirty`, `sandbox`), файлы, пути, `--ключи`, константы
     (`UPPER_SNAKE`) и хеши: правило написания, а не перечень исключений под один промпт.
 History: docs/decisions/releases.md#acceptance-prompt-text"""
@@ -52,7 +56,7 @@ FILE_SUFFIX = re.compile(
 
 
 class Contract:
-    """Published contract: per-tool input paths, enum values, words; plus the result envelope."""
+    """Published contract: per-tool input paths, answer paths, enum values, words; plus the envelope."""
 
     def __init__(self):
         self.tools = {}
@@ -63,12 +67,18 @@ class Contract:
 
     def tool(self, name):
         return self.tools.setdefault(
-            name, {"paths": set(), "enums": set(), "words": set(), "has_schema": False})
+            name, {"paths": set(), "enums": set(), "words": set(), "has_schema": False,
+                   "answer_paths": set()})
 
     def finish(self):
         self.all_words = set(self.envelope_words)
         for entry in self.tools.values():
             self.all_words |= entry["words"]
+
+    def answer_names(self, name):
+        """Leaf names of the answer paths: a field named in prose without its parent (`reached_level`)."""
+        entry = self.tools.get(name)
+        return {path.rsplit(".", 1)[-1].split("[", 1)[0] for path in entry["answer_paths"]} if entry else set()
 
 
 def read_text(path):
@@ -201,6 +211,21 @@ def load_contract(root, schemas_dir):
         entry["words"].add(name)
     contract.sources.append("%d схем" % len(schema_files))
 
+    # The ANSWER schemas: the same documents `outputSchema` publishes. Read from their own folder, so
+    # the input contract stays one file per operation and a delivery instrument comparing
+    # `schemas/<tool>.json` with `tools/list` keeps comparing the input alone.
+    answer_files = sorted(glob.glob(os.path.join(schemas_dir, "output", "*.json")))
+    for path in answer_files:
+        name = os.path.basename(path)[:-len(".json")]
+        schema = json.loads(read_text(path))
+        entry = contract.tool(name)
+        schema_paths(schema, "", entry["answer_paths"])
+        # The envelope paths belong to every tool, so a name stated for one tool is not "не названо".
+        contract.envelope_paths |= {p for p in entry["answer_paths"] if not p.startswith("result.")}
+        schema_words(schema, entry["words"])
+    if answer_files:
+        contract.sources.append("%d схем ответа" % len(answer_files))
+
     tools_md = os.path.join(root, "docs", "TOOLS.md")
     if os.path.exists(tools_md):
         rows = 0
@@ -320,14 +345,18 @@ def check(prompt_text, contract):
                 chain_tool = None
 
             if kind == "path":
-                # INVARIANT: a path is judged only as an argument (it stands in the tool's argument
-                # list). A path inside a description of an answer is a response path, and the contract
-                # does not describe answers; judging it would flag `result.checks` and
-                # `details.failure_snapshot`, which exist but are not in any schema.
+                # A path in the argument list is an argument; anywhere else it names a place in the
+                # ANSWER, and the answer schema is now published, so it can be judged there.
                 if in_chain:
                     known = token in contract.envelope_paths or (entry and token in entry["paths"])
                     if not known:
-                        found.append(("АРГУМЕНТ", lineno, token, bound, nearest_path(token, entry)))
+                        found.append(("АРГУМЕНТ", lineno, token, bound,
+                                      answer_hint(token, contract, bound) or nearest_path(token, entry)))
+                    continue
+                if entry is not None:
+                    verdict = answer_path_finding(token, contract, bound)
+                    if verdict:
+                        found.append((verdict[0], lineno, token, bound, verdict[1]))
                 continue
 
             if entry is None or not entry["has_schema"]:
@@ -340,12 +369,67 @@ def check(prompt_text, contract):
                 owners = sorted(name for name, other in contract.tools.items()
                                 if token in other["paths"])
                 detail = ("поле другого инструмента: " + ", ".join(owners[:4]) if owners
-                          else nearest_path(token, entry))
+                          else answer_hint(token, contract, bound) or nearest_path(token, entry))
                 found.append(("АРГУМЕНТ", lineno, token, bound, detail))
                 continue
-            if token not in contract.all_words and token not in contract.envelope_words:
+            # A leaf name of the published answer is a contract name too: `reached_level` needs no
+            # parent path to be found in the schema that declares it.
+            if (token not in contract.all_words and token not in contract.envelope_words
+                    and token not in contract.answer_names(bound)):
                 found.append(("НЕ НАЗВАНО", lineno, token, bound, nearest(token, contract.tools)))
     return found, checked
+
+
+ENVELOPE_FIELDS = {
+    "contract_version", "operation_id", "status", "application_id", "document_id",
+    "revision_before", "revision_after", "result", "verification", "warnings", "artifacts", "error",
+}
+
+
+def answer_path_finding(token, contract, bound):
+    """(kind, detail) for a response path, or None when the published answer declares it.
+
+    The answer schema names the ENVELOPE at full depth and the payload fields that were measured, and it
+    keeps the payload OPEN. So a declared name passes; a path under `result` (or a path relative to it,
+    written as the payload's own field, e.g. `update.status`) that the schema does not list is reported
+    only for information — the payload is allowed to carry a field the schema does not enumerate; and an
+    undeclared name under an ENVELOPE field (`verification.checks`, `error.code`) is a finding, because
+    the envelope is closed. A name declared both in the envelope and in the payload (`verification.checks`
+    and `result.checks`) is a finding too: the two are different checks, and the wrong one sends the
+    client to checks it does not have.
+    """
+    entry = contract.tools.get(bound)
+    if entry is None:
+        return None
+    if token in entry["answer_paths"]:
+        head, _, leaf = token.partition(".")
+        if head == "verification" and ("result." + leaf) in entry["answer_paths"]:
+            return ("ОТВЕТ", "это проверки УРОВНЯ; проверки набора тел этого инструмента - result." + leaf)
+        return None
+    close = difflib_close(token, sorted(entry["answer_paths"]))
+    detail = ("схема ответа такого пути не объявляет" if not close
+              else "схема ответа объявляет: " + ", ".join(close))
+    # `result` is the payload's own head: a path under it is the open part, exactly like a path written
+    # without it (`update.status`).
+    strict = token.split(".", 1)[0] in (ENVELOPE_FIELDS - {"result"})
+    return ("ОТВЕТ", detail) if strict else ("НЕ НАЗВАНО", detail)
+
+
+def answer_hint(token, contract, bound):
+    """A name that is a field of the ANSWER used where an ARGUMENT belongs, or None.
+
+    `volume_delta` in an argument list is the answer's `volume_delta_mm3`; the caller wanted the
+    expectation argument, so the finding names the answer field and the nearest input field.
+    """
+    entry = contract.tools.get(bound)
+    if entry is None:
+        return None
+    named = sorted(name for name in entry["answer_paths"]
+                   if name.startswith("result.") and token in name[len("result."):])
+    if not named:
+        return None
+    return ("это поле ОТВЕТА (" + ", ".join(named[:3]) + "), а не аргумент; ближайший аргумент: "
+            + ", ".join(difflib_close(token, sorted(entry["paths"])) or ["нет"]))
 
 
 def separators_only(gap):
@@ -399,10 +483,11 @@ def report(prompt_path, contract, found, checked):
     for kind, lineno, token, tool, detail in errors:
         print("%s:%d: %s `%s` у %s - %s" % (prompt_path, lineno, kind, token, tool, detail))
     if unstated:
-        print("НЕ НАЗВАНО контрактом (поля ответа контракт не описывает - нужен источник-измерение):")
-        for _kind, lineno, token, tool, _detail in unstated:
-            print("  %s:%d: `%s` у %s" % (prompt_path, lineno, token, tool))
-    print("Имён в обратных кавычках сверено: %d; находок: %d (инструмент/аргумент), "
+        print("НЕ НАЗВАНО контрактом (поле нагрузки, которого схема ответа не перечисляет - нужен "
+              "источник-измерение):")
+        for _kind, lineno, token, tool, detail in unstated:
+            print("  %s:%d: `%s` у %s - %s" % (prompt_path, lineno, token, tool, detail))
+    print("Имён в обратных кавычках сверено: %d; находок: %d (инструмент/аргумент/ответ), "
           "не названо контрактом: %d" % (checked, len(errors), len(unstated)))
     return 1 if errors else 0
 
@@ -416,13 +501,21 @@ def self_test():
     stl = contract.tool("kompas_export_stl")
     stl["paths"] |= {"document_id", "max_edge_length_mm", "normal_angle_deg"}
     hole = contract.tool("kompas_hole")
-    hole["paths"] |= {"document_id", "depth_mm"}
+    hole["paths"] |= {"document_id", "depth_mm", "expected_volume_delta_mm3"}
     hole["enums"] |= {"blind_flat"}
     for entry in (grid, stl, hole):
         entry["has_schema"] = True
     grid["words"] |= {"kompas_pattern_grid", "readout", "count1", "exemplar_counts"}
     stl["words"] |= {"kompas_export_stl", "mesh_step_mm"}
-    contract.envelope_paths |= {"result.checks", "verification.checks", "verification.level"}
+    # The answer schema: the envelope plus the payload fields the tool was measured with. `checks` sits
+    # in BOTH places, which is the row-102 case, and the payload stays open.
+    grid["answer_paths"] |= {"status", "verification.level", "verification.checks", "result.family",
+                             "result.checks", "result.body_count"}
+    hole["answer_paths"] |= {"status", "verification.checks", "result.volume_mm3",
+                             "result.volume_delta_mm3"}
+    stl["answer_paths"] |= {"status", "verification.level", "verification.checks",
+                            "result.reached_level", "result.mesh_step_mm"}
+    contract.envelope_paths |= {"verification.checks", "verification.level"}
     contract.envelope_words |= {"verification", "checks", "result", "notes"}
     contract.finish()
 
@@ -438,8 +531,18 @@ def self_test():
     add("чужой инструмент назван", "`kompas_no_such_tool` и всё\n", [("ИНСТРУМЕНТ", "kompas_no_such_tool")])
     add("у чужого инструмента аргументы не судятся", "`kompas_no_such_tool` с `length_mm`\n",
         [("ИНСТРУМЕНТ", "kompas_no_such_tool")])
-    add("поле ответа не судится, но названо", "`kompas_pattern_grid` даёт `readout`\n",
-        [])
+    add("поле ответа названо схемой ответа", "`kompas_pattern_grid` даёт `result.checks`\n", [])
+    add("имя поля ответа без родителя названо схемой",
+        "`kompas_export_stl` даёт `reached_level`\n", [])
+    add("проверки уровня вместо проверок набора тел",
+        "`kompas_pattern_grid` отдаёт `verification.checks`\n",
+        [("ОТВЕТ", "verification.checks")])
+    add("необъявленный путь конверта назван",
+        "`kompas_pattern_grid` отдаёт `verification.check`\n", [("ОТВЕТ", "verification.check")])
+    add("необъявленное поле нагрузки - отдельный список",
+        "`kompas_pattern_grid` отдаёт `result.stray_name`\n", [("НЕ НАЗВАНО", "result.stray_name")])
+    add("поле ответа в перечне аргументов",
+        "`kompas_hole` с `volume_delta`\n", [("АРГУМЕНТ", "volume_delta")])
     add("поле другого инструмента в перечне аргументов",
         "`kompas_export_stl` с `depth_mm`\n", [("АРГУМЕНТ", "depth_mm")])
     add("несуществующее поле существующего инструмента",
@@ -454,6 +557,13 @@ def self_test():
     detail = add("поле другого инструмента называет владельца",
                  "`kompas_export_stl` с `depth_mm`\n", [("АРГУМЕНТ", "depth_mm")])
     cases.append((detail and "kompas_hole" in detail[0][4], "владелец поля назван", detail, "kompas_hole"))
+    answer_detail = add("поле ответа называет и поле ответа, и аргумент",
+                        "`kompas_hole` с `volume_delta`\n", [("АРГУМЕНТ", "volume_delta")])
+    cases.append((answer_detail
+                  and "result.volume_delta_mm3" in answer_detail[0][4]
+                  and "expected_volume_delta_mm3" in answer_detail[0][4],
+                  "подсказка называет поле ответа и ближайший аргумент", answer_detail,
+                  "result.volume_delta_mm3 / expected_volume_delta_mm3"))
 
     unstated = check("`kompas_pattern_grid` отдаёт `exemplar_counts` и `stray_name`\n", contract)[0]
     cases.append(([(k, t) for k, _l, t, _b, _d in unstated] == [("НЕ НАЗВАНО", "stray_name")],

@@ -243,7 +243,7 @@ public partial class Api5Session
             // existing body, and then the count falls while the volume rises. MEASURED (MCP-03): the
             // same complaint card 13 raised against loft.
             // History: docs/decisions/adapter-features.md#body-set-outcome
-            new("body_count_kept", BodySetRule.Confirmed(ribBodySet),
+            new("body_set_outcome", BodySetRule.Confirmed(ribBodySet),
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " + Num(volumeBefore)
                           + " → " + Num(volumeAfter) + " мм³ — " + BodySetRule.Describe(ribBodySet),
                 Expected: "приклеивание: тела сохранены или слились, материал добавлен"),

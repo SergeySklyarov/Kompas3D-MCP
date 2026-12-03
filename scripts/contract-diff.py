@@ -135,8 +135,15 @@ def main() -> int:
             problems.append("коды отказов пропали: " + ", ".join(sorted(lost_codes)))
 
         old_text, new_text = descriptions(old), descriptions(new)
+        # The ANSWER schema is reported by presence and size only: its fields are not what the client
+        # SENDS, so a growth here is not a structural break, but a silent disappearance would be.
+        old_answer = len(json.dumps(old.get("outputSchema"), ensure_ascii=False)) if old.get("outputSchema") else 0
+        new_answer = len(json.dumps(new.get("outputSchema"), ensure_ascii=False)) if new.get("outputSchema") else 0
+        if old.get("outputSchema") and not new.get("outputSchema"):
+            problems.append("схема ответа пропала")
         sizes = (f"description {len(old_text[0])} -> {len(new_text[0])}, "
-                 f"fields {sum(len(t) for t in old_text[1:])} -> {sum(len(t) for t in new_text[1:])}")
+                 f"fields {sum(len(t) for t in old_text[1:])} -> {sum(len(t) for t in new_text[1:])}, "
+                 f"outputSchema {old_answer} -> {new_answer}")
         status = "OK  " if not problems else "СТОП"
         print(f"{status} {name}: {sizes}")
         for problem in problems:

@@ -386,14 +386,30 @@ public static class Program
         try
         {
             Directory.CreateDirectory(directory);
-            foreach (var tool in ToolCatalog.All)
+            // The answer schemas live in their own subfolder: `schemas/<tool>.json` is the INPUT contract
+            // every delivery instrument compares with what tools/list publishes, and a second document in
+            // that file would break that comparison. History: docs/decisions/contracts.md#output-schema-depth
+            var answerDirectory = Path.Combine(directory, "output");
+            Directory.CreateDirectory(answerDirectory);
+            foreach (var tool in ToolCatalog.All.Concat(CompactCatalog.Tools))
             {
+                var answer = OutputSchemas.For(tool);
+                answer["$schema"] = Sch.Draft;
+                File.WriteAllText(
+                    Path.Combine(answerDirectory, tool.Name + ".json"),
+                    answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+                if (CompactCatalog.IsCompactTool(tool.Name))
+                {
+                    continue;
+                }
+
                 var schema = (JsonObject)tool.InputSchema.DeepClone();
                 schema["$schema"] = Sch.Draft;
                 File.WriteAllText(Path.Combine(directory, tool.Name + ".json"), schema.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             }
 
-            StderrWriter.WriteLine($"Записано схем: {ToolCatalog.All.Count} в {directory}");
+            StderrWriter.WriteLine($"Записано схем: {ToolCatalog.All.Count} в {directory}, ответов: {ToolCatalog.All.Count + CompactCatalog.Tools.Count} в {answerDirectory}");
             return 0;
         }
         catch (IOException ex)

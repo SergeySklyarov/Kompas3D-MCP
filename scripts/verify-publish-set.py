@@ -70,6 +70,16 @@ for _stream in (sys.stdout, sys.stderr):
     utf8_stream(_stream)
 
 
+def input_schema_file(rel: str) -> bool:
+    """Whether a package path is a committed INPUT schema: `schemas/<tool>.json`.
+
+    INVARIANT: the answer schemas live one level deeper (`schemas/output/<tool>.json`) and are NOT part
+    of the input contract: counted here, every operation would look like it had an extra, unexplained
+    schema file. History: docs/decisions/contracts.md#output-schema-depth
+    """
+    return rel.startswith("schemas/") and rel.count("/") == 1 and rel.endswith(".json")
+
+
 # ── Пороги вывода ────────────────────────────────────────────────────────────
 MAX_SHOWN = 12
 
@@ -1365,7 +1375,7 @@ def main() -> int:
         )
         schema_issues += registry_issues
         on_disk = {f[len("schemas/"):-len(".json")] for f in files
-                   if f.startswith("schemas/") and f.endswith(".json")}
+                   if input_schema_file(f)}
         if not registered:
             schema_issues.append(
                 f"{CATALOG_REL}  ← не найдено ни одной регистрации инструмента: образец разошёлся "
@@ -1408,7 +1418,7 @@ def main() -> int:
     else:
         committed_schemas: dict[str, object] = {}
         for rel in files:
-            if rel.startswith("schemas/") and rel.endswith(".json"):
+            if input_schema_file(rel):
                 try:
                     committed_schemas[rel[len("schemas/"):-len(".json")]] = json.loads(content(rel) or "")
                 except json.JSONDecodeError as exc:
@@ -1469,7 +1479,7 @@ def main() -> int:
     #     и не делает вид, что отличает: рядом с находкой назван ближайший известный инструмент,
     #     чтобы решение «опечатка» против «снят, нужна пометка» принималось по имени, а не догадкой.
     known_tools = {f[len("schemas/"):-len(".json")] for f in files
-                   if f.startswith("schemas/") and f.endswith(".json")}
+                   if input_schema_file(f)}
     audit_rel = "docs/API_COMPLIANCE.json"
     declared: list[tuple[str, str]] = []
     audit_text = content(audit_rel)

@@ -411,6 +411,10 @@ public sealed class HostSession : IAsyncDisposable
             // three cannot describe different input.
             ["schema"] = tool.InputSchema.DeepClone(),
             ["schema_ref"] = "schemas/" + tool.Name + ".json",
+            // The answer of the operation reached through kompas_run is the SAME envelope its direct tool
+            // returns, so the client validates it against this document and not against kompas_run's own.
+            ["output_schema"] = OutputSchemas.For(tool),
+            ["output_schema_ref"] = "schemas/output/" + tool.Name + ".json",
             ["example"] = CompactCatalog.Example(tool),
             ["behaviour"] = new JsonObject
             {

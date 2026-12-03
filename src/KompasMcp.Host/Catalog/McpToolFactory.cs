@@ -18,6 +18,9 @@ public static class McpToolFactory
         Title = tool.Title,
         Description = tool.Description,
         InputSchema = JsonDocument.Parse(tool.InputSchema.ToJsonString()).RootElement,
+        // The answer schema travels with the tool so a client validates structuredContent against the same
+        // document the Host builds it from. History: docs/decisions/contracts.md#output-schema-depth
+        OutputSchema = JsonDocument.Parse(OutputSchemas.For(tool).ToJsonString()).RootElement,
         Annotations = new ToolAnnotations
         {
             ReadOnlyHint = tool.Behaviour.ReadOnly,

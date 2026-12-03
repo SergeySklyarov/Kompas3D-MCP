@@ -266,7 +266,7 @@ public partial class Api5Session
                 "перенесено сечений: " + transferred.Count + " из " + sections.Count),
             // MEASURED (MCP-03): this route glues to an existing body, so an unchanged count is normal; a
             // fusion lowers the count and is named by the rule, not reported as a failure.
-            new("body_count_kept", BodySetRule.Confirmed(bodySet),
+            new("body_set_outcome", BodySetRule.Confirmed(bodySet),
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " +
                           Num(volumeBefore) + " → " + Num(volumeAfter) + " мм³ — " +
                           BodySetRule.Describe(bodySet),
@@ -391,7 +391,7 @@ public partial class Api5Session
         if (bodySet is BodySetChange.Stalled)
         {
             warnings.Add("bodies_not_reached — признак построен, но объём детали не вырос: судя по числам " +
-                         "тел и объёма, материал до тела не дошёл. Проверки объединены в body_count_kept.");
+                         "тел и объёма, материал до тела не дошёл. Проверки объединены в body_set_outcome.");
         }
 
         return warnings.Count == 0 ? null : warnings;

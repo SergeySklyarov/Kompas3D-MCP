@@ -4434,7 +4434,7 @@ def assembly_checks(client, rep, app_id, workdir):
     #   * показ возвращает состояние, и это снова видно чтением, а не возвратом сеттера.
     vis_src = next((r.get("source_path") for r in rows_d4 if r.get("source_path")), None)
     if not vis_src or not os.path.isfile(vis_src):
-        rep.add("ASM.09.read",
+        rep.add("VISC.01.read",
                 "карточка 14: экземпляр скрывается и показывается по component_ref, состав не меняется",
                 "FAIL", f"файл-источник предыдущей сборки недоступен: {vis_src!r}")
     else:
@@ -4449,7 +4449,7 @@ def assembly_checks(client, rep, app_id, workdir):
         vis_rows = component_rows(vis_asm)
         vis_comp = vis_rows[0].get("component_ref") if vis_rows else None
         if not vis_comp:
-            rep.add("ASM.09.read",
+            rep.add("VISC.01.read",
                     "карточка 14: экземпляр скрывается и показывается по component_ref, состав не меняется",
                     "FAIL", f"компонент не вставлен: insert={insert_code} rows={len(vis_rows)}")
         else:
@@ -4496,7 +4496,7 @@ def assembly_checks(client, rep, app_id, workdir):
             else:
                 show_res = {}
 
-            rep.add("ASM.09.read",
+            rep.add("VISC.01.read",
                     "карточка 14: экземпляр скрывается и показывается по component_ref; состояние "
                     "читается после записи и совпадает с чтением kompas_get_component_properties; "
                     "состав BOM и число тел не меняются (скрытие не удаление)",
@@ -4528,7 +4528,7 @@ def assembly_checks(client, rep, app_id, workdir):
                 "document_id": vis_asm, "expected_revision": current_rev(vis_asm),
                 "body_ref": "body:absent", "component_ref": None, "visible": False})
             absent_body_code = error_code(env)
-            rep.add("ASM.09.negative_tests",
+            rep.add("VISC.01.negative_tests",
                     "карточка 14: несуществующий адрес отвергается честным кодом, модель не меняется",
                     "PASS" if absent_code in ("STALE_REFERENCE",)
                     and absent_body_code in ("STALE_REFERENCE",) else "FAIL",

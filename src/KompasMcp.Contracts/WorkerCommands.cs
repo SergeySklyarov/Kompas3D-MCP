@@ -3617,7 +3617,10 @@ public sealed record ThreadDto(
     bool? LeftHand,
     bool? AutoDiameter,
     bool? AutoLength,
-    string? BaseKind);
+    string? BaseKind,
+    string? Designation = null,
+    string? Standard = null,
+    IReadOnlyList<IReadOnlyList<double>>? LimitPoints = null);
 
 public sealed record ShellDto(
     double? ThicknessMm,

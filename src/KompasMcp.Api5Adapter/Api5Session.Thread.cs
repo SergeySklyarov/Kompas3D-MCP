@@ -4,6 +4,7 @@ using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Applications;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -186,6 +187,9 @@ public partial class Api5Session
         var facesAfter = CountFaces(document);
         var (diameter, pitch, length, internalThread, leftHand, autoDiameter, autoLength) =
             ReadThreadParameters(thread, parameters);
+        var v25Notes = new List<string>();
+        var (designation, standard, limitPoints) =
+            ReadV25ThreadMembers(thread, parameters, document, v25Notes);
 
         var checks = new List<NamedCheck>
         {
@@ -244,6 +248,10 @@ public partial class Api5Session
                 checks.TrueForAll(c => c.Passed) ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
                 checks,
                 unverified),
+            Warnings = v25Notes,
+            Designation = designation,
+            Standard = standard,
+            LimitPoints = limitPoints,
         };
     }
 
@@ -319,6 +327,93 @@ public partial class Api5Session
             ? Math.Abs(a - b) <= Math.Max(1e-3d, 1e-9d * Math.Max(Math.Abs(a), Math.Abs(b)))
             : left is null && right is null;
 
+    /// <summary>Designation and standard of a thread designation, read through the typed v25 twin.</summary>
+    /// <remarks>DOC: <c>ithreadsparameters_designation.html</c> and <c>ithreadsparameters_standard.html</c> -
+    /// «Обозначение резьбы», «Обозначение стандарта», <c>BSTR</c>, read-only, «KOMPAS v25».
+    /// MEASURED: the shipped wrapper declares <c>IThreadsParameters</c> WITHOUT these members, and a call by
+    /// name cannot reach a member of an additional interface, so the member is read through the typed twin of
+    /// the installed type library - the same route the bridge uses elsewhere (ADR-004 §4).
+    /// INVARIANT: the twin is used only from v25; below it nothing is called and the answer NAMES the version,
+    /// instead of returning an empty string that would read as "the model holds no designation".
+    /// History: docs/decisions/kompas-v25.md#new-members</remarks>
+    private (string? Designation, string? Standard, IReadOnlyList<IReadOnlyList<double>>? LimitPoints)
+        ReadV25ThreadMembers(
+            IThread thread, IThreadsParameters parameters, DocumentEntry document, ICollection<string> notes)
+    {
+        if (!V25MembersAvailable(document))
+        {
+            notes.Add(ApplicationVersionGate.V25MembersUnavailable(
+                new[] { "designation", "standard", "limit_points" }, ApplicationVersion(document)));
+            return (null, null, null);
+        }
+
+        string? designation = null;
+        string? standard = null;
+        if (parameters is IThreadsParametersTwin twin)
+        {
+            try
+            {
+                designation = twin.get_Designation();
+                standard = twin.get_Standard();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                notes.Add("thread_designation_unread — IThreadsParameters.Designation/Standard прервались: "
+                    + ex.GetType().Name + " 0x"
+                    + ex.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+        else
+        {
+            notes.Add("thread_designation_unread — IThreadsParameters не отвечает на типизированный двойник "
+                + "v25: обозначение и стандарт не прочитаны");
+        }
+
+        return (designation, standard, ReadThreadLimitPoints(thread, notes));
+    }
+
+    /// <summary>The axis boundary points of a thread through the typed v25 twin, or null with the reason.</summary>
+    /// <remarks>DOC: <c>ithread_getlimitpoints.html</c> - <c>bool GetLimitPoints(out X1, Y1, Z1, X2, Y2, Z2)</c>.
+    /// INVARIANT: a pair of EQUAL points is not a thread boundary - it is left out, because a substituted
+    /// point would claim a measured coordinate.
+    /// History: docs/decisions/kompas-v25.md#new-members</remarks>
+    private static IReadOnlyList<IReadOnlyList<double>>? ReadThreadLimitPoints(
+        IThread thread, ICollection<string> notes)
+    {
+        if (thread is not IThreadTwin twin)
+        {
+            notes.Add("limit_points_unread — IThread не отвечает на типизированный двойник v25");
+            return null;
+        }
+
+        double x1, y1, z1, x2, y2, z2;
+        try
+        {
+            if (!twin.GetLimitPoints(out x1, out y1, out z1, out x2, out y2, out z2))
+            {
+                notes.Add("limit_points_unavailable — IThread.GetLimitPoints вернул FALSE: граничные точки "
+                    + "на оси резьбы не определены");
+                return null;
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            notes.Add("limit_points_unread — IThread.GetLimitPoints прервался: " + ex.GetType().Name + " 0x"
+                + ex.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
+            return null;
+        }
+
+        var distance = Math.Sqrt(Math.Pow(x2 - x1, 2) + Math.Pow(y2 - y1, 2) + Math.Pow(z2 - z1, 2));
+        if (distance <= 1e-9d)
+        {
+            notes.Add("limit_points_unread — IThread.GetLimitPoints вернул две совпадающие точки: это не "
+                + "границы резьбы, значение в ответ не выдаётся");
+            return null;
+        }
+
+        return new[] { new[] { x1, y1, z1 }, new[] { x2, y2, z2 } };
+    }
+
     /// <summary>The tree element of a thread designation, matched by the name the feature carries.</summary>
     private static ksEntity? FindThreadEntity(DocumentEntry document, string? name)
     {
@@ -381,14 +476,19 @@ public partial class Api5Session
         var (diameter, pitch, length, internalThread, leftHand, autoDiameter, autoLength) =
             ReadThreadParameters(thread, parameters);
 
-        note = "thread_base_kind_unknown - вид базового объекта при чтении не отдаётся: продукт сам "
+        var notes = new List<string>
+        {
+            "thread_base_kind_unknown - вид базового объекта при чтении не отдаётся: продукт сам "
             + "определяет базовую грань по ребру (ksthreaddefinition.html), и форма, заданная при "
-            + "создании, в модели не хранится. В ответе создания вид берётся из запроса.";
+            + "создании, в модели не хранится. В ответе создания вид берётся из запроса.",
+        };
+        var (designation, standard, limitPoints) =
+            ReadV25ThreadMembers(thread, parameters, document, notes);
+        note = string.Join("; ", notes);
 
         return new ThreadDto(diameter, pitch, length, internalThread, leftHand, autoDiameter, autoLength,
-            BaseKindUnreadable);
+            BaseKindUnreadable, designation, standard, limitPoints);
     }
-
     /// <summary>The API7 <c>IThread</c> of a tree element, matched by the name the element carries.</summary>
     /// <remarks>INVARIANT: the object is matched to the tree element BY NAME; the same instrument serves the
     /// read and the edit, so "what was read" and "what was written" cannot be two different objects.

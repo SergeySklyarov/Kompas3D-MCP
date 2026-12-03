@@ -220,6 +220,10 @@ public partial class Api5Session
                 + (after.Length is null ? "Lenght" : string.Empty));
         }
 
+        var v25Notes = new List<string>();
+        var (designation, standard, limitPoints) =
+            ReadV25ThreadMembers(thread!, parameters!, document, v25Notes);
+
         return new UpdateFeatureResult(
             ToDto(reference, stateAfter.Name),
             ThreadFamily,
@@ -237,8 +241,8 @@ public partial class Api5Session
                 unverified),
             ThreadReadBack: new ThreadDto(
                 after.Diameter, after.Pitch, after.Length, after.Internal, after.LeftHand,
-                after.AutoDiameter, after.AutoLength, BaseKindUnreadable),
-            Warnings: Array.Empty<string>());
+                after.AutoDiameter, after.AutoLength, BaseKindUnreadable, designation, standard, limitPoints),
+            Warnings: v25Notes);
     }
 
     /// <summary>Fields a thread edit accepts. Everything else is refused, not ignored.</summary>

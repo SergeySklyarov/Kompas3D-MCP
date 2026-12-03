@@ -193,12 +193,15 @@ public static class OutputResultFields
             ("auto_diameter", "boolean"), ("auto_length", "boolean"), ("base_kind", "string"),
                 ("base_ref", ""), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
-                ("control_copy_path", ""), ("document_id", "string"), ("faces_after", "integer"),
+                ("control_copy_path", ""), ("designation", "string"), ("document_id", "string"),
+                ("faces_after", "integer"),
                 ("faces_before", "integer"), ("family", "string"), ("feature_ref", "object"),
                 ("final_border_ref", ""), ("initial_border_ref", ""), ("internal", "boolean"),
-                ("left_hand", "boolean"), ("length_mm", "integer"), ("nominal_diameter_mm", "integer"),
+                ("left_hand", "boolean"), ("length_mm", "integer"), ("limit_points", "array"),
+                ("nominal_diameter_mm", "integer"),
                 ("pitch_mm", "number"), ("revision", "integer"), ("revision_after", "integer"),
-                ("revision_before", "integer"), ("verification", "object"), ("volume_after_mm3", "number"),
+                ("revision_before", "integer"), ("standard", "string"), ("verification", "object"),
+                ("volume_after_mm3", "number"),
                 ("volume_before_mm3", "number"), ("warnings", "array")
             },
             ["kompas_create_variable"] = new[]
@@ -431,6 +434,11 @@ public static class OutputResultFields
                 ("profile_closed_confirmed", "boolean"), ("profile_input_check", "string"),
                 ("profile_input_reason", "string"), ("revision", "integer"), ("unverified_aspects", "array"),
                 ("warnings", "array")
+            },
+            ["kompas_get_title_block"] = new[]
+            {
+            ("cells", "array"), ("notes", "array"), ("tables_gabarits", "array"),
+                ("verification", "object")
             },
             ["kompas_hole"] = new[]
             {

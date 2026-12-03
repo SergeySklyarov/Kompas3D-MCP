@@ -950,6 +950,17 @@ public sealed partial class Api5Session : IDisposable
                 $"Экземпляр '{applicationId}' не подключён; сначала kompas_connect.",
                 whenMissing ?? RetryPolicy.SameOperationId);
 
+    /// <summary>The version string the application reported at <c>kompas_connect</c> («major.minor…»),
+    /// or the literal <c>unknown</c> when it could not be read.</summary>
+    internal string ApplicationVersion(DocumentEntry document) =>
+        RequireApplication(document.ApplicationId).Version;
+
+    /// <summary>Whether the members documented only from КОМПАС v25 may be read on this application.</summary>
+    /// <remarks>INVARIANT: the decision comes from the version read at <c>kompas_connect</c>, never from a
+    /// trial call whose exception would be the test. History: docs/decisions/kompas-v25.md#new-members</remarks>
+    internal bool V25MembersAvailable(DocumentEntry document) =>
+        ApplicationVersionGate.V25Members(ApplicationVersion(document));
+
     /// <summary>Whether the application behind a target still answers a CHEAP documented call; null when
     /// there is nothing to probe.</summary>
     /// <remarks>WHY IT EXISTS. The session latch observes EXCEPTIONS, not owners: a connection loss raised

@@ -100,6 +100,22 @@ public sealed record ThreadResult
     public required VerificationDto Verification { get; init; }
 
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
+
+    /// <summary>The designation the model itself holds (<c>IThreadsParameters.Designation</c>), e.g.
+    /// «М12х1,75». Null when not read or on a version without the member (v24), where
+    /// <see cref="Warnings"/> names the version. History: docs/decisions/kompas-v25.md#new-members</summary>
+    public string? Designation { get; init; }
+
+    /// <summary>The standard the designation refers to (<c>IThreadsParameters.Standard</c>). Null when not
+    /// read or on a version without the member (v24), where <see cref="Warnings"/> names the version.
+    /// History: docs/decisions/kompas-v25.md#new-members</summary>
+    public string? Standard { get; init; }
+
+    /// <summary>The two boundary points of the thread on its axis (<c>IThread.GetLimitPoints</c>), model mm:
+    /// <c>[[X1,Y1,Z1],[X2,Y2,Z2]]</c>. Null when the kernel answered FALSE, when the member could not be
+    /// read, or on a version without it (v24), where <see cref="Warnings"/> names the version.
+    /// History: docs/decisions/kompas-v25.md#new-members</summary>
+    public IReadOnlyList<IReadOnlyList<double>>? LimitPoints { get; init; }
 }
 
 /// <summary>Pure rules of the thread contract, shared by validation, schema bounds and tests.</summary>

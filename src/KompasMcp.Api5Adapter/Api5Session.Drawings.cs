@@ -6,6 +6,7 @@ using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
+using KompasMcp.Domain.Applications;
 using KompasMcp.Domain.Drawings;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.References;
@@ -595,7 +596,7 @@ public sealed partial class Api5Session
         var view = ResolveView(document, command.ViewRef);
         try
         {
-            return ReadDimensions(view, command.Limit);
+            return ReadDimensions(view, command.Limit, ApplicationVersion(document));
         }
         finally
         {
@@ -614,7 +615,7 @@ public sealed partial class Api5Session
         + (SafeInt(() => (container.RadialDimensions as IRadialDimensions)?.Count ?? 0) ?? 0)
         + (SafeInt(() => (container.DiametralDimensions as IDiametralDimensions)?.Count ?? 0) ?? 0);
 
-    private ListDimensionsResult ReadDimensions(IView view, int limit)
+    private ListDimensionsResult ReadDimensions(IView view, int limit, string applicationVersion)
     {
         const string route =
             "IView(QI ISymbols2DContainer).LineDimensions/RadialDimensions/DiametralDimensions "
@@ -630,21 +631,28 @@ public sealed partial class Api5Session
 
         var rows = new List<DimensionReadingDto>();
         var notes = new List<string>();
+        var v25 = ApplicationVersionGate.V25Members(applicationVersion);
+        var unavailable = new List<string>();
+        if (!v25)
+        {
+            unavailable.Add(ApplicationVersionGate.V25MembersUnavailable(
+                new[] { "sign_text" }, applicationVersion));
+        }
 
-        ReadLinearDimensions(container.LineDimensions as ILineDimensions, rows, notes, limit);
-        ReadRadialDimensions(container.RadialDimensions as IRadialDimensions, rows, notes, limit);
-        ReadDiametralDimensions(container.DiametralDimensions as IDiametralDimensions, rows, notes, limit);
+        ReadLinearDimensions(container.LineDimensions as ILineDimensions, rows, notes, limit, v25);
+        ReadRadialDimensions(container.RadialDimensions as IRadialDimensions, rows, notes, limit, v25);
+        ReadDiametralDimensions(container.DiametralDimensions as IDiametralDimensions, rows, notes, limit, v25);
 
         if (rows.Count == 0)
         {
             notes.Add("dimensions_empty — в виде нет ни одного размера (пустая коллекция)");
         }
 
-        return new ListDimensionsResult(rows, route, notes);
+        return new ListDimensionsResult(rows, route, notes, unavailable.Count == 0 ? null : unavailable);
     }
 
     private void ReadLinearDimensions(
-        ILineDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit)
+        ILineDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit, bool v25)
     {
         if (collection is null)
         {
@@ -672,7 +680,7 @@ public sealed partial class Api5Session
                 var value = (x1 is { } a && y1 is { } b && x2 is { } c && y2 is { } d)
                     ? (double?)Math.Sqrt(((c - a) * (c - a)) + ((d - b) * (d - b)))
                     : null;
-                var (nominal, caption, overridden) = ReadDimensionText(dim);
+                var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "linear",
@@ -682,6 +690,7 @@ public sealed partial class Api5Session
                     NominalMm = nominal,
                     Caption = caption,
                     CaptionOverridden = overridden,
+                    SignText = signText,
                     Point1 = (x1 is { } p && y1 is { } q) ? new[] { p, q } : null,
                     Point2 = (x2 is { } p2 && y2 is { } q2) ? new[] { p2, q2 } : null,
                 });
@@ -698,7 +707,7 @@ public sealed partial class Api5Session
     }
 
     private void ReadRadialDimensions(
-        IRadialDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit)
+        IRadialDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit, bool v25)
     {
         if (collection is null)
         {
@@ -721,7 +730,7 @@ public sealed partial class Api5Session
 
                 var xc = SafeDouble(() => dim.Xc);
                 var yc = SafeDouble(() => dim.Yc);
-                var (nominal, caption, overridden) = ReadDimensionText(dim);
+                var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "radial",
@@ -731,6 +740,7 @@ public sealed partial class Api5Session
                     NominalMm = nominal,
                     Caption = caption,
                     CaptionOverridden = overridden,
+                    SignText = signText,
                     Point1 = (xc is { } p && yc is { } q) ? new[] { p, q } : null,
                     Point2 = null,
                 });
@@ -747,7 +757,7 @@ public sealed partial class Api5Session
     }
 
     private void ReadDiametralDimensions(
-        IDiametralDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit)
+        IDiametralDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit, bool v25)
     {
         if (collection is null)
         {
@@ -770,7 +780,7 @@ public sealed partial class Api5Session
 
                 var xc = SafeDouble(() => dim.Xc);
                 var yc = SafeDouble(() => dim.Yc);
-                var (nominal, caption, overridden) = ReadDimensionText(dim);
+                var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "diametral",
@@ -780,6 +790,7 @@ public sealed partial class Api5Session
                     NominalMm = nominal,
                     Caption = caption,
                     CaptionOverridden = overridden,
+                    SignText = signText,
                     Point1 = (xc is { } p && yc is { } q) ? new[] { p, q } : null,
                     Point2 = null,
                 });
@@ -1644,7 +1655,6 @@ public sealed partial class Api5Session
         var document = RequireDrawingKind(command.DocumentId);
         var stamp = RequireStamp(document);
         var readings = new List<TitleBlockCellReadingDto>();
-
         foreach (var cellIdText in command.CellIds)
         {
             if (!int.TryParse(cellIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cellId))
@@ -1695,7 +1705,73 @@ public sealed partial class Api5Session
                 "stamp_cell_ids_not_documented — соответствие «наименование/обозначение/материал» номерам "
                 + "ячеек справка не документирует; сервер только читает переданные номера",
             });
-        return new GetTitleBlockResult(readings, verification);
+        var (tablesGabarits, stampNotes) = ReadStampTablesGabarits(stamp, document);
+        return new GetTitleBlockResult(readings, verification, tablesGabarits, stampNotes);
+    }
+
+    /// <summary>The bounds of the stamp's tables, or null with the reason the answer cannot carry them.</summary>
+    /// <remarks>DOC: <c>istamp_tablesgabarits.html</c> — «Габариты таблиц штампа», type <c>VARIANT</c>,
+    /// read-only, «KOMPAS v25»; the KsAPI twin returns <c>std::vector&lt;double&gt;</c>, so the variant is read
+    /// as a one-dimensional array of doubles. MEASURED: the shipped interop declares no such member, so it is
+    /// read through the typed twin of the installed type library (ADR-004 §4, <see cref="IStampTwin"/>).
+    /// INVARIANT: below v25 nothing is called and the answer NAMES the version.
+    /// LIMIT: the help publishes no layout for the numbers, so they go out in the kernel's order and are not
+    /// interpreted. History: docs/decisions/kompas-v25.md#new-members</remarks>
+    private (IReadOnlyList<double>? TablesGabarits, IReadOnlyList<string>? Notes) ReadStampTablesGabarits(
+        IStamp stamp, DocumentEntry document)
+    {
+        if (!V25MembersAvailable(document))
+        {
+            return (null, new[]
+            {
+                ApplicationVersionGate.V25MembersUnavailable(new[] { "tables_gabarits" },
+                    ApplicationVersion(document)),
+            });
+        }
+
+        if (stamp is not IStampTwin twin)
+        {
+            return (null, new[]
+            {
+                "tables_gabarits_unread — основная надпись не отвечает на типизированный двойник IStamp v25",
+            });
+        }
+
+        object? value;
+        try
+        {
+            value = twin.get_TablesGabarits();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (null, new[]
+            {
+                "tables_gabarits_unread — IStamp.TablesGabarits прервался: " + ex.GetType().Name
+                + " 0x" + ex.HResult.ToString("X8", CultureInfo.InvariantCulture),
+            });
+        }
+
+        if (value is not Array array)
+        {
+            return (null, new[]
+            {
+                "tables_gabarits_unread — IStamp.TablesGabarits вернул "
+                + (value is null ? "null" : value.GetType().Name) + " вместо массива чисел",
+            });
+        }
+
+        var numbers = new List<double>(array.Length);
+        foreach (var element in array)
+        {
+            if (element is null)
+            {
+                continue;
+            }
+
+            numbers.Add(Convert.ToDouble(element, CultureInfo.InvariantCulture));
+        }
+
+        return (numbers, null);
     }
 
     /// <summary>Read the drawing's technical requirements without writing them.</summary>
@@ -3305,25 +3381,26 @@ public sealed partial class Api5Session
             details: new Dictionary<string, object?> { ["dimension_type"] = command.DimensionType });
     }
 
-    /// <summary>The number a dimension shows, its caption and whether it was overridden — through the
+    /// <summary>The number a dimension shows, its caption and whether it was overridden - through the
     /// documented extra interface; all three null when the object does not answer QI(IDimensionText).</summary>
-    /// <remarks>DOC: <c>idimensiontext_props.html</c> — <c>NominalValue</c>, <c>NominalText</c>,
-    /// <c>AutoNominalValue</c>; <c>idimensiontext.html</c> — the interface is an extra one of
+    /// <remarks>DOC: <c>idimensiontext_props.html</c> - <c>NominalValue</c>, <c>NominalText</c>,
+    /// <c>AutoNominalValue</c>; <c>idimensiontext.html</c> - the interface is an extra one of
     /// <c>ILineDimension</c>/<c>IRadialDimension</c>/<c>IDiametralDimension</c>.
     /// History: docs/decisions/drawings.md#drawing-dimensions-scale</remarks>
-    private static (double? Nominal, string? Caption, bool? Overridden) ReadDimensionText(object dimension)
+    private static (double? Nominal, string? Caption, bool? Overridden, string? SignText) ReadDimensionText(
+        object dimension, bool v25)
     {
         if (dimension is not KompasAPI7.IDimensionText text)
         {
-            return (null, null, null);
+            return (null, null, null, null);
         }
 
         var overridden = SafeBool(() => text.AutoNominalValue) is { } auto ? !auto : (bool?)null;
         string? caption = null;
         try
         {
-            // DOC: idimensiontext_props.html — NominalText is the text of the number;
-            // itextline_getstr.html — ITextLine.Str is that text. MEASURED: NominalValue RE-READS as the
+            // DOC: idimensiontext_props.html - NominalText is the text of the number;
+            // itextline_getstr.html - ITextLine.Str is that text. MEASURED: NominalValue RE-READS as the
             // kernel's own value (the sheet radius, doubled for a diametral dimension), NOT as the
             // displayed number, so the number is taken from the TEXT. The caption is OPTIONAL.
             if (text.NominalText is KompasAPI7.ITextLine line)
@@ -3336,7 +3413,25 @@ public sealed partial class Api5Session
             caption = null;
         }
 
-        return (ViewDimensionScale.ParseNumber(caption), caption, overridden);
+        // DOC: idimensiontext_signtext.html - the read-only text that REPLACES the sign, typed ITextLine.
+        // MEASURED: the shipped wrapper omits the member, so it is read through the typed twin of the
+        // installed type library; below v25 nothing is called and the field stays null. A refused read is
+        // null like the caption above: both are optional text, and a substitute would claim a value.
+        // History: docs/decisions/kompas-v25.md#new-members
+        string? signText = null;
+        if (v25 && text is IDimensionTextTwin twin)
+        {
+            try
+            {
+                signText = twin.get_SignText() is KompasAPI7.ITextLine line ? line.Str : null;
+            }
+            catch (COMException)
+            {
+                signText = null;
+            }
+        }
+
+        return (ViewDimensionScale.ParseNumber(caption), caption, overridden, signText);
     }
 
     /// <summary>The view scale a dimension's radius must be multiplied by, or 1 if the view reports none.</summary>

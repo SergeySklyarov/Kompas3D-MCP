@@ -94,6 +94,12 @@
           ]
         },
         "control_copy_path": {},
+        "designation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "document_id": {
           "type": [
             "string",
@@ -144,6 +150,12 @@
             "null"
           ]
         },
+        "limit_points": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "nominal_diameter_mm": {
           "type": [
             "integer",
@@ -171,6 +183,12 @@
         "revision_before": {
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "standard": {
+          "type": [
+            "string",
             "null"
           ]
         },

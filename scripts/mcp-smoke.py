@@ -1424,6 +1424,11 @@ def run_extra_group_fresh(client, rep, workdir, key, vm_reference_doc):
         rep.add("ALL." + key, f"группа {key}: сеанс не поднят", "FAIL",
                 "kompas_connect не вернул application_id")
         return
+    # Версия из ОТВЕТА kompas_connect этого сеанса: по ней строки приёмки членов, документированных
+    # впервые в v25, выбирают ветку. Ответ `kompas_health` здесь не годится: строка говорит о версии,
+    # которую назвал сам connect, и флаг прибора ветку не выбирает.
+    rep.context["kompas_connect_version"] = (
+        ((env or {}).get("result") or {}).get("application") or {}).get("application_version")
     dispatch_extra_group(client, rep, app_id, workdir, key, vm_reference_doc, process_id)
     # Сеанс гасим сами. Отказ гашения НЕ отменяет уже полученные строки группы, но и не молчит:
     # `client_bugs_20261010` отключает приложение сама, и её отказ здесь — ожидаемый.
@@ -11521,6 +11526,34 @@ def drawing_checks(client, rep, app_id, workdir):
     else:
         rep.add("DRW-03.dimension.add.create.linear", "линейный размер ставится", "FAIL", "видов нет")
 
+    # ── член IDimensionText.SignText, документированный впервые в v25 ─────────────────────────────
+    # DOC: idimensiontext_signtext.html — «Произвольный текст, заменяющий знак в размерной надписи»,
+    # тип ITextLine, свойство ТОЛЬКО ДЛЯ ЧТЕНИЯ. Ветку выбирает version из ОТВЕТА kompas_connect.
+    # Маршрут — типизированный двойник интерфейса: поставляемый interop члена не объявляет.
+    # ЗАПИСАТЬ произвольный текст знака продукту нечем, поэтому v25-ветка доказывает ЧТЕНИЕ члена
+    # (поле есть, значение — строка или null) и НЕ пропускает подставленный текст: у размера, который
+    # поставил продукт, знак не заменён.
+    _sign_version = rep.context.get("kompas_connect_version") or ""
+    if _sign_version.startswith("25."):
+        _sign_rows = result(_env).get("dimensions") or []
+        _declared = bool(_sign_rows) and all("sign_text" in row for row in _sign_rows)
+        _values = [row.get("sign_text") for row in _sign_rows]
+        rep.add("DRW-03.dimension.sign_text",
+                "v25: каждая строка размера несёт sign_text (строка или null), и чтение члена не отказало",
+                "PASS" if _declared and all(value is None or isinstance(value, str)
+                                            for value in _values) else "FAIL",
+                f"version={_sign_version!r} rows={len(_sign_rows)} sign_text={_values}")
+    else:
+        _sign_rows = result(_env).get("dimensions") or []
+        _missing = result(_env).get("unavailable_fields") or []
+        rep.add("DRW-03.dimension.sign_text",
+                "v24: sign_text отсутствует, а ответ называет версию, с которой он доступен",
+                "PASS" if (all(row.get("sign_text") is None for row in _sign_rows)
+                           and any("v25" in str(note) for note in _missing)) else "FAIL",
+                f"version={_sign_version!r} "
+                f"sign_text={[row.get('sign_text') for row in _sign_rows]} "
+                f"unavailable_fields={_missing}")
+
     # ========= DRW-04: основная надпись =========
     # Номера ячеек справка SDK НЕ документирует. Строка берёт ячейку с ПУСТЫМ значением по умолчанию,
     # а не «первую непустую»: только на пустой ячейке запись и её отсутствие РАЗЛИЧИМЫ (запрошенный
@@ -11541,6 +11574,30 @@ def drawing_checks(client, rep, app_id, workdir):
     nonempty_cell = next((c for c in probe_cells if (c.get("read_back") or "") != ""), None)
     STAMP_CELL = (empty_cell or nonempty_cell or {}).get("cell_id") or "1"
     STAMP_DEFAULT = (empty_cell or nonempty_cell or {}).get("read_back") or ""
+    # ── член IStamp.TablesGabarits, документированный впервые в v25 ────────────────────────────
+    # DOC: istamp_tablesgabarits.html — «Габариты таблиц штампа», тип VARIANT, только чтение; KsAPI-двойник
+    # GetTablesGabarits отдаёт std::vector<double>, поэтому значение читается как массив чисел. Раскладку
+    # чисел справка не публикует, поэтому сверяется только то, что она позволяет: значение ЧИТАЕТСЯ, это
+    # ЧИСЛА, и два чтения подряд дают одно и то же (габарит не «плывёт» от чтения).
+    _gab_notes = []
+    _gab_version = rep.context.get("kompas_connect_version") or ""
+    _gab1 = result(env).get("tables_gabarits")
+    _e_gab, _c_gab = call("kompas_get_title_block", {"document_id": drw, "cell_ids": ["1"]})
+    _gab2 = result(_e_gab).get("tables_gabarits")
+    if _gab1 is None:
+        _gab_notes = result(env).get("notes") or []
+    if _gab_version.startswith("25."):
+        rep.add("DRW-04.title_block.tables_gabarits",
+                "v25: tables_gabarits читается как непустой массив чисел и не меняется между двумя чтениями",
+                "PASS" if (isinstance(_gab1, list) and _gab1
+                           and all(isinstance(value, (int, float)) for value in _gab1)
+                           and _gab1 == _gab2) else "FAIL",
+                f"version={_gab_version!r} first={_gab1} second={_gab2} notes={_gab_notes}")
+    else:
+        rep.add("DRW-04.title_block.tables_gabarits",
+                "v24: tables_gabarits отсутствует, а ответ называет версию, с которой он доступен",
+                "PASS" if _gab1 is None and any("v25" in str(note) for note in _gab_notes) else "FAIL",
+                f"version={_gab_version!r} value={_gab1!r} notes={_gab_notes}")
     # СОХРАННОСТЬ ПРОВЕРЯЕТСЯ НА ТОЙ ЖЕ ЯЧЕЙКЕ, В КОТОРУЮ ПИСАЛИ. Ячейка с непустым содержимым по
     # умолчанию — это ячейка НАИМЕНОВАНИЯ (id=1), а её значение связано со свойством модели и после
     # переоткрытия перезаписывается; сравнивать на ней «что было — то и осталось» нельзя (измерено:
@@ -22914,6 +22971,10 @@ def main():
         c_err, c_env, _ = client.tool("kompas_connect", {"mode": "launch", "make_visible": False, "operation_id": str(uuid.uuid4())}, timeout=300)
         app_id = (c_env or {}).get("application_id")
         app_pid = ((c_env or {}).get("result") or {}).get("process_id")
+        # Версия из ОТВЕТА kompas_connect: строки приёмки членов, документированных впервые в v25,
+        # выбирают ветку по ней, а не по флагу прибора.
+        rep.context["kompas_connect_version"] = (
+            ((c_env or {}).get("result") or {}).get("application") or {}).get("application_version")
         rep.add("C01", "connect(launch): сеанс зарегистрирован",
                 "PASS" if c_env and c_env.get("status") == "succeeded" and app_id else "FAIL",
                 f"app_id={app_id} pid={((c_env or {}).get('result') or {}).get('process_id')} "
@@ -56545,6 +56606,80 @@ def threads_checks(client, rep, app_id, workdir):
     rep.add("TH-02.base_kind_read", "чтение по ребру не выдаёт вид базы за форму запроса",
             "PASS" if kind2 == "unknown" and r2.get("base_kind") == "edge" else "FAIL",
             f"создание={r2.get('base_kind')} чтение={kind2}")
+
+    # ===== TH-14: члены API, документированные впервые в КОМПАС v25 =====
+    # Ветку выбирает version из ОТВЕТА kompas_connect (`rep.context`), а не флаг прибора.
+    # DOC: ithreadsparameters_designation.html / _standard.html («Обозначение резьбы», «Обозначение
+    # стандарта», BSTR, только чтение) и ithread_getlimitpoints.html (BOOL + шесть double) — «KOMPAS v25».
+    # Маршрут — типизированный двойник интерфейса по установленной kAPI7.tlb: поставляемый interop этих
+    # членов не объявляет (docs/decisions/kompas-v25.md#new-members).
+    version = rep.context.get("kompas_connect_version") or ""
+    v25 = version.startswith("25.")
+    g_thread = result(g2env).get("thread") or {}
+
+    def designation_matches(text, diameter, pitch):
+        # «M20x2,5», «M20х2.5», «М20-6g» — сверяются ЧИСЛА в строке, а не её написание: справка формат не
+        # документирует, а записанные сценарием диаметр и шаг в обозначении обязаны быть.
+        values = [float(part.replace(",", "."))
+                  for part in re.findall(r"\d+(?:[.,]\d+)?", text or "")]
+        return (any(abs(value - diameter) <= 1e-6 for value in values)
+                and any(abs(value - pitch) <= 1e-6 for value in values))
+
+    def thread_warnings(block):
+        rows = (block or {}).get("warnings")
+        return rows if isinstance(rows, list) else []
+
+    def names_v25(rows):
+        return any("v25" in str(row) for row in rows)
+
+    if v25:
+        # ИЗМЕРЕНО: обозначение, созданное диаметром и шагом (без Init по стандарту), ядро оставляет
+        # ПУСТЫМИ; строка это принимает как ответ модели, но НЕ пропускает подставленный текст: непустое
+        # обозначение обязано называть записанные d и p.
+        designation = r2.get("designation")
+        standard = r2.get("standard")
+        read_ok = (isinstance(designation, str) and isinstance(standard, str)
+                   and (designation == "" or designation_matches(designation, 20, 2.5)))
+        rep.add("TH-14.designation",
+                "v25: designation и standard прочитаны из модели как строки; пустое обозначение — ответ "
+                "модели (создано диаметром и шагом), непустое обязано называть записанные d = 20 и p = 2,5",
+                "PASS" if read_ok else "FAIL",
+                f"version={version!r} designation={designation!r} standard={standard!r}")
+        points = r2.get("limit_points")
+        # ЦИЛИНДР СТОИТ НА ОСИ Z (r = 10, h = 40), РЕЗЬБА ИДЁТ ОТ ВЕРХНЕГО РЕБРА НА 25 ММ ВНИЗ: обе
+        # точки обязаны лежать на оси (x = y = 0), а расстояние — равняться записанной длине 25 мм.
+        on_axis = (isinstance(points, list) and len(points) == 2
+                   and all(isinstance(p, list) and len(p) == 3 for p in points)
+                   and all(abs(p[0]) <= 0.5 and abs(p[1]) <= 0.5 for p in points))
+        span = abs(points[0][2] - points[1][2]) if on_axis else None
+        rep.add("TH-14.limit_points",
+                "v25: limit_points — две точки на оси цилиндра, расстояние между ними равно записанной "
+                "длине резьбы 25 мм",
+                "PASS" if on_axis and abs(span - 25.0) <= 0.5 else "FAIL",
+                f"version={version!r} points={points} span_mm={span}")
+        rep.add("TH-14.read_consistency",
+                "v25: kompas_get_feature называет те же designation, standard и limit_points, что и создание",
+                "PASS" if (g_thread.get("designation") == designation
+                           and g_thread.get("standard") == standard
+                           and g_thread.get("limit_points") == points) else "FAIL",
+                f"создание={designation!r}/{standard!r}/{points} "
+                f"чтение={g_thread.get('designation')!r}/{g_thread.get('standard')!r}/"
+                f"{g_thread.get('limit_points')}")
+    else:
+        absent = all(r2.get(key) is None for key in ("designation", "standard", "limit_points"))
+        rep.add("TH-14.v24_fields_absent",
+                "v24: полей designation, standard и limit_points нет, а ответ называет версию, с которой "
+                "они доступны",
+                "PASS" if absent and names_v25(thread_warnings(r2)) else "FAIL",
+                f"version={version!r} designation={r2.get('designation')!r} "
+                f"standard={r2.get('standard')!r} limit_points={r2.get('limit_points')!r} "
+                f"warnings={thread_warnings(r2)}")
+        rep.add("TH-14.v24_read_absent",
+                "v24: чтение признака не выдаёт отсутствующие члены",
+                "PASS" if all(g_thread.get(key) is None
+                              for key in ("designation", "standard", "limit_points")) else "FAIL",
+                f"чтение={g_thread.get('designation')!r}/{g_thread.get('standard')!r}/"
+                f"{g_thread.get('limit_points')!r}")
 
     # ===== TH-03: автодиаметр =====
     th3, code3 = call("kompas_create_thread", {

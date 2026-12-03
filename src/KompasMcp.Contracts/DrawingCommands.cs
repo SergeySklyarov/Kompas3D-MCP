@@ -336,9 +336,16 @@ public sealed record TitleBlockCellReadingDto(
     bool Linked);
 
 /// <summary>Result of a read-only title-block read: the cells as the document holds them.</summary>
+/// <param name="TablesGabarits">Raw bounds of the stamp's tables as the model returns them
+/// (<c>IStamp.TablesGabarits</c>, a variant of doubles). The help names the property «Габариты таблиц
+/// штампа» and does not publish the layout of the numbers, so they are passed through uninterpreted.
+/// Null on a version without the member (v24), where <see cref="Notes"/> names the version.</param>
+/// <param name="Notes">What the answer could not give and why; null when there is nothing to say.</param>
 public sealed record GetTitleBlockResult(
     IReadOnlyList<TitleBlockCellReadingDto> Cells,
-    VerificationDto Verification);
+    VerificationDto Verification,
+    IReadOnlyList<double>? TablesGabarits = null,
+    IReadOnlyList<string>? Notes = null);
 
 /// <summary>Read the drawing's technical requirements WITHOUT writing them.</summary>
 /// <remarks>INVARIANT: no assignment to <c>IText.Str</c> and no <c>Update()</c> — the block is only read.
@@ -411,13 +418,24 @@ public sealed record DimensionReadingDto
 
     /// <summary><c>X2,Y2</c> for a linear dimension; null otherwise.</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
+
+    /// <summary>The arbitrary text that REPLACES the sign of the dimension caption
+    /// (<c>IDimensionText.SignText</c> → <c>ITextLine.Str</c>). Null when the object does not answer
+    /// <c>IDimensionText</c> or on a version without the member (v24), where the answer's notes name the
+    /// version. History: docs/decisions/kompas-v25.md#new-members</summary>
+    public string? SignText { get; init; }
 }
 
 /// <summary>Answer to a dimension enumeration: the rows, the route and named notes.</summary>
+/// <param name="UnavailableFields">Fields this answer cannot carry because the connected КОМПАС version has
+/// no such member, each with the version named; null when every field was available. It is a separate list
+/// because <see cref="Notes"/> means "the read had a problem" and an instrument treats it as such.
+/// History: docs/decisions/kompas-v25.md#new-members</param>
 public sealed record ListDimensionsResult(
     IReadOnlyList<DimensionReadingDto> Dimensions,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<string>? UnavailableFields = null);
 
 /// <summary>Rebuild the drawing after a model change so associative views pick up the new geometry.</summary>
 /// <remarks>DOC: <c>ikompasdocument2d1_rebuilddocument.html</c> — <c>IKompasDocument2D1.RebuildDocument()</c>

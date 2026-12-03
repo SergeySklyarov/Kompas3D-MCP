@@ -589,6 +589,46 @@ PASS 2371 / NAMED 9 / UNKNOWN 3 / FAIL 0, `client_entry` PASS, клиентск�
   выпуска). Новых строк долга нет. Решение - `docs/decisions/host.md#update-notice-connect`; отчёт -
   `UPDATE_NOTICE_CONNECT_REPORT_20261203.md`.
 
+**03.12.2026 - члены API, документированные впервые в v25, читаются под проверкой версии**
+(`V25_NEW_MEMBERS`, попытка 1; коммиты `59d1021` и `5c4c4f8`, база `e5a8236`). Четыре члена,
+`docs/decisions/kompas-v25.md#new-members`: `IDimensionText.SignText`, `IThreadsParameters.Designation`
+/`.Standard`, `IStamp.TablesGabarits`, `IThread.GetLimitPoints`; справка объявляет все «только для
+чтения», поэтому записи нет и отказывать на v24 нечему.
+
+- **Что опубликовано.** Необязательные поля ответов: `sign_text` в каждой строке
+  `kompas_list_dimensions`; `designation`, `standard`, `limit_points` у `kompas_create_thread`,
+  `kompas_get_feature` и `kompas_update_feature`; `tables_gabarits` в `kompas_get_title_block`.
+- **Маршрут - не `IDispatch`.** Наряд разрешал вызов по имени; измерено: `GetLimitPoints` отвечает
+  `DISP_E_BADPARAMCOUNT` и повреждает сеанс, `Designation`/`Standard`/`SignText` - `DISP_E_UNKNOWNNAME`
+  (дополнительные интерфейсы), а позднее связывание в `src/` запрещено `TypedComBoundaryGuardTests`.
+  Взят типизированный двойник по установленной `kAPI7.tlb` (как `IPart7.Measurement3D`), вызов только
+  при версии не ниже 25; версия - из ответа `kompas_connect`.
+- **v24.** Полей нет (`null`), версия названа: `warnings` у резьбы, `notes` у штампа,
+  `unavailable_fields` у размеров (отдельное поле, а не `notes`: иначе прогон на v24 перестал бы
+  считать годным их снимок).
+- **Найдено и исправлено (`5c4c4f8`).** Описание `kompas_create_thread` в `59d1021` отрицало
+  `limit_points` («документированы в v25, но НЕ публикуются») - текст ранней редакции маршрута.
+- **Для заметок выпуска 0.17.0:** новые необязательные поля - `sign_text` (размер чертежа),
+  `designation`/`standard`/`limit_points` (резьба), `tables_gabarits` (основная надпись); значения
+  читаются только с КОМПАС v25 (`limit_points` - две точки на оси, расстояние = длина резьбы), на v24
+  полей нет, и ответ называет версию.
+- **Проверки.** Release 0/0; `dotnet test -c Release --no-build` 2208/2208; `--emit-schemas` 134 + 137
+  без расхождений; `update-tool-listing.py`, `contract-diff.py`, `mcp-smoke.py --self-test`,
+  `long-comment-blocks.py`, `lint-dashes.py`, `check-evidence-links.py` - все 0.
+- **Зачётные `--all`** (Release, `5c4c4f8`, дерево чистое, одна сборка `7257c76f…`): **v24 24.0.7.0 -
+  PASS 2386 / NAMED 9 / UNKNOWN 3 / FAIL 0** (`scratch/mcp-smoke/runs/20261203-160807-all-5c4c4f8`,
+  сверок 20988); **v25 25.0.5.0 - PASS 2387 / NAMED 9 / UNKNOWN 3 / FAIL 0**
+  (`scratch/mcp-smoke/runs/20261203-165747-all-5c4c4f8`, сверок 21004); «схема не найдена» 0; не-PASS -
+  прежние 12 строк на обеих. Стенд возвращён на v24.
+- **FAIL прежнего коммита назван, а не спрятан.** На `59d1021` (v25) `SR.mania20.control` упал на
+  построении постановки: `kompas_hole` D14 глубиной 60 после `kompas_shell` - `GEOMETRY_FAILED`,
+  `IHole3D.Update()` = false; снимок в `smoke-all-report.failures.json` (`revision_after` 14,
+  `feature_left_in_tree=false`), вход годный; класс «отказ ядра КОМПАС» (`AGENTS.md`, долг 85), на
+  `5c4c4f8` не повторился.
+- **Другое.** `<Version>` не поднималась (необязательные поля - MINOR, номер поднимает наряд выпуска).
+  Новых строк долга нет. Решение - `docs/decisions/kompas-v25.md#new-members`; отчёт -
+  `V25_NEW_MEMBERS_REPORT_20261203.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

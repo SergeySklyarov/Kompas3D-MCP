@@ -20,9 +20,23 @@
     <ProjectReference Include="..\..\..\src\KompasMcp.Domain\KompasMcp.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\KompasMcp.Contracts\KompasMcp.Contracts.csproj" />
     <ProjectReference Include="..\..\..\src\KompasMcp.Host\KompasMcp.Host.csproj" />
-    <!-- The document-event subscription rules (release once, failed subscription) are checked here without
-         COM: the seam they are checked through is internal to the adapter. -->
+  </ItemGroup>
+
+  <!-- The document-event subscription rules (release once, failed subscription) are checked here without
+       COM: the seam they are checked through is internal to the adapter. -->
+  <ItemGroup Condition="'$(KompasInteropAvailable)' == 'true'">
     <ProjectReference Include="..\..\..\src\KompasMcp.Api5Adapter\KompasMcp.Api5Adapter.csproj" />
+  </ItemGroup>
+
+  <!--
+    INVARIANT: a machine without the vendor interop cannot build the adapter, and these five files need
+    it: four use its types, the fifth loads its built assembly (the rest of the suite reaches the
+    adapter only through source text, which a checkout has). The names are read back by
+    scripts/ci-check.py, which prints what the cloud does not run.
+    History: docs/decisions/releases.md#ci-cloud
+  -->
+  <ItemGroup Condition="'$(KompasInteropAvailable)' != 'true'">
+    <Compile Remove="Api7TwinLayoutTests.cs;ComponentPatternValidationTests.cs;DocumentEventSubscriptionTests.cs;PatternPathValidationTests.cs;MateExtValidationTests.cs" />
   </ItemGroup>
 
   <!-- The client contour of card GAP-012 (CP04a): 21 arcs and 4 lines, embedded so the area test is

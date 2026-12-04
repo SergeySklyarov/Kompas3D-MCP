@@ -100,6 +100,16 @@
   </ItemGroup>
 
   <!--
+    INVARIANT: this group stays ABOVE the list below. MSBuild evaluates properties in file order, and
+    the list is conditioned on TreatWarningsAsErrors; while this group came second, the list stayed
+    empty on every Release build and a live finding of a kept-ON rule failed the build as an error.
+    History: docs/decisions/build.md#analyzers
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
     INVARIANT: analyzer warnings never fail the build. TreatWarningsAsErrors covers compiler warnings;
     these IDs name every rule the project keeps ON - the measured set whose findings were fixed - and
     the rest are off in .globalconfig with their reason. MEASURED: Roslyn has no wildcard here ("S*"
@@ -110,10 +120,6 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);S101;S108;S1144;S1155;S1172;S1481;S1854;S1905;S2365;S3604;S4487;S6580;S8969</WarningsNotAsErrors>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-  </PropertyGroup>
-
   <!--
     INVARIANT: this import stays LAST, so machine-local values win over the defaults above.
     MSBuild imports Directory.Build.props by name only, so without this line a
@@ -121,5 +127,17 @@
     History: docs/decisions/build.md#kompasroot
   -->
   <Import Project="Directory.Build.props.local" Condition="Exists('Directory.Build.props.local')" />
+
+  <!--
+    INVARIANT: whether the vendor interop exists is decided HERE, after the machine-local override and
+    only from the file on disk. Projects that cannot work without it (Api5Adapter, Worker, the P0
+    probe) keep failing loudly; the COM-free Host and the unit tests drop the Worker copy and the
+    adapter reference instead, so a machine without KOMPAS still builds and tests them.
+    History: docs/decisions/releases.md#ci-cloud
+  -->
+  <PropertyGroup>
+    <KompasInteropAvailable Condition="'$(KompasInteropAvailable)' == '' and Exists('$(KompasInteropDir)\Interop.Kompas6API5.dll')">true</KompasInteropAvailable>
+    <KompasInteropAvailable Condition="'$(KompasInteropAvailable)' == ''">false</KompasInteropAvailable>
+  </PropertyGroup>
 
 </Project>

@@ -32,8 +32,13 @@
   <ItemGroup>
     <!-- The Worker is a sibling process, not a library: it is not referenced as an assembly, but
          a local build must place its output next to the Host so kompas_health can start it. The
-         packaging scripts produce the same layout for a real delivery. -->
-    <ProjectReference Include="..\KompasMcp.Worker\KompasMcp.Worker.csproj">
+         packaging scripts produce the same layout for a real delivery.
+
+         INVARIANT: the reference is dropped when the vendor interop is absent. The Worker cannot
+         exist without it, while the Host itself never touches COM - and a CI machine without
+         KOMPAS must still build and test the Host (schema dump, tools/list).
+         History: docs/decisions/releases.md#ci-cloud -->
+    <ProjectReference Include="..\KompasMcp.Worker\KompasMcp.Worker.csproj" Condition="'$(KompasInteropAvailable)' == 'true'">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>
   </ItemGroup>
@@ -68,7 +73,7 @@
     why this trap only fires on a local build. Copy has SkipUnchangedFiles, so dropping the
     incremental check costs nothing and cannot silently skip again.
   -->
-  <Target Name="CopyWorkerNextToHost" AfterTargets="Build">
+  <Target Name="CopyWorkerNextToHost" AfterTargets="Build" Condition="'$(KompasInteropAvailable)' == 'true'">
     <ItemGroup>
       <!--
         Top-level files ONLY — deliberately no `**`. The recursive glob also matched

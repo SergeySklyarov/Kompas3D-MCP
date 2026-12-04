@@ -675,6 +675,45 @@ PASS 2371 / NAMED 9 / UNKNOWN 3 / FAIL 0, `client_entry` PASS, клиентск�
   падает на новой версии SonarAnalyzer (`S3358`/`S8949` в `Contracts`), к наряду не относится, не
   исправлялось.
 
+**04.12.2026 - подключение к Google Antigravity: установщик пишет запись по документации**
+(`ANTIGRAVITY_CLIENT`, попытка 1; коммиты `91f3768`, `9fca338`, `b7279b7`, база `33c36b8`).
+Внешний PR #3 (`Diesel-x`) в `main` не слит: конфликтует и устарел; из него взята идея и годные
+части, автор указан соавтором коммитов.
+
+- **Установщик.** `-RegisterAntigravity` и `-AntigravityHome`: запись `mcpServers.kompas`
+  (`command`, `args`) в `%USERPROFILE%\.gemini\config\mcp_config.json` - формат только по
+  документации Antigravity (<https://antigravity.google/docs/mcp>, прочитано 04.12.2026). Копия
+  файла до правки, прочие серверы и ключи верхнего уровня сохраняются, чужая запись `kompas` -
+  отказ с названным `command` и без изменения файла, `-ReplaceExistingEntry` заменяет, повтор файл
+  не трогает, путь - в `installed.json` полем `antigravity_config`.
+- **Ослабление проверки версии КОМПАС из PR не перенесено** (`major -ge 24`,
+  `-SkipKompasVersionCheck`): установщик уже принимает v24 и v25 по найденному файлу, «любая от 24»
+  пропустила бы непроверенную v26 (`docs/decisions/kompas-v25.md#plan`).
+- **Сборка из исходников.** Пустой `KompasRoot` ищется по существующим каталогам: `D:\...` (первым,
+  чтобы машина владельца не сменила interop), затем v24, затем v25; явный `-p:` и `.local` главнее.
+  На этой машине выбор не изменился: `C:\Program Files\ASCON\KOMPAS-3D v24` до и после
+  (`-getProperty:KompasRoot`). Приборы приёмки порядок не меняли.
+- **Инструкция** `docs/operator-guide/antigravity-setup.md`: установка, ручной путь, пределы клиента
+  (5 мин на подключение и 3 мин на вызов, `timeoutSeconds` заменяет оба; режим **Ask** по
+  умолчанию, правила `mcp(server/tool)`), строки в `README.md` и `docs/INDEX.md`.
+- **Прибор записи клиента** получил `--client antigravity`; `--self-test` 28/0; на записи,
+  указывающей на установленный `v0.16.0`, - **PASS 15 / FAIL 0** (включая `kompas_connect`).
+- **Для заметок выпуска 0.17.0:** подключение к Google Antigravity ставится установщиком
+  (`-RegisterAntigravity`); запись проверена по документации и разбором файла, в живом Antigravity
+  не проверялась.
+- **Проверки.** Установщик офлайн из поставки этого дерева (`publish.ps1` Release, 323 файла,
+  14 инструментов, 135 операций) во временные `-InstallRoot`/`-WorkRoot`/`-AntigravityHome`: новая
+  запись + stdio-рукопожатие; чужой сервер сохранён; чужая запись `kompas` - код 1 и файл байт в
+  байт; `-ReplaceExistingEntry`; повтор идемпотентен - остальные прогоны 0. `dotnet build -c Debug` 0/0,
+  `dotnet test -c Debug --no-build` 2234/2234; `package-release.py --self-test` 0,
+  `verify-delivery.py --self-test` 0 и на этой поставке PASS (14 инструментов, 135 операций, дрейфа
+  нет); `lint-dashes.py`, `check-evidence-links.py`, `long-comment-blocks.py` - 0.
+- **Полного прогона нет** и он не требовался: `src/` не менялся (правило `AGENTS.md`); `<Version>`
+  не поднималась. **Живого Antigravity на стенде нет** - приёмка в клиенте не выполнялась, это
+  сказано в инструкции и решении. Доказательства - `docs/acceptance/evidence/20261204-antigravity-91f3768/`
+  (логи сценариев установщика, проверка записи, поставка, сборка и стражи); решение -
+  `docs/decisions/releases.md#antigravity-client`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

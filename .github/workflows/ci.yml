@@ -1,0 +1,46 @@
+# Cloud check of the repository: the same command the stand runs, in its cloud mode.
+# INVARIANT: a free windows-latest runner has no KOMPAS and no vendor interop, so the job runs
+# exactly `python scripts/ci-check.py --no-kompas` and nothing else - the runner is not a second
+# acceptance bench, and `scripts/mcp-smoke.py --all` (live KOMPAS) stays on the stand.
+# INVARIANT: actions are pinned by the major version tag of official actions/* only; no secret is
+# used and the job needs nothing but read access to the repository.
+# History: docs/decisions/releases.md#ci-cloud
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: .NET SDK from global.json
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Python 3.12, the version of the stand
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ci-check
+        run: python scripts/ci-check.py --no-kompas
+
+      - name: SBOM artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: artifacts/ci/*.cdx.json
+          if-no-files-found: warn

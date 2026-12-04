@@ -2,28 +2,28 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-02T23:12:36+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-04T16:38:34+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 180, маршрутов 838.
-- Измеряемая сборка: `release_build`; сборка дерева, коммит f297f27, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `63af24099c0f8f242e9eaf8fa59a780900b1824530fb065ac5efd0a771caa276`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 181, маршрутов 843.
+- Измеряемая сборка: `delivery`; поставка 0.17.0, коммит 098eb6a из штампа сборки; путь `../KompasMCP-accept/run-v0.17.0-098eb6a`; `KompasMcp.Host.dll` sha256 `c1c51924eac67d8330a8e08f718edf2fcb9129647dab332263cca7378272bb2a`.
 
 ## 2. Сверка полноты
 
 | Показатель | Значение |
 |---|---|
 | tools_on_wire | 14 |
-| schemas_on_disk | 134 |
+| schemas_on_disk | 135 |
 | tools_with_schema | 11 |
 | schemas_matching_wire_by_property_names | 11 |
 | schemas_matching_wire_by_shape | 11 |
 | matrix_rows | 242 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 849 |
-| com_routes_confirmed_by_documentation | 838 |
-| com_routes_confirmed_over_wire | 838 |
+| com_routes | 859 |
+| com_routes_confirmed_by_documentation | 843 |
+| com_routes_confirmed_over_wire | 843 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -37,16 +37,16 @@
 | rows_action_without_dedicated_row | 34 |
 | rows_actions_without_required_calls | 41 |
 | rows_status_lowered_by_unsupported_actions | 41 |
-| acceptance_rows | 2393 |
-| acceptance_calls_journal | 20983 |
-| acceptance_rows_with_call_window | 2393 |
+| acceptance_rows | 2404 |
+| acceptance_calls_journal | 21032 |
+| acceptance_rows_with_call_window | 2404 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-twins': 11}.
+COM-маршрутов по сборкам: {'api7': 551, 'api5': 292, 'adapter-twins': 16}.
 
 ## 3. Инструменты
 
@@ -1353,7 +1353,7 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `IPart7.Placement` | api7 | property | `prop Placement3D Placement` | 2 | Подтверждено | перечень интерфейса |
 | `IPart7.UpdatePlacement` | api7 | method | `Boolean UpdatePlacement(Boolean Redraw)` | 1 | Подтверждено | перечень интерфейса |
 | `ksPart.Update` | api5 | method | `Boolean Update()` | 3 | Подтверждено | перечень интерфейса |
-| `IPart7.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
+| `IPart7.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.DeleteObject` | api5 | method | `Boolean DeleteObject(Object obj)` | 4 | Подтверждено | перечень интерфейса |
 | `ksMateConstraint.GetBaseObj` | api5 | method | `Object GetBaseObj(Int16 number)` | 7 | Подтверждено | перечень интерфейса |
 | `IModelObject.Part` | api7 | property | `prop Part7 Part` | 1 | Подтверждено | перечень интерфейса |
@@ -1459,6 +1459,7 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `ITechnicalDemand.AutoPlacement` | api7 | property | `prop Boolean AutoPlacement` | 2 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.IsCreated` | api7 | property | `prop Boolean IsCreated` | 2 | Подтверждено | перечень интерфейса |
+| `IStampTwin.get_TablesGabarits` | adapter-twins | method | `Object get_TablesGabarits()` | 1 | не проверено | - |
 | `IConverter.GetFilter` | api7 | method | `String GetFilter(Int32 DocType, Boolean SaveAs, Int32& Command)` | 2 | Подтверждено | перечень интерфейса |
 | `IConverter.Convert` | api7 | method | `Int32 Convert(String InputFile, String Outfile, Int32 Command, Boolean` | 2 | Подтверждено | перечень интерфейса |
 | `KompasObject.ActiveDocument3D` | api5 | method | `Object ActiveDocument3D()` | 1 | Подтверждено | перечень интерфейса |
@@ -1494,7 +1495,8 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `ILayoutSheet.GetPlaceInsideFrames` | api7 | method | `Boolean GetPlaceInsideFrames(Double& Left, Double& Top, Double& Right,` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.AutoNominalValue` | api7 | property | `prop Boolean AutoNominalValue` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.NominalText` | api7 | property | `prop TextLine NominalText` | 2 | Подтверждено | перечень интерфейса |
-| `ITextLine.Str` | api7 | property | `prop String Str` | 2 | Подтверждено | перечень интерфейса |
+| `ITextLine.Str` | api7 | property | `prop String Str` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionTextTwin.get_SignText` | adapter-twins | method | `TextLine get_SignText()` | 1 | не проверено | - |
 | `IDimensionText.NominalValue` | api7 | property | `prop Double NominalValue` | 3 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.GetVertex` | api5 | method | `Object GetVertex(Boolean start)` | 5 | Подтверждено | перечень интерфейса |
 | `ksVertexDefinition.GetPoint` | api5 | method | `Boolean GetPoint(Double& x, Double& y, Double& z)` | 4 | Подтверждено | перечень интерфейса |
@@ -1617,6 +1619,7 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `ksEdgeDefinition.GetOwnerEntity` | api5 | method | `Object GetOwnerEntity()` | 1 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.array` | api5 | method | `Object array()` | 1 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.GetChamferParam` | api5 | method | `Boolean GetChamferParam(Boolean& transfer, Double& distance1, Double& ` | 1 | Подтверждено | перечень интерфейса |
+| `IBody7.Hidden` | api7 | property | `prop Boolean Hidden` | 3 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.IsPlanar` | api5 | method | `Boolean IsPlanar()` | 2 | Подтверждено | перечень интерфейса |
 | `ksSurface.GetNormal` | api5 | method | `Boolean GetNormal(Double paramU, Double paramV, Double& x, Double& y, ` | 1 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.normalOrientation` | api5 | property | `prop Boolean normalOrientation` | 1 | Подтверждено | перечень интерфейса |
@@ -1892,6 +1895,9 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `IThread.AutoLenght` | api7 | property | `prop Boolean AutoLenght` | 2 | Подтверждено | перечень интерфейса |
 | `IThread.Lenght` | api7 | property | `prop Double Lenght` | 2 | Подтверждено | перечень интерфейса |
 | `IThreadsParameters.Internal` | api7 | property | `prop Boolean Internal` | 1 | Подтверждено | перечень интерфейса |
+| `IThreadsParametersTwin.get_Designation` | adapter-twins | method | `String get_Designation()` | 1 | не проверено | - |
+| `IThreadsParametersTwin.get_Standard` | adapter-twins | method | `String get_Standard()` | 1 | не проверено | - |
+| `IThreadTwin.GetLimitPoints` | adapter-twins | method | `Boolean GetLimitPoints(Double& X1, Double& Y1, Double& Z1, Double& X2,` | 1 | не проверено | - |
 | `IPart7.IsVariableNameValid` | api7 | method | `Boolean IsVariableNameValid(String Name)` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.AddVariable` | api7 | method | `Variable7 AddVariable(String Name, Double Value, String Note)` | 1 | Подтверждено | перечень интерфейса |
 | `IVariable7.External` | api7 | property | `prop Boolean External` | 1 | Подтверждено | перечень интерфейса |
@@ -1916,6 +1922,8 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `ksDocument3D.invisibleMode` | api5 | property | `prop Boolean invisibleMode` | 1 | Подтверждено | имя файла страницы |
 | `ksDocument3D.SetActive` | api5 | method | `Boolean SetActive()` | 1 | Подтверждено | перечень интерфейса |
 | `KompasObject.ksRefreshActiveWindow` | api5 | method | `Int32 ksRefreshActiveWindow()` | 1 | Подтверждено | перечень интерфейса |
+| `IPart7.Hidden` | api7 | property | `prop Boolean Hidden` | 2 | Подтверждено | перечень интерфейса |
+| `IBody7.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `IApplication.HideMessage` | api7 | property | `prop ksHideMessageEnum HideMessage` | 3 | Подтверждено | перечень интерфейса |
 | `KompasObject.ksGetSystemVersion` | api5 | method | `Int32 ksGetSystemVersion(Int32& iMajor, Int32& iMinor, Int32& iRelease` | 1 | Подтверждено | имя файла страницы |
 | `KompasObject.ksGetApplication7` | api5 | method | `Object ksGetApplication7()` | 2 | Подтверждено | перечень интерфейса |
@@ -1935,6 +1943,8 @@ COM-маршрутов по сборкам: {'api7': 548, 'api5': 290, 'adapter-
 | `ksPart.GetGabarit` | api5 | method | `Boolean GetGabarit(Boolean full, Boolean customizable, Double& x1, Dou` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.Save` | api5 | method | `Boolean Save()` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument.Save` | api7 | method | `Void Save()` | 2 | Подтверждено | перечень интерфейса |
+| `ksDocument3D.hideAllAuxiliaryGeom` | api5 | property | `prop Boolean hideAllAuxiliaryGeom` | 3 | Подтверждено | имя файла страницы |
+| `ksDocument3D.hideInComponentsMode` | api5 | property | `prop Boolean hideInComponentsMode` | 1 | Подтверждено | имя файла страницы |
 | `ksViewProjectionCollection.refresh` | api5 | method | `Boolean refresh()` | 3 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.GetViewProjectionCollection` | api5 | method | `Object GetViewProjectionCollection()` | 1 | Подтверждено | перечень интерфейса |
 | `ksViewProjectionCollection.GetCount` | api5 | method | `Int32 GetCount()` | 3 | Подтверждено | перечень интерфейса |

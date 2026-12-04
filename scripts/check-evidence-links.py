@@ -22,7 +22,11 @@ the honest state of history, not a defect. Outputs are not scanned either - a re
 been produced yet is not a broken link.
 
 Usage:
-    python scripts/check-evidence-links.py [--root <dir>] [--self-test]
+    python scripts/check-evidence-links.py [--root <dir>] [--tracked-only] [--self-test]
+
+`--tracked-only` is the cloud mode: a public checkout holds the tracked files and nothing else, so a
+reference to an untracked path (evidence under `docs/acceptance/`, a run under `scratch/`) cannot be
+verified there and is counted, not failed. A reference to a TRACKED path is still a finding.
 
 Exit code 0 - every referenced path resolves; 1 - at least one does not, each one named.
 """
@@ -34,6 +38,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -168,25 +173,58 @@ def script_evidence_lists(root):
     return out
 
 
-def findings(root):
-    """Every reference that does not resolve, as (source, reference, resolved_path)."""
+def tracked_paths(root):
+    """Repo-relative posix paths git knows about, or None when git cannot answer.
+
+    `--tracked-only` rests on this list: without it the guard would have to guess which missing file
+    was never in the repository and which one was deleted from it.
+    """
+    done = subprocess.run(["git", "ls-files", "-z"], cwd=root, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE)
+    if done.returncode != 0:
+        return None
+    return {name.replace("\\", "/") for name in
+            done.stdout.decode("utf-8", "replace").split("\0") if name}
+
+
+def is_tracked(path, tracked):
+    """Whether `path` (a file or a directory prefix) is part of the repository."""
+    clean = path.replace("\\", "/").strip("/")
+    return any(name == clean or name.startswith(clean + "/") for name in tracked)
+
+
+def findings(root, tracked=None):
+    """Every reference that does not resolve, as (source, reference, resolved_path, skipped).
+
+    With `tracked` given, a reference to a path outside the repository is counted as skipped rather
+    than reported: that file is not part of a public checkout, so its absence proves nothing.
+    """
     missing = []
+    skipped = 0
+
+    def record(source, reference, path):
+        nonlocal skipped
+        if tracked is not None and not is_tracked(path, tracked):
+            skipped += 1
+            return
+        missing.append((source, reference, path))
+
     for source, ref in evidence_references(root):
         path = resolve_reference(ref)
         if not path:
             continue
         if not os.path.exists(os.path.join(root, path.replace("/", os.sep))):
-            missing.append((source, ref, path))
+            record(source, ref, path)
     for source, name, value in script_path_constants(root):
         if not os.path.exists(os.path.join(root, value.replace("/", os.sep))):
-            missing.append((source, "%s = %s" % (name, value), value))
+            record(source, "%s = %s" % (name, value), value)
     for source, name, value in script_evidence_lists(root):
         path = resolve_reference(value)
         if not path:
             continue
         if not os.path.exists(os.path.join(root, path.replace("/", os.sep))):
-            missing.append((source, "%s[] = %s" % (name, value), path))
-    return missing
+            record(source, "%s[] = %s" % (name, value), path)
+    return missing, skipped
 
 
 def self_test():
@@ -204,7 +242,7 @@ def self_test():
         checks.append(name)
         if not ok:
             failures.append(name)
-        print("  [%s] %s%s" % ("PASS" if ok else "FAIL", name, (" — " + detail) if detail else ""))
+        print("  [%s] %s%s" % ("PASS" if ok else "FAIL", name, (" - " + detail) if detail else ""))
 
     with tempfile.TemporaryDirectory(prefix="evidence-links-selftest-") as tmp:
         coverage = os.path.join(tmp, "coverage", "solid-v24")
@@ -232,20 +270,20 @@ def self_test():
 
         with open(os.path.join(tmp, "gone-list.json"), "w", encoding="utf-8") as fh:
             fh.write("{}")
-        clean = findings(tmp)
+        clean, _skipped = findings(tmp)
         check("чистое дерево: находок нет", clean == [], str(clean))
 
         os.remove(os.path.join(scripts, "gone.py"))
         os.remove(os.path.join(tmp, "gone.json"))
         os.remove(os.path.join(tmp, "gone-list.json"))
-        broken = findings(tmp)
+        broken, _skipped = findings(tmp)
         names = {(source, ref) for source, ref, _ in broken}
         check("удалённый файл назван по ссылке из coverage",
               ("coverage/solid-v24/matrix.json", "gone.json#anchor") in names, str(sorted(names)))
         check("удалённый файл назван по константе скрипта",
               ("scripts/probe.py", "GONE_PATH = scripts/gone.py") in names)
         # Отрицательный контроль списка: элемент СПИСКА доказательств обязан быть назван, а элемент
-        # списка с другим именем — нет. Обе половины в одной постановке: иначе «читаю списки» и
+        # списка с другим именем - нет. Обе половины в одной постановке: иначе «читаю списки» и
         # «читаю любой список» неотличимы.
         check("удалённый файл назван по СПИСКУ доказательств",
               ("scripts/probe.py", "LIST_EVIDENCE[] = gone-list.json") in names, str(sorted(names)))
@@ -258,7 +296,7 @@ def self_test():
         matrix["rows"].append({"operation_id": "X.03", "evidence": ["missing.json"]})
         with open(matrix_path, "w", encoding="utf-8") as fh:
             json.dump(matrix, fh, ensure_ascii=False)
-        broken = findings(tmp)
+        broken, _skipped = findings(tmp)
         names = {(source, ref) for source, ref, _ in broken}
         check("отсутствующий файл назван", ("coverage/solid-v24/matrix.json", "missing.json") in names)
         check("проза в константе не считается путём",
@@ -267,9 +305,19 @@ def self_test():
               not any(ref in ("present.json", "PRESENT_PATH = present.json") for _s, ref in names))
         check("находок ровно четыре", len(broken) == 4, str(len(broken)))
 
+        # The cloud mode: the same tree, read as a checkout that holds ONLY tracked files. A reference
+        # outside the repository is unverifiable there, a reference to a tracked file stays checked.
+        # `gone.json` is declared tracked ON PURPOSE: it was deleted, so it must still be a finding.
+        tracked = {"present.json", "coverage/solid-v24/matrix.json", "scripts/probe.py", "gone.json"}
+        cloud, skipped = findings(tmp, tracked)
+        check("в облачном режиме непроверяемое сосчитано отдельно",
+              skipped == 3, str(skipped))
+        check("в облачном режиме отслеживаемый пропавший файл назван",
+              [ref for _source, ref, _path in cloud] == ["gone.json#anchor"], str(cloud))
+
     print("  проверок пройдено: %d из %d" % (len(checks) - len(failures), len(checks)))
     if failures:
-        print("  батарея: КРАСНАЯ — " + ", ".join(failures))
+        print("  батарея: КРАСНАЯ - " + ", ".join(failures))
         return 1
     print("  батарея: ЗЕЛЁНАЯ")
     return 0
@@ -282,11 +330,18 @@ def main():
     if not os.path.isdir(root):
         print("каталог не найден: " + root)
         return 2
-    missing = findings(root)
+    tracked = None
+    if "--tracked-only" in sys.argv[1:]:
+        tracked = tracked_paths(root)
+        if tracked is None:
+            print("--tracked-only: git не назвал отслеживаемые файлы, проверять нечем")
+            return 2
+    missing, skipped = findings(root, tracked)
+    note = (" (вне репозитория ссылок: %d - в облаке они непроверяемы)" % skipped) if tracked else ""
     if not missing:
-        print("ссылки на доказательства: все разрешаются (корень %s)" % root)
+        print("ссылки на доказательства: все разрешаются (корень %s)%s" % (root, note))
         return 0
-    print("ссылки на доказательства не разрешаются: %d" % len(missing))
+    print("ссылки на доказательства не разрешаются: %d%s" % (len(missing), note))
     for source, ref, path in missing:
         print("  - %s: %s" % (source, ref))
         print("      файла нет: %s" % path)

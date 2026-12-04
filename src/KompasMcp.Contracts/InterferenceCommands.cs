@@ -49,6 +49,9 @@ public sealed record InterferencePairDto(
     string Basis);
 
 /// <summary>Answer of the pair-wise interference check.</summary>
+/// <remarks><see cref="Verification"/> is what the ANSWER reached: one check per pair, naming whether the
+/// kernel answered it, and a level that never claims a pair nobody answered.
+/// History: docs/decisions/assembly.md#interference-verification</remarks>
 public sealed record CheckInterferenceResult(
     int PairsChecked,
     IReadOnlyList<InterferencePairDto> Pairs,
@@ -56,7 +59,11 @@ public sealed record CheckInterferenceResult(
     string CheckTangentMeaning,
     string Route,
     long Revision,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>Level, per-pair checks and the pairs whose outcome stayed unknown.</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>One measured object: a component, or a face of that component.</summary>
 /// <remarks>INVARIANT: <see cref="FaceIndex"/> is the number in the component body's

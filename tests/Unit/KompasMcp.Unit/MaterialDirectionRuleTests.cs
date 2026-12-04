@@ -89,4 +89,62 @@ public class MaterialDirectionRuleTests
         Assert.False(MaterialDirectionRule.SameSide(UpZ, DownZ));
         Assert.False(MaterialDirectionRule.SameSide(UpZ, UpX));
     }
+
+    private const double Floor = 1e-6d;
+
+    [Fact]
+    public void BoxToward_LowBoundMovedDownToThePlaneMeansMaterialAboveThePlane()
+    {
+        // MEASURED case (customer SSZ2): a neck sketch at z = -6, extrusion into +z. The body's low bound
+        // moved DOWN (0 -> -6) and landed exactly on the plane, so the old sign(delta) rule said "-z".
+        var (direction, reason) = MaterialDirectionRule.BoxToward(2, -6d, 0d, 10d, -6d, 10d, Floor);
+
+        Assert.Null(reason);
+        Assert.Equal([0d, 0d, 1d], direction!);
+    }
+
+    [Fact]
+    public void BoxToward_HighBoundGrewAboveTheTopFaceMeansPlusZ()
+    {
+        var (direction, reason) = MaterialDirectionRule.BoxToward(2, 10d, 0d, 10d, 0d, 12d, Floor);
+
+        Assert.Null(reason);
+        Assert.Equal([0d, 0d, 1d], direction!);
+    }
+
+    [Fact]
+    public void BoxToward_LowBoundMovedBelowTheBottomFaceMeansMinusZ()
+    {
+        var (direction, reason) = MaterialDirectionRule.BoxToward(2, 0d, 0d, 10d, -5d, 10d, Floor);
+
+        Assert.Null(reason);
+        Assert.Equal([0d, 0d, -1d], direction!);
+    }
+
+    [Fact]
+    public void BoxToward_CutOfTheTopBoundMeansMinusZ()
+    {
+        var (direction, reason) = MaterialDirectionRule.BoxToward(2, 10d, 0d, 10d, 0d, 8d, Floor);
+
+        Assert.Null(reason);
+        Assert.Equal([0d, 0d, -1d], direction!);
+    }
+
+    [Fact]
+    public void BoxToward_WithoutPlaneOriginNamesTheReason()
+    {
+        var (direction, reason) = MaterialDirectionRule.BoxToward(2, null, 0d, 10d, -6d, 10d, Floor);
+
+        Assert.Null(direction);
+        Assert.NotNull(reason);
+    }
+
+    [Fact]
+    public void BoxToward_UnmovedBoxNamesTheReason()
+    {
+        var (direction, reason) = MaterialDirectionRule.BoxToward(2, 5d, 0d, 10d, 0d, 10d, Floor);
+
+        Assert.Null(direction);
+        Assert.NotNull(reason);
+    }
 }

@@ -1586,12 +1586,11 @@ public sealed partial class Api5Session
             unverified.Add("demand_text_not_matched — перечитанный текст расходится с записанным");
         }
 
-        // INVARIANT: a block whose position is NOT confirmed inside the sheet's free area is a FAILED
-        // operation: it is drawn over the title block, and `succeeded` would call that a delivered drawing.
-        // The text is already in the document, so the refusal names that partial effect and the way out.
-        // A TEXT that came back different is NOT this refusal: MEASURED, the kernel substitutes its own
-        // markup (`;`, `$`, `&`) and wraps long lines, so the difference is named in the check and in
-        // `unverified_aspects`, and only a real loss is judged by the placement rule.
+        // INVARIANT: a MEASURED block outside the sheet's free area is a FAILED operation: it is drawn over
+        // the title block, and `succeeded` would call that a delivered drawing. An UNREAD placement is not
+        // that failure - what the read could not give is named in `unverified_aspects`, and the text and
+        // the block stay confirmed by the reads above. A TEXT that came back different is not this refusal
+        // either: MEASURED, the kernel substitutes its own markup (`;`, `$`, `&`) and wraps long lines.
         // History: docs/decisions/drawings.md#technical-demand-refusal
         var failures = new List<string>();
         if (isCreated != expectCreated)
@@ -1601,11 +1600,9 @@ public sealed partial class Api5Session
                 : "пустой текст не скрыл блок (IsCreated не false)");
         }
 
-        if (expectCreated && placement.WithinSheet is not true)
+        if (expectCreated && placement.WithinSheet == false)
         {
-            failures.Add(placement.WithinSheet is null
-                ? "размещение не подтверждено: " + (placement.Reason ?? "члены размещения не отдали значений")
-                : "блок выходит за пределы свободного места листа: " + placement.Observed);
+            failures.Add("блок выходит за пределы свободного места листа: " + placement.Observed);
         }
 
         if (failures.Count > 0)
@@ -1627,6 +1624,8 @@ public sealed partial class Api5Session
                     ["expected_is_created"] = expectCreated,
                     ["demand_within_sheet"] = placement.WithinSheet,
                     ["block"] = placement.Observed,
+                    ["blocks_gabarits"] = placement.RawShape,
+                    ["blocks_count"] = placement.Blocks,
                     ["auto_placement"] = placement.AutoPlacement,
                     ["explicit_placement_written"] = movedExplicitly,
                     ["failures"] = failures,
@@ -3238,37 +3237,96 @@ public sealed partial class Api5Session
         string? Observed,
         string? Reason,
         IReadOnlyList<double>? Gabarits = null,
-        IReadOnlyList<double>? Frames = null);
+        IReadOnlyList<double>? Frames = null,
+        string? RawShape = null,
+        int? Blocks = null);
 
     /// <summary>Read the block's bounds and the sheet's free area; never writes.</summary>
     /// <remarks>DOC: <c>itechnicaldemand_blocksgabarits.html</c> — <c>BlocksGabarits</c> is a
-    /// <c>VT_ARRAY|VT_R8</c> of «габариты технических требований»; <c>ikompasdocument_layoutsheets.html</c>
-    /// and <c>ilayoutsheets_item.html</c> — the sheet; <c>ilayoutsheet_getplaceinsideframes.html</c> —
-    /// <c>GetPlaceInsideFrames(Left, Top, Right, Bottom)</c> gives «свободное место внутри рамок»,
-    /// Left/Top being the upper-left point and Right/Bottom the lower-right one.
+    /// <c>VT_ARRAY|VT_R8</c> of «габариты технических требований»; <c>itechnicaldemand_props.html</c> also
+    /// lists the read-only <c>BlocksStartLineNumbers</c> (VT_ARRAY|VT_I4), one entry per block;
+    /// <c>ikompasdocument_layoutsheets.html</c> and <c>ilayoutsheet_getplaceinsideframes.html</c> — the
+    /// sheet; <c>GetPlaceInsideFrames(Left, Top, Right, Bottom)</c> gives «свободное место внутри рамок».
+    /// INVARIANT: what the property returned is NAMED (type and element count) even when it is not the four
+    /// numbers, so a gap is reported as measured, never as a failure of the request.
     /// History: docs/decisions/drawings.md#technical-demand-placement</remarks>
     private DemandPlacement ReadDemandPlacement(DocumentEntry document, ITechnicalDemand demand)
     {
         var autoPlacement = SafeBool(() => demand.AutoPlacement);
-        var gabarits = SafeDoubles(() => demand.BlocksGabarits);
+        var (raw, rawFailure) = ReadRaw(() => demand.BlocksGabarits);
+        var gabarits = AsDoubles(raw);
+        var shape = DescribeRaw(raw, rawFailure);
+        var blocks = SafeLength(() => demand.BlocksStartLineNumbers);
         var frames = SafeDoubles(() => ReadSheetFrames(document));
 
-        if (gabarits is not { Count: 4 })
+        if (gabarits is not { Count: > 0 } || DemandBlockPlacement.Union(gabarits) is not { Length: 4 } union)
         {
             return new DemandPlacement(autoPlacement, null, null,
-                "BlocksGabarits не отдал четыре числа");
+                "BlocksGabarits вернул " + shape + ", блоков " + Number(blocks)
+                + ": габарит не сводится к четвёркам чисел", RawShape: shape, Blocks: blocks);
+        }
+        if (blocks is int declaredBlocks && DemandBlockPlacement.BlockCount(gabarits) != declaredBlocks)
+        {
+            // The line numbers and the box array disagree: neither is used to overrule the other.
+            return new DemandPlacement(autoPlacement, null, null,
+                "BlocksGabarits вернул " + shape + ", а BlocksStartLineNumbers называет блоков "
+                + Number(blocks) + ": числа расходятся, габарит не выбран", RawShape: shape, Blocks: blocks);
         }
         if (frames is not { Count: 4 })
         {
             return new DemandPlacement(autoPlacement, null, null,
-                "свободное место листа не прочитано");
+                "свободное место листа не прочитано", Gabarits: union, RawShape: shape, Blocks: blocks);
         }
 
-        var within = DemandBlockPlacement.WithinSheet(gabarits, frames);
-        var observed = DemandBlockPlacement.DescribeDemand(gabarits, frames);
+        var within = DemandBlockPlacement.WithinSheet(union, frames);
+        var blockCount = DemandBlockPlacement.BlockCount(gabarits) ?? 1;
+        // What the property returned is NAMED in the answer: the read is the evidence, and a client
+        // comparing blocks needs to see how many the kernel laid out and where each one sits.
+        var observed = DemandBlockPlacement.DescribeDemand(union, frames)
+            + "; BlocksGabarits: " + shape + ", блоков " + Number(blockCount)
+            + (blockCount > 1 ? " (" + DemandBlockPlacement.DescribeBlocks(gabarits) + ")" : string.Empty);
 
-        return new DemandPlacement(autoPlacement, within, observed, null, gabarits, frames);
+        return new DemandPlacement(autoPlacement, within, observed, null, union, frames, shape, blocks);
     }
+
+    /// <summary>The property's value with the reason a call failed, so "null" and "threw" differ.</summary>
+    private static (object? Value, string? Failure) ReadRaw(Func<object?> call)
+    {
+        try
+        {
+            return (call(), null);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (null, ex.GetType().Name + ": " + ex.Message);
+        }
+    }
+
+    /// <summary>What a VARIANT property returned, in words: its type and, for an array, its length.</summary>
+    private static string DescribeRaw(object? value, string? failure) => failure is not null
+        ? "ошибку вызова (" + failure + ")"
+        : value switch
+        {
+            null => "null",
+            Array array => array.GetType().Name + " из " + Number(array.Length) + " элементов",
+            _ => value.GetType().FullName ?? value.GetType().Name,
+        };
+
+    /// <summary>Number of elements of a VARIANT array, or <c>null</c> when the property did not answer.</summary>
+    private static int? SafeLength(Func<object?> call)
+    {
+        try
+        {
+            return call() is Array array ? array.Length : null;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return null;
+        }
+    }
+
+    private static string Number(int? value) =>
+        value?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано";
 
     /// <summary>Move the block ABOVE the stamp through the WRITABLE <c>BlocksGabarits</c>, keeping the
     /// block's size clamped to the free area; true when the write was not refused.</summary>

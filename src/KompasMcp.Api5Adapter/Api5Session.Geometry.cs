@@ -348,7 +348,7 @@ public sealed partial class Api5Session
     private static string PlaneHint(PlaneRefDto plane, ksEntity entity) =>
         plane.Reference is not null
             ? $"sketch on {plane.Reference} (вид «plane», тип {entity.type} («{entity.name}») — прочитано из модели)"
-            : $"{plane.Base?.ToString().ToUpperInvariant() ?? "plane"}{(Math.Abs(plane.OffsetMm) > 1e-9 ? $" +{plane.OffsetMm:0.###} mm" : string.Empty)}";
+            : SketchPlaneLabel.Describe(plane.Base?.ToString(), plane.OffsetMm);
 
     /// <summary>The contours this server drew into each sketch, in mm — the expected volume target read by
     /// <see cref="Extrude"/>, without which the extrusion could only report "KOMPAS said yes" (spec 1.11).</summary>
@@ -2098,7 +2098,7 @@ public sealed partial class Api5Session
             ? null
             : MaterialDirectionRule.Toward(frame.Normal, removing, negative, symmetric);
 
-        var boxDirection = BoxDirection(command, target, bodyTarget, changes, frame.Normal, out var boxReason);
+        var boxDirection = BoxDirection(command, target, bodyTarget, changes, frame, out var boxReason);
 
         // Name the side and its source. The measured box is preferred when it exists (it is the observed
         // fact); the rule fills in where the box is silent.
@@ -2149,17 +2149,15 @@ public sealed partial class Api5Session
             divergence);
     }
 
-    /// <summary>The direction material moved, from the MEASURED shift of the target body's gabarit: the bound
-    /// that moved names the side — the max bound going out (base/boss) or in (cut) means toward +axis.
-    /// Null when no target body, no axis-aligned support, or no bound moved.</summary>
-    /// <remarks>The direction is the MOVEMENT, not "which end of the box changed": a cut from the top moves
-    /// the max bound inward and removes material toward −axis, so both operations use the same
-    /// <c>sign(delta)</c>; naming the moved end would invert every cut against the rule. The axis comes from
-    /// the sketch normal when it is axis-aligned (covering a flat face), else from the base plane.
+    /// <summary>The direction material moved, from the MEASURED shift of the target body's gabarit, read
+    /// AGAINST THE SKETCH PLANE: the moved bound's own side of the plane names the side.</summary>
+    /// <remarks>Null when no target body, no axis-aligned support, no bound moved, or the plane's origin is
+    /// unread. The axis comes from the sketch normal when it is axis-aligned (covering a flat face), else
+    /// from the base plane. The side rule itself is pure (<see cref="MaterialDirectionRule.BoxToward"/>).
     /// History: docs/decisions/adapter-core.md#material-direction-toward</remarks>
     private double[]? BoxDirection(
         ExtrudeCommand command, SketchTarget target, BodyTarget? bodyTarget, BodyComparison changes,
-        double[]? normal, out string? reason)
+        (double[]? Normal, double[]? Origin, string? Reason) frame, out string? reason)
     {
         reason = null;
         if (bodyTarget is null)
@@ -2168,7 +2166,7 @@ public sealed partial class Api5Session
             return null;
         }
 
-        var index = MaterialDirectionRule.AxisIndex(normal)
+        var index = MaterialDirectionRule.AxisIndex(frame.Normal)
             ?? ResolveSketchPlaneBase(command.SketchRef, target) switch
             {
                 PlaneBase.Xy => 2,
@@ -2183,32 +2181,16 @@ public sealed partial class Api5Session
         }
 
         var after = changes.MatchedOf(bodyTarget.Index);
-        if (after?.Min is null || after.Max is null
-            || bodyTarget.Snapshot.Min is null || bodyTarget.Snapshot.Max is null)
-        {
-            reason = "габарит целевого тела до или после операции не прочитан";
-            return null;
-        }
-
-        var deltaMin = after.Min[axisIndex] - bodyTarget.Snapshot.Min[axisIndex];
-        var deltaMax = after.Max[axisIndex] - bodyTarget.Snapshot.Max[axisIndex];
-        var lowMoved = Math.Abs(deltaMin) > BoxChangeFloorMm;
-        var highMoved = Math.Abs(deltaMax) > BoxChangeFloorMm;
-        if (!lowMoved && !highMoved)
-        {
-            reason = "габарит целевого тела не сдвинулся (материал снят внутри тела либо не тронут)";
-            return null;
-        }
-
-        var direction = new double[3];
-        if (lowMoved && highMoved)
-        {
-            // Both bounds moved: material went to both sides. Kept as a both-sides direction.
-            direction[axisIndex] = 1d;
-            return direction;
-        }
-
-        direction[axisIndex] = (lowMoved ? deltaMin : deltaMax) > 0d ? 1d : -1d;
+        double? Plane(double[]? triple) => triple is null ? null : triple[axisIndex];
+        var (direction, boxReason) = MaterialDirectionRule.BoxToward(
+            axisIndex,
+            Plane(frame.Origin),
+            Plane(bodyTarget.Snapshot.Min),
+            Plane(bodyTarget.Snapshot.Max),
+            Plane(after?.Min),
+            Plane(after?.Max),
+            BoxChangeFloorMm);
+        reason = boxReason;
         return direction;
     }
 

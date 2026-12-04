@@ -7806,6 +7806,32 @@ def interference_checks(client, rep, app_id, workdir):
             f"dx=20 intersecting={pair_ab20 and pair_ab20.get('intersecting')} "
             f"dx=5 intersecting={pair_ab5 and pair_ab5.get('intersecting')} error={code5}")
 
+    # МЕТАДАННЫЕ ПРОВЕРКИ ОПИСЫВАЮТ ФАКТИЧЕСКИЙ РЕЗУЛЬТАТ (дефект заказчика KMCP-03). До правки оба
+    # ответа несли verification.level=argument_validated и одну проверку host_validation, хотя ядро
+    # ответило на КАЖДУЮ пару. Строка требует уровень geometry_checked, поимённую проверку на каждую
+    # пару и отсутствие непроверенных пар — на обоих положениях (dx = 5 и dx = 20).
+    def interference_evidence(envelope, expected_pairs):
+        """Уровень, поимённые проверки пар и названные непроверенные пары одного ответа."""
+        verification = (envelope or {}).get("verification") or {}
+        rows = {check.get("name"): check for check in (verification.get("checks") or [])}
+        pair_names = [name for name in rows if str(name).startswith("pair_")]
+        unknown = [aspect for aspect in (verification.get("unverified_aspects") or [])
+                   if str(aspect).startswith("pair_outcome_unknown")]
+        answered = all((rows[name] or {}).get("passed") is True for name in pair_names)
+        return (verification.get("level"), len(pair_names) == expected_pairs, answered, unknown)
+
+    ev5 = interference_evidence(env5, 3)
+    ev20 = interference_evidence(env20b, 3)
+    rep.add("INT.06.verification_level",
+            "уровень и проверки описывают фактический результат: пары, на которые ответило ядро, названы "
+            "поимённо и пройдены, непроверенных пар нет, уровень geometry_checked — и при перекрытии "
+            "(dx = 5), и при зазоре (dx = 20)",
+            "PASS" if (ev5[0] == "geometry_checked" and ev5[1] and ev5[2] and not ev5[3]
+                       and ev20[0] == "geometry_checked" and ev20[1] and ev20[2] and not ev20[3]) else "FAIL",
+            f"dx=5 level={ev5[0]} пар проверено={ev5[1]} все пройдены={ev5[2]} непроверенные={ev5[3]}; "
+            f"dx=20 level={ev20[0]} пар проверено={ev20[1]} все пройдены={ev20[2]} "
+            f"непроверенные={ev20[3]}")
+
     # ========= INT.03.read / INT.03.geometry_validation: перекрытие при dx = 5 =========
     place(asm, ref_b, (5, 0, 0))
     env, code = check(asm, [ref_a, ref_b, ref_c], include_faces=True)
@@ -11930,6 +11956,39 @@ def drawing_checks(client, rep, app_id, workdir):
             f"within_sheet={_within.get('observed')!r} passed={_within.get('passed')} "
             f"auto_placement={(_checks.get('demand_auto_placement') or {}).get('passed')} "
             f"unverified={_unver}")
+
+    # ДЛИННЫЙ ТЕКСТ ЗАКАЗЧИКА (дефект KMCP-02). До правки длинный текст ядра раскладывал на ДВЕ колонки,
+    # `BlocksGabarits` отдавал на них 8 чисел (четыре на блок, столько же называет BlocksStartLineNumbers),
+    # а проверка ждала РОВНО четыре и объявляла VERIFICATION_FAILED при записанном тексте. Строка требует:
+    # текст записан и перечитан, is_created=true, габарит измерен и назван (тип и число блоков), а
+    # размещение проверено — без отказа и без «размещение не подтверждено».
+    CUSTOMER_TEXT = ("ЭСКИЗ R01. Стальной упор 51×12×25. Два сквозных отверстия Ø4,5, межосевое 10 мм. "
+                     "Два зеркальных по положению упора, крепление к плите VESA.\n"
+                     "Окончательное сечение и крепёж назначить по испытанию короткого падения макета "
+                     "груза. Проверить пролёт, контакт с кареткой и запас зацепления.")
+    env_long, code_long = call("kompas_set_technical_demand", {
+        "document_id": drw, "expected_revision": current_rev(drw), "text": CUSTOMER_TEXT})
+    _long_res = result(env_long) or {}
+    _long_ver = _long_res.get("verification") or {}
+    _long_checks = {c.get("name"): c for c in (_long_ver.get("checks") or [])}
+    _long_within = _long_checks.get("demand_within_sheet") or {}
+    _long_observed = str(_long_within.get("observed") or "")
+    _long_read = _long_res.get("read_back")
+    rep.add("DRW-06.technical_demand.long_text_measured",
+            "длинный текст заказчика записан и перечитан, is_created=true, а габарит ИЗМЕРЕН и назван: "
+            "проверка demand_within_sheet проходит, observed называет BlocksGabarits, тип и число "
+            "блоков (ядро раскладывает длинный текст на несколько блоков и отдаёт по четыре числа на "
+            "блок), отказа VERIFICATION_FAILED нет",
+            "PASS" if (not code_long and isinstance(_long_read, str)
+                       and norm_demand(_long_read) == norm_demand(CUSTOMER_TEXT)
+                       and _long_res.get("is_created") is True
+                       and _long_within.get("passed") is True
+                       and "BlocksGabarits:" in _long_observed
+                       and not any("demand_outside_sheet" in u
+                                   for u in (_long_ver.get("unverified_aspects") or []))) else "FAIL",
+            f"read_back={(str(_long_read) if _long_read else '')[:70]!r} is_created={_long_res.get('is_created')} "
+            f"within={_long_within.get('passed')} observed={_long_observed[:180]!r} "
+            f"level={_long_ver.get('level')} error={code_long}")
     # ПЕРЕНОС СТРОКИ — ФОРМАТИРОВАНИЕ, А НЕ ПОТЕРЯ (дефект клиента 4): ядро переносит длинную строку, и
     # байтовое сравнение объявляло текст потерянным (text_read_back=false при сохранённом смысле).
     # Строка требует: перечитанный текст ДОСЛОВНО НЕ равен записанному (перенос произошёл), при этом
@@ -11958,15 +12017,19 @@ def drawing_checks(client, rep, app_id, workdir):
             f"уровень={_wrap_ver.get('level')} error={code_wrap}")
 
     # БЛОК, КОТОРЫЙ НЕ ВЛЕЗАЕТ, — ОТКАЗ С ЧАСТИЧНЫМ ЭФФЕКТОМ, А НЕ succeeded (дефект клиента 3):
-    # восемнадцать строк в свободное место A4 не помещаются, и блок ложится поверх штампа и за рамку.
-    # Строка требует VERIFICATION_FAILED, partial_effects=true, названную проверку в details и
-    # ДОКАЗАННЫЙ частичный эффект: текст реально лежит в документе.
+    # шестьдесят строк не помещаются в свободное место A4, и блок ложится поверх штампа и за рамку
+    # (ИЗМЕРЕНО: габарит трёх блоков x[0..205] y[−258.5..278] против свободного места x[20..205]
+    # y[60..278]). Строка требует VERIFICATION_FAILED, partial_effects=true, названную проверку в
+    # details и ДОКАЗАННЫЙ частичный эффект: текст реально лежит в документе.
+    # Восемнадцать строк этой постановкой НЕ переполняют лист (измерено: блок равен свободному месту),
+    # поэтому прежний текст заменён на измеренно переполняющий — иначе строка требовала бы отказа,
+    # которого ядро не даёт.
     OVERFLOW_TEXT = "\n".join(
         f"{i}. " + ("Неуказанные предельные отклонения размеров по ГОСТ 30893.1; острые кромки "
                     "притупить." if i == 1 else
                     ("Покрытие: Хим.Окс.прм.; материал сталь 20 ГОСТ 1050-2013." if i == 2 else
                      f"Техническое требование номер {i} к детали сердечника дросселя."))
-        for i in range(1, 19))
+        for i in range(1, 61))
     env_of, code_of = call("kompas_set_technical_demand", {
         "document_id": drw, "expected_revision": current_rev(drw), "text": OVERFLOW_TEXT})
     _of_err = ((env_of or {}).get("error") or {}) if isinstance((env_of or {}).get("error"), dict) else {}
@@ -32584,14 +32647,17 @@ def cb9_checks(client, rep, app_id, workdir):
             note = det.get("owner_process_note")
             named = bool(owner) or bool(note)
             rep.add("CB9.7", "занятый файл: FILE_LOCKED до обращения к КОМПАС, быстрее бюджета "
-                             "синхронизации, владелец назван или названа причина (OBS-025)",
+                             "синхронизации, владелец назван или названа причина (OBS-025); "
+                             "владелец — чужой процесс, поэтому ответ НЕ выдаёт его за подключённый "
+                             "экземпляр КОМПАС (owner_is_attached_application=false)",
                     "PASS" if (error_code(env2) == "FILE_LOCKED"
                                and det.get("code") == "document_file_locked"
+                               and det.get("owner_is_attached_application") is False
                                and elapsed_ms < budget_ms and named) else "FAIL",
-                    "code=%s details.code=%s elapsed=%dмс (бюджет синхронизации %dмс) "
+                    "code=%s details.code=%s attached=%r elapsed=%dмс (бюджет синхронизации %dмс) "
                     "owner=%r note=%r os=%r"
-                    % (error_code(env2), det.get("code"), elapsed_ms, budget_ms,
-                       owner, note, str(det.get("os_error"))[:60]))
+                    % (error_code(env2), det.get("code"), det.get("owner_is_attached_application"),
+                       elapsed_ms, budget_ms, owner, note, str(det.get("os_error"))[:60]))
         finally:
             holder.close()
         try:
@@ -35963,6 +36029,47 @@ def material_toward_checks(client, rep, app_id, workdir):
         close(doc)
 
 
+    # ========= MT.12.offset_below_body: сторона ОТНОСИТЕЛЬНО ПЛОСКОСТИ ЭСКИЗА =========
+    # ДЕФЕКТ ЗАКАЗЧИКА (SSZ2, п. 5). Эскиз шейки лежит на z = −6, выдавливание идёт в +z и заполняет
+    # зазор −6..0: габарит тела растёт ВНИЗ (min 0 → −6), и прежнее правило «сторона = знак сдвига
+    # габарита» называло сторону −z, хотя материал добавлен в +z. Правило читает СТОРОНУ СДВИНУТОЙ
+    # ГРАНИ ОТНОСИТЕЛЬНО ПЛОСКОСТИ. Числа аналитические: шейка Ø10 длиной 6 попадает в зазор
+    # π·25·6 = 471.238898 мм³, плита 80000.
+    NECK_ADDED = math.pi * 25.0 * 6.0
+    doc, rev, body, err = build_plate("MT12-neck")
+    if err:
+        rep.add("MT.12.offset_below_body", "сторона относительно плоскости эскиза", "FAIL", err)
+        close(doc)
+    else:
+        sk, rev, serr = sketch_on(doc, rev, {"base": "xy", "offset_mm": -6},
+                                  [{"kind": "circle", "center_mm": [0, 0], "radius_mm": 5}],
+                                  "MT12-s")
+        if serr:
+            rep.add("MT.12.offset_below_body", "сторона относительно плоскости эскиза", "FAIL", serr)
+            close(doc)
+        else:
+            rev, env, code = extrude(rev, sk, operation="boss", depth_mm=12,
+                                      material_toward="+z", end_condition="blind",
+                                      target_body_ref=body)
+            res = result(env)
+            added = res.get("material_added_toward")
+            source = res.get("material_toward_source")
+            warnings = warnings_of_envelope(env) or []
+            named = [w for w in warnings if "material_toward_mismatch" in w or "divergence" in w]
+            v = volume(first_body(doc))
+            rep.add("MT.12.offset_below_body",
+                    "материал добавлен в +z от плоскости эскиза на z = −6: сторона названа по сдвинутой "
+                    "грани ОТНОСИТЕЛЬНО плоскости (+z), расхождения material_toward_mismatch нет, "
+                    "объём вырос на π·25·6 = 471.238898",
+                    "PASS" if (code is None and added is not None
+                               and same_side(axis_of(added), axis_of("+z"))
+                               and source == "measured_box_shift" and not named
+                               and near(v, plate + NECK_ADDED)) else "FAIL",
+                    f"error={code} added={added} источник={source} расхождения={named} "
+                    f"V={v} ожидание={plate + NECK_ADDED} warnings={[w[:90] for w in warnings]}")
+        close(doc)
+
+
 def extrusion_direction_and_target_checks(client, rep, app_id, workdir):
     """EX30...EX44: направление выдавливания, явная цель и второе тело (строки SM-02).
 
@@ -36143,6 +36250,32 @@ def extrusion_direction_and_target_checks(client, rep, app_id, workdir):
                 + str(None if not bb else bb["max_mm"][2]) + "] ожидание=" + str(gap_z)
                 + " (" + note + ")")
         close(doc)
+
+    # ========= EX30h: ПОДПИСЬ ОПОРЫ ЭСКИЗА — ОДИН ЗНАК (дефект заказчика KMCP-04) =========
+    # До правки отрицательное смещение печаталось как «XZ +-123.2 mm»: литерал `+` перед числом, у
+    # которого уже есть знак. Строка требует ровно один знак и отсутствие значения при нулевом смещении.
+    hint_doc, hint_rev = new_doc("SM02-plane-hint")
+    hint_rows = []
+    if hint_doc:
+        for base, offset, expected in (("xz", -123.2, "XZ -123.2 mm"),
+                                       ("xy", 5.0, "XY +5 mm"),
+                                       ("xz", 0.0, "XZ")):
+            hint_env, hint_code = call("kompas_create_sketch", {
+                "document_id": hint_doc, "expected_revision": ctx(hint_doc),
+                "plane": {"base": base, "offset_mm": offset},
+                "name": "hint-%s-%s" % (base, str(offset).replace("-", "m").replace(".", "p"))})
+            hint_rows.append((hint_code,
+                              ((hint_env or {}).get("result") or {}).get("semantic_hint"),
+                              expected))
+        close(hint_doc)
+    hint_ok = (bool(hint_rows) and all(code is None and got == expected
+                                      for code, got, expected in hint_rows))
+    rep.add("EX30h.plane_hint_sign",
+            "подпись опоры эскиза несёт ОДИН знак: offset −123.2 → «XZ -123.2 mm», +5 → «XY +5 mm», "
+            "ноль не печатается («XZ»)",
+            "PASS" if hint_ok else "FAIL",
+            "получено=" + str([(c, g) for c, g, _e in hint_rows])
+            + " ожидание=" + str([e for _c, _g, e in hint_rows]))
 
     # ========= EX31r: починка держится повторяемостью, а не одним удачным прогоном =========
     # Отрицательное направление — то самое, что было сломано. Три прогона подряд с точным габаритом:
@@ -44598,6 +44731,25 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
             close(doc)
             return
 
+        # ── ПУСТАЯ ДЕТАЛЬ: новое тело — ПОДТВЕРЖДЁННЫЙ исход (дефект заказчика SSZ2, п. 4б) ───────
+        # Заготовка loft строится в НОВОЙ детали, где тел ещё нет. До правки объём «до» читался как
+        # «не прочитано» (у пустой детали нет тела), и проверка body_set_outcome падала при 0 → 1.
+        # Строка требует: объём «до» = 0 (факт, а не отсутствие чтения), класс «появилось новое тело»,
+        # проверка пройдена.
+        if family == "loft":
+            loft_checks = {c.get("name"): c for c in
+                           ((((env or {}).get("result") or {}).get("verification") or {})
+                            .get("checks") or [])}
+            outcome = loft_checks.get("body_set_outcome") or {}
+            observed = str(outcome.get("observed") or "")
+            rep.add(f"{tag}.empty_part_body_set",
+                    f"{mode_id}: тело в ПУСТОЙ детали — подтверждённый исход: объём «до» равен 0, "
+                    f"объём «после» прочитан, класс «появилось новое тело», body_set_outcome пройдена",
+                    "PASS" if (outcome.get("passed") is True
+                               and "тел 0 → 1" in observed
+                               and "объём 0 →" in observed) else "FAIL",
+                    f"passed={outcome.get('passed')} observed={observed[:160]!r}")
+
         vol_restored = vol_created
         try:
             # ── discover ─────────────────────────────────────────────────────────────────────────
@@ -45202,6 +45354,19 @@ def b5_acceptance_checks(client, rep, app_id, workdir):
                 f"набор «снятая признаком верхняя + нижняя из топологии» обязан дать "
                 f"{SHELL_FACES_TWO} (измерено пробой B5.14): получено {v_after} против "
                 f"{SHELL_INWARD2} при одном снятом ребре")
+
+    # ── СХЕМА `kompas_loft.building`: НЕ ОБЕЩАЕТ ТОГО, ЧТО ИСПОЛНИТЕЛЬ ОТВЕРГАЕТ ────────────────────
+    # Дефект заказчика (SSZ2, п. 4а): схема принимала building=by_object, а исполнитель отвергал его до
+    # COM. Справка v24 называет свойство ILoft.BuildingObject одной строкой и не описывает ни тип
+    # направляющего объекта, ни постановку, поэтому значение убрано из схемы, а не «приведено к auto».
+    loft_entry = entry_of(client, "kompas_loft")
+    loft_building = ((loft_entry or {}).get("inputSchema") or {}).get("properties", {}).get("building") or {}
+    loft_enum = list(loft_building.get("enum") or [])
+    rep.add("B5.02.loft_building_schema",
+            "схема kompas_loft объявляет у building только auto: by_object убран (документированной "
+            "постановки направляющего объекта нет), а не обещан и отвергнут исполнителем",
+            "PASS" if loft_enum == ["auto"] else "FAIL",
+            f"building.enum={loft_enum}")
 
     # ── SM-04.base.single_profile_flat_path: ПРЯМАЯ траектория ────────────────────────────────────
     sweep_shift, sweep_length = "orthogonal", 100.0
@@ -60696,6 +60861,21 @@ def bom_checks(client, rep, app_id, workdir):
             "PASS" if (deep_paths == want_deep and deep.get("instances") == 10) else "FAIL",
             f"по_путям={sorted((os.path.basename(k), v) for k, v in deep_paths.items())} "
             f"экземпляров={deep.get('instances')} код={deep_code}")
+
+    # ===== BOM-01: деталь - ЛИСТ дерева, заметки о ней ложные (дефект заказчика KMCP-01) =====
+    # Постановка прибора содержит три экземпляра ДЕТАЛЕЙ (a/part.m3d 3, из них два вложенных через
+    # sub.m3d) и ни одной вложенной сборки, кроме sub.m3d. До правки recurse=true добавлял по заметке
+    # `bom_collection_not_returned` на КАЖДУЮ деталь: обход заходил в неё, как в сборку.
+    deep_notes = deep.get("notes") or []
+    leaf_notes = [n for n in deep_notes if "bom_collection_not_returned" in str(n)]
+    same_rows = ({os.path.basename(k) for k in deep_paths}
+                 == {os.path.basename(k) for k in by_path(full)})
+    rep.add("BOM-01.detail_is_leaf",
+            "деталь - лист дерева: recurse=true не заходит в неё, поэтому заметок нет, а набор строк "
+            "тот же, что без рекурсии; вложенная подсборка по-прежнему раскрывается (a/part.m3d 3+2×2)",
+            "PASS" if (not leaf_notes and same_rows and deep.get("instances") == 10) else "FAIL",
+            f"заметки={deep_notes} ложных={leaf_notes} строки_как_без_рекурсии={same_rows} "
+            f"экземпляров={deep.get('instances')}")
 
     # ===== BOM-01: сумма против kompas_list_components =====
     # ИЗМЕРЕНО: исключённый из расчёта экземпляр НЕ появляется в API7-перечислении

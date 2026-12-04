@@ -249,8 +249,14 @@ public partial class Api5Session
         {
             if (document.PartCollection(true) is not ksPartCollection collection)
             {
-                notes.Add("bom_collection_not_returned — PartCollection(true) не вернул ksPartCollection: "
-                    + "компоненты не перечислены");
+                // A detail is a leaf: its missing collection is the documented state (IsDetail = TRUE),
+                // not a level that failed to list components.
+                if (BomWalkLeaf.ExpectsComponents(CallIsDetail(document)))
+                {
+                    notes.Add("bom_collection_not_returned — PartCollection(true) не вернул "
+                        + "ksPartCollection: компоненты не перечислены");
+                }
+
                 return instances;
             }
 

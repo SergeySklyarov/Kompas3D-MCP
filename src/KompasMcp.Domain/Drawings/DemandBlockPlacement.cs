@@ -17,6 +17,57 @@ public static class DemandBlockPlacement
     /// that sits exactly on the frame because of floating-point noise.</summary>
     public const double ToleranceMm = 0.05d;
 
+    /// <summary>The ONE box of every block: four numbers per block, low/high corner pairs merged.</summary>
+    /// <remarks>MEASURED: a technical-requirements text long enough to fill the free area is laid out as
+    /// SEVERAL blocks (the read-only <c>BlocksStartLineNumbers</c> counts them) and
+    /// <c>ITechnicalDemand.BlocksGabarits</c> then returns FOUR numbers per block: a six-line text and an
+    /// eighteen-line text both answered eight doubles for two blocks. INVARIANT: the union is not a
+    /// replacement for the block list in `observed` — a box outside the union is named, never assumed.
+    /// A count that is not a whole number of four-number boxes is <c>null</c>, not a guess.
+    /// TEST: DemandBlockPlacementTests. History: docs/decisions/drawings.md#technical-demand-placement</remarks>
+    public static double[]? Union(IReadOnlyList<double>? gabarits)
+    {
+        if (gabarits is not { Count: > 0 } || gabarits.Count % 4 != 0)
+        {
+            return null;
+        }
+
+        var left = double.MaxValue;
+        var right = double.MinValue;
+        var bottom = double.MaxValue;
+        var top = double.MinValue;
+        for (var index = 0; index + 3 < gabarits.Count; index += 4)
+        {
+            var (blockLeft, blockRight) = Span(gabarits[index], gabarits[index + 2]);
+            var (blockBottom, blockTop) = Span(gabarits[index + 1], gabarits[index + 3]);
+            left = Math.Min(left, blockLeft);
+            right = Math.Max(right, blockRight);
+            bottom = Math.Min(bottom, blockBottom);
+            top = Math.Max(top, blockTop);
+        }
+
+        return [left, bottom, right, top];
+    }
+
+    /// <summary>How many four-number boxes the array carries; <c>null</c> for a partial box.</summary>
+    public static int? BlockCount(IReadOnlyList<double>? gabarits) =>
+        gabarits is { Count: > 0 } && gabarits.Count % 4 == 0 ? gabarits.Count / 4 : null;
+
+    /// <summary>Every block's own box on one line, so a union never hides which block left the sheet.</summary>
+    public static string DescribeBlocks(IReadOnlyList<double> gabarits)
+    {
+        var parts = new List<string>();
+        for (var index = 0; index + 3 < gabarits.Count; index += 4)
+        {
+            var (left, right) = Span(gabarits[index], gabarits[index + 2]);
+            var (bottom, top) = Span(gabarits[index + 1], gabarits[index + 3]);
+            parts.Add(string.Format(CultureInfo.InvariantCulture,
+                "{0}: x[{1:F1}..{2:F1}] y[{3:F1}..{4:F1}]", parts.Count + 1, left, right, bottom, top));
+        }
+
+        return string.Join("; ", parts);
+    }
+
     /// <summary>Whether the block lies inside the sheet's free area. <c>null</c> means one of the two
     /// readings did not carry four numbers — a NAMED gap, never "outside the sheet".</summary>
     public static bool? WithinSheet(IReadOnlyList<double>? gabarits, IReadOnlyList<double>? frames)

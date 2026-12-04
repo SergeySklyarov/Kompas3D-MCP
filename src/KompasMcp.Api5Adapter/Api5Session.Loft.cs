@@ -105,8 +105,10 @@ public partial class Api5Session
                 RetryPolicy.ReacquireContext);
         }
 
-        var volumeBefore = ReadVolume(document);
         var bodiesBefore = CountBodies(document);
+        // A part with no bodies holds zero material: 0 is a MEASURED total, and "unread" would withdraw
+        // the only number that classifies a new body in an empty part.
+        var volumeBefore = bodiesBefore == 0 ? 0d : ReadVolume(document);
 
         ILoft? loft = null;
         string? creationFailure = null;

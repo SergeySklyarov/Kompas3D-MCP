@@ -90,4 +90,42 @@ public class DemandBlockPlacementTests
 
         Assert.Equal(new[] { 20d, 60d, 195d, 85d }, fitted);
     }
+
+    /// <summary>MEASURED: two blocks are FOUR numbers each; the union is one box over both.</summary>
+    [Fact]
+    public void Union_MergesTheFourNumberBoxesOfEveryBlock()
+    {
+        var union = DemandBlockPlacement.Union(new[]
+        {
+            20d, 60d, 100d, 200d,
+            105d, 60d, 195d, 278d,
+        });
+
+        Assert.Equal(new[] { 20d, 60d, 195d, 278d }, union);
+    }
+
+    [Fact]
+    public void Union_KeepsASingleBlockAsItIs()
+    {
+        var union = DemandBlockPlacement.Union(new[] { 20d, 60d, 195d, 278d });
+
+        Assert.Equal(new[] { 20d, 60d, 195d, 278d }, union);
+    }
+
+    [Theory]
+    [InlineData(new double[0], null)]
+    [InlineData(new[] { 1d, 2d, 3d, 4d }, 1)]
+    [InlineData(new[] { 1d, 2d, 3d, 4d, 5d, 6d, 7d, 8d }, 2)]
+    [InlineData(new[] { 1d, 2d, 3d, 4d, 5d, 6d }, null)]
+    public void BlockCount_CountsWholeBoxesOrNothing(double[] gabarits, int? expected)
+    {
+        Assert.Equal(expected, DemandBlockPlacement.BlockCount(gabarits));
+    }
+
+    [Fact]
+    public void UnionOfABadShapeIsNull()
+    {
+        Assert.Null(DemandBlockPlacement.Union(new[] { 1d, 2d, 3d, 4d, 5d, 6d }));
+        Assert.Null(DemandBlockPlacement.Union(Array.Empty<double>()));
+    }
 }

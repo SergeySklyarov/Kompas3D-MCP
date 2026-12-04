@@ -1086,7 +1086,7 @@ public sealed partial class Api5Session : IDisposable
         // History: docs/decisions/drawings.md#open-drawing
         if (IsDrawingPath(command.Path))
         {
-            GuardFileNotLocked(command.Path);
+            GuardFileNotLocked(command.Path, application);
             return OpenDrawingDocument(application, command);
         }
 
@@ -1098,7 +1098,7 @@ public sealed partial class Api5Session : IDisposable
             return OpenSpecificationDocument(application, command.Path, command.Access);
         }
 
-        GuardFileNotLocked(command.Path);
+        GuardFileNotLocked(command.Path, application);
         var document = (ksDocument3D)application.Application.Document3D();
         if (!document.Open(command.Path, !application.DocumentsVisible))
         {
@@ -1160,7 +1160,7 @@ public sealed partial class Api5Session : IDisposable
     /// INVARIANT: a MISSING file is not this refusal — that stays the open's own DOCUMENT_NOT_FOUND, so the
     /// two states keep two different remedies.
     /// History: docs/decisions/files.md#file-locked-guard</remarks>
-    private static void GuardFileNotLocked(string path)
+    private static void GuardFileNotLocked(string path, ApplicationEntry? application = null)
     {
         if (!File.Exists(path))
         {
@@ -1178,11 +1178,19 @@ public sealed partial class Api5Session : IDisposable
             // told from a hang. A holder the budget cannot reach is named UNREAD with the reason.
             // History: docs/decisions/files.md#file-locked-guard
             var owner = FileLockOwnerLookup.Within(path, FileLockOwner.TryFind, FileLockOwnerLookup.DefaultBudget);
+            // INVARIANT: when the holder IS the attached instance, the refusal says the document sits in
+            // that window and what the client can do, instead of sending it to "another application".
+            var attachedOwner = FileLockOwnerMatch.IsAttachedApplication(owner.Owner, application?.ProcessId);
+            var guidance = attachedOwner
+                ? " Владелец — ЭТОТ экземпляр КОМПАС (pid " + application!.ProcessId + ", к которому сервер "
+                    + "подключён): файл открыт в его окне. Закройте документ в окне КОМПАС и повторите "
+                    + "open_document: документ, открытый вне сеанса, этим вызовом под управление не берётся."
+                : " Закройте файл в другом приложении и повторите.";
             throw new KompasContractException(
                 ErrorCodes.FileLocked,
                 $"Файл '{path}' занят другим процессом и не открывается на запись ({ex.GetType().Name}: " +
                 $"{ex.Message}). КОМПАС на такой файл отвечает модальным диалогом и не возвращает управление, " +
-                "поэтому открытие не начато. Закройте файл в другом приложении и повторите.",
+                "поэтому открытие не начато." + guidance,
                 RetryPolicy.SameOperationId,
                 details: new Dictionary<string, object?>
                 {
@@ -1191,6 +1199,7 @@ public sealed partial class Api5Session : IDisposable
                     ["os_error"] = ex.Message,
                     ["owner_process"] = owner.Owner,
                     ["owner_process_note"] = owner.UnavailableReason,
+                    ["owner_is_attached_application"] = attachedOwner,
                     ["owner_lookup_budget_ms"] = (int)FileLockOwnerLookup.DefaultBudget.TotalMilliseconds,
                     ["code"] = "document_file_locked",
                 });

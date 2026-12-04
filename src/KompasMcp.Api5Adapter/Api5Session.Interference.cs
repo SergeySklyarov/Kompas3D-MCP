@@ -64,6 +64,9 @@ public sealed partial class Api5Session
             pairs.Add(CheckInterferencePair(components[a], components[b], command, notes));
         }
 
+        // The answer's own evidence: one check per pair, and every pair the kernel did not answer is
+        // named. The Host cannot compose this from the outside - it never sees which pair answered.
+        var verification = InterferenceVerification.Build(pairs);
         return new CheckInterferenceResult(
             pairs.Count,
             pairs,
@@ -73,7 +76,11 @@ public sealed partial class Api5Session
                 : "касания пересечениями НЕ считались",
             InterferenceRoute,
             document.Revision,
-            notes);
+            notes)
+        {
+            Verification = new VerificationDto(verification.Level, verification.Checks,
+                verification.Unverified),
+        };
     }
 
     /// <summary>One component under check: its ordinal (the address) and its API5 view.</summary>

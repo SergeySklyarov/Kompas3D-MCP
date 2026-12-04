@@ -119,6 +119,78 @@ public static class MaterialDirectionRule
     public static bool SameSide(double[] a, double[] b) =>
         a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 1d - 1e-6;
 
+    /// <summary>Which side of the SKETCH PLANE a measured box shift puts the material on.</summary>
+    /// <remarks>INVARIANT: the side is where the MOVED BOUND lies relative to the plane, not which way
+    /// the bound grew: material added from a plane below an existing body moves that body's low bound
+    /// DOWN while lying entirely on the plane's + side. A moved bound that lands exactly on the plane
+    /// filled the gap between the plane and the old box, so the old bound's side speaks.
+    /// TEST: MaterialDirectionRuleTests. History: docs/decisions/adapter-core.md#material-direction-toward</remarks>
+    public static (double[]? Direction, string? Reason) BoxToward(
+        int axis, double? planeOrigin, double? beforeMin, double? beforeMax, double? afterMin,
+        double? afterMax, double floorMm)
+    {
+        if (planeOrigin is not double plane)
+        {
+            return (null, "начало плоскости эскиза не прочитано: сдвиг габарита сторону относительно "
+                + "плоскости не называет");
+        }
+
+        if (beforeMin is not double lowBefore || beforeMax is not double highBefore
+            || afterMin is not double lowAfter || afterMax is not double highAfter)
+        {
+            return (null, "габарит целевого тела до или после операции не прочитан");
+        }
+
+        var lowMoved = Math.Abs(lowAfter - lowBefore) > floorMm;
+        var highMoved = Math.Abs(highAfter - highBefore) > floorMm;
+        if (!lowMoved && !highMoved)
+        {
+            return (null, "габарит целевого тела не сдвинулся (материал снят внутри тела либо не тронут)");
+        }
+
+        var sides = new List<int>(2);
+        if (lowMoved)
+        {
+            var side = BoundSide(lowAfter, lowBefore, plane, floorMm);
+            if (side != 0)
+            {
+                sides.Add(side);
+            }
+        }
+
+        if (highMoved)
+        {
+            var side = BoundSide(highAfter, highBefore, plane, floorMm);
+            if (side != 0)
+            {
+                sides.Add(side);
+            }
+        }
+
+        if (sides.Count == 0)
+        {
+            return (null, "сдвиг габарита пришёлся ровно на плоскость эскиза: сторона не названа");
+        }
+
+        var distinct = sides.Distinct().ToList();
+        var direction = new double[3];
+        // Both bounds moved to OPPOSITE sides: material went both ways, which the axis sign cannot say.
+        direction[axis] = distinct.Count == 1 ? distinct[0] : 1d;
+        return (direction, null);
+    }
+
+    private static int BoundSide(double newBound, double oldBound, double plane, double floorMm)
+    {
+        var fromPlane = newBound - plane;
+        if (Math.Abs(fromPlane) > floorMm)
+        {
+            return fromPlane > 0d ? 1 : -1;
+        }
+
+        var oldFromPlane = oldBound - plane;
+        return Math.Abs(oldFromPlane) > floorMm ? (oldFromPlane > 0d ? 1 : -1) : 0;
+    }
+
     private static string Vector(double[] v) => string.Join(", ",
         v.Select(c => c.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)));
 }

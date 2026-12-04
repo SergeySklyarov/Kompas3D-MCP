@@ -370,11 +370,16 @@ MINOR, в заметки следующего выпуска); 5) `material_towa
 документированные кирпичи названы в отчёте.
 
 Проверки: Release-сборка и 2260 модульных тестов - 0 FAIL; `ci-check.py` - 0; стражи (`lint-dashes`,
-`long-comment-blocks`, `check-evidence-links`) - 0; полный прогон `--all` на v24 - **PASS 2400 /
-NAMED 9 / UNKNOWN 3, FAIL 0** (`scratch/mcp-smoke/runs/20261204-211713-all-52de42e`); прогон на v25 -
-в следующей записи. Изменения контракта объявлены: `kompas_loft.building` принимает только `auto`,
-у `kompas_check_interference` появилось необязательное поле `verification`. Новых строк техдолга нет
-(бюджет цикла 0.18 не растёт). Отчёт - `SSZ2_CUSTOMER_DEFECTS_REPORT_20261204.md`.
+`long-comment-blocks`, `check-evidence-links`) - 0; полные прогоны `--all` на Release: v24 - **PASS 2400 /
+NAMED 9 / UNKNOWN 3, FAIL 0** (`scratch/mcp-smoke/runs/20261204-211713-all-52de42e`), v25 - **PASS 2400 /
+NAMED 9 / UNKNOWN 3, FAIL 1** (`scratch/mcp-smoke/runs/20261204-221017-all-cfd4973`, завершён 05.12.2026
+00:15): единственный FAIL `SR.mania20.control` - нерегулярный отказ ядра на годном входе (`kompas_hole`
+blind_flat Ø14x60 после оболочки вернул `GEOMETRY_FAILED` «IHole3D.Update() вернул false», ответ честный,
+признак в дереве не остался; та же постановка построена семь раз в том же прогоне, повтор группы на v25 -
+48 PASS / 1 NAMED / 0 FAIL); это то же место, что закрытая строка долга 85, класс `AGENTS.md` (решение
+08.11.2026); стенд возвращён на v24. Изменения контракта объявлены: `kompas_loft.building` принимает
+только `auto`, у `kompas_check_interference` появилось необязательное поле `verification`. Новых строк
+техдолга нет (бюджет цикла 0.18 не растёт). Отчёт - `SSZ2_CUSTOMER_DEFECTS_REPORT_20261204.md`.
 
 ## Архив журнала
 

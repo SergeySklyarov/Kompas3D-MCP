@@ -372,3 +372,60 @@ def dsh_mcp_entry(path, server_name="kompas"):
             "command": config.get("command"), "args": [str(arg) for arg in args],
             "env": {str(key): str(value) for key, value in env.items()},
             "cwd": config.get("cwd")}, None
+
+
+# DOC: https://antigravity.google/docs/mcp - Google Antigravity keeps its global
+# MCP record in `~/.gemini/config/mcp_config.json`: a root `mcpServers` map whose local stdio
+# entries carry `command` and optional `args`, `env`, `cwd`; a workspace file named
+# `<workspace>/.agents/mcp_config.json` can add to it.
+ANTIGRAVITY_CONFIG = os.path.join(".gemini", "config", "mcp_config.json")
+
+
+def antigravity_config_path(home=None):
+    """Global MCP record of Google Antigravity - the file the installer writes."""
+    return os.path.join(home or os.path.expanduser("~"), ANTIGRAVITY_CONFIG)
+
+
+def antigravity_mcp_entry(path, server_name="kompas"):
+    """The `server_name` stdio server of an Antigravity `mcp_config.json` → `(entry, problem)`.
+
+    INVARIANT: only a documented local stdio entry is returned - `command` with optional `args`,
+    `env`, `cwd`. INVARIANT: a remote entry (`serverUrl`) and an entry with `disabled: true` are
+    refusals that name why the client would not launch it, never a found entry. An unreadable or
+    unsupported file is a refusal that names the cause, not an empty record.
+    """
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as exc:
+        return None, "%s: %s (%s)" % (type(exc).__name__, exc, path)
+    if not isinstance(data, dict):
+        return None, "%s: корень не объект JSON (%s)" % (path, type(data).__name__)
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict):
+        return None, "%s: нет объекта mcpServers" % path
+    if server_name not in servers:
+        return None, ("в %s нет записи сервера '%s'; есть: %s"
+                      % (path, server_name, ", ".join(servers) or "ничего"))
+    entry = servers[server_name]
+    if not isinstance(entry, dict):
+        return None, "запись '%s' в %s - не объект" % (server_name, path)
+    if entry.get("serverUrl") or entry.get("url"):
+        return None, ("запись '%s' в %s описывает удалённый сервер (serverUrl), а KompasMCP - "
+                      "локальный stdio-сервер" % (server_name, path))
+    if entry.get("disabled") is True:
+        return None, ("запись '%s' в %s отключена (disabled: true), клиент её не запустит"
+                      % (server_name, path))
+    command = entry.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return None, "запись '%s' в %s без command" % (server_name, path)
+    args = entry.get("args") or []
+    if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
+        return None, "запись '%s' в %s: args не список строк" % (server_name, path)
+    env = entry.get("env") or {}
+    if not isinstance(env, dict):
+        return None, "запись '%s' в %s: env не объект" % (server_name, path)
+    return {"id": None, "plugin": None, "server_name": server_name, "transport": "stdio",
+            "command": command, "args": list(args),
+            "env": {str(key): str(value) for key, value in env.items()},
+            "cwd": entry.get("cwd")}, None

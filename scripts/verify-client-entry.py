@@ -14,12 +14,17 @@
 `~/.dsh/profiles/web/cordis.patch.yml` как запись пакета `@deepseek-ai/dsh-mcp-client` с
 `config.serverName: kompas` (формат - README пакета). Разбор и отказы - в `localconfig.dsh_mcp_entry`.
 
+Клиент Google Antigravity (наряд `ANTIGRAVITY_CLIENT`): запись читается из глобального файла
+`~/.gemini/config/mcp_config.json`, объект `mcpServers` (DOC: https://antigravity.google/docs/mcp).
+Дальше проверка одна и та же: команда и аргументы записи запускаются буквально, поэтому формат
+клиента - только способ прочитать запись, а не отдельная проверка.
+
 Это НЕ заменяет §6.3 наряда: там инструменты вызывает клиент, а здесь — проверка того, что клиенту
 будет что вызывать. Разница названа в отчёте отдельной строкой.
 
 Usage:
-  PY -I scripts/verify-client-entry.py [--config <cordis.patch.yml>] [--name kompas]
-      [--passport docs/acceptance/<поставка>/delivery-passport.json]
+  PY -I scripts/verify-client-entry.py [--client dsh|antigravity] [--config <файл записи>]
+      [--name kompas] [--passport docs/acceptance/<поставка>/delivery-passport.json]
       [--out docs/acceptance/evidence/<поставка>/installed/client-entry-check.json]
   PY -I scripts/verify-client-entry.py --self-test
 
@@ -57,7 +62,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # `sys.path`, so the shared modules are reachable only by adding that directory here.
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 from localconfig import client_delivery, isolate_config as shared_isolate_config, \
-    dsh_mcp_entry, dsh_profile_path  # noqa: E402
+    dsh_mcp_entry, dsh_profile_path, antigravity_mcp_entry, antigravity_config_path  # noqa: E402
+
+# The client is chosen by the flag, and the label names it in the report; the reading function is the
+# only client-specific step, so an entry is verified the same way whichever client wrote it.
+CLIENTS = {
+    "dsh": ("dsh web", dsh_profile_path, dsh_mcp_entry),
+    "antigravity": ("Google Antigravity", antigravity_config_path, antigravity_mcp_entry),
+}
 
 for stream in (sys.stdout, sys.stderr):
     try:
@@ -391,6 +403,59 @@ def self_test():
         check("неподдерживаемый слой - отказ с причиной, а не пустая запись",
               entry is None and "ValueError" in (problem or ""), str(problem))
 
+    # The Antigravity record is a JSON file with a root `mcpServers` map; the reader returns the same
+    # entry shape as the dsh one, and every way the client would NOT launch the server is a refusal
+    # with a reason instead of a found entry. THE FILE IS BUILT HERE.
+    with tempfile.TemporaryDirectory(prefix="_client-entry-antigravity-") as scratch:
+        path = os.path.join(scratch, "mcp_config.json")
+
+        def write_ag(text):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+
+        write_ag(json.dumps({"mcpServers": {"kompas": {
+            "command": "C:\\install\\current\\KompasMcp.Host.exe",
+            "args": ["--config", "D:\\Kompas Data\\A B\\kompas.json"],
+            "env": {"KOMPAS_MCP_LOG": "C:\\logs\\host.jsonl"},
+            "cwd": "C:\\install"}}}, ensure_ascii=False))
+        entry, problem = antigravity_mcp_entry(path, "kompas")
+        check("запись Antigravity разобрана: команда, аргументы, окружение и cwd",
+              entry is not None and entry["command"].endswith("KompasMcp.Host.exe")
+              and entry["args"] == ["--config", "D:\\Kompas Data\\A B\\kompas.json"]
+              and "KOMPAS_MCP_LOG" in entry["env"] and entry["cwd"] == "C:\\install", str(problem))
+
+        entry, problem = antigravity_mcp_entry(path, "absent")
+        check("нет записи Antigravity - отказ называет файл и то, что в нём есть",
+              entry is None and "нет записи" in problem and "kompas" in problem, str(problem))
+
+        write_ag(json.dumps({"mcpServers": {"kompas": {"serverUrl": "https://example.com/mcp/"}}}))
+        entry, problem = antigravity_mcp_entry(path, "kompas")
+        check("удалённая запись Antigravity - отказ: KompasMCP локальный stdio",
+              entry is None and "serverUrl" in problem, str(problem))
+
+        write_ag(json.dumps({"mcpServers": {"kompas": {"command": "x", "disabled": True}}}))
+        entry, problem = antigravity_mcp_entry(path, "kompas")
+        check("отключённая запись Antigravity - отказ, а не найденная запись",
+              entry is None and "disabled" in problem, str(problem))
+
+        write_ag(json.dumps({"mcpServers": {"kompas": {"command": "x", "args": "not-a-list"}}}))
+        entry, problem = antigravity_mcp_entry(path, "kompas")
+        check("args не список строк - отказ с причиной", entry is None and "args" in problem,
+              str(problem))
+
+        write_ag("not json")
+        entry, problem = antigravity_mcp_entry(path, "kompas")
+        check("нечитаемый файл Antigravity - отказ, а не пустая запись",
+              entry is None and "JSONDecodeError" in problem, str(problem))
+
+    entry, problem = antigravity_mcp_entry(os.path.join(tempfile.gettempdir(), "_absent-mcp.json"),
+                                           "kompas")
+    check("нет файла записи Antigravity - отказ называет файл",
+          entry is None and "FileNotFoundError" in problem, str(problem))
+    check("файл Antigravity по умолчанию - глобальная запись ~/.gemini/config",
+          antigravity_config_path("C:\\Users\\u").replace("\\", "/").endswith(
+              ".gemini/config/mcp_config.json"), antigravity_config_path("C:\\Users\\u"))
+
     # The measurement is read from the PERMANENT evidence root, where `verify-delivery.py` writes it:
     # a path under `scratch/` names a file nothing creates, and `scratch/` is cleaned.
     measured = measurement_path_for(os.path.join(ROOT, "artifacts", "publish-v0.10.0-f679843"))
@@ -468,7 +533,12 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         return self_test()
-    config_path = os.path.abspath(argument("--config") or dsh_profile_path())
+    client_kind = argument("--client") or "dsh"
+    if client_kind not in CLIENTS:
+        print("неизвестный --client: %s (есть: %s)" % (client_kind, ", ".join(sorted(CLIENTS))))
+        return 2
+    client_label, default_config, read_entry = CLIENTS[client_kind]
+    config_path = os.path.abspath(argument("--config") or default_config())
     wanted = argument("--name") or "kompas"
     passport_arg = argument("--passport")
     out_arg = argument("--out")
@@ -488,14 +558,15 @@ def main():
         print(f"  [{'PASS' if ok else 'FAIL':4}] {cid:5} {description}" + (f"\n         {detail[:240]}" if detail else ""))
         return ok
 
-    report = {"client": "dsh web", "profile": config_path, "rows": rows, "calls": []}
+    report = {"client": client_label, "client_kind": client_kind, "profile": config_path,
+              "rows": rows, "calls": []}
 
-    entry, entry_problem = dsh_mcp_entry(config_path, wanted)
+    entry, entry_problem = read_entry(config_path, wanted)
     if entry is None:
         want = expected_command()
         report["expected_command"] = want
         detail = entry_problem + (f"; ожидается запись с command={want}" if want else "")
-        row("E01", f"запись сервера '{wanted}' есть в профиле клиента dsh", False, detail)
+        row("E01", f"запись сервера '{wanted}' есть в файле клиента {client_label}", False, detail)
         return finish(report, out)
 
     command = entry.get("command")
@@ -503,9 +574,10 @@ def main():
     report["entry"] = {"server_name": entry.get("server_name"), "plugin_id": entry.get("id"),
                        "plugin": entry.get("plugin"), "transport": entry.get("transport"),
                        "command": command, "args": extra_args,
-                       "env_keys": sorted((entry.get("env") or {}).keys())}
+                       "env_keys": sorted((entry.get("env") or {}).keys()),
+                       "cwd": entry.get("cwd")}
     row("E01", f"запись '{wanted}' найдена и разобрана", True,
-        f"profile={config_path} id={entry.get('id')} transport={entry.get('transport')} "
+        f"файл={config_path} transport={entry.get('transport')} "
         f"command={command} args={extra_args}")
 
     exists = bool(command) and os.path.isfile(command)

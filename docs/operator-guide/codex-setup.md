@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\Install-KompasMcp.ps1"
 Что делает установщик, по шагам (каждый шаг печатает `[OK]` или `[FAIL]`):
 
 1. **Зависимости.** Windows x64; `HKCR\KOMPAS.Application.5` и `LocalServer32` указывают на
-   существующий `KOMPAS.Exe` версии 24; `Interop.Kompas6API5.dll` в установке КОМПАС; .NET 10
+   существующий `KOMPAS.Exe` версии 24 или 25; `Interop.Kompas6API5.dll` в установке КОМПАС; .NET 10
    Runtime x64. Чего не хватает, называется конкретным шагом, и установка останавливается.
    Проверить только зависимости: `-CheckOnly`.
 2. **Выпуск.** Последний стабильный выпуск из `releases/latest` (черновики и предварительные

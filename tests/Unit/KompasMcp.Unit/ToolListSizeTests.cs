@@ -15,12 +15,11 @@ namespace KompasMcp.Unit;
 public sealed class ToolListSizeTests
 {
     /// <summary>Measured size plus 5 %: an honest addition passes, quiet accumulation does not.</summary>
-    /// <remarks>MEASURED: the listing of this commit occupies 81 334 characters, counted the way the
-    /// client reads it (see <see cref="Wire"/>). The ceiling is set from THIS instrument's measure: the
-    /// default encoder escapes every Cyrillic letter, so a differently encoded dump would guard a number
-    /// nobody pays for. The growth behind this measurement is the published answer schema of every tool
-    /// (`outputSchema`) — a deliberate contract addition, not accumulation: the envelope alone is ~2 KB
-    /// per tool. History: docs/decisions/host.md#tools-list-size-guard</remarks>
+    /// <remarks>MEASURED: the ceiling is set from THIS instrument's measure of the listing, counted the
+    /// way the client reads it (see <see cref="Wire"/>): the default encoder escapes every Cyrillic
+    /// letter, so a differently encoded dump would guard a number nobody pays for. The growth behind the
+    /// ceiling is the published answer schema of every tool (`outputSchema`) - a deliberate contract
+    /// addition, not accumulation. History: docs/decisions/host.md#tools-list-size-guard</remarks>
     private const int CeilingChars = 85_400;
 
     /// <summary>How many direct tools the catalog publishes beside the three catalog tools.</summary>

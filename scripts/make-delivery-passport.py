@@ -1,4 +1,4 @@
-﻿"""Сборка машинного отчёта о поставке из журналов прогонов.
+"""Сборка машинного отчёта о поставке из журналов прогонов.
 
 Числа берутся из отчётов, а не переписываются руками: отчёт, набранный вручную, расходится с
 прогоном ровно в тот момент, когда это важнее всего.
@@ -549,7 +549,8 @@ def client_entry(reports_dir):
     with open(path, encoding="utf-8-sig") as fh:
         entry = json.load(fh)
     return {
-        "config_path": entry.get("config_path"),
+        # The instrument writes the client config path as `profile`; `config_path` is the older name.
+        "config_path": entry.get("config_path") or entry.get("profile"),
         "entry": entry.get("entry"),
         "command_sha256": entry.get("command_sha256"),
         "recorded_host_sha256": entry.get("recorded_host_sha256"),

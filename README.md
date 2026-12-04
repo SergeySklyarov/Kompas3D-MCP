@@ -1,4 +1,9 @@
-# Kompas3D MCP
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/kompas3d-mcp-dark.svg">
+    <img src="docs/assets/logo/kompas3d-mcp.svg" alt="Kompas3D MCP" width="420">
+  </picture>
+</h1>
 
 **MCP-сервер для КОМПАС-3D v24 и v25: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
 отвечает тем, что измерил на модели, а не тем, что вызов «прошёл».**

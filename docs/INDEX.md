@@ -79,12 +79,19 @@
 | [`packaging/mcpb/manifest.json`](../packaging/mcpb/manifest.json) | шаблон манифеста `.mcpb`; версию подставляет [`scripts/package-release.py`](../scripts/package-release.py) |
 | [`packaging/registry/server.json`](../packaging/registry/server.json) | шаблон записи каталога MCP; адрес файла в релизе, версию и SHA-256 подставляет тот же прибор |
 
+## Облачная проверка
+
+| Где | Что |
+|---|---|
+| [`scripts/ci-check.py`](../scripts/ci-check.py) | одна команда проверки: restore, сборка Release x64, тесты, схемы, контракт, SBOM, стражи, самопроверки; `--no-kompas` - режим облака, и он печатает, что НЕ проверено |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | прогон этой команды на `windows-latest`: `push` в `main` и тегов `v*`, `pull_request`, `workflow_dispatch`; права `contents: read`, SBOM - артефактом |
+
 ## Код
 
 ```
 src/KompasMcp.Contracts/   публичные DTO, конверт, коды ошибок, кадры IPC, строители схем
 src/KompasMcp.Domain/      валидация по JSON Schema, трансформации, пути, журнал, очередь, единицы
-src/KompasMcp.Api5Adapter/ единственный проект основного кода, знающий про COM (рамка пробы API7 — ADR-003)
+src/KompasMcp.Api5Adapter/ единственный проект основного кода, знающий про COM (рамка пробы API7 - ADR-003)
 src/KompasMcp.Worker/      STA + message pump, очередь CAD-команд, именованный канал
 src/KompasMcp.Host/        MCP stdio, каталог инструментов, validation, journal, queue
 tools/KompasMcp.P0Probe/   исследование на живом КОМПАС: --suite p0 и --suite p2
@@ -100,6 +107,8 @@ dotnet test tests\Unit\KompasMcp.Unit -c Debug
 python scripts\lint-cjk.py                                  # текст без случайных иероглифов
 dotnet run --project tools\KompasMcp.P0Probe -- --mode launch   # P0 (поднимет свой невидимый КОМПАС)
 python scripts\mcp-smoke.py                                 # вертикаль через настоящий MCP
+python scripts\ci-check.py                                  # одна проверка: сборка, тесты, схемы, контракт, SBOM, стражи
+python scripts\ci-check.py --no-kompas                      # то же в режиме облака (без interop КОМПАС) и с перечнем непроверенного
 ```
 
 `P0Probe` и `mcp-smoke` пишут в `scratch/` и `docs/acceptance/p0/`; исходники моделей они не

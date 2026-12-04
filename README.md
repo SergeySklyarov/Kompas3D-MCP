@@ -31,10 +31,13 @@
 > (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
 > rows together with extra columns such as format, note and mass), drawings, sheet metal, direct face
 > editing (move, delete, restore), stiffening ribs, counterbored, countersunk, spherical-bottom and
-> conical holes, STEP/DXF/IGES export. Every mutating call reports a measured verification level, is
-> journaled for safe retries and is confined to configured disk roots. No arbitrary code execution.
-> Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release announcements:
-> [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp).
+> conical holes, STEP/DXF/IGES export, and visibility control: a model snapshot without auxiliary
+> geometry, plus hiding and showing an assembly instance or a body. On KOMPAS-3D v25 it also reads
+> thread designation and standard, thread limit points, an arbitrary dimension text and the stamp
+> table gabarits. Every tool publishes an `outputSchema`. Each mutating call reports a measured
+> verification level, is journaled for safe retries and is confined to configured disk roots. No
+> arbitrary code execution. Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release
+> announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp).
 
 ## Быстрая установка
 
@@ -114,6 +117,11 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 - **Чертежи.** Ассоциативные виды, разрезы, размеры (у диаметрального ответ называет и число на
   чертеже), основная надпись, технические требования, которые вписываются в свободное место листа,
   экспорт в DXF/DWG.
+- **Видимость.** Снимок модели без вспомогательной геометрии (общий флаг документа возвращается после
+  снимка, в том числе при отказе) и адресное скрытие или показ экземпляра сборки либо тела детали;
+  признак `hidden` читается. Скрытие - не удаление: состав и объём не меняются.
+- **Только на КОМПАС-3D v25.** Обозначение и стандарт резьбы, её предельные точки, произвольный текст
+  размера и габариты таблиц штампа читаются на v25; на v24 поля пусты, а причина названа.
 - **Переменные и материал.** Внешние переменные и привязка к ним параметров; материал, плотность и
   масса.
 - **Измерение и обмен.** Габарит, объём, центр масс, грани и рёбра; экспорт и импорт STEP, экспорт
@@ -131,12 +139,11 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 
 Чего пока нет и что в работе: [состояние и планы](docs/project-status.md).
 
-Текущий выпуск - **0.16.0**: 134 операции, 14 прямых инструментов, 24 профиля приёмки, режимов
+Текущий выпуск - **0.17.0**: 135 операций, 14 прямых инструментов, 24 профиля приёмки, режимов
 **150/150** и зависимостей **82/82**, открытых нет. Одна поставка работает с КОМПАС-3D **v24 и v25**, а
-ответ сервера называет версию, с которой он работает. Клиентская приёмка на той же поставке -
-**24 строки, 24 PASS, 0 FAIL** (`ACCEPTED`), на v25 и v24. Кроме архива сервер поставляется пакетом
-`.mcpb` для официального каталога MCP. Заметки выпуска:
-[distribution/v0.16.0.md](docs/distribution/v0.16.0.md).
+ответ сервера называет версию, с которой он работает. Кроме архива сервер поставляется пакетом `.mcpb`
+для официального каталога MCP, а в файлах выпуска лежит SBOM (CycloneDX 1.6). Заметки выпуска:
+[distribution/v0.17.0.md](docs/distribution/v0.17.0.md).
 
 ## Почему ему можно доверять
 

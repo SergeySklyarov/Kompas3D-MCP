@@ -80,7 +80,18 @@ def read_text(path):
 
 
 def rel_of(path):
-    return os.path.relpath(path).replace(os.sep, "/")
+    """Path relative to CWD; a path on another drive is kept as it is rather than refused.
+
+    MEASURED: a cloud runner checks out the tree on one drive and puts %TEMP% on another, and
+    os.path.relpath then refuses to cross mounts with ValueError. The name of a finding is still
+    what a reader needs, so the path itself is the fallback.
+    History: docs/decisions/releases.md#ci-cloud
+    """
+    try:
+        rel = os.path.relpath(path)
+    except ValueError:
+        rel = path
+    return rel.replace(os.sep, "/")
 
 
 def cs_comment_lines(path):
@@ -281,6 +292,25 @@ def self_test():
     expect("bad: exit", 1 if failing(bad_res, True) else 0, 1)
     expect("bad: no-garbage", len(collect(source_files([bad]), 8, False)["garbage"]), 0)
     expect("min 9: no block", len(collect(source_files([bad]), 9, True)["blocks"]), 0)
+
+    # INVARIANT: a file on another drive is named by its own path, and a cross-mount scan never crashes.
+    # MEASURED: a cloud runner checks out the tree on one drive and puts %TEMP% on another, where
+    # os.path.relpath raises ValueError. A second writable drive is not guaranteed on a stand, so the
+    # branch is provoked by replacing the call instead of by a real mount.
+    real_relpath = os.path.relpath
+
+    def on_another_mount(*_args, **_kwargs):
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+
+    os.path.relpath = on_another_mount
+    try:
+        expect("other drive: rel_of keeps the path",
+               rel_of("D:" + os.sep + os.path.join("work", "note.py")), "D:/work/note.py")
+        names = [rel for _, rel in source_files([good])]
+        kept = sorted(os.path.join(good, name).replace(os.sep, "/") for name in os.listdir(good))
+        expect("other drive: every name kept", sorted(names), kept)
+    finally:
+        os.path.relpath = real_relpath
 
     unsupported = write_fixture(root, "notes.js", "// " + "x" * 130 + "\n")
     with contextlib.redirect_stdout(io.StringIO()) as quiet:

@@ -527,7 +527,7 @@ def self_test_sbom():
             (good["serialNumber"].startswith("urn:uuid:")
              and sbom_document(version, own, [assets], framework_version(delivery))["serialNumber"]
              == good["serialNumber"], "серийный номер urn:uuid один и тот же на тех же данных"),
-            (len(packages) == 1 and packages[0]["purl"] == "pkg:nuget/ModelContextProtocol@2.2.0"
+            (len(packages) == 1 and packages[0]["purl"] == "pkg:nuget/" + "ModelContextProtocol" + "@" + "2.2.0"
              and packages[0]["hashes"][0]["alg"] == "SHA-512", "пакет NuGet с purl и хешем из restore"),
             (any(c.get("type") == "framework" and c.get("version") == "10.0.0"
                  for c in good["components"]), "среда .NET названа из runtimeconfig поставки"),

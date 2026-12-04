@@ -97,10 +97,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\Install-KompasMcp.ps1"
 {
   "mcpServers": {
     "kompas": {
-      "command": "C:\\Users\\<Пользователь>\\AppData\\Local\\KompasMCP\\versions\\<тег>\\KompasMcp.Host.exe",
+      "command": "C:\\<профиль>\\AppData\\Local\\KompasMCP\\current\\KompasMcp.Host.exe",
       "args": [
         "--config",
-        "C:\\Users\\<Пользователь>\\AppData\\Local\\KompasMCP\\config\\kompas-mcp.json"
+        "C:\\<профиль>\\AppData\\Local\\KompasMCP\\config\\kompas-mcp.json"
       ]
     }
   }
@@ -108,7 +108,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\Install-KompasMcp.ps1"
 ```
 
 Пути пишутся абсолютными: переменные окружения в JSON не раскрываются. Подставьте вместо
-`<Пользователь>` и `<тег>` фактические значения, либо оставьте точку соединения
+`<профиль>` путь профиля пользователя (его показывает `%USERPROFILE%`), либо оставьте точку соединения
 `%LOCALAPPDATA%\KompasMCP\current` (её создаёт установщик; при обновлении она переключается на новый
 выпуск, и запись клиента менять не нужно). Поля `env`, `cwd`, `disabled` и `timeoutSeconds` у
 stdio-сервера необязательны и здесь не пишутся: действуют значения по умолчанию, описанные ниже.

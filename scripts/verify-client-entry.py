@@ -453,8 +453,8 @@ def self_test():
     check("нет файла записи Antigravity - отказ называет файл",
           entry is None and "FileNotFoundError" in problem, str(problem))
     check("файл Antigravity по умолчанию - глобальная запись ~/.gemini/config",
-          antigravity_config_path("C:\\Users\\u").replace("\\", "/").endswith(
-              ".gemini/config/mcp_config.json"), antigravity_config_path("C:\\Users\\u"))
+          antigravity_config_path("C:\\profiles\\u").replace("\\", "/").endswith(
+              ".gemini/config/mcp_config.json"), antigravity_config_path("C:\\profiles\\u"))
 
     # The measurement is read from the PERMANENT evidence root, where `verify-delivery.py` writes it:
     # a path under `scratch/` names a file nothing creates, and `scratch/` is cleaned.

@@ -24,6 +24,7 @@ Writes the release assets next to each other, ready for a GitHub Release:
   KompasMCP-<tag>-win-x64.zip   the delivery as is, plus LICENSE, notices, install notes, installer
   kompas-mcp-<Version>-win-x64.mcpb  the same delivery under `server/`, plus the rendered MCPB manifest
   release-manifest.json         public manifest: tag, scope, requirements, own assembly hashes
+  KompasMCP-<tag>-sbom.cdx.json  CycloneDX bill of materials of the delivery (see docs/decisions/releases.md#sbom)
   SHA256SUMS.txt                SHA-256 of every asset above
 and, next to them but NOT a release asset:
   server.json                   catalog entry of the .mcpb, for `mcp-publisher publish`
@@ -33,6 +34,8 @@ binary. A release that needs a different binary needs a new accepted delivery fi
 """
 
 import argparse
+import base64
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -42,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -483,6 +487,73 @@ def self_test_bundle():
         ]
 
 
+def self_test_sbom():
+    """The BOM arms: one document that passes and one refusal per rule that keeps it honest.
+
+    The fixture is a delivery of two files plus a restore graph of one package and one project, so
+    every number in the document is read, not written by the test.
+    """
+    version = "0.4.1"
+    with tempfile.TemporaryDirectory(prefix="sbom-selftest-") as root:
+        delivery = os.path.join(root, "delivery")
+        os.makedirs(delivery)
+        own = []
+        for name in ("KompasMcp.Host.exe", "KompasMcp.Domain.dll"):
+            path = os.path.join(delivery, name)
+            with open(path, "wb") as handle:
+                handle.write(name.encode("utf-8"))
+            own.append((name, path))
+        with open(os.path.join(delivery, "KompasMcp.Host.runtimeconfig.json"), "w",
+                  encoding="utf-8") as handle:
+            json.dump({"runtimeOptions": {"framework": {
+                "name": "Microsoft.NETCore.App", "version": "10.0.0"}}}, handle)
+        assets = os.path.join(root, "project.assets.json")
+        with open(assets, "w", encoding="utf-8") as handle:
+            json.dump({"libraries": {
+                "ModelContextProtocol/2.2.0": {
+                    "type": "package", "sha512": base64.b64encode(b"x" * 64).decode("ascii")},
+                "KompasMcp.Domain/0.4.1": {"type": "project"}}}, handle)
+        names = [name for name, _ in own]
+        good = sbom_document(version, own, [assets], framework_version(delivery))
+        packages = [c for c in good["components"] if str(c.get("purl") or "").startswith("pkg:nuget/")]
+        interop = next(c for c in good["components"]
+                       if c.get("bom-ref") == INTEROP_COMPONENT["bom-ref"])
+        without_domain = [c for c in good["components"] if c.get("name") != "KompasMcp.Domain.dll"]
+        return [
+            (sbom_problems(good, version, names) == [],
+             f"годный SBOM принят, компонентов {len(good['components'])}"),
+            (good["specVersion"] == SBOM_SPEC and good["bomFormat"] == "CycloneDX",
+             f"формат CycloneDX {SBOM_SPEC}"),
+            (good["serialNumber"].startswith("urn:uuid:")
+             and sbom_document(version, own, [assets], framework_version(delivery))["serialNumber"]
+             == good["serialNumber"], "серийный номер urn:uuid один и тот же на тех же данных"),
+            (len(packages) == 1 and packages[0]["purl"] == "pkg:nuget/ModelContextProtocol@2.2.0"
+             and packages[0]["hashes"][0]["alg"] == "SHA-512", "пакет NuGet с purl и хешем из restore"),
+            (any(c.get("type") == "framework" and c.get("version") == "10.0.0"
+                 for c in good["components"]), "среда .NET названа из runtimeconfig поставки"),
+            (not interop.get("hashes") and interop.get("properties"),
+             "interop КОМПАС без файлов и с пометкой об установленной программе"),
+            (sbom_problems(good, "0.4.2", names) != [], "чужая версия выпуска отвергнута"),
+            (sbom_problems(dict(good, components=without_domain), version, names) != [],
+             "пропавшая собственная сборка отвергнута"),
+            (sbom_problems(dict(good, components=good["components"] + [good["components"][0]]),
+                           version, names) != [], "повтор bom-ref отвергнут"),
+            (sbom_problems(dict(good, specVersion="1.4"), version, names) != [],
+             "спецификация старше 1.5 отвергнута"),
+            (sbom_problems(dict(good, components=[c for c in good["components"]
+                                                  if not str(c.get("purl") or "").startswith("pkg:nuget/")]),
+                           version, names) != [], "SBOM без пакетов NuGet отвергнут"),
+            (sbom_problems(dict(good, components=[dict(interop, hashes=[{"alg": "SHA-256",
+                                                                         "content": "0" * 64}])
+                                                   if c is interop else c
+                                                   for c in good["components"]]), version, names) != [],
+             "interop с файлами отвергнут"),
+            (sbom_problems(dict(good, dependencies=[{"ref": "kompasmcp:release",
+                                                     "dependsOn": ["kompasmcp:gone"]}]), version, names) != [],
+             "зависимость на неизвестный bom-ref отвергнута"),
+        ]
+
+
 def self_test():
     """The pure checks on fixed inputs: each refusal fires, and the clean case passes."""
     props = "<Project><PropertyGroup><Version>0.4.1</Version></PropertyGroup></Project>"
@@ -531,6 +602,7 @@ def self_test():
         self_test_profile_catalog(),
         *self_test_not_included(),
         *self_test_bundle(),
+        *self_test_sbom(),
     ]
     failed = [title for ok, title in cases if not ok]
     for ok, title in cases:
@@ -557,6 +629,188 @@ def sha256(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+# INVARIANT (SBOM): the bill of materials describes what the release SHIPS, and every fact in it is
+# read from a file that exists - the delivery, its runtimeconfig and the restore graph. A component
+# with no file (the vendor interop) is named as such instead of guessed.
+# DOC: CycloneDX JSON reference, https://cyclonedx.org/docs/1.6/json/ - `bomFormat`, `specVersion` and
+# `version` are required at the top, and a component needs `type` and `name`.
+# History: docs/decisions/releases.md#sbom
+SBOM_SPEC = "1.6"
+SBOM_NAME = "KompasMCP-{tag}-sbom.cdx.json"
+SBOM_TOOL = "package-release.py"
+COMPONENT_TYPES = {"application", "container", "device", "file", "framework", "library",
+                   "operating-system", "platform"}
+
+# The restore graph of every product project: the union is the delivery's NuGet set. `libraries` of
+# project.assets.json is written by restore itself, so the SBOM cannot name a package the build does
+# not resolve.
+PRODUCT_PROJECTS = ["src/KompasMcp.Host", "src/KompasMcp.Worker", "src/KompasMcp.Api5Adapter",
+                    "src/KompasMcp.Domain", "src/KompasMcp.Contracts"]
+
+# The vendor interop is referenced at build time and never redistributed, so it is a component
+# WITHOUT files: the copy that runs comes from the installed KOMPAS-3D.
+INTEROP_COMPONENT = {
+    "type": "library",
+    "bom-ref": "kompasmcp:kompas-interop",
+    "name": "KOMPAS-3D interop assemblies",
+    "version": "from-installed-kompas",
+    "description": "Interop.Kompas6API5, Interop.Kompas6Constants, Interop.Kompas6Constants3D and "
+                   "Interop.KompasAPI7 are referenced at build time only; the release carries no "
+                   "ASCON binary and the installed KOMPAS-3D supplies them at run time.",
+    "properties": [{"name": "kompasmcp:provided_by", "value": "installed KOMPAS-3D v24 or v25"}],
+}
+
+
+def assets_paths(root):
+    """`project.assets.json` of every product project, or a named refusal."""
+    found = [os.path.join(root, *project.split("/"), "obj", "project.assets.json")
+             for project in PRODUCT_PROJECTS]
+    missing = [path for path in found if not os.path.isfile(path)]
+    if missing:
+        sys.exit("ОТКАЗ: SBOM не собран.\n  - нет графа restore: " + "\n  - ".join(missing)
+                 + "\n  Выполните `dotnet restore KompasMcp.sln` и повторите.")
+    return found
+
+
+def nuget_components(paths):
+    """One component per NuGet package of the union restore graph, with the SHA-512 of its package."""
+    packages = {}
+    for path in paths:
+        with open(path, encoding="utf-8-sig") as handle:
+            libraries = (json.load(handle).get("libraries") or {})
+        for key, entry in libraries.items():
+            if entry.get("type") != "package" or "/" not in key:
+                continue
+            name, version = key.rsplit("/", 1)
+            packages[(name.lower(), version)] = (name, version, entry.get("sha512"))
+    components = []
+    for (_, _), (name, version, sha512) in sorted(packages.items()):
+        component = {
+            "type": "library",
+            "bom-ref": f"pkg:nuget/{name}@{version}",
+            "name": name,
+            "version": version,
+            "purl": f"pkg:nuget/{name}@{version}",
+        }
+        # assets.json carries the NuGet content hash as base64 SHA-512; CycloneDX wants hex.
+        if sha512:
+            try:
+                component["hashes"] = [{"alg": "SHA-512",
+                                        "content": base64.b64decode(sha512).hex()}]
+            except (ValueError, TypeError):
+                component["properties"] = [{"name": "kompasmcp:hash_note",
+                                            "value": "sha512 из restore не разобран"}]
+        components.append(component)
+    return components
+
+
+def framework_version(delivery):
+    """The .NET runtime the delivery asks for, from its own runtimeconfig; None when unreadable."""
+    for name in ("KompasMcp.Host.runtimeconfig.json", "KompasMcp.Worker.runtimeconfig.json"):
+        path = os.path.join(delivery, name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8-sig") as handle:
+            options = (json.load(handle) or {}).get("runtimeOptions") or {}
+        for entry in options.get("frameworks") or []:
+            if entry.get("name") and entry.get("version"):
+                return entry["name"], entry["version"]
+        framework = options.get("framework") or {}
+        if framework.get("name") and framework.get("version"):
+            return framework["name"], framework["version"]
+    return None
+
+
+def sbom_document(version, own_files, restore_assets, framework):
+    """The CycloneDX document of one release: own files, NuGet set, .NET runtime and the interop."""
+    components = []
+    for name, path in own_files:
+        components.append({
+            "type": "application" if name.endswith(".exe") else "library",
+            "bom-ref": f"kompasmcp:{name}",
+            "name": name,
+            "version": version,
+            "hashes": [{"alg": "SHA-256", "content": sha256(path)}],
+        })
+    components += nuget_components(restore_assets)
+    if framework:
+        components.append({"type": "framework", "bom-ref": f"framework:{framework[0]}@{framework[1]}",
+                           "name": framework[0], "version": framework[1]})
+    components.append(dict(INTEROP_COMPONENT))
+    references = [component["bom-ref"] for component in components]
+    # A serial number that follows the content: two runs over the same delivery name the same BOM.
+    serial = uuid.uuid5(uuid.NAMESPACE_URL, "kompasmcp-sbom:" + "|".join(references))
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": SBOM_SPEC,
+        "serialNumber": "urn:uuid:" + str(serial),
+        "version": 1,
+        "metadata": {
+            "timestamp": datetime.datetime.now(datetime.timezone.utc)
+                                    .strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "tools": {"components": [{"type": "application", "name": SBOM_TOOL, "version": version}]},
+            "component": {"type": "application", "bom-ref": "kompasmcp:release",
+                          "name": "KompasMCP", "version": version},
+        },
+        "components": components,
+        "dependencies": [{"ref": "kompasmcp:release", "dependsOn": references}]
+                 + [{"ref": reference} for reference in references],
+    }
+
+
+def sbom_problems(sbom, version, own_names):
+    """Why `sbom` cannot describe this release; empty when it can."""
+    problems = []
+    if sbom.get("bomFormat") != "CycloneDX":
+        problems.append(f"SBOM: bomFormat «{sbom.get('bomFormat')}», а нужен CycloneDX")
+    if sbom.get("specVersion") not in ("1.5", "1.6"):
+        problems.append(f"SBOM: specVersion «{sbom.get('specVersion')}», а нужны 1.5 или новее")
+    released = ((sbom.get("metadata") or {}).get("component") or {})
+    if released.get("version") != version:
+        problems.append(f"SBOM: версия корневого компонента «{released.get('version')}», "
+                        f"а у выпуска «{version}»")
+    components = sbom.get("components") or []
+    references = [component.get("bom-ref") for component in components]
+    duplicates = sorted({ref for ref in references if references.count(ref) > 1})
+    if duplicates:
+        problems.append("SBOM: повторяются bom-ref: " + ", ".join(str(ref) for ref in duplicates))
+    for component in components:
+        missing = [field for field in ("type", "name", "bom-ref") if not component.get(field)]
+        if missing:
+            problems.append("SBOM: компонент без " + ", ".join(missing)
+                            + f": {component.get('name') or component.get('bom-ref')}")
+        elif component["type"] not in COMPONENT_TYPES:
+            problems.append(f"SBOM: тип компонента «{component['type']}» не из CycloneDX")
+    by_name = {component.get("name"): component for component in components}
+    for name in own_names:
+        component = by_name.get(name)
+        if component is None:
+            problems.append(f"SBOM: нет собственной сборки {name}")
+        elif component.get("version") != version:
+            problems.append(f"SBOM: {name} с версией «{component.get('version')}», а у выпуска «{version}»")
+    packages = [component for component in components
+                if str(component.get("purl") or "").startswith("pkg:nuget/")]
+    if not packages:
+        problems.append("SBOM: нет ни одного пакета NuGet - граф restore не прочитан")
+    if INTEROP_COMPONENT["bom-ref"] not in references:
+        problems.append("SBOM: нет компонента interop КОМПАС (файлов у него быть не должно)")
+    else:
+        interop = next(component for component in components
+                       if component.get("bom-ref") == INTEROP_COMPONENT["bom-ref"])
+        if interop.get("hashes"):
+            problems.append("SBOM: у interop КОМПАС есть файлы - он берётся из установленного КОМПАС")
+        if not interop.get("properties"):
+            problems.append("SBOM: interop КОМПАС не помечен, что он берётся из установленной программы")
+    dependency = {entry.get("ref"): set(entry.get("dependsOn") or [])
+                  for entry in sbom.get("dependencies") or []}
+    unknown = sorted({ref for refs in dependency.values() for ref in refs} - set(references))
+    if unknown:
+        problems.append("SBOM: зависимости называют неизвестные bom-ref: " + ", ".join(unknown))
+    if not dependency.get("kompasmcp:release"):
+        problems.append("SBOM: у корневого компонента нет списка зависимостей")
+    return problems
 
 
 # INVARIANT (bundle): the `.mcpb` and the catalog entry are rendered from these tracked templates;
@@ -819,6 +1073,19 @@ def main():
 
     os.makedirs(out, exist_ok=True)
 
+    # INVARIANT: the SBOM is built and checked BEFORE any asset is written, like the manifest: a
+    # refused release leaves nothing in `out`. Its hash goes into the manifest, so the file is written
+    # from the same bytes that hash names.
+    sbom_name = SBOM_NAME.format(tag=a.tag)
+    sbom = sbom_document(version, [(name, os.path.join(delivery, name)) for name in OWN_ASSEMBLIES],
+                         assets_paths(ROOT), framework_version(delivery))
+    sbom_text = json.dumps(sbom, ensure_ascii=False, indent=2) + "\n"
+    problems = sbom_problems(sbom, version, OWN_ASSEMBLIES)
+    problems += dash_problems(sbom_name, sbom_text)
+    if problems:
+        sys.exit("ОТКАЗ: выпуск не собран.\n  - " + "\n  - ".join(problems))
+    sbom_sha = hashlib.sha256(sbom_text.encode("utf-8")).hexdigest()
+
     # Fixed timestamps keep the archive reproducible from the same inputs.
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for rel, full in files:
@@ -852,6 +1119,8 @@ def main():
         "build_source_commit": build_commit,
         "file_count": len(files),
         "own_assemblies": {n: sha256(os.path.join(delivery, n)) for n in OWN_ASSEMBLIES},
+        "sbom": {"file": sbom_name, "sha256": sbom_sha, "spec_version": SBOM_SPEC,
+                 "components": len(sbom["components"])},
         "integrity_note": "SHA256SUMS.txt проверяет целостность скачанного файла, а не личность издателя: "
                           "цифровой подписи у выпуска нет.",
     }
@@ -866,6 +1135,10 @@ def main():
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
 
+    sbom_path = os.path.join(out, sbom_name)
+    with open(sbom_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(sbom_text)
+
     installer = os.path.join(out, "Install-KompasMcp.ps1")
     with open(os.path.join(ROOT, EXTRA_FILES["Install-KompasMcp.ps1"]), "rb") as src, open(installer, "wb") as dst:
         dst.write(src.read())
@@ -878,11 +1151,11 @@ def main():
     shutil.rmtree(workdir, ignore_errors=True)
 
     with open(os.path.join(out, "SHA256SUMS.txt"), "w", encoding="ascii", newline="\n") as f:
-        for p in (zip_path, mcpb_path, manifest_path, installer):
+        for p in (zip_path, mcpb_path, manifest_path, sbom_path, installer):
             f.write(f"{sha256(p)}  {os.path.basename(p)}\n")
 
     assets = " ".join(f'"{os.path.join(out, n)}"' for n in
-                      (zip_name, mcpb_name, "release-manifest.json", "SHA256SUMS.txt",
+                      (zip_name, mcpb_name, "release-manifest.json", sbom_name, "SHA256SUMS.txt",
                        "Install-KompasMcp.ps1"))
     catalog_steps = [
         f'mcp-publisher validate "{server_path}"',
@@ -894,6 +1167,8 @@ def main():
     ]
     print(json.dumps({"out": out, "zip": zip_name, "zip_sha256": sha256(zip_path),
                       "mcpb": mcpb_name, "mcpb_sha256": mcpb_sha, "server_json": server_path,
+                      "sbom": sbom_name, "sbom_sha256": sbom_sha,
+                      "sbom_components": len(sbom["components"]),
                       "files": len(files),
                       "tools": counts["tools_count"], "operations": counts["operations_count"],
                       "title": a.title, "notes": notes_rel,

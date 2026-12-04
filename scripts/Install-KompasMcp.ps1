@@ -1,18 +1,22 @@
 ﻿<#
 .SYNOPSIS
 Installs a released KompasMCP binary package on this Windows machine and, on request, registers it
-in Codex as a stdio MCP server.
+in Codex or Google Antigravity as a stdio MCP server.
 
 .DESCRIPTION
 Steps, each one checked before the next: dependencies (Windows x64, KOMPAS-3D v24/v25 COM registration,
 vendor interop, .NET 10 runtime x64) -> release selection (GitHub Releases, stable only) -> download
 -> SHA-256 check -> unpack into versions\<tag> -> local server config -> self-test over MCP stdio ->
-optional Codex registration with a backup of config.toml.
+optional Codex registration with a backup of config.toml -> optional Antigravity registration with a
+backup of mcp_config.json.
 
 Nothing is installed system-wide: no registry writes, no KOMPAS changes, no runtime installs.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-KompasMcp.ps1 -RegisterCodex
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-KompasMcp.ps1 -RegisterAntigravity
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-KompasMcp.ps1 -CheckOnly
@@ -35,6 +39,10 @@ param(
     [string]$CodexHome = "",
     # Write the [mcp_servers.<ServerName>] entry into Codex config.toml.
     [switch]$RegisterCodex,
+    # Antigravity config directory. Empty means ~\.gemini\config.
+    [string]$AntigravityHome = "",
+    # Write the mcpServers.<ServerName> entry into Antigravity mcp_config.json.
+    [switch]$RegisterAntigravity,
     # Allow replacing an entry with the same name that points outside this InstallRoot.
     [switch]$ReplaceExistingEntry,
     # Offline install from files already on disk (all three are required together).
@@ -514,6 +522,90 @@ function Register-Codex([string]$hostExe, [string]$configPath) {
     return $toml
 }
 
+# --- 6b. Antigravity registration ------------------------------------------------------------
+# DOC: https://antigravity.google/docs/mcp: the global file is
+# ~/.gemini/config/mcp_config.json, its root object holds an `mcpServers` map, and a local stdio
+# server is named by `command` plus optional `args`. Only those two are written: `env`, `cwd`,
+# `disabled` and `timeoutSeconds` are documented optionals, and their defaults stay in force.
+# LIMIT: the workspace-level `<workspace>/.agents/mcp_config.json` is not written; the installer
+# registers one server for the whole machine.
+function Register-Antigravity([string]$hostExe, [string]$configPath) {
+    Say "6b. Регистрация в Antigravity"
+    $home_ = if ($AntigravityHome) { $AntigravityHome } else { Join-Path (Join-Path $env:USERPROFILE ".gemini") "config" }
+    $cfgFile = Join-Path $home_ "mcp_config.json"
+    $existing = $null
+    if (Test-Path -LiteralPath $cfgFile) {
+        $raw = Get-Content -LiteralPath $cfgFile -Raw -Encoding UTF8
+        if ($raw -and $raw.Trim().Length -gt 0) {
+            try { $existing = $raw | ConvertFrom-Json } catch {
+                Stop-Install "не удалось разобрать ${cfgFile}: $($_.Exception.Message); файл не тронут."
+            }
+        }
+    }
+    if ($null -ne $existing -and $existing -isnot [System.Management.Automation.PSCustomObject]) {
+        Stop-Install "корень ${cfgFile} - не объект JSON; файл не тронут."
+    }
+    $servers = $null
+    if ($null -ne $existing) {
+        $serversProp = $existing.PSObject.Properties["mcpServers"]
+        if ($serversProp) {
+            $servers = $serversProp.Value
+            if ($null -ne $servers -and $servers -isnot [System.Management.Automation.PSCustomObject]) {
+                Stop-Install "в ${cfgFile} поле mcpServers - не объект серверов; файл не тронут."
+            }
+        }
+    }
+    $previousEntry = $null
+    if ($servers) {
+        $previous = $servers.PSObject.Properties[$ServerName]
+        if ($previous) { $previousEntry = $previous.Value }
+    }
+    if ($null -ne $previousEntry) {
+        $previousCommand = ""
+        if ($previousEntry.PSObject.Properties["command"]) { $previousCommand = [string]$previousEntry.command }
+        # INVARIANT: an entry written by this installer names versions\<tag> (older releases) or
+        # current; both are ours, so an update rewrites them without -ReplaceExistingEntry.
+        $lower = $previousCommand.ToLowerInvariant()
+        $ours = $lower.Contains((Join-Path $InstallRoot "versions").ToLowerInvariant()) -or
+                $lower.Contains($currentLink.ToLowerInvariant())
+        if (-not $ours -and -not $ReplaceExistingEntry) {
+            Say "  В $cfgFile уже есть mcpServers.$ServerName не из этой установки:"
+            Say "    command = $previousCommand"
+            Stop-Install "запись не заменена. Выберите другое имя (-ServerName kompas-release) или явно разрешите замену (-ReplaceExistingEntry); прежняя запись будет сохранена в резервной копии."
+        }
+    }
+    $entry = [ordered]@{ command = $hostExe; args = @("--config", $configPath) }
+    if ($null -ne $previousEntry) {
+        $same = ($previousEntry | ConvertTo-Json -Depth 10 -Compress) -eq
+                ($entry | ConvertTo-Json -Depth 10 -Compress)
+        if ($same) { Ok "запись уже актуальна, mcp_config.json не менялся"; return $cfgFile }
+    }
+    New-Item -ItemType Directory -Force -Path $home_ | Out-Null
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    if (Test-Path -LiteralPath $cfgFile) {
+        $backup = "$cfgFile.kompasmcp-$stamp.bak"
+        Copy-Item -LiteralPath $cfgFile -Destination $backup
+        Ok "резервная копия: $backup"
+    }
+    $serversOut = [ordered]@{}
+    if ($servers) {
+        foreach ($p in $servers.PSObject.Properties) {
+            if ($p.Name -cne $ServerName) { $serversOut[$p.Name] = $p.Value }
+        }
+    }
+    $serversOut[$ServerName] = $entry
+    $root = [ordered]@{}
+    if ($null -ne $existing) {
+        foreach ($p in $existing.PSObject.Properties) {
+            if ($p.Name -cne "mcpServers") { $root[$p.Name] = $p.Value }
+        }
+    }
+    $root["mcpServers"] = $serversOut
+    [IO.File]::WriteAllText($cfgFile, ($root | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
+    Ok "записано mcpServers.$ServerName в $cfgFile"
+    return $cfgFile
+}
+
 # --- 5b. The permanent install path ----------------------------------------------------------
 
 function Set-CurrentLink([string]$target) {
@@ -696,8 +788,10 @@ if (-not $SkipSelfTest) {
 
 $toml = $null
 if ($RegisterCodex) { $toml = Register-Codex $hostExe $configPath }
+$agJson = $null
+if ($RegisterAntigravity) { $agJson = Register-Antigravity $hostExe $configPath }
 
-$state = [ordered]@{ tag = $Tag; current = $currentLink; versions = $versionDir; host = $hostExe; config = $configPath; codex_config = $toml; server_name = $ServerName; installed_utc = (Get-Date).ToUniversalTime().ToString("o") }
+$state = [ordered]@{ tag = $Tag; current = $currentLink; versions = $versionDir; host = $hostExe; config = $configPath; codex_config = $toml; antigravity_config = $agJson; server_name = $ServerName; installed_utc = (Get-Date).ToUniversalTime().ToString("o") }
 [IO.File]::WriteAllText((Join-Path $InstallRoot "installed.json"), ($state | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 
 Say ""
@@ -707,12 +801,26 @@ Say "  Host:   $hostExe"
 Say "  Конфиг: $configPath"
 if ($toml) {
     Say "  Codex:  [mcp_servers.$ServerName] в $toml"
+}
+if ($agJson) {
+    Say "  Antigravity: mcpServers.$ServerName в $agJson"
+}
+if ($toml) {
     Say ""
     Say "Дальше: перезапустите Codex (в приложении - Restart, в IDE - Restart extension; CLI подхватит"
     Say "сам в новой сессии) и в новой сессии вызовите kompas_health и kompas_capabilities."
-} else {
+}
+if ($agJson) {
     Say ""
-    Say "В Codex не регистрировалось (нет -RegisterCodex). Блок для config.toml:"
+    Say "Дальше: перезапустите Antigravity (или начните новую сессию) и вызовите kompas_health и"
+    Say "kompas_capabilities. По умолчанию Antigravity спрашивает подтверждение на вызов инструмента."
+}
+if (-not $toml -and -not $agJson) {
+    Say ""
+    Say "В клиентах не регистрировалось (нет -RegisterCodex и -RegisterAntigravity)."
+    Say "Блок для Antigravity (~\.gemini\config\mcp_config.json, сервер $ServerName):"
+    Say "  `"mcpServers`": { `"$ServerName`": { `"command`": `"$($hostExe.Replace('\', '\\'))`", `"args`": [`"--config`", `"$($configPath.Replace('\', '\\'))`"] } }"
+    Say "Блок для Codex (config.toml):"
     Say "  [mcp_servers.$ServerName]"
     Say "  command = '$hostExe'"
     Say "  args = [""--config"", '$configPath']"

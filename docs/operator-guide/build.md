@@ -37,6 +37,30 @@ dotnet build KompasMcp.sln -p:KompasRoot=D:\Programs\KOMPAS-3Dv24
 dotnet build -p:KompasInteropDir="D:\Programs\KOMPAS-3Dv24\Libs\PolynomLib\Bin\Client"
 ```
 
+### Если `KompasRoot` не задан: автопоиск
+
+Без ключа и без `.local` корень ищется по существующим каталогам, в таком порядке:
+
+1. `D:\Programs\KOMPAS-3Dv24` - прежнее значение по умолчанию: машина, на которой сборка шла до
+   сих пор, не должна сменить interop из-за автопоиска;
+2. `C:\Program Files\ASCON\KOMPAS-3D v24`;
+3. `C:\Program Files\ASCON\KOMPAS-3D v25`.
+
+v24 стоит раньше v25, потому что выпуск проверен на v24: если установлены обе версии, сборка берёт
+interop версии проверки, а v25 - запасной вариант. Study-редакция в автопоиск не входит: её
+каталог называется иначе, и её interop не проверялся. Если ни одного каталога нет, остаётся
+`D:\Programs\KOMPAS-3Dv24`, и сборка падает с внятным сообщением (как и раньше).
+
+Какой корень выбран, видно без сборки:
+
+```powershell
+dotnet msbuild src\KompasMcp.Api5Adapter -getProperty:KompasRoot -getProperty:KompasInteropDir
+```
+
+Явный `-p:KompasRoot=` и файл `.local` главнее автопоиска. Помните ловушку из раздела ниже: если
+`.local` задаёт `KompasInteropDir`, то именно он указывает interop, а не выведенный из
+`-p:KompasRoot`.
+
 ### Задать путь один раз для машины
 
 Передавать `-p:KompasRoot=` при каждой сборке не нужно: создайте в корне репозитория
@@ -76,6 +100,12 @@ dotnet build -p:KompasInteropDir="D:\Programs\KOMPAS-3Dv24\Libs\PolynomLib\Bin\C
 2. иначе `KompasRoot` из `Directory.Build.props.local` в корне репозитория (разбор XML, без
    MSBuild);
 3. иначе прежнее значение по умолчанию `D:/Programs/KOMPAS-3Dv24`.
+
+Автопоиск выше относится только к СБОРКЕ: приборы приёмки порядок не меняли и каталоги
+`C:\Program Files\ASCON\...` не ищут. На машине, где `.local` нет, а КОМПАС стоит в
+`C:\Program Files\ASCON\KOMPAS-3D v24` или `...v25`, сборке хватает автопоиска, а прогону нужен
+`KOMPAS_MCP_INSTALL` (или `.local`): без него прибор пойдёт по `D:/Programs/KOMPAS-3Dv24` и назовёт
+этот путь в своём выводе.
 
 Производные пути (`Bin\KOMPAS.Exe`, `Bin\kAPI7.tlb`, `Libs\PolynomLib\Bin\Client`) считаются от
 этого корня. Каждый прибор печатает корень и его источник строкой

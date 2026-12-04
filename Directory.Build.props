@@ -69,12 +69,17 @@
   </PropertyGroup>
 
   <!--
-    Where the vendor interop assemblies live. Default is the path observed on the
-    customer machine; override with -p:KompasRoot=... or a Directory.Build.props.local.
-    We reference vendor interop at build time only — nothing is copied out of the
-    КОМПАС installation into this repository.
+    Where the vendor interop assemblies live. An explicit -p:KompasRoot= or a
+    Directory.Build.props.local (imported last) wins; the candidates below only fill an empty value.
+    Order: the legacy D:\ path first, then v24, then v25 - so a machine with both keeps using the
+    v24 interop the release was checked on, and v25 is the fallback rather than the default.
+    Vendor interop is referenced at build time only; nothing is copied into this repository.
+    History: docs/decisions/build.md#kompasroot
   -->
   <PropertyGroup>
+    <KompasRoot Condition="'$(KompasRoot)' == '' and Exists('D:\Programs\KOMPAS-3Dv24')">D:\Programs\KOMPAS-3Dv24</KompasRoot>
+    <KompasRoot Condition="'$(KompasRoot)' == '' and Exists('C:\Program Files\ASCON\KOMPAS-3D v24')">C:\Program Files\ASCON\KOMPAS-3D v24</KompasRoot>
+    <KompasRoot Condition="'$(KompasRoot)' == '' and Exists('C:\Program Files\ASCON\KOMPAS-3D v25')">C:\Program Files\ASCON\KOMPAS-3D v25</KompasRoot>
     <KompasRoot Condition="'$(KompasRoot)' == ''">D:\Programs\KOMPAS-3Dv24</KompasRoot>
     <KompasInteropDir Condition="'$(KompasInteropDir)' == ''">$(KompasRoot)\Libs\PolynomLib\Bin\Client</KompasInteropDir>
     <KompasTlbDir Condition="'$(KompasTlbDir)' == ''">$(KompasRoot)\Bin</KompasTlbDir>

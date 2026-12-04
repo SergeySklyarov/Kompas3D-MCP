@@ -332,7 +332,7 @@
       "kompasmcp.domain": {
         "type": "Project",
         "dependencies": {
-          "KompasMcp.Contracts": "[0.16.0, )"
+          "KompasMcp.Contracts": "[0.17.0, )"
         }
       }
     },

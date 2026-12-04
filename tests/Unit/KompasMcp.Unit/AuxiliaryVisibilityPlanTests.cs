@@ -95,8 +95,13 @@ public sealed class AuxiliaryVisibilityPlanTests
     }
 
     /// <summary>Body of a declaration or block: from its opening brace to the matching closing one.</summary>
+    /// <remarks>INVARIANT: line breaks are normalised first. `.gitattributes` writes CRLF into `.cs` on
+    /// checkout, while the multi-line literals the callers search for are written with "\n" - the same
+    /// source then passed on a dev tree and failed on a fresh checkout. History:
+    /// docs/decisions/releases.md#ci-cloud</remarks>
     private static string Body(string source, string declaration)
     {
+        source = source.Replace("\r\n", "\n", StringComparison.Ordinal);
         var start = source.IndexOf(declaration, StringComparison.Ordinal);
         Assert.True(start >= 0, $"в объявлении не найдено: {declaration}");
         var open = source.IndexOf('{', start);

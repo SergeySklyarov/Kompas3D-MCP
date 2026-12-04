@@ -717,7 +717,7 @@ PASS 2371 / NAMED 9 / UNKNOWN 3 / FAIL 0, `client_entry` PASS, клиентск�
 ## 04.12.2026 - облачная проверка выпуска и SBOM
 
 **Наряд `CI_CLOUD_RELEASE`** (попытка 1, база `7b5302f`, коммиты `5f4803b`, `b675a88`, `3350663`,
-`8e411d3`, `2e7ff00`, `eb04065`; наряд менял 11 файлов, +1030 / -28). Отчёт -
+`8e411d3`, `2e7ff00`, `eb04065`; 11 файлов продукта и документов, +1030 / -28, плюс эта запись). Отчёт -
 `CI_CLOUD_RELEASE_REPORT_20261204.md`; решения - `docs/decisions/releases.md#ci-cloud`,
 `#sbom`, `docs/decisions/build.md#analyzers`.
 

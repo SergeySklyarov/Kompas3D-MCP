@@ -51365,6 +51365,117 @@ def image_checks(client, rep, app_id, workdir):
         rep.add("IMG.23.negative_tests", img23_title, "FAIL",
                 "видимое окно не поднято — случай п. 4 не проверен")
 
+    # IMG.34 — случай R1.hide_auxiliary_refusal: отказ ПОСЛЕ скрытия называет исход возврата флага.
+    # Отказ приходит из второй документированной ветки ViewSwap: в видимом окне до первого SetCurrent
+    # ни одна проекция не отвечает IsCurrent, прежний вид вернуть нечем, и вызов отказывает
+    # VIEW_UNAVAILABLE — но скрытие флага уже произошло. Ветка зависит от сборки ядра (IMG.23 называет
+    # обе), поэтому исходов два: на отказе строка требует auxiliary_restored=true и причину (значит,
+    # значения прочитаны ПОСЛЕ finally), partial_effects=false, флаг не остался скрытым и кадр прежним;
+    # на читаемой ветке — NAMED, а не PASS: отказ недостижим. На v24 ветка измерена, на v25 читается.
+    img34_title = ("AUX-IMAGE.raster_export: отказ после скрытия вспомогательной геометрии (VIEW_UNAVAILABLE "
+                   "до SetCurrent) называет исход возврата флага; следующий снимок читает флаг возвращённым")
+    _e, a34_env, _r = client.tool("kompas_connect", {
+        "mode": "launch", "make_visible": True,
+        "operation_id": str(uuid.uuid4())}, timeout=300)
+    app34 = (a34_env or {}).get("application_id")
+    if not app34:
+        rep.add("IMG.34.negative_tests", img34_title, "FAIL",
+                "видимое окно для случая не поднято — случай не проверен")
+    else:
+        _e, d34_env, _r = client.tool("kompas_create_document", {
+            "application_id": app34, "kind": "part", "name": "IMG34VIS",
+            "operation_id": str(uuid.uuid4())}, timeout=180)
+        doc34 = ((d34_env or {}).get("result") or {}).get("document_id") \
+            or (d34_env or {}).get("document_id")
+        rev34 = (d34_env or {}).get("revision_after") or 1
+        if not doc34:
+            rep.add("IMG.34.negative_tests", img34_title, "FAIL",
+                    "документ в видимом окне не создан — случай не проверен")
+        else:
+            _e, s34_env, _r = client.tool("kompas_create_sketch", {
+                "document_id": doc34, "expected_revision": rev34,
+                "plane": {"base": "xy", "offset_mm": 0.0}, "name": "IMG34VIS-plate",
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+            sk34 = ((s34_env or {}).get("result") or {}).get("id")
+            rev34 = (s34_env or {}).get("revision_after") or rev34
+            _e, sk34_edit, _r = client.tool("kompas_edit_sketch", {
+                "sketch_ref": sk34, "expected_revision": rev34, "mode": "append",
+                "entities": [{"kind": "rectangle", "start_mm": [-50, -40],
+                              "width_mm": 100, "height_mm": 80}],
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+            rev34 = (sk34_edit or {}).get("revision_after") or rev34
+            _e, sk34_fin, _r = client.tool("kompas_finish_sketch", {
+                "sketch_ref": sk34, "require_closed_profile": False,
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+            rev34 = (sk34_fin or {}).get("revision_after") or rev34
+            _e, x34_env, _r = client.tool("kompas_extrude", {
+                "sketch_ref": sk34, "expected_revision": rev34, "operation": "base",
+                "depth_mm": 10.0, "direction": "positive", "end_condition": "blind",
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+            rev34 = (x34_env or {}).get("revision_after") or rev34
+            # Плоскость ВНЕ габарита: без неё «кадр вернулся» не отличался бы от «скрывать было нечего».
+            _e, aux34, _r = client.tool("kompas_create_aux_geometry", {
+                "document_id": doc34, "expected_revision": rev34, "kind": "plane",
+                "mode": "offset", "base_plane": "xy", "offset_mm": 200.0, "name": "IMG34-AUX",
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+            rev34 = (aux34 or {}).get("revision_after") or rev34
+            aux34_code = error_code(aux34)
+
+            before34 = export(doc34, rev34, format="png", resolution=100, scale=1.0)
+            probe34 = export(doc34, rev34, format="png", resolution=100, scale=1.0,
+                             hide_auxiliary=True, view="front")
+            p34_err = (probe34["env"] or {}).get("error") or {}
+            p34_det = p34_err.get("details") or {}
+            measure34 = (f"плоскость_код={aux34_code} код={probe34['code']} "
+                         f"restored={p34_det.get('auxiliary_restored')!r} "
+                         f"cause={p34_det.get('auxiliary_restore_cause')!r} "
+                         f"before={p34_det.get('auxiliary_hidden_before')!r} "
+                         f"during={p34_det.get('auxiliary_hidden_during')!r} "
+                         f"partial={p34_err.get('partial_effects')}")
+            if probe34["code"] == "VIEW_UNAVAILABLE":
+                fields34 = (p34_det.get("auxiliary_restored") is True
+                            and p34_det.get("auxiliary_restore_cause") is None
+                            and p34_det.get("auxiliary_hidden_before") is False
+                            and p34_det.get("auxiliary_hidden_during") is True
+                            and p34_det.get("auxiliary_scope") == "document"
+                            and p34_det.get("auxiliary_state_limit")
+                            == "auxiliary_object_state_not_captured")
+                after34 = export(doc34, rev34, format="png", resolution=100, scale=1.0,
+                                 hide_auxiliary=True)
+                a34_res = after34["result"]
+                again34 = export(doc34, rev34, format="png", resolution=100, scale=1.0)
+                frame34 = (bool(again34["data"]) and again34["data"] == before34["data"]
+                           and bool(probe34["block"] is None))
+                passed = (fields34 and p34_err.get("partial_effects") is False
+                          and after34["code"] is None
+                          and a34_res.get("auxiliary_hidden_before") is False and frame34)
+                measure34 += (f" ветка=нечитаемая поля={fields34} "
+                              f"флаг_после={a34_res.get('auxiliary_hidden_before')!r} "
+                              f"кадр_прежний={frame34}")
+                rep.add("IMG.34.negative_tests", img34_title,
+                        "PASS" if passed else "FAIL", measure34,
+                        details={"error": p34_err, "after_hidden": a34_res,
+                                 "plain_before_sha256": before34["result"].get("sha256"),
+                                 "plain_again_sha256": again34["result"].get("sha256")})
+            elif probe34["code"] is None and probe34["block"] is not None:
+                # Ветка сборки: прежний вид читается, отказа нет. Строка НАЗЫВАЕТ это, а не считает
+                # PASS: отказ в этом окне недостижим, и поля отказа здесь не проверены.
+                parity34 = probe34["result"].get("auxiliary_restored") is True
+                rep.add("IMG.34.negative_tests", img34_title, "NAMED",
+                        measure34 + f" ветка=читаемая (VIEW_UNAVAILABLE недостижим в этом окне: "
+                                    f"view_cause={probe34['result'].get('view_cause')!r}), "
+                                    f"равенство_полей_успеха={parity34}; отказ проверяет IMG.33",
+                        details={"result": probe34["result"]})
+            else:
+                rep.add("IMG.34.negative_tests", img34_title, "FAIL",
+                        measure34 + " исход не назван ни одной ветвью",
+                        details={"error": p34_err})
+            client.tool("kompas_close_document",
+                        {"document_id": doc34, "dirty_policy": "discard"}, timeout=180)
+        client.tool("kompas_disconnect", {
+            "application_id": app34, "close_owned_application": True,
+            "operation_id": str(uuid.uuid4())}, timeout=180)
+
     # ══ negative_tests: проекция ════════════════════════════════════════════════════════════════
     # IMG.20 — проекция вне перечня отвергается ДО COM, как и формат.
     bad_view = export(doc, rev, format="png", resolution=100, view="Спереди")
@@ -51583,6 +51694,52 @@ def image_checks(client, rep, app_id, workdir):
                 and plain2["code"] is None and revision_of(plain2["env"], vis_rev) == vis_rev else "FAIL",
                 f"ревизия до={vis_rev} после={revision_of(plain2['env'], vis_rev)} "
                 f"коды={plain1['code']},{hidden['code']},{plain2['code']}")
+
+        # IMG.33 — отказ после скрытия вспомогательной геометрии называет исход её возврата.
+        # Находка R1.hide_auxiliary_refusal: отказ VIEW_UNAVAILABLE приходил ПОСЛЕ скрытия флага, а
+        # details о флаге молчали. Ветка «вид нечитаем в видимом окне» зависит от сборки ядра, поэтому
+        # восстановление доказывается отказом, достижимым на любой сборке: авторазмер берёт пробный
+        # снимок, у JPG габарит из заголовка не читается, и вызов отказывает CAPABILITY_UNAVAILABLE
+        # (probe_long_side_unread) УЖЕ после скрытия. Требуется: auxiliary_restored=true и причина
+        # (значит, значения прочитаны ПОСЛЕ finally), partial_effects=false, флаг после отказа не скрыт
+        # (следующий снимок читает auxiliary_hidden_before=false), а кадр без флага прежний.
+        refusal = export(vis_doc, vis_rev, format="jpg", hide_auxiliary=True,
+                         return_image_content=True)
+        r_err = (refusal["env"] or {}).get("error") or {}
+        r_details = r_err.get("details") or {}
+        r_partial = r_err.get("partial_effects")
+        after_hidden = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0,
+                              hide_auxiliary=True)
+        ah_res = after_hidden["result"]
+        plain_again = export(vis_doc, vis_rev, format="png", resolution=100, scale=1.0)
+        fields_ok = (r_details.get("auxiliary_restored") is True
+                     and r_details.get("auxiliary_restore_cause") is None
+                     and r_details.get("auxiliary_hidden_before") is False
+                     and r_details.get("auxiliary_hidden_during") is True
+                     and r_details.get("auxiliary_scope") == "document"
+                     and r_details.get("auxiliary_state_limit") == "auxiliary_object_state_not_captured")
+        frame_back = bool(plain_again["data"]) and plain_again["data"] == plain2["data"]
+        passed = (refusal["code"] == "CAPABILITY_UNAVAILABLE"
+                  and refusal["block"] is None
+                  and "probe_long_side_unread" in (r_err.get("message") or "")
+                  and fields_ok and r_partial is False
+                  and after_hidden["code"] is None
+                  and ah_res.get("auxiliary_hidden_before") is False
+                  and plain_again["code"] is None and frame_back)
+        rep.add("IMG.33.negative_tests",
+                "AUX-IMAGE.raster_export: отказ после скрытия вспомогательной геометрии называет исход "
+                "возврата флага; следующий снимок читает флаг возвращённым, кадр без флага прежний",
+                "PASS" if passed else "FAIL",
+                f"код={refusal['code']} partial={r_partial} поля={fields_ok} "
+                f"restored={r_details.get('auxiliary_restored')!r} "
+                f"cause={r_details.get('auxiliary_restore_cause')!r} "
+                f"before={r_details.get('auxiliary_hidden_before')!r} "
+                f"during={r_details.get('auxiliary_hidden_during')!r} "
+                f"флаг_после={ah_res.get('auxiliary_hidden_before')!r} кадр_прежний={frame_back} "
+                f"сообщение={(r_err.get('message') or '')[:80]!r}",
+                details={"error": r_err, "after_hidden": ah_res,
+                         "plain_reference_sha256": plain2["result"].get("sha256"),
+                         "plain_again_sha256": plain_again["result"].get("sha256")})
 
         # ── карточка 14: видимость ТЕЛА по адресу из kompas_list_bodies ──────────────────────────
         _e, env, _r = client.tool("kompas_list_bodies", {"document_id": vis_doc}, timeout=180)

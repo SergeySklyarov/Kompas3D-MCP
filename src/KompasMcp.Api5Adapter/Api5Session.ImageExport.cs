@@ -218,221 +218,239 @@ public sealed partial class Api5Session
         var auxiliaryState = AuxVisibilityState.NotRequested;
         var documentChangedBefore = command.HideAuxiliary ? KompasDocumentChanged(document) : null;
         bool? documentChangedAfter = null;
+
+        // A limit or a header check can refuse AFTER the flag was hidden, so the whole post-hide region
+        // runs inside ONE catch: every refusal that leaves a touched flag behind names what the restore
+        // did. These three are declared here because the answer is built after the finally block puts the
+        // flag back, and a refusal in the region must not skip the declarations.
+        RasterImageFacts facts;
+        string? base64 = null;
+        bool? savePathFromMemory = null;
         try
         {
-            if (auxiliaryDecision == AuxiliaryHideDecision.Apply)
+            try
             {
-                try
+                if (auxiliaryDecision == AuxiliaryHideDecision.Apply)
                 {
-                    auxiliaryState = AuxiliaryVisibilitySwap.Apply(document, auxiliaryPrevious, auxiliaryScope);
+                    // The state exists BEFORE the setter runs: a setter that throws may already have moved
+                    // the flag, and a state lost with that exception would leave the `finally` with nothing
+                    // to put back. History: docs/decisions/adapter-core.md#aux-visibility
+                    auxiliaryState = AuxiliaryVisibilitySwap.Prepare(auxiliaryPrevious, auxiliaryScope);
+                    try
+                    {
+                        AuxiliaryVisibilitySwap.Hide(document, auxiliaryState);
+                    }
+                    catch (COMException ex)
+                    {
+                        // The finally still runs, and it now has a state to restore: the setter may have
+                        // moved the flag before throwing.
+                        throw new KompasContractException(
+                            ErrorCodes.CapabilityUnavailable,
+                            "Документ не дал установить флаг hideAllAuxiliaryGeom: " + ex.Message
+                            + ". Снимок не снят, прежнее значение флага возвращается.",
+                            RetryPolicy.SameOperationId,
+                            hresult: ex.HResult);
+                    }
+
+                    if (!auxiliaryState.Applied)
+                    {
+                        // The picture would otherwise be labelled "auxiliary geometry hidden" while it still
+                        // shows it: the read-back, not the setter, decides.
+                        throw new KompasContractException(
+                            ErrorCodes.VerificationFailed,
+                            "Флаг hideAllAuxiliaryGeom не подтверждён обратным чтением: прочитано "
+                            + $"{auxiliaryState.HiddenDuring?.ToString() ?? "null"}, ожидалось true. Снимок "
+                            + "не снят: подписывать кадр скрытой вспомогательной геометрией нельзя.",
+                            RetryPolicy.SameOperationId,
+                            details: new Dictionary<string, object?>
+                            {
+                                ["hide_auxiliary"] = true,
+                                ["auxiliary_hidden_before"] = auxiliaryState.HiddenBefore,
+                                ["auxiliary_hidden_during"] = auxiliaryState.HiddenDuring,
+                            });
+                    }
                 }
-                catch (COMException ex)
+                // The view is applied BEFORE the render and restored AFTER it, ONCE for BOTH passes: two
+                // switches would move the caller's window twice and make `keep_view` mean two things.
+                // The swap is a separate object so that the restore happens in a `finally` even when the
+                // render refuses: a caller must not lose the window's view because a snapshot failed.
+                if (requestedView is not null)
                 {
-                    // The finally still runs: the setter may have moved the flag before throwing.
-                    throw new KompasContractException(
-                        ErrorCodes.CapabilityUnavailable,
-                        "Документ не дал установить флаг hideAllAuxiliaryGeom: " + ex.Message
-                        + ". Снимок не снят, прежнее значение флага возвращается.",
-                        RetryPolicy.SameOperationId,
-                        hresult: ex.HResult);
+                    viewState = ViewSwap.Apply(document, requestedView, command.KeepView);
                 }
 
-                if (!auxiliaryState.Applied)
+                // PASS 1 — the probe. Always the MEMORY route with the core default resolution/scale: no
+                // file is created and nothing of the caller's is touched. The measured law
+                // `long_side = base * (resolution / 120) * scale` is why one probe is enough.
+                if (!explicitSizing)
                 {
-                    // The picture would otherwise be labelled "auxiliary geometry hidden" while it still
-                    // shows it: the read-back, not the setter, decides.
+                    var probe = RenderRaster(document, format, string.Empty, bytesMode: true,
+                        resolution: null, scale: null, out var probeReturned);
+                    if (!probeReturned || probe is null || probe.Length == 0)
+                    {
+                        throw new KompasContractException(
+                            ErrorCodes.RasterEmpty,
+                            "Пробный снимок не дал байтов: подобрать масштаб не из чего. Передайте "
+                            + "resolution или scale явно.",
+                            RetryPolicy.SameOperationId,
+                            details: new Dictionary<string, object?> { ["format"] = format.Wire });
+                    }
+
+                    probeLongSide = LongestSide(RasterImageReader.Inspect(probe, format));
+                    var outcome = RasterSizing.FromProbe(targetLongSide, probeLongSide);
+                    if (outcome.Scale is not double computedScale)
+                    {
+                        // The reason is NAMED, not softened: an unread probe long side is the honest answer
+                        // for a format whose header the reader does not parse.
+                        throw new KompasContractException(
+                            ErrorCodes.CapabilityUnavailable,
+                            outcome.RefusalReason!,
+                            RetryPolicy.SameOperationId,
+                            details: new Dictionary<string, object?> { ["format"] = format.Wire });
+                    }
+
+                    appliedScale = computedScale;
+                    sizingNote = outcome.Note;
+                }
+
+                // PASS 2 — the final render. The file (if asked) is written ONLY here.
+                data = RenderRaster(document, format, fileName, bytesRoute, command.Resolution,
+                    appliedScale ?? command.Scale, out var returned);
+                if (!returned)
+                {
                     throw new KompasContractException(
-                        ErrorCodes.VerificationFailed,
-                        "Флаг hideAllAuxiliaryGeom не подтверждён обратным чтением: прочитано "
-                        + $"{auxiliaryState.HiddenDuring?.ToString() ?? "null"}, ожидалось true. Снимок "
-                        + "не снят: подписывать кадр скрытой вспомогательной геометрией нельзя.",
+                        ErrorCodes.RasterRefused,
+                        "SaveAsToRasterFormat вернул false: ядро отказало в снимке.",
                         RetryPolicy.SameOperationId,
+                        partialEffects: File.Exists(fileName),
                         details: new Dictionary<string, object?>
                         {
-                            ["hide_auxiliary"] = true,
-                            ["auxiliary_hidden_before"] = auxiliaryState.HiddenBefore,
-                            ["auxiliary_hidden_during"] = auxiliaryState.HiddenDuring,
+                            ["format"] = format.Wire,
+                            ["route"] = bytesRoute ? "memory" : "file",
                         });
                 }
             }
-            // The view is applied BEFORE the render and restored AFTER it, ONCE for BOTH passes: two
-            // switches would move the caller's window twice and make `keep_view` mean two things.
-            // The swap is a separate object so that the restore happens in a `finally` even when the
-            // render refuses: a caller must not lose the window's view because a snapshot failed.
-            if (requestedView is not null)
+            finally
             {
-                viewState = ViewSwap.Apply(document, requestedView, command.KeepView);
-            }
-
-            // PASS 1 — the probe. Always the MEMORY route with the core default resolution/scale: no
-            // file is created and nothing of the caller's is touched. The measured law
-            // `long_side = base * (resolution / 120) * scale` is why one probe is enough.
-            if (!explicitSizing)
-            {
-                var probe = RenderRaster(document, format, string.Empty, bytesMode: true,
-                    resolution: null, scale: null, out var probeReturned);
-                if (!probeReturned || probe is null || probe.Length == 0)
+                // The restore belongs to the `finally`: a refusal inside the render must not leave the
+                // document showing a view the caller asked for only to take one picture of it.
+                //
+                // keep_view is the caller SAYING "leave it": with a CONFIRMED switch the restore is not
+                // called at all. `view_restored` stays null and no "not restored" note reaches
+                // `unverified_aspects` — there is nothing to verify, and the note would be a false alarm.
+                // SwitchAttempted is different: the window may have moved without the label agreeing, so that
+                // path restores even under keep_view and NAMES the outcome (the same rule ViewSwap.Apply uses).
+                var confirmedConsent = viewState.Applied && viewState.KeepView;
+                if (!confirmedConsent && (viewState.Applied || viewState.SwitchAttempted))
                 {
-                    throw new KompasContractException(
-                        ErrorCodes.RasterEmpty,
-                        "Пробный снимок не дал байтов: подобрать масштаб не из чего. Передайте "
-                        + "resolution или scale явно.",
-                        RetryPolicy.SameOperationId,
-                        details: new Dictionary<string, object?> { ["format"] = format.Wire });
+                    ViewSwap.Restore(document, viewState, out var restored, out var restoreNote);
+                    viewState.Restored = restored;
+                    viewState.RestoreNote = restoreNote;
                 }
 
-                probeLongSide = LongestSide(RasterImageReader.Inspect(probe, format));
-                var outcome = RasterSizing.FromProbe(targetLongSide, probeLongSide);
-                if (outcome.Scale is not double computedScale)
+                // THE AUXILIARY FLAG IS PUT BACK HERE TOO, and for the same reason: a refused render must not
+                // cost the caller the planes and axes their document was showing. The gate is Attempted, not
+                // Applied — a read-back that did not confirm the write leaves the flag in an unknown state, and
+                // that is exactly when putting it back matters.
+                if (auxiliaryState.Attempted)
                 {
-                    // The reason is NAMED, not softened: an unread probe long side is the honest answer
-                    // for a format whose header the reader does not parse.
-                    throw new KompasContractException(
-                        ErrorCodes.CapabilityUnavailable,
-                        outcome.RefusalReason!,
-                        RetryPolicy.SameOperationId,
-                        details: new Dictionary<string, object?> { ["format"] = format.Wire });
+                    AuxiliaryVisibilitySwap.Restore(document, auxiliaryState, out var auxiliaryRestored,
+                        out var restoreAuxNote);
+                    auxiliaryState.Restored = auxiliaryRestored;
+                    auxiliaryState.RestoreNote = restoreAuxNote;
                 }
 
-                appliedScale = computedScale;
-                sizingNote = outcome.Note;
+                // Read AFTER the restore: the question is what the document looks like when the call ends.
+                documentChangedAfter = command.HideAuxiliary ? KompasDocumentChanged(document) : null;
             }
 
-            // PASS 2 — the final render. The file (if asked) is written ONLY here.
-            data = RenderRaster(document, format, fileName, bytesRoute, command.Resolution,
-                appliedScale ?? command.Scale, out var returned);
-            if (!returned)
+            if (data is null || data.Length == 0)
             {
                 throw new KompasContractException(
-                    ErrorCodes.RasterRefused,
-                    "SaveAsToRasterFormat вернул false: ядро отказало в снимке.",
+                    ErrorCodes.RasterEmpty,
+                    bytesRoute
+                        ? "Байтовый режим заявлен успешным, но resultArrayBytes пуст: картинки нет."
+                        : "Файловый режим заявлен успешным, но файла нет или он пуст: картинки нет.",
                     RetryPolicy.SameOperationId,
-                    partialEffects: File.Exists(fileName),
+                    partialEffects: command.SavePath is not null && File.Exists(command.SavePath),
                     details: new Dictionary<string, object?>
                     {
                         ["format"] = format.Wire,
                         ["route"] = bytesRoute ? "memory" : "file",
+                        ["file_name_passed"] = bytesRoute ? "<пустое имя: байтовый режим>" : fileName,
                     });
             }
-        }
-        finally
-        {
-            // The restore belongs to the `finally`: a refusal inside the render must not leave the
-            // document showing a view the caller asked for only to take one picture of it.
-            //
-            // keep_view is the caller SAYING "leave it": with a CONFIRMED switch the restore is not
-            // called at all. `view_restored` stays null and no "not restored" note reaches
-            // `unverified_aspects` — there is nothing to verify, and the note would be a false alarm.
-            // SwitchAttempted is different: the window may have moved without the label agreeing, so that
-            // path restores even under keep_view and NAMES the outcome (the same rule ViewSwap.Apply uses).
-            var confirmedConsent = viewState.Applied && viewState.KeepView;
-            if (!confirmedConsent && (viewState.Applied || viewState.SwitchAttempted))
+
+            facts = RasterImageReader.Inspect(data, format);
+            if (!facts.MagicMatches)
             {
-                ViewSwap.Restore(document, viewState, out var restored, out var restoreNote);
-                viewState.Restored = restored;
-                viewState.RestoreNote = restoreNote;
+                throw new KompasContractException(
+                    ErrorCodes.RasterFormatMismatch,
+                    $"Содержимое не соответствует формату {format.Wire}: магия {facts.MagicHex}, " +
+                    $"ожидалась {Convert.ToHexString(format.Magic).ToLowerInvariant()}.",
+                    RetryPolicy.SameOperationId,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["format"] = format.Wire,
+                        ["observed_magic_hex"] = facts.MagicHex,
+                        ["expected_magic_hex"] = Convert.ToHexString(format.Magic).ToLowerInvariant(),
+                    });
             }
 
-            // THE AUXILIARY FLAG IS PUT BACK HERE TOO, and for the same reason: a refused render must not
-            // cost the caller the planes and axes their document was showing. The gate is Attempted, not
-            // Applied — a read-back that did not confirm the write leaves the flag in an unknown state, and
-            // that is exactly when putting it back matters.
-            if (auxiliaryState.Attempted)
+            // The file comes from the SAME bytes: one render, not two. A second kernel call could give a
+            // different frame, and then "the response and the file are the same" would stop being a
+            // verifiable claim.
+            if (bytesRoute && command.SavePath is { Length: > 0 } savePath)
             {
-                AuxiliaryVisibilitySwap.Restore(document, auxiliaryState, out var auxiliaryRestored,
-                    out var restoreAuxNote);
-                auxiliaryState.Restored = auxiliaryRestored;
-                auxiliaryState.RestoreNote = restoreAuxNote;
-            }
-
-            // Read AFTER the restore: the question is what the document looks like when the call ends.
-            documentChangedAfter = command.HideAuxiliary ? KompasDocumentChanged(document) : null;
-        }
-
-        if (data is null || data.Length == 0)
-        {
-            throw new KompasContractException(
-                ErrorCodes.RasterEmpty,
-                bytesRoute
-                    ? "Байтовый режим заявлен успешным, но resultArrayBytes пуст: картинки нет."
-                    : "Файловый режим заявлен успешным, но файла нет или он пуст: картинки нет.",
-                RetryPolicy.SameOperationId,
-                partialEffects: command.SavePath is not null && File.Exists(command.SavePath),
-                details: new Dictionary<string, object?>
+                var directory = Path.GetDirectoryName(savePath);
+                if (!string.IsNullOrEmpty(directory))
                 {
-                    ["format"] = format.Wire,
-                    ["route"] = bytesRoute ? "memory" : "file",
-                    ["file_name_passed"] = bytesRoute ? "<пустое имя: байтовый режим>" : fileName,
-                });
-        }
-
-        var facts = RasterImageReader.Inspect(data, format);
-        if (!facts.MagicMatches)
-        {
-            throw new KompasContractException(
-                ErrorCodes.RasterFormatMismatch,
-                $"Содержимое не соответствует формату {format.Wire}: магия {facts.MagicHex}, " +
-                $"ожидалась {Convert.ToHexString(format.Magic).ToLowerInvariant()}.",
-                RetryPolicy.SameOperationId,
-                details: new Dictionary<string, object?>
-                {
-                    ["format"] = format.Wire,
-                    ["observed_magic_hex"] = facts.MagicHex,
-                    ["expected_magic_hex"] = Convert.ToHexString(format.Magic).ToLowerInvariant(),
-                });
-        }
-
-        // The file comes from the SAME bytes: one render, not two. A second kernel call could give a
-        // different frame, and then "the response and the file are the same" would stop being a
-        // verifiable claim.
-        bool? savePathFromMemory = null;
-        if (bytesRoute && command.SavePath is { Length: > 0 } savePath)
-        {
-            var directory = Path.GetDirectoryName(savePath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            File.WriteAllBytes(savePath, data);
-            savePathFromMemory = true;
-        }
-
-        string? base64 = null;
-        if (command.ReturnImageContent)
-        {
-            // HEAVY FORMATS: for an UNCOMPRESSED raster (bmp, tif) the response limit decides the size, not
-            // the caller's target. A refusal at the default is not allowed (§3d п.4), so the target is
-            // REDUCED and the reduction is NAMED. The byte count grows with the pixel AREA, hence the
-            // square root of the ratio.
-            var attempt = 0;
-            while (!explicitSizing && attempt < 3 && data is { Length: > 0 }
-                   && Base64Length(data) > RasterLimits.MaxBase64Characters
-                   && probeLongSide is int probedForLimit && probedForLimit > 0)
-            {
-                var wanted = (int)Math.Floor(targetLongSide
-                    * Math.Sqrt(RasterLimits.MaxBase64Characters / (double)Base64Length(data)) * 0.95);
-                wanted = Math.Max(wanted, RasterLimits.MinLongSidePixels);
-                var reducedScale = (double)wanted / probedForLimit;
-                var reduced = RenderRaster(document, format, fileName, bytesRoute, command.Resolution,
-                    reducedScale, out var again);
-                if (!again || reduced is null || reduced.Length == 0)
-                {
-                    break;
+                    Directory.CreateDirectory(directory);
                 }
 
-                data = reduced;
-                facts = RasterImageReader.Inspect(data, format);
-                appliedScale = reducedScale;
-                targetLongSide = wanted;
-                sizingNote = (sizingNote is null ? string.Empty : sizingNote + "; ")
-                    + $"target_reduced_for_base64_limit — целевой размер уменьшен до {wanted} px, чтобы "
-                    + "base64 уложился в предел ответа (тяжёлый формат)";
-                attempt++;
+                File.WriteAllBytes(savePath, data);
+                savePathFromMemory = true;
             }
 
-            EnforceLimits(facts, data, format);
-            base64 = Convert.ToBase64String(data);
+            if (command.ReturnImageContent)
+            {
+                // HEAVY FORMATS: for an UNCOMPRESSED raster (bmp, tif) the response limit decides the size, not
+                // the caller's target. A refusal at the default is not allowed (§3d п.4), so the target is
+                // REDUCED and the reduction is NAMED. The byte count grows with the pixel AREA, hence the
+                // square root of the ratio.
+                var attempt = 0;
+                while (!explicitSizing && attempt < 3 && data is { Length: > 0 }
+                       && Base64Length(data) > RasterLimits.MaxBase64Characters
+                       && probeLongSide is int probedForLimit && probedForLimit > 0)
+                {
+                    var wanted = (int)Math.Floor(targetLongSide
+                        * Math.Sqrt(RasterLimits.MaxBase64Characters / (double)Base64Length(data)) * 0.95);
+                    wanted = Math.Max(wanted, RasterLimits.MinLongSidePixels);
+                    var reducedScale = (double)wanted / probedForLimit;
+                    var reduced = RenderRaster(document, format, fileName, bytesRoute, command.Resolution,
+                        reducedScale, out var again);
+                    if (!again || reduced is null || reduced.Length == 0)
+                    {
+                        break;
+                    }
+
+                    data = reduced;
+                    facts = RasterImageReader.Inspect(data, format);
+                    appliedScale = reducedScale;
+                    targetLongSide = wanted;
+                    sizingNote = (sizingNote is null ? string.Empty : sizingNote + "; ")
+                        + $"target_reduced_for_base64_limit — целевой размер уменьшен до {wanted} px, чтобы "
+                        + "base64 уложился в предел ответа (тяжёлый формат)";
+                    attempt++;
+                }
+
+                EnforceLimits(facts, data, format);
+                base64 = Convert.ToBase64String(data);
+            }
+        }
+        catch (KompasContractException refusal) when (command.HideAuxiliary)
+        {
+            throw WithAuxiliaryOutcome(refusal, auxiliaryState, documentChangedBefore, documentChangedAfter);
         }
 
         // The bytes are final from here on: the moment named as captured_at belongs to THIS content, so
@@ -515,16 +533,7 @@ public sealed partial class Api5Session
 
         // The flag's story in one sentence: what was asked, what happened, and whether it is back. The
         // restore outcome is stated by the read-back, not by "the setter was called".
-        var auxiliaryNote = auxiliaryState.Note;
-        if (auxiliaryState.Attempted)
-        {
-            auxiliaryNote += auxiliaryState.Restored switch
-            {
-                true => "; флаг hideAllAuxiliaryGeom возвращён прежним, обратное чтение это подтвердило",
-                false => "; флаг вернуть не удалось — что осталось изменённым, названо в unverified_aspects",
-                null => "; возврат флага не выполнялся",
-            };
-        }
+        var auxiliaryNote = AuxiliaryNoteOf(auxiliaryState);
 
         return new ExportImageResultDto
         {
@@ -566,6 +575,64 @@ public sealed partial class Api5Session
             ReachedLevel = facts.PixelWidth is null ? VerificationLevel.FileCreated : VerificationLevel.SyntaxChecked,
             UnverifiedAspects = unverified,
         };
+    }
+
+    /// <summary>The auxiliary flag's story in one sentence: what was asked, what happened, and whether the
+    /// value is back — the SAME sentence the success answer publishes.</summary>
+    private static string AuxiliaryNoteOf(AuxVisibilityState state)
+    {
+        var note = state.Note;
+        if (state.Attempted)
+        {
+            note += state.Restored switch
+            {
+                true => "; флаг hideAllAuxiliaryGeom возвращён прежним, обратное чтение это подтвердило",
+                false => "; флаг вернуть не удалось — что осталось изменённым, названо полями ответа",
+                null => "; возврат флага не выполнялся",
+            };
+        }
+
+        return note;
+    }
+
+    /// <summary>The refusal with the restore outcome of the flag it hid.</summary>
+    /// <remarks>INVARIANT: runs from the catch AROUND the `finally`, so every value is the state the call
+    /// leaves, not the state at the throw: a refusal must not say "no consequences" while the auxiliary
+    /// geometry it hid is still hidden. A restore that failed or was never proven becomes
+    /// `partial_effects=true` and is NAMED; a refusal taken before the flag was touched returns unchanged.
+    /// History: docs/decisions/adapter-core.md#aux-visibility</remarks>
+    private static KompasContractException WithAuxiliaryOutcome(
+        KompasContractException refusal, AuxVisibilityState state, bool? changedBefore, bool? changedAfter)
+    {
+        var outcome = AuxiliaryOutcome.Details(state.Attempted, AuxiliaryNoteOf(state), state.HiddenBefore,
+            state.HiddenDuring, state.Scope, state.Restored, state.RestoreNote, changedBefore, changedAfter);
+        if (outcome.Count == 0)
+        {
+            return refusal;
+        }
+
+        var details = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (refusal.Details is not null)
+        {
+            foreach (var (key, value) in refusal.Details)
+            {
+                details[key] = value;
+            }
+        }
+
+        foreach (var (key, value) in outcome)
+        {
+            details[key] = value;
+        }
+
+        var partialEffects = refusal.PartialEffects
+            || AuxiliaryOutcome.IsPartialEffect(state.Attempted, state.Restored);
+        var message = state.Restored == false
+            ? refusal.Message + " " + AuxiliaryOutcome.FailureSentence(state.RestoreNote)
+            : refusal.Message;
+
+        return new KompasContractException(refusal.Code, message, refusal.RetryPolicy, partialEffects,
+            refusal.Hresult, details);
     }
 
     /// <summary>One render with the documented route <c>RasterFormatParam → Init →

@@ -76,19 +76,22 @@ internal static class AuxiliaryVisibilitySwap
         }
     }
 
-    /// <summary>Hide the auxiliary geometry and read the flag back: "the setter returned" is not "it is
-    /// hidden". The caller gates the restore on <see cref="AuxVisibilityState.Attempted"/>, so a
-    /// read-back that did not confirm the write still puts the flag back.</summary>
-    public static AuxVisibilityState Apply(DocumentEntry document, bool? previous, string? scope)
+    /// <summary>The state of a pending hide, created BEFORE the setter runs: a setter that throws may
+    /// already have moved the flag, and a state lost with that exception would leave the caller's
+    /// <c>finally</c> with nothing to put back.</summary>
+    public static AuxVisibilityState Prepare(bool? previous, string? scope) => new()
     {
-        var state = new AuxVisibilityState
-        {
-            HiddenBefore = previous,
-            Scope = scope,
-            Attempted = true,
-            Note = "вспомогательная геометрия скрыта на время снимка",
-        };
+        HiddenBefore = previous,
+        Scope = scope,
+        Attempted = true,
+        Note = "вспомогательная геометрия скрыта на время снимка",
+    };
 
+    /// <summary>Hide the auxiliary geometry and read the flag back: "the setter returned" is not "it is
+    /// hidden". A setter that throws leaves the restore note behind and still rethrows — the caller gates
+    /// the restore on <see cref="AuxVisibilityState.Attempted"/>, so an unconfirmed write is put back.</summary>
+    public static void Hide(DocumentEntry document, AuxVisibilityState state)
+    {
         try
         {
             document.Document3D.hideAllAuxiliaryGeom = true;
@@ -96,13 +99,11 @@ internal static class AuxiliaryVisibilitySwap
         }
         catch (COMException ex)
         {
-            // The setter itself refused. The flag may or may not have moved, so the state keeps
-            // Attempted=true and the caller's `finally` restores it and names the outcome.
+            // The flag may or may not have moved; Attempted is already true, so the caller's `finally`
+            // restores it and NAMES the outcome instead of leaving a hidden geometry behind.
             state.RestoreNote = $"hide_auxiliary_not_applied — установка флага бросила {ex.GetType().Name}: {ex.Message}";
             throw;
         }
-
-        return state;
     }
 
     /// <summary>Put the previous value back and read it back. NEVER throws: see the type's remarks.</summary>

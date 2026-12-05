@@ -64,9 +64,17 @@ public sealed class AuxiliaryVisibilityPlanTests
 
         var caller = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "KompasMcp.Api5Adapter", "Api5Session.ImageExport.cs"));
-        var finallyBlock = Body(caller, "        finally\n        {");
+        var finallyBlock = Body(caller, "finally");
         Assert.Contains("AuxiliaryVisibilitySwap.Restore(document, auxiliaryState", finallyBlock,
             StringComparison.Ordinal);
+
+        // The refusal is finished AFTER that block, in a catch around the whole post-hide region: the
+        // values a refusal publishes are the state the call leaves, so they cannot be read at the throw.
+        var catchBlock = Body(caller, "catch (KompasContractException refusal) when (command.HideAuxiliary)");
+        Assert.Contains("WithAuxiliaryOutcome(", catchBlock, StringComparison.Ordinal);
+        Assert.True(caller.IndexOf("WithAuxiliaryOutcome(", StringComparison.Ordinal)
+            > caller.IndexOf("AuxiliaryVisibilitySwap.Restore(document, auxiliaryState", StringComparison.Ordinal));
+        Assert.Contains("AuxiliaryOutcome.Details(", caller, StringComparison.Ordinal);
     }
 
     [Fact]

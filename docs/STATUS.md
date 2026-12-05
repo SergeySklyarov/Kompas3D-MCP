@@ -330,47 +330,41 @@
 заголовки не менялись.
 
 **05.12.2026 - долг 117 закрыт: у читающих инструментов ОДНО правило уровня, и 24 ответа публикуют свой
-блок `verification`** (`DEBT_READ_VERIFICATION_0_18`, коммит `181fa99`). Правило -
-`docs/decisions/contracts.md#read-verification`: состоявшееся чтение отвечает `structure_checked` и
-поимённую проверку прочитанного свойства (`gap_measured`, `bom_rows_read`, `specification_rows_read`,
-`document_counters_read`, ...); чтение, вернувшееся коротко, - `call_returned` с названным
-непрочитанным; отказ остаётся отказом. Правило вынесено в чистое
+блок `verification`** (`DEBT_READ_VERIFICATION_0_18`, коммиты `181fa99`, `831a7d2`, `93e7b52`, `03c5418`).
+Правило - `docs/decisions/contracts.md#read-verification`: состоявшееся чтение отвечает
+`structure_checked` и поимённой проверкой прочитанного (`gap_measured`, `bom_rows_read`,
+`specification_rows_read`, `document_counters_read`, ...); чтение, вернувшееся коротко, -
+`call_returned` с названным непрочитанным; отказ остаётся отказом. Правило вынесено в чистое
 `Domain.Verification.ReadVerification`, у него 7 модульных проверок (`ReadVerificationTests`).
 
-**Перечень класса сверен по коду:** 38 читающих инструментов (`Behaviour.ReadOnly` каталога) - у 8 свой
-блок был (`get_feature`, `check_interference`, `check_component_links`, `get_sheet_metal`,
-`get_sheet_metal_unfold`, `get_section_view`, `get_title_block`, `get_technical_demand`), у 24 добавлен
-(оба повода - `measure_gap`, `get_bom`, - а также `get_component_properties`, `get_specification`,
-`get_specification_document`, `list_dimensions`, `get_context`, `measure`, `read_topology`,
-`get_pattern` и 13 перечней), 4 называют предел: их нагрузка - голой JSON-массив, и блок потребовал бы
-смены типа поля `result` (ломающее изменение). `kompas_health` и `kompas_capabilities` в класс не
-входят: они читают состояние сервера, а не модель.
-
-**Пол конверта исправлен для всего класса:** успешный ответ читающего инструмента больше не отвечает
-`argument_validated` («вызова COM не было» - неправда), его пол - `call_returned`
+Перечень класса сверен по коду: 38 читающих инструментов (`Behaviour.ReadOnly` каталога) - у 8 свой
+блок был, у 24 добавлен (оба повода - `measure_gap`, `get_bom` - а также `get_component_properties`,
+`get_specification`, `get_specification_document`, `list_dimensions`, `get_context`, `measure`,
+`read_topology`, `get_pattern` и 13 перечней), 4 называют предел: их нагрузка - голой JSON-массив, и
+блок потребовал бы смены типа поля (ломающее изменение). `kompas_health` и `kompas_capabilities` вне
+класса: они читают состояние сервера. Пол конверта для всего класса исправлен: успешный ответ чтения
+больше не отвечает `argument_validated` («вызова COM не было» - неправда), его пол - `call_returned`
 (`ResultVerification.Floor`); аспект `verification_level_set_by_worker_payload` остался для ответа без
 блока.
 
-**Контракт - MINOR:** поле `verification` в нагрузке необязательное, имена и типы прежние;
-`contract-diff.py` на дампах `tools/list` базового коммита и `181fa99` - **0 структурных ломок**;
-`--emit-schemas` - файлы не изменились; `update-tool-listing.py --check` - 0. Стражи: `lint-dashes.py`,
-`check-evidence-links.py`, `long-comment-blocks.py` - 0. Тесты Debug: 2282/0.
+Контракт - MINOR: поле `verification` в нагрузке необязательное; `contract-diff.py` на дампах
+`tools/list` базового коммита и `181fa99` - 0 ломок; `--emit-schemas` - файлы не изменились;
+`update-tool-listing.py --check` - 0. Строки приёмки: `INT.04.verification_level`, `BOM-01`, `BOM-03`,
+`SPEC-01` и `ALL.verification_blocks` (блок обязателен у каждого из 31 читающего; `check_interference`
+судится своей `INT.06` - его уровень называет ответ ядра, понижать запрещено решением
+`assembly.md#interference-verification`).
 
-**Строки приёмки:** `INT.04.verification_level` (замер: `structure_checked` с проверкой `gap_measured`;
-пара параллельных граней - уровень по факту ответа, непрочитанный отрезок назван аспектом),
-`BOM-01.verification_level`, `BOM-03.verification_level`, `SPEC-01.verification_level` и
-`ALL.verification_blocks`: блок обязателен у каждого из 31 читающего, уровень судится только у них;
-`check_interference` судится своей строкой `INT.06.verification_level` - его уровень называет ответ ядра
-на каждую пару, и понижать его «ради осторожности» запрещено решением `assembly.md#interference-verification`.
-
-**Разбор первого `--all`** (v24, `831a7d2`: PASS 2405 / FAIL 3 / UNKNOWN 3 / NAMED 9; коммит
-`93e7b52`). Два FAIL - `ALL.verification_blocks`: `get_sheet_metal` (31 вызов) и
-`get_sheet_metal_unfold` (4) отвечали `call_returned` с прошедшими проверками и пустым непрочитанным -
-блоки переписаны под правило (`sheet_metal_bodies_read`, `unfold_parameters_read`); ещё 4 нарушения -
-изменяющий `kompas_move_faces`, чьи уровни наряд исключает, поэтому строка теперь судит только
-чтение. Третий FAIL - `DRW-07.views_within_sheet`: аспектами стали ВСЕ заметки, включая
-`view_outside_sheet` (ответ о модели); теперь аспекты - только непрочитанное. Зачётный `--all` на
-v24 и v25 по `93e7b52` - записью прогонов следующей сессии.
+Первый и второй прогоны разобраны (`831a7d2`, `5923adc`; исправления `93e7b52`, `03c5418`): два
+листовых блока переписаны под правило, `view_outside_sheet` стал заметкой о модели, строка `ALL` судит
+только чтение. Тесты Debug и Release - 2282/0; стражи (`lint-dashes`, `check-evidence-links`,
+`long-comment-blocks`) - 0. **Зачётные `--all`** на Release чистого `03c5418` (дерево чистое,
+`host_sha256` `af5106…`): v24 (`24.0.7.0`) - **PASS 2408 / NAMED 9 / UNKNOWN 3 / FAIL 0**
+(`scratch/mcp-smoke/runs/20261205-175224-all-03c5418`); v25 (`25.0.5.0`) - **PASS 2407 / NAMED 10 /
+UNKNOWN 3 / FAIL 1** (`...20261205-184659-all-03c5418`). Единственный FAIL - `CH29` (фаска на выпуклом
+угле Г-пластины): `GEOMETRY_FAILED`, `object_error=54`, снимок своей области в `details`, ответ
+честный, вход годный; повтор группы `--chamfer-only` на v25 - 74 PASS / 0 FAIL
+(`...20261205-200146-chamfer-03c5418`), отказ не воспроизведён - класс «отказ ядра» `AGENTS.md`.
+Стенд возвращён на v24; строка 117 закрыта, бюджет 0.18: закрыто 117, открыто 3 (97, 119, 120).
 
 **04.12.2026 - выпуск 0.17.0 ОПУБЛИКОВАН: тег `v0.17.0`, каталог MCP 0.17.0, `ci` зелёный, на GitHub
 один релиз** (`RELEASE_0_17_0`, попытка 3). Публикация разрешена заказчиком 04.12.2026

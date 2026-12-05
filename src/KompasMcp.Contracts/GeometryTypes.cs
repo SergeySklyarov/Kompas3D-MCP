@@ -428,6 +428,10 @@ public sealed record MeasurementDto
 
     /// <summary>Aspect the server could NOT confirm in the unit system, e.g. "volume_units".</summary>
     public IReadOnlyList<string> UnverifiedAspects { get; init; } = Array.Empty<string>();
+
+    /// <summary>What the answer read: the named measurement check, its level, and every requested value
+    /// that stayed unread. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
 }
 
 /// <summary>Section-motion type along a kinematic path — <c>ksEvolutionShiftSketchTypeEnum</c>.</summary> <remarks>DOC:

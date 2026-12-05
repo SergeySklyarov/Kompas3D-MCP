@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using Kompas6API5;
 using Kompas6Constants3D;
 using KompasAPI7;
@@ -7,6 +7,7 @@ using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Com;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -181,24 +182,33 @@ public partial class Api5Session
         const string route = "IModelContainer.CopiesGeometry → ICopiesGeometry.CopyGeometry[Index]";
 
         var bridge = BridgeFor(document);
+        // INVARIANT: the level describes the ENUMERATION, not the call: a bridge, a collection or a count
+        // the document did not answer is a SHORT read, and a copy that did not answer leaves the list
+        // shorter than the collection. Every one of those is already named in the notes.
+        // History: docs/decisions/contracts.md#read-verification
+        ListCopiesGeometryResult Result(bool read) => new(rows, route, notes)
+        {
+            Verification = ReadVerification.Build("copy_rows_read", read, $"операций {rows.Count}", notes),
+        };
+
         if (bridge.ContainerFor(document.Document3D, document.Id, document.Revision) is not IModelContainer container)
         {
             notes.Add("api7_bridge_unavailable — " + (bridge.BridgeFailure ?? "причина не известна")
                       + ": операции копий не прочитаны");
-            return new ListCopiesGeometryResult(rows, route, notes);
+            return Result(false);
         }
 
         if (container.CopiesGeometry is not ICopiesGeometry collection)
         {
             notes.Add("copies_geometry_unavailable — IModelContainer.CopiesGeometry → null");
-            return new ListCopiesGeometryResult(rows, route, notes);
+            return Result(false);
         }
 
         var count = SafeInt(() => collection.Count) ?? -1;
         if (count < 0)
         {
             notes.Add("copies_geometry_count_unread — ICopiesGeometry.Count не прочитан");
-            return new ListCopiesGeometryResult(rows, route, notes);
+            return Result(false);
         }
 
         for (var i = 0; i < count; i++)
@@ -222,7 +232,7 @@ public partial class Api5Session
             });
         }
 
-        return new ListCopiesGeometryResult(rows, route, notes);
+        return Result(rows.Count == count);
     }
 
     /// <summary>Synchronises one copy with its source and re-reads the receiver.</summary>

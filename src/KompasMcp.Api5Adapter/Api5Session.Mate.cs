@@ -7,6 +7,7 @@ using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Mates;
 using KompasMcp.Domain.References;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -55,13 +56,25 @@ public sealed partial class Api5Session
         var notes = new List<string>();
         var rows = ReadMates(document, notes);
 
+        // INVARIANT: the level describes the ROWS, not the call: a collection or a count the document did
+        // not answer leaves the list with nothing, and the notes already name which one it was.
+        // History: docs/decisions/contracts.md#read-verification
+        var read = !notes.Any(note => note.StartsWith(MateCollectionUnavailable, StringComparison.Ordinal)
+            || note.StartsWith(MateCountUnread, StringComparison.Ordinal));
         return new ListMatesResult(
             rows,
             rows.Count,
             "API5 ksDocument3D.MateConstraintCollection → GetCount/GetByIndex → ksMateConstraint." +
             "GetBaseObj/constraintType/distance/fixed; подтверждение — IMateConstraint3D.Valid (API7)",
-            notes);
+            notes)
+        {
+            Verification = ReadVerification.Build(
+                "mate_rows_read", read, $"сопряжений {rows.Count}", notes),
+        };
     }
+
+    private const string MateCollectionUnavailable = "mate_collection_unavailable";
+    private const string MateCountUnread = "mate_count_unread";
 
     // ── MATE-01 ──
     /// <summary>Create a mate between faces of two components.</summary>
@@ -1736,13 +1749,13 @@ public sealed partial class Api5Session
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            notes.Add("mate_collection_unavailable — MateConstraintCollection не получена");
+            notes.Add(MateCollectionUnavailable + " — MateConstraintCollection не получена");
             return rows;
         }
 
         if (mates is null)
         {
-            notes.Add("mate_collection_unavailable — MateConstraintCollection не ksMateConstraintCollection");
+            notes.Add(MateCollectionUnavailable + " — MateConstraintCollection не ksMateConstraintCollection");
             return rows;
         }
 
@@ -1751,7 +1764,7 @@ public sealed partial class Api5Session
         var count = SafeInt(() => mates.GetCount());
         if (count is null)
         {
-            notes.Add("mate_count_unread — число сопряжений не прочитано: перечень пуст, но это НЕ " +
+            notes.Add(MateCountUnread + " — число сопряжений не прочитано: перечень пуст, но это НЕ " +
                       "означает «сопряжений нет»");
             return rows;
         }

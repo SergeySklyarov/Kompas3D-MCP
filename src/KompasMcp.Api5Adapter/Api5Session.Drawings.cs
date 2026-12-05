@@ -10,6 +10,7 @@ using KompasMcp.Domain.Applications;
 using KompasMcp.Domain.Drawings;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.References;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -556,10 +557,18 @@ public sealed partial class Api5Session
         var views = Api7Views.Of(drawing7);
         if (views is null)
         {
+            // INVARIANT: no view collection means the views were NOT read - an empty list with a success
+            // level would read as "the drawing has no views".
+            // History: docs/decisions/contracts.md#read-verification
+            const string unavailable = "views_collection_unavailable — чертёж не отдал коллекцию видов";
             return new ListDrawingViewsResult(
                 Array.Empty<DrawingViewRowDto>(),
                 "IKompasDocument2D.ViewsAndLayersManager.Views",
-                new[] { "views_collection_unavailable — чертёж не отдал коллекцию видов" });
+                new[] { unavailable })
+            {
+                Verification = ReadVerification.Build(
+                    "drawing_view_rows_read", false, "коллекция видов недоступна", new[] { unavailable }),
+            };
         }
 
         var rows = ReadViewRows(document, views);
@@ -570,7 +579,14 @@ public sealed partial class Api5Session
                 .Select(row => (ViewLabel(row.Name, row.Number), RowGabarit(row)))
                 .ToList()).Notes);
 
-        return new ListDrawingViewsResult(rows, "IKompasDocument2D.ViewsAndLayersManager.Views", notes);
+        // INVARIANT: the collection answered, so the views came out of the drawing; a view the read could
+        // not describe is named in the notes.
+        // History: docs/decisions/contracts.md#read-verification
+        return new ListDrawingViewsResult(rows, "IKompasDocument2D.ViewsAndLayersManager.Views", notes)
+        {
+            Verification = ReadVerification.Build(
+                "drawing_view_rows_read", true, $"видов {rows.Count}", notes),
+        };
     }
 
     /// <summary>Read the dimensions of a view WITHOUT creating any object.</summary>
@@ -621,12 +637,18 @@ public sealed partial class Api5Session
             "IView(QI ISymbols2DContainer).LineDimensions/RadialDimensions/DiametralDimensions "
             + "→ IDrawingObjects.Count/Item → ILineDimension/IRadialDimension/IDiametralDimension";
 
+        const string containerUnavailable =
+            "dimension_container_unavailable — вид не отвечает QI(ISymbols2DContainer)";
         var container = view as ISymbols2DContainer;
         if (container is null)
         {
             return new ListDimensionsResult(
-                Array.Empty<DimensionReadingDto>(), route,
-                new[] { "dimension_container_unavailable — вид не отвечает QI(ISymbols2DContainer)" });
+                Array.Empty<DimensionReadingDto>(), route, new[] { containerUnavailable })
+            {
+                Verification = ReadVerification.Build(
+                    "view_dimensions_read", false, "коллекции размеров недоступны",
+                    new[] { containerUnavailable }),
+            };
         }
 
         var rows = new List<DimensionReadingDto>();
@@ -639,17 +661,47 @@ public sealed partial class Api5Session
                 new[] { "sign_text" }, applicationVersion));
         }
 
-        ReadLinearDimensions(container.LineDimensions as ILineDimensions, rows, notes, limit, v25);
-        ReadRadialDimensions(container.RadialDimensions as IRadialDimensions, rows, notes, limit, v25);
-        ReadDiametralDimensions(container.DiametralDimensions as IDiametralDimensions, rows, notes, limit, v25);
+        var lines = container.LineDimensions as ILineDimensions;
+        var radial = container.RadialDimensions as IRadialDimensions;
+        var diametral = container.DiametralDimensions as IDiametralDimensions;
+        var expected = (lines is null ? 0 : SafeInt(() => lines.Count) ?? 0)
+            + (radial is null ? 0 : SafeInt(() => radial.Count) ?? 0)
+            + (diametral is null ? 0 : SafeInt(() => diametral.Count) ?? 0);
+        ReadLinearDimensions(lines, rows, notes, limit, v25);
+        ReadRadialDimensions(radial, rows, notes, limit, v25);
+        ReadDiametralDimensions(diametral, rows, notes, limit, v25);
 
         if (rows.Count == 0)
         {
-            notes.Add("dimensions_empty — в виде нет ни одного размера (пустая коллекция)");
+            notes.Add(DimensionsEmptyNote + " — в виде нет ни одного размера (пустая коллекция)");
         }
 
-        return new ListDimensionsResult(rows, route, notes, unavailable.Count == 0 ? null : unavailable);
+        // INVARIANT: the level describes the ROWS, not the call: a collection that did not answer or a row
+        // that did not read leaves the answer shorter than the collection, and the level drops. `limit`
+        // truncation is what the client ASKED for, so it is counted as read.
+        // History: docs/decisions/contracts.md#read-verification
+        var read = lines is not null && radial is not null && diametral is not null
+            && rows.Count == Math.Min(expected, limit);
+        var aspects = notes
+            .Where(note => !note.StartsWith(DimensionsEmptyNote, StringComparison.Ordinal))
+            .Concat(unavailable)
+            .ToList();
+        return new ListDimensionsResult(rows, route, notes, unavailable.Count == 0 ? null : unavailable)
+        {
+            Verification = ReadVerification.Build(
+                "view_dimensions_read",
+                read,
+                $"размеров {rows.Count} из {Math.Min(expected, limit)} ожидаемых; "
+                + $"коллекции: линейных {(lines is null ? "нет" : "есть")}, "
+                + $"радиальных {(radial is null ? "нет" : "есть")}, "
+                + $"диаметральных {(diametral is null ? "нет" : "есть")}",
+                aspects),
+        };
     }
+
+    /// <summary>The note that says the view holds no dimension: an ANSWER, not a gap, so it never becomes
+    /// an unverified aspect.</summary>
+    private const string DimensionsEmptyNote = "dimensions_empty";
 
     private void ReadLinearDimensions(
         ILineDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit, bool v25)

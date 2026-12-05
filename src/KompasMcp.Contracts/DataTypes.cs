@@ -111,6 +111,12 @@ public sealed record DocumentContextDto
     /// History: docs/decisions/adapter-core.md#unread-counters</summary>
     public IReadOnlyList<string> UnverifiedAspects { get; init; } = Array.Empty<string>();
 
+    /// <summary>What the answer read: the named counters check, its level, and every counter that did not
+    /// answer. Published by <c>kompas_get_context</c> only: a context embedded in another answer keeps its
+    /// gaps in <see cref="UnverifiedAspects"/>, because that answer carries its own block.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+
     /// <summary>Unit system the server reports for this document, e.g. "mm".</summary>
     public required string UnitSystem { get; init; }
 

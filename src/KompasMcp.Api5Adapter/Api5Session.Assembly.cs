@@ -9,6 +9,7 @@ using KompasMcp.Contracts;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.References;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -58,8 +59,13 @@ public partial class Api5Session
         var top = TopPart7(document, notes);
         if (top is null)
         {
+            // INVARIANT: no top part means the structure was NOT read, so the empty answer says so instead
+            // of claiming the level of a completed walk. History: docs/decisions/contracts.md#read-verification
             return new ListComponentsResult(rows, 0, 0, "api7:IAssemblyDocument.TopPart → IPart7.PartsEx",
-                notes);
+                notes)
+            {
+                Verification = ReadVerification.Build("component_rows_read", false, "верхняя сборка не прочитана", notes),
+            };
         }
 
         var enumerated = 0;
@@ -82,7 +88,14 @@ public partial class Api5Session
             "api7:IAssemblyDocument.TopPart → IPart7.PartsEx(ksAllParts); адрес верхнего компонента — "
             + "сопоставление записи с ksDocument3D.PartCollection(true) по полному пути и размещению, "
             + "адрес вложенного — путь индексов; размещение — GetSummMatrix в координатах родителя",
-            notes);
+            notes)
+        {
+            // INVARIANT: the walk started from a live top part, so the rows came out of the model; a level
+            // the walk did not descend into is named in the notes, not hidden.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "component_rows_read", true, $"компонентов {rows.Count} из обойдённых {enumerated}", notes),
+        };
     }
 
     private void Walk(

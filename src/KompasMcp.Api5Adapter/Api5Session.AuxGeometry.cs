@@ -6,6 +6,7 @@ using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
 using KompasAPI7;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -811,7 +812,19 @@ public sealed partial class Api5Session
             rows = named;
         }
 
-        return new AuxGeometryListResult(rows, counts, Api7AuxEnumeration.Route, notes);
+        // INVARIANT: the level describes the ENUMERATION, not the call: a collection whose count stayed
+        // unread is a SHORT read and drops the level, and the notes already name which collection it was.
+        // History: docs/decisions/contracts.md#read-verification
+        var read = counts.Values.All(value => value is not null);
+        return new AuxGeometryListResult(rows, counts, Api7AuxEnumeration.Route, notes)
+        {
+            Verification = ReadVerification.Build(
+                "aux_geometry_rows_read",
+                read,
+                $"строк {rows.Count}; коллекций прочитано {counts.Values.Count(value => value is not null)} "
+                + $"из {counts.Count}",
+                notes),
+        };
     }
 
     // ---------------------------------------------------------------------------------------------

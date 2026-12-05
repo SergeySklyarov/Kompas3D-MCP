@@ -96,7 +96,13 @@ public sealed record ListSectionsResult(
     int SectionsCount,
     IReadOnlyList<SectionRowDto> Sections,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named sections check, its level, and every section the read
+    /// could not describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Result of creating a section: the sections as the model returns them after the write.</summary>
 /// <param name="StepsWritten">One row per step of THIS call, in request order: whether the cut side was

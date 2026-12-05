@@ -9,6 +9,7 @@ using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Bom;
 using KompasMcp.Domain.Files;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -29,6 +30,7 @@ public partial class Api5Session
         var options = new BomOptions(command.IncludeHidden, command.IncludeExcluded, command.IncludeStandard,
             command.GroupBy);
         var (summary, walked) = BuildBom(document, options, command.Recurse, notes);
+        var unread = BomUnreadReasons(notes);
 
         return new GetBomResult(
             summary.Rows.Select(r => new BomLineDto(r.File, r.Name, r.Marking, r.Material, r.Instances)).ToList(),
@@ -38,8 +40,45 @@ public partial class Api5Session
             walked,
             options.GroupBy,
             BomRoute(command.Recurse),
-            notes);
+            notes)
+        {
+            // INVARIANT: the level describes the WALK, not the call. A level that was not opened, a
+            // collection that did not come back and a sum that does not reconcile are SHORT reads, and
+            // each one wrote its own reason into `notes`, so the short read never passes for a full one.
+            // TEST: acceptance row BOM-01.verification_level.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "bom_rows_read",
+                unread.Count == 0,
+                $"строк {summary.Rows.Count}; экземпляров {summary.Instances} + пропущенных "
+                + $"{summary.Skipped.Total} против обойдённых {walked}",
+                unread),
+        };
     }
+
+    /// <summary>The notes that mean "this walk did not read a level of the structure".</summary>
+    /// <remarks>INVARIANT: every note that a SHORT read writes starts with one of these names, and every
+    /// name below is used by its note site in this file, so the classifier and the text a client reads
+    /// cannot drift apart.
+    /// History: docs/decisions/contracts.md#read-verification</remarks>
+    private static IReadOnlyList<string> BomUnreadReasons(IReadOnlyList<string> notes) =>
+        notes.Where(note => BomUnreadPrefixes.Any(prefix => note.StartsWith(prefix, StringComparison.Ordinal)))
+            .ToList();
+
+    private const string BomSumMismatch = "bom_sum_mismatch";
+    private const string BomComponentWithoutFile = "bom_component_without_file";
+    private const string BomDepthLimit = "bom_depth_limit";
+    private const string BomCollectionNotReturned = "bom_collection_not_returned";
+    private const string BomCollectionFailed = "bom_collection_failed";
+
+    private static readonly string[] BomUnreadPrefixes =
+    {
+        BomCollectionNotReturned,
+        BomCollectionFailed,
+        BomComponentWithoutFile,
+        BomDepthLimit,
+        BomSumMismatch,
+    };
 
     /// <summary>Write the same rows to CSV or JSON; the extension selects the format.</summary>
     /// <remarks>INVARIANT: the file carries the rows of the SAME builder as <see cref="GetBom"/>, and the
@@ -120,19 +159,88 @@ public partial class Api5Session
 
         var part = ComponentPart5(document, payload, out var addressNote, "чтение свойств");
 
+        var properties = new ComponentPropertiesDto(
+            Text(() => part.fileName),
+            Text(() => part.name),
+            Text(() => part.marking),
+            Text(() => part.material),
+            Bool(() => part.hidden),
+            Bool(() => part.excluded),
+            Bool(() => part.standardComponent),
+            Bool(() => part.MultiBodyParts));
+
+        // INVARIANT: a null boolean or source file is "not read", so every one of them is named and the
+        // level drops: an answer that lists a component but could not read its properties must not read
+        // as structure_checked. MEASURED limit: a TEXT property is read through SafeRead.Text, where null
+        // means both "the property is empty" and "the read failed"; those two cannot be told apart, so a
+        // null marking or material is NAMED as an aspect and does not lower the level - lowering it would
+        // deny the level to a component that simply has no marking.
+        // History: docs/decisions/contracts.md#read-verification
+        var unread = UnreadComponentProperties(properties);
+        var aspects = new List<string>(unread);
+        if (properties.Marking is null)
+        {
+            aspects.Add("marking_not_published — ksPart.marking пуст или не прочитан, различить нельзя");
+        }
+
+        if (properties.Material is null)
+        {
+            aspects.Add("material_not_published — ksPart.material пуст или не прочитан, различить нельзя");
+        }
+
         return new GetComponentPropertiesResult(
-            new ComponentPropertiesDto(
-                Text(() => part.fileName),
-                Text(() => part.name),
-                Text(() => part.marking),
-                Text(() => part.material),
-                Bool(() => part.hidden),
-                Bool(() => part.excluded),
-                Bool(() => part.standardComponent),
-                Bool(() => part.MultiBodyParts)),
+            properties,
             "api5:ksDocument3D.PartCollection(true) → ksPartCollection.GetByIndex → ksPart(fileName, name, "
             + "marking, material, hidden, excluded, standardComponent, MultiBodyParts)",
-            [addressNote]);
+            [addressNote])
+        {
+            Verification = ReadVerification.Build(
+                "component_properties_read",
+                unread.Count == 0,
+                "непрочитанных полей " + unread.Count.ToString(CultureInfo.InvariantCulture)
+                + (unread.Count == 0 ? string.Empty : ": " + string.Join(", ", unread)),
+                aspects),
+        };
+    }
+
+    /// <summary>The documented properties whose "not read" is PROVABLE: a null boolean or a null source
+    /// file and name, never a text that may legitimately be empty.</summary>
+    /// <remarks>DOC: <c>kspart_filename</c>, <c>_name</c>, <c>_hidden</c>, <c>_excluded</c>,
+    /// <c>_standardcomponent</c>, <c>_multibodyparts</c>. History: docs/decisions/bom.md#component-properties</remarks>
+    private static IReadOnlyList<string> UnreadComponentProperties(ComponentPropertiesDto properties)
+    {
+        var unread = new List<string>(6);
+        if (properties.File is null)
+        {
+            unread.Add("fileName_not_read");
+        }
+
+        if (properties.Name is null)
+        {
+            unread.Add("name_not_read");
+        }
+
+        if (properties.Hidden is null)
+        {
+            unread.Add("hidden_not_read");
+        }
+
+        if (properties.Excluded is null)
+        {
+            unread.Add("excluded_not_read");
+        }
+
+        if (properties.Standard is null)
+        {
+            unread.Add("standardComponent_not_read");
+        }
+
+        if (properties.MultiBody is null)
+        {
+            unread.Add("MultiBodyParts_not_read");
+        }
+
+        return unread;
     }
 
     // ── walk ──
@@ -152,7 +260,7 @@ public partial class Api5Session
         if (summary.Instances + summary.Skipped.Total != walked)
         {
             // The sum is the point of the answer: a row that lost instances must be visible, not silent.
-            notes.Add($"bom_sum_mismatch — сумма строк {summary.Instances} и пропущенных "
+            notes.Add($"{BomSumMismatch} — сумма строк {summary.Instances} и пропущенных "
                 + $"{summary.Skipped.Total} не равна числу экземпляров обхода {walked}");
         }
 
@@ -188,14 +296,14 @@ public partial class Api5Session
 
             if (instance.File is not { Length: > 0 } file)
             {
-                notes.Add($"bom_component_without_file — у компонента «{instance.Name ?? "?"}» файл не прочитан: "
-                    + "вложенные не обойдены");
+                notes.Add($"{BomComponentWithoutFile} — у компонента «{instance.Name ?? "?"}» файл не "
+                    + "прочитан: вложенные не обойдены");
                 continue;
             }
 
             if (depth + 1 > MaxStructureDepth)
             {
-                notes.Add($"bom_depth_limit — обход остановлен на глубине {MaxStructureDepth}");
+                notes.Add($"{BomDepthLimit} — обход остановлен на глубине {MaxStructureDepth}");
                 continue;
             }
 
@@ -253,7 +361,7 @@ public partial class Api5Session
                 // not a level that failed to list components.
                 if (BomWalkLeaf.ExpectsComponents(CallIsDetail(document)))
                 {
-                    notes.Add("bom_collection_not_returned — PartCollection(true) не вернул "
+                    notes.Add(BomCollectionNotReturned + " — PartCollection(true) не вернул "
                         + "ksPartCollection: компоненты не перечислены");
                 }
 
@@ -271,7 +379,7 @@ public partial class Api5Session
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            notes.Add($"bom_collection_failed — PartCollection(true) прервался: {ex.Message}");
+            notes.Add($"{BomCollectionFailed} — PartCollection(true) прервался: {ex.Message}");
         }
 
         return instances;

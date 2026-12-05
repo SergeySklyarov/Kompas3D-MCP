@@ -9,6 +9,7 @@ using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Documents;
 using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.References;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -4360,7 +4361,18 @@ public sealed partial class Api5Session
             }
         }
 
-        return new TopologyReadResult(faceCount, rawEdgeRefs, seenEdges.Count, faces, edges, notes);
+        return new TopologyReadResult(faceCount, rawEdgeRefs, seenEdges.Count, faces, edges, notes)
+        {
+            // INVARIANT: the body was obtained (the read refuses otherwise), so the level says what the
+            // collection answered; every face or edge the read could not describe is named in the notes.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "topology_read",
+                true,
+                $"граней {faceCount}, рёбер {seenEdges.Count} (ссылок {rawEdgeRefs}), "
+                + $"строк граней {faces.Count}, строк рёбер {edges.Count}",
+                notes),
+        };
     }
 
     /// <summary>The body whose topology is read: a <c>body:</c> of this document, or the FIRST body of an
@@ -4853,6 +4865,52 @@ public sealed partial class Api5Session
         // list carries reasons only.
         unverified.RemoveAll(string.IsNullOrEmpty);
 
+        // INVARIANT: the level describes the VALUES, not the call: a requested property that came back null
+        // withheld it, and the reason is already in `unverified`. A caveat about precision (a conservative
+        // box) names an aspect but does not deny the level - the value WAS read.
+        // History: docs/decisions/contracts.md#read-verification
+        var wanted = command.Properties;
+        var read = stored.Payload switch
+        {
+            ksBody => (bbox is not null || !wanted.Contains(MeasurableProperty.Bbox))
+                && (volume is not null || !wanted.Contains(MeasurableProperty.Volume))
+                && (area is not null || !wanted.Contains(MeasurableProperty.SurfaceArea))
+                && (mass is not null || !wanted.Contains(MeasurableProperty.Mass))
+                && (centroid is not null || !wanted.Contains(MeasurableProperty.Centroid))
+                && (inertia is not null || !wanted.Contains(MeasurableProperty.Inertia)),
+            ksFaceDefinition => area is not null || !wanted.Contains(MeasurableProperty.SurfaceArea),
+            _ => false,
+        };        var measured = new List<string>(6);
+        if (bbox is not null)
+        {
+            measured.Add("bbox");
+        }
+
+        if (volume is not null)
+        {
+            measured.Add("volume_mm3");
+        }
+
+        if (area is not null)
+        {
+            measured.Add("surface_area_mm2");
+        }
+
+        if (mass is not null)
+        {
+            measured.Add("mass_kg");
+        }
+
+        if (centroid is not null)
+        {
+            measured.Add("centroid_mm");
+        }
+
+        if (inertia is not null)
+        {
+            measured.Add("inertia");
+        }
+
         return new MeasurementDto
         {
             Bbox = bbox,
@@ -4862,6 +4920,11 @@ public sealed partial class Api5Session
             CentroidMm = centroid,
             Inertia = inertia,
             UnverifiedAspects = unverified,
+            Verification = ReadVerification.Build(
+                "measurement_read",
+                read,
+                measured.Count == 0 ? "ни одного запрошенного значения" : string.Join(", ", measured),
+                unverified),
         };
     }
 
@@ -5457,4 +5520,9 @@ public sealed record TopologyReadResult(
     int UniqueEdgeCount,
     IReadOnlyList<FaceRowDto> Faces,
     IReadOnlyList<EdgeRowDto> Edges,
-    IReadOnlyList<string>? Notes = null);
+    IReadOnlyList<string>? Notes = null)
+{
+    /// <summary>What the answer read: the named topology check, its level, and every face or edge the
+    /// read could not describe. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}

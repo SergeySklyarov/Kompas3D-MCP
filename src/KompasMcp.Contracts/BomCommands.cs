@@ -125,7 +125,12 @@ public sealed record GetSpecificationResult(
     IReadOnlyList<SpecificationLineDto> Rows,
     int Count,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named rows check, its level, and every row the read could not
+    /// publish. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>The document the rows came from, its server identifier and who opened it.</summary>
 /// <param name="DocumentId">Identifier of the document the rows were read from: it addresses the same
@@ -151,7 +156,12 @@ public sealed record GetSpecificationDocumentResult(
     int Count,
     string Route,
     IReadOnlyList<string> Notes,
-    IReadOnlyList<string> UnverifiedAspects);
+    IReadOnlyList<string> UnverifiedAspects)
+{
+    /// <summary>What the answer read: the named rows check, its level, and what the level does not
+    /// cover. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Create one row of a specification — block <c>SPEC-02.row.create</c> for a MODEL, block
 /// <c>SPEC-05.spw.row.create</c> for a <c>.spw</c> DOCUMENT.</summary>
@@ -326,7 +336,13 @@ public sealed record ComponentPropertiesDto(
 public sealed record GetComponentPropertiesResult(
     ComponentPropertiesDto Properties,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named properties check, its level, and every property that
+    /// stayed unread (a null in <see cref="Properties"/> is "not read", never an empty value).
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>One BOM row. A null field means "not read", not an empty value.</summary>
 public sealed record BomLineDto(string? File, string? Name, string? Marking, string? Material, int Instances);
@@ -346,7 +362,12 @@ public sealed record GetBomResult(
     int InstancesWalked,
     string GroupBy,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named walk check, its level, and every level the walk did not
+    /// open. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>The written file as it is on disk: size and hash of the bytes, not a retelling of the request.</summary>
 public sealed record ExportBomResult(

@@ -3,6 +3,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasAPI7;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -98,7 +99,14 @@ public sealed partial class Api5Session
                 r.PointsMm, r.PointsKind, r.StartMm, r.EndMm, r.PointsComplete)).ToList(),
             read.CollectionCounts,
             read.Route,
-            notes);
+            notes)
+        {
+            // INVARIANT: the enumeration was obtained (the read refuses otherwise), so the entities came
+            // out of the live sketch; a collection or an entity it could not read is named in the notes.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "sketch_entity_rows_read", true, $"сущностей {rows.Count}", notes),
+        };
     }
 
     /// <summary>Addressed edit of one existing sketch entity.</summary>

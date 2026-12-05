@@ -89,7 +89,13 @@ public sealed record ListVariablesResult(
     bool Truncated,
     string Scope,
     long Revision,
-    IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<string> Diagnostics)
+{
+    /// <summary>What the answer read: the named variables check, its level, and every variable that
+    /// stayed unread.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Material name and the physical density of the top component of an open part.</summary>
 /// <remarks>DOC: <c>kspart_material.html</c> — «Обозначение материала можно получить только у детали».
@@ -121,7 +127,13 @@ public sealed record GetMaterialResult(
     double? GetDensityRawDiagnostic,
     string GetDensityRawUnitDocumented,
     long Revision,
-    IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<string> Diagnostics)
+{
+    /// <summary>What the answer read: the named material check, its level, and every value that stayed
+    /// unread.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Assign material name and explicit density to the top component of a part.</summary>
 /// <remarks>DOC: <c>SetMaterial(name, density)</c> takes the density in <b>g/cm3</b>, so the caller's kg/m3 is

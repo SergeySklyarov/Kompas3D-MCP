@@ -5,6 +5,7 @@ using Kompas6Constants3D;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -30,12 +31,20 @@ public sealed partial class Api5Session
         var notes = new List<string>();
         var (_, manager) = RequireSections(document, notes);
 
+        // INVARIANT: the manager was obtained (the read refuses otherwise), so the sections came out of
+        // the live model; every section this read could not describe is named in the notes.
+        // History: docs/decisions/contracts.md#read-verification
+        var sections = ReadSections(manager, notes);
         return new ListSectionsResult(
             Bool(() => manager.DynamicCrossSectionModeOn),
             Int(() => manager.DynamicCrossSectionsCount) ?? 0,
-            ReadSections(manager, notes),
+            sections,
             SectionsRoute,
-            notes);
+            notes)
+        {
+            Verification = ReadVerification.Build(
+                "section_rows_read", true, $"секций {sections.Count}", notes),
+        };
     }
 
     /// <summary>Create the first section of the document and write its steps.</summary>

@@ -1742,23 +1742,19 @@ public sealed class ToolInvoker : IAsyncDisposable
             // History: docs/decisions/adapter-features.md#create-false-snapshot
             RevisionAfter = EnvelopeRevisions.After(result, error?.Details),
             Result = result,
-            // The Worker actually observed the model or the file, so its verification level wins. The
-            // Host's own value is a floor, never a ceiling: claiming "geometry_checked" here would be
-            // overclaiming, and downgrading the Worker's honest answer would hide proof.
-            // Three sources, strongest first: the Worker's own verification block; the reached level the
-            // RESULT published on its own; the conservative floor for a payload that published neither.
-            // INVARIANT: the envelope describes the RESULT, never the call the client made.
-            // History: docs/decisions/host.md#verification-aggregation
+            // The Worker observed the model, so its level wins; the Host value is a floor, never a ceiling.
+            // Sources, strongest first: the Worker's block; the reached level the RESULT published; the
+            // floor. A read that reached this line crossed into COM, so its floor is call_returned.
+            // LIMIT: the four read tools whose payload is a bare JSON array (list_features, list_bodies,
+            // list_documents, resolve_selection) cannot carry a block without changing the payload type,
+            // which is a breaking change; they keep this floor. Upgrade when those payloads may change.
+            // History: docs/decisions/contracts.md#read-verification
             Verification = WorkerVerification(result)
                 ?? ResultVerification.From(result, status)
-                ?? new VerificationDto(
-                status == OperationStatus.Succeeded
-                    ? tool.Behaviour.ReadOnly ? VerificationLevel.ArgumentValidated : VerificationLevel.CallReturned
-                    : VerificationLevel.None,
-                new[] { new NamedCheck("host_validation", status != OperationStatus.Failed || error?.Code != ErrorCodes.InvalidArgument) },
-                tool.Behaviour.ReadOnly
-                    ? new[] { "verification_level_set_by_worker_payload" }
-                    : new[] { "geometry_or_file_effect_verified_in_worker_payload" }),
+                ?? ResultVerification.Floor(
+                    status,
+                    tool.Behaviour.ReadOnly,
+                    status != OperationStatus.Failed || error?.Code != ErrorCodes.InvalidArgument),
             Warnings = merged,
             Error = error,
         };

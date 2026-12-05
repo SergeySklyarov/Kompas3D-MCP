@@ -610,7 +610,13 @@ public sealed record AuxGeometryListResult(
     IReadOnlyList<AuxGeometryRowDto> Rows,
     IReadOnlyDictionary<string, int?> CollectionCounts,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named rows check, its level, and every collection the read
+    /// could not enumerate.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Auxiliary-geometry enumeration row: an empty field means "not read", not zero.</summary>
 /// <param name="Kind">WHAT it is: <c>plane</c>, <c>axis</c>, <c>point</c> (or <c>unreadable</c>).</param>
@@ -704,7 +710,13 @@ public sealed record SketchEntitiesResult(
     IReadOnlyList<SketchEntityRowDto> Rows,
     IReadOnlyDictionary<string, int?> CollectionCounts,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named entities check, its level, and every entity the read
+    /// could not address.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Sketch-entity enumeration row. An empty field means "not read", not zero; the reason is
 /// named in <see cref="Notes"/>.</summary>
@@ -973,7 +985,13 @@ public sealed record SketchRowDto
 public sealed record SketchListResult(
     IReadOnlyList<SketchRowDto> Rows,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named sketch check, its level, and every element the collection
+    /// could not describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 public sealed record ListBodiesCommand
 {
@@ -1088,7 +1106,13 @@ public sealed record CopiesGeometryRowDto
 public sealed record ListCopiesGeometryResult(
     IReadOnlyList<CopiesGeometryRowDto> Rows,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named copies check, its level, and every copy the read
+    /// could not describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 public sealed record SynchroniseCopyCommand
 {
@@ -2110,6 +2134,10 @@ public sealed record SketchStatusResult(
     /// ISketch".</summary>
     string? TransferRoute = null)
 {
+    /// <summary>What the answer read: the named status check, its level, and every field that stayed
+    /// unread. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+
     /// <summary>Expand the normalized status from the raw enum value. A pure function — kept separate from COM so it
     /// can be tested without KOMPAS, and separate from <see cref="DegreesOfFreedom"/>, which the route does not have at
     /// all.</summary> <remarks>The value 3 normalizes to <see cref="SketchDefinitionStatus.NeedsAttention"/> only when

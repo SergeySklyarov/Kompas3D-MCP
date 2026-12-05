@@ -101,4 +101,10 @@ public sealed record MeasureGapResult(
     string UnitsBasis,
     string Route,
     long Revision,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named measurement check, the level the read reached, and every
+    /// value the kernel did not define for this pair. It never claims geometry.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}

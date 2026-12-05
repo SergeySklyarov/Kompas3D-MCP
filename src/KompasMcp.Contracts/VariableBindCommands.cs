@@ -100,7 +100,13 @@ public sealed record ListFeatureParametersResult(
     IReadOnlyList<FeatureParameterRowDto> Parameters,
     int Total,
     long Revision,
-    IReadOnlyList<string> Diagnostics);
+    IReadOnlyList<string> Diagnostics)
+{
+    /// <summary>What the answer read: the named parameters check, its level, and every field that
+    /// stayed unread.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Bind one parameter of a feature to an expression (a variable name, a formula or a constant).</summary>
 /// <remarks>INVARIANT: the parameter is addressed by its EXACT <see cref="ParameterName"/> (the <c>name</c>

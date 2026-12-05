@@ -7956,6 +7956,31 @@ def interference_checks(client, rep, app_id, workdir):
                 f"min_distance_mm={df} angle_deg={angle} is_angle_valid={valid} "
                 f"result={res.get('measure_result')} error={face_code} msg={emsg(face_env)}")
 
+    # ПРАВИЛО УРОВНЯ ЧТЕНИЯ (docs/decisions/contracts.md#read-verification): замер, вернувший свои
+    # значения, публикует structure_checked и поимённую проверку gap_measured; замер, у которого часть
+    # значений не прочитана (у пары параллельных граней отрезок минимального расстояния не единствен),
+    # публикует call_returned и называет непрочитанное аспектом. Строка выводит ОЖИДАЕМЫЙ уровень ИЗ
+    # САМОГО ОТВЕТА, а не берёт литерал прогона, и потому различает оба положения правила.
+    comp_block = read_block(env, "gap_measured")
+
+    def gap_rule(envelope):
+        """Уровень по факту ответа: непрочитанный отрезок → call_returned и названный аспект."""
+        payload = result(envelope)
+        want = "call_returned" if payload.get("min_points_mm") is None else "structure_checked"
+        verdict, level, name, passed, aspects = read_block(envelope, "gap_measured", want)
+        named = [a for a in (aspects or []) if str(a).startswith("min_points_unread")]
+        return (verdict and (want == "structure_checked" or named), want, level, passed, aspects)
+
+    face_block = gap_rule(face_env) if face_env else (True, "нет пары граней", None, None, None)
+    rep.add("INT.04.verification_level",
+            "блок проверки описывает состоявшееся чтение: components — structure_checked и пройденная "
+            "проверка gap_measured; пара граней — уровень по факту ответа, а непрочитанный отрезок "
+            "минимального расстояния назван аспектом min_points_unread",
+            "PASS" if (comp_block[0] is True and face_block[0]) else "FAIL",
+            f"components level={comp_block[1]} проверка={comp_block[2]} пройдена={comp_block[3]} "
+            f"аспекты={comp_block[4]}; грани ожидалось={face_block[1]} получено={face_block[2]} "
+            f"пройдена={face_block[3]} аспекты={face_block[4]}")
+
     # ========= INT.02 / INT.06: касание при dx = 10 =========
     place(asm, ref_b, (10, 0, 0))
     env_off, code_off = check(asm, [ref_a, ref_b], check_tangent=False)
@@ -24464,6 +24489,27 @@ def check_passed(res, name):
 
 def check_names(res):
     return [item.get("name") for item in checks_of(res)]
+
+
+def read_block(envelope, check_name, level="structure_checked"):
+    """Блок проверки ЧИТАЮЩЕГО ответа: уровень, поимённая проверка чтения и перечень непрочитанного.
+
+    Правило названо в `docs/decisions/contracts.md#read-verification`: ответ чтения, вернувший то, что
+    просили, публикует `structure_checked` и поимённую проверку `<свойство>_read`, а всё непрочитанное
+    называет в `unverified_aspects`. Строка требует ИМЕННО это, а не литерал из прогона: имя проверки —
+    свойство ответа, и оно сверяется со списком инструментов, чьё правило описано.
+
+    Возвращает (решение, уровень, имя проверки, пройдена ли она, аспекты): кортеж печатается в строку
+    целиком, поэтому FAIL разбирается по снимку, а не повтором.
+    """
+    verification = (envelope or {}).get("verification") or {}
+    actual = verification.get("level")
+    checks = {item.get("name"): item for item in (verification.get("checks") or [])}
+    named = checks.get(check_name) or {}
+    aspects = verification.get("unverified_aspects")
+    verdict = (actual == level and named.get("passed") is True
+               and isinstance(aspects, list))
+    return verdict, actual, check_name, named.get("passed"), aspects
 
 
 _LEVEL_RANK = {"none": 0, "argument_validated": 1, "call_returned": 2, "file_created": 3,
@@ -61063,6 +61109,21 @@ def bom_checks(client, rep, app_id, workdir):
                        and (full.get("skipped") or {}).get("excluded") == 0) else "FAIL",
             f"экземпляров={full.get('instances')} skipped={full.get('skipped')}")
 
+    # ПРАВИЛО УРОВНЯ ЧТЕНИЯ (docs/decisions/contracts.md#read-verification): обход BOM, сошедшийся по
+    # сумме, — состоявшееся чтение, поэтому публикует structure_checked и поимённую проверку
+    # bom_rows_read; непрочитанный уровень назван аспектом. Ожидание выведено из правила (обход
+    # сошёлся — строка BOM-01.filters это уже проверила), а не взято из прогона.
+    bom_env, _bom_code = call("kompas_get_bom", {"document_id": asm, "include_hidden": True,
+                                                 "include_excluded": True}) \
+        if asm else ({}, "no_document")
+    bom_block = read_block(bom_env, "bom_rows_read")
+    rep.add("BOM-01.verification_level",
+            "ответ BOM публикует свой блок проверки: level = structure_checked (вызов дошёл до модели, "
+            "обход сошёлся), поимённая проверка bom_rows_read пройдена, перечень непрочитанного — список",
+            "PASS" if bom_block[0] is True else "FAIL",
+            f"level={bom_block[1]} проверка={bom_block[2]} пройдена={bom_block[3]} "
+            f"аспекты={bom_block[4]} код={_bom_code}")
+
     # ===== BOM-01: рекурсия =====
     deep, deep_code = bom(asm, include_hidden=True, include_excluded=True, recurse=True) \
         if asm else ({}, "no_document")
@@ -61187,6 +61248,28 @@ def bom_checks(client, rep, app_id, workdir):
             "исключённый в API7-перечисление не попадает, значит ссылки на него нет",
             "PASS" if (len(hidden_true) == 1 and not excluded_true) else "FAIL",
             f"hidden_true={hidden_true} excluded_true={excluded_true} экземпляров={len(before)}")
+
+    # ПРАВИЛО УРОВНЯ ЧТЕНИЯ: свойства компонента публикуют поимённую проверку
+    # component_properties_read; уровень structure_checked, когда прочитаны все ПРОВЕРЯЕМЫЕ поля
+    # (источник, имя, четыре флага). Обозначение и материал могут быть пустыми у самой детали — тогда они
+    # названы аспектом, а уровень не понижается (docs/decisions/contracts.md#read-verification).
+    _e, listed_for_props, _r = client.tool("kompas_list_components",
+                                           {"document_id": asm, "recursive": False}) \
+        if asm else ({}, {}, None)
+    probe_ref = ((listed_for_props or {}).get("result") or {}).get("components") \
+        or [{}]
+    probe_ref = probe_ref[0].get("component_ref")
+    props_env, _props_code = call("kompas_get_component_properties",
+                                  {"document_id": asm, "component_ref": probe_ref}) \
+        if probe_ref else ({}, "no_component_ref")
+    props_block = read_block(props_env, "component_properties_read")
+    rep.add("BOM-03.verification_level",
+            "свойства компонента публикуют блок проверки: structure_checked и пройденная проверка "
+            "component_properties_read; пустые обозначение и материал названы аспектами, а не отказом "
+            "уровня",
+            "PASS" if props_block[0] is True else "FAIL",
+            f"level={props_block[1]} проверка={props_block[2]} пройдена={props_block[3]} "
+            f"аспекты={props_block[4]} код={_props_code}")
 
     # ===== BOM-03: адрес на постановке, где счётчик сдвигался =====
     # Постановка прибора — ровно тот случай, из-за которого адрес перестал считаться: два РАЗНЫХ файла
@@ -61655,6 +61738,18 @@ def specification_checks(client, rep, app_id, workdir):
             "наименование «Строка спецификации», количество 7",
             "PASS" if len(known(answer)) == 1 and answer.get("count") == len(rows(answer)) else "FAIL",
             f"count={answer.get('count')} строк={rows(answer)}")
+
+    # ПРАВИЛО УРОВНЯ ЧТЕНИЯ (docs/decisions/contracts.md#read-verification): строки .spw прочитаны
+    # дорогой API7, поэтому ответ несёт поимённую проверку specification_rows_read; недоступность
+    # ВТОРОЙ дороги — названный аспект, а не понижение уровня: строки прочитаны, сверять нечем.
+    spw_env, _spw_code = call("kompas_get_specification_document", {"path": spw_path})
+    spw_block = read_block(spw_env, "specification_rows_read")
+    rep.add("SPEC-01.verification_level",
+            "ответ документа-спецификации публикует блок проверки: structure_checked, поимённая проверка "
+            "specification_rows_read пройдена, недоступная вторая дорога названа в unverified_aspects",
+            "PASS" if spw_block[0] is True else "FAIL",
+            f"level={spw_block[1]} проверка={spw_block[2]} пройдена={spw_block[3]} "
+            f"аспекты={spw_block[4]} код={_spw_code}")
 
     # ===== SPEC-01: вторая дорога - названная или сверенная, но не молчащая =====
     unverified = " ".join(str(n) for n in (answer.get("unverified_aspects") or []))

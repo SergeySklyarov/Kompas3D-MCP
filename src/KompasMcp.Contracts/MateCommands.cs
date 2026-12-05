@@ -202,7 +202,13 @@ public sealed record ListMatesResult(
     IReadOnlyList<MateRowDto> Mates,
     int MateCount,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named mates check, its level, and every mate the read could not
+    /// describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Result of creating a mate.</summary>
 /// <param name="AlignmentRead">Read after <c>Update()</c>; a FACT, not a criterion.</param>

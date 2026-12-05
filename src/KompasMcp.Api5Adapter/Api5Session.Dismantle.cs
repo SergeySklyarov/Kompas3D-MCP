@@ -3,6 +3,7 @@ using Kompas6API5;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Assembly;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -30,12 +31,19 @@ public partial class Api5Session
         var top = TopPart7(document, notes);
         var steps = ReadSteps(parameters, document, top, notes);
 
+        // INVARIANT: the parameters were obtained (the read refuses otherwise), so the steps came out of
+        // the live model; every step this read could not describe is named in the notes.
+        // History: docs/decisions/contracts.md#read-verification
         return new ListDismantleStepsResult(
             Bool(() => assembly.DismantleMode),
             Int(() => parameters.DismantleStepsCount) ?? steps.Count,
             steps,
             DismantleRoute,
-            notes);
+            notes)
+        {
+            Verification = ReadVerification.Build(
+                "dismantle_step_rows_read", true, $"шагов {steps.Count}", notes),
+        };
     }
 
     /// <summary>Turn the mode on or off and write the steps.</summary>

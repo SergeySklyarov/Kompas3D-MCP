@@ -4,6 +4,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -401,7 +402,15 @@ public sealed partial class Api5Session
             ConstraintTotal: objects.Sum(dto => dto.Constraints.Count),
             Route: Api7SketchConstraints.ReadRoute,
             Notes: notes,
-            ParametricMode: parametricMode);
+            ParametricMode: parametricMode)
+        {
+            // INVARIANT: the read session listed the objects (it refuses otherwise), so the rows came out
+            // of the sketch; an object or a constraint it could not describe is named in the notes.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "sketch_constraint_rows_read", true,
+                $"объектов {objects.Count}, ограничений {objects.Sum(dto => dto.Constraints.Count)}", notes),
+        };
     }
 
     /// <summary>Deletes ONE constraint of an object, or ALL of them.</summary>

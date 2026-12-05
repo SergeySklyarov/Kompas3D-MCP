@@ -9,6 +9,7 @@ using KompasMcp.Contracts;
 using KompasMcp.Domain.Bom;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Documents;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -131,14 +132,39 @@ public partial class Api5Session
         var unverified = new List<string>();
         var rows = ReadSpecificationDocumentRows(document, notes, unverified);
 
+        var publishedNotes = notes.Distinct(StringComparer.Ordinal).ToList();
+        // INVARIANT: the level describes the ROWS, not the call. The rows came out of the document through
+        // the API7 road; a row this read could not describe is a SHORT read and drops the level, while the
+        // second road's gaps are aspects this answer already carries (they do not deny the rows).
+        // History: docs/decisions/contracts.md#read-verification
+        var shortRead = publishedNotes
+            .Where(note => SpecificationDocumentUnreadPrefixes.Any(prefix =>
+                note.StartsWith(prefix, StringComparison.Ordinal)))
+            .ToList();
         return new GetSpecificationDocumentResult(
             new SpecificationDocumentDto(document.Id, document.Path, document.Kind, openedByTool),
             rows,
             rows.Count,
             SpecificationDocumentRoute,
-            notes.Distinct(StringComparer.Ordinal).ToList(),
-            unverified);
+            publishedNotes,
+            unverified)
+        {
+            Verification = ReadVerification.Build(
+                "specification_rows_read",
+                shortRead.Count == 0,
+                $"строк {rows.Count}",
+                unverified.Concat(shortRead).ToList()),
+        };
     }
+
+    /// <summary>Notes that mean "this read could not describe a row it found" - the vocabulary of the note
+    /// sites in this file, which use these names.</summary>
+    private static readonly string[] SpecificationDocumentUnreadPrefixes =
+    {
+        "specification_objects_",
+        "specification_style_unread",
+        "specification_section_name_absent",
+    };
 
     /// <summary>The document the call addresses: an already-open one, or a file this call opens.</summary>
     /// <remarks>INVARIANT: exactly one of the two inputs names the source; both or neither is refused before

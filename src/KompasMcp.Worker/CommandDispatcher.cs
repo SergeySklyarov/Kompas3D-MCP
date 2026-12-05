@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -12,6 +13,7 @@ using KompasMcp.Domain.Documents;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Worker;
 
@@ -1084,8 +1086,27 @@ public sealed class CommandDispatcher
     private object? Context(IpcFrame request)
     {
         var command = Argument<GetContextCommand>(request);
-        return _session.Context(_session.RequireDocument(command.DocumentId), command.Detail == "full");
+        var context = _session.Context(_session.RequireDocument(command.DocumentId), command.Detail == "full");
+        // INVARIANT: the counters came out of the live model, so the answer is structure_checked; a counter
+        // that did not answer is already named in `unverified_aspects` and withholds the level. The block is
+        // published HERE and not in the shared builder, so a context embedded in another answer does not
+        // carry a second verification next to that answer's own.
+        // History: docs/decisions/contracts.md#read-verification
+        var read = context.BodyCount is not null && context.FeatureCount is not null
+            && (context.Kind != DocumentKind.Assembly || context.ComponentCount is not null);
+        return context with
+        {
+            Verification = ReadVerification.Build(
+                "document_counters_read",
+                read,
+                $"признаков {Number(context.FeatureCount)}, тел {Number(context.BodyCount)}, "
+                + $"компонентов {Number(context.ComponentCount)}",
+                context.UnverifiedAspects),
+        };
     }
+
+    /// <summary>An optional counter as text, with "not read" named instead of an invented zero.</summary>
+    private static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "не прочитан";
 
     private object? Save(IpcFrame request)
     {

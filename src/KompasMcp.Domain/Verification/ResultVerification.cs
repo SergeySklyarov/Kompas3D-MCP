@@ -48,6 +48,24 @@ public static class ResultVerification
             aspects.Count > 0 ? aspects : new[] { NoAspects });
     }
 
+    /// <summary>The Host's own level when the payload published neither a block nor a reached level.</summary>
+    /// <remarks>INVARIANT: a READ that got a Worker answer crossed into COM, so its floor is
+    /// <c>call_returned</c>; <c>argument_validated</c> means "no COM call happened" and is false there.
+    /// MEASURED defect: every reading tool answered <c>argument_validated</c> with a single
+    /// <c>host_validation</c> check, so a client could not tell "the model was read" from "only the
+    /// arguments were checked". A payload carrying a block or a reached level is handled earlier.
+    /// History: docs/decisions/contracts.md#read-verification</remarks>
+    public static VerificationDto Floor(OperationStatus status, bool readOnly, bool argumentsAccepted) =>
+        new(
+            status == OperationStatus.Succeeded ? VerificationLevel.CallReturned : VerificationLevel.None,
+            new[] { new NamedCheck("host_validation", argumentsAccepted) },
+            new[]
+            {
+                readOnly
+                    ? "verification_level_set_by_worker_payload"
+                    : "geometry_or_file_effect_verified_in_worker_payload",
+            });
+
     /// <summary>The wire spelling is lower_snake (<c>syntax_checked</c>) while the enum member is
     /// PascalCase (<c>SyntaxChecked</c>), so the separator is dropped before the comparison.</summary>
     public static bool TryParse(string text, out VerificationLevel level) =>

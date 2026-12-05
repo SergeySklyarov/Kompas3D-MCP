@@ -152,7 +152,13 @@ public sealed record ListComponentsResult(
     int UniquePartCount,
     int InstanceCount,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named walk check, its level, and every level the walk could
+    /// not read.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Result of inserting a component: re-read from the model, not a retelling of the request.</summary>
 public sealed record InsertComponentResult(
@@ -283,7 +289,13 @@ public sealed record ListDismantleStepsResult(
     int StepsCount,
     IReadOnlyList<DismantleStepRowDto> Steps,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named steps check, its level, and every step the read
+    /// could not describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Result of writing the exploded view: the steps as the model returns them after the write.</summary>
 public sealed record SetDismantleResult(

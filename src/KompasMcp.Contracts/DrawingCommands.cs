@@ -103,7 +103,13 @@ public sealed record DrawingViewRowDto
 public sealed record ListDrawingViewsResult(
     IReadOnlyList<DrawingViewRowDto> Views,
     string Route,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: the named views check, its level, and every view the read could
+    /// not describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Result of creating standard views: re-read from the drawing, not a retelling of the request.</summary>
 /// <remarks>INVARIANT: <see cref="TitleBlockChanges"/> names every title-block cell the kernel refilled while
@@ -435,7 +441,12 @@ public sealed record ListDimensionsResult(
     IReadOnlyList<DimensionReadingDto> Dimensions,
     string Route,
     IReadOnlyList<string> Notes,
-    IReadOnlyList<string>? UnavailableFields = null);
+    IReadOnlyList<string>? UnavailableFields = null)
+{
+    /// <summary>What the answer read: the named dimensions check, its level, and every collection the
+    /// view did not answer. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Rebuild the drawing after a model change so associative views pick up the new geometry.</summary>
 /// <remarks>DOC: <c>ikompasdocument2d1_rebuilddocument.html</c> — <c>IKompasDocument2D1.RebuildDocument()</c>

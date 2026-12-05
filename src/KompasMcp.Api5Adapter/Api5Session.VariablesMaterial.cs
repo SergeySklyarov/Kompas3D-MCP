@@ -1,7 +1,8 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Kompas6API5;
 using KompasMcp.Contracts;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -96,6 +97,14 @@ public sealed partial class Api5Session
             notes.Add("collection_empty — коллекция существует и пуста: у верхнего компонента нет внешних переменных");
         }
 
+        // INVARIANT: the level describes the ROWS, not the call: a variable that did not answer leaves the
+        // list shorter than the collection and drops the level. `truncated` (the caller's own limit) and
+        // `collection_empty` (a measured empty state) are ANSWERS, so neither denies the level.
+        // History: docs/decisions/contracts.md#read-verification
+        var diagnostics = notes
+            .Where(note => !note.StartsWith("truncated", StringComparison.Ordinal)
+                && !note.StartsWith("collection_empty", StringComparison.Ordinal))
+            .ToList();
         return new ListVariablesResult(
             rows,
             total,
@@ -103,7 +112,14 @@ public sealed partial class Api5Session
             Truncated: toRead < total,
             Scope: "external/top_part",
             Revision: document.Revision,
-            Diagnostics: notes);
+            Diagnostics: notes)
+        {
+            Verification = ReadVerification.Build(
+                "variable_rows_read",
+                rows.Count == toRead,
+                $"строк {rows.Count} из {toRead} прочитанных ({total} в коллекции)",
+                diagnostics),
+        };
     }
 
     /// <summary>Change the value or the expression of one external variable, addressed by exact name.</summary>
@@ -420,7 +436,18 @@ public sealed partial class Api5Session
             rawGetDensity,
             GetDensityPageUnit,
             document.Revision,
-            notes);
+            notes)
+        {
+            // INVARIANT: the two fields carry their own "read" flag, so the level uses exactly them: a name
+            // or a density that was not read is already named in the diagnostics.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "material_read",
+                nameRead && densityRead,
+                $"наименование={(nameRead ? "прочитано" : "не прочитано")}, "
+                + $"плотность={(densityRead ? "прочитана" : "не прочитана")}",
+                notes),
+        };
     }
 
     /// <summary>Read the physical density through the documented MCI route, naming a failure instead of

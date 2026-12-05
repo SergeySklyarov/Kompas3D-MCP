@@ -129,7 +129,13 @@ public sealed record SketchConstraintsResult(
     /// <c>IKompasDocument2D1Twin</c>, not through <c>IDispatch</c>; only the getter is called, and it is
     /// published here because the fragment document exists only inside an edit session.
     /// History: docs/decisions/contracts.md#sketch-status-mapping</remarks>
-    bool? ParametricMode = null);
+    bool? ParametricMode = null)
+{
+    /// <summary>What the answer read: the named constraints check, its level, and every object the
+    /// read could not describe.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Request to delete constraints of ONE object of an existing sketch.</summary>
 public sealed record DeleteSketchConstraintCommand

@@ -8,6 +8,7 @@ using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Interference;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -439,6 +440,15 @@ public sealed partial class Api5Session
             // not read out of it but measured against a geometry whose size is known analytically: the
             // number matches millimetres and does NOT match the same distance in metres or centimetres.
             // TEST: acceptance row INT.04.unit. History: docs/decisions/assembly.md#interference-contracts
+            var read = minDistance is not null;
+            var observed = "measure_result=" + measureName
+                + "; min_distance_mm=" + (minDistance?.ToString("0.####", CultureInfo.InvariantCulture)
+                    ?? "не прочитан")
+                + "; min_points=" + (minPoints is null ? "нет" : "прочитаны")
+                + "; angle_deg=" + (angleValid == true
+                    ? angle?.ToString("0.####", CultureInfo.InvariantCulture) ?? "не прочитан"
+                    : "не применим")
+                + "; is_angle_valid=" + (angleValid?.ToString() ?? "не прочитан");
             return new MeasureGapResult(
                 measureName,
                 minDistance,
@@ -450,7 +460,13 @@ public sealed partial class Api5Session
                 "сантиметры)",
                 GapRoute,
                 document.Revision,
-                notes);
+                notes)
+            {
+                // The answer's own evidence: the measurement came out of the kernel, so the level is
+                // structure_checked and never higher; every value the kernel left undefined is named.
+                // History: docs/decisions/contracts.md#read-verification
+                Verification = ReadVerification.Build("gap_measured", read, observed, notes),
+            };
         }
         finally
         {

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Kompas6API5;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -89,7 +90,14 @@ public sealed partial class Api5Session
             notes.Add($"в коллекции {count} элементов, строк выдано {rows.Count}: разница названа выше");
         }
 
-        return new SketchListResult(rows, SketchEnumerationRoute, notes);
+        // INVARIANT: the level describes the ROWS, not the call: an element the collection answered but
+        // this read could not describe leaves the list shorter than the collection, and the difference is
+        // already named in the notes. History: docs/decisions/contracts.md#read-verification
+        return new SketchListResult(rows, SketchEnumerationRoute, notes)
+        {
+            Verification = ReadVerification.Build(
+                "sketch_rows_read", rows.Count == count, $"строк {rows.Count} из {count} в коллекции", notes),
+        };
     }
 
     /// <summary>The <c>IsCreated()</c> flag, or <c>null</c> when the call itself failed. A failed read is

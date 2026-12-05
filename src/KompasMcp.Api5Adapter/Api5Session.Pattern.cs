@@ -6,6 +6,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -329,7 +330,18 @@ public partial class Api5Session
             Readout: readout,
             DeletedInstancesApplicable: readout is not null && readout.Family != "mirror" && !components,
             Notes: notes,
-            InitialObjects: initialObjects);
+            InitialObjects: initialObjects)
+        {
+            // INVARIANT: the level describes the READOUT, not the call: a feature the pattern collection
+            // does not show is not read, and the level drops rather than claims the parameters.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "pattern_parameters_read",
+                readout is not null,
+                $"family={(components ? "components" : readout?.Family ?? "not_matched")}; "
+                + $"индекс={matched}; массивов в документе={count?.ToString() ?? "не прочитано"}",
+                notes),
+        };
     }
 
     /// <summary>The component sources of a component array, read by the documented question, not by memory.</summary>
@@ -1056,4 +1068,9 @@ public sealed record PatternReadResult(
     PatternReadout? Readout,
     bool DeletedInstancesApplicable,
     IReadOnlyList<string> Notes,
-    IReadOnlyList<ReferenceDto>? InitialObjects = null);
+    IReadOnlyList<ReferenceDto>? InitialObjects = null)
+{
+    /// <summary>What the answer read: the named parameters check, its level, and whatever the read could
+    /// not match. History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}

@@ -5,6 +5,7 @@ using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Com;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -157,7 +158,15 @@ public sealed partial class Api5Session
             diagnostics,
             limitations,
             sketchName: target.Sketch.name,
-            transferRoute: route);
+            transferRoute: route) with
+        {
+            // INVARIANT: the state came out of the live sketch (the read refuses otherwise), so the level
+            // says that and nothing higher; the fields the route cannot read are the limitations this
+            // answer already publishes, and they are exactly the aspects of the block.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "sketch_status_read", true, $"route={route}; raw_state={raw?.ToString() ?? "нет"}", limitations),
+        };
     }
 
     /// <summary>Whether a live control of the state <c>ksStateUnresolvedRedundancy</c> (3) was obtained

@@ -3,6 +3,7 @@ using Kompas6API5;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -375,7 +376,18 @@ public sealed partial class Api5Session
             rows,
             rows.Count,
             document2.Revision,
-            notes);
+            notes)
+        {
+            // INVARIANT: the collection was obtained (the read refuses otherwise), so the parameters came
+            // out of the live feature; a field that did not answer is named in the diagnostics and is NOT
+            // published as a value.
+            // History: docs/decisions/contracts.md#read-verification
+            Verification = ReadVerification.Build(
+                "feature_parameter_rows_read",
+                rows.Count == enumerated.Count,
+                $"параметров {rows.Count} из {enumerated.Count}",
+                notes),
+        };
     }
 
     /// <summary>Bind one parameter of a feature to an expression, addressed by exact parameter name.</summary>

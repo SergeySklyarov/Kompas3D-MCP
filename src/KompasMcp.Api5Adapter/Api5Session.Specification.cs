@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Kompas6API5;
 using Kompas6Constants;
@@ -5,6 +6,7 @@ using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Bom;
 using KompasMcp.Domain.Com;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -34,14 +36,20 @@ public partial class Api5Session
         var description = ActiveSpecificationDescription(document, notes);
         if (description is null)
         {
-            return new GetSpecificationResult(rows, 0, SpecificationRoute, notes);
+            return new GetSpecificationResult(rows, 0, SpecificationRoute, notes)
+            {
+                Verification = SpecificationVerification(rows.Count, notes),
+            };
         }
 
         var objects = SpecificationObjects(description, notes);
         if (objects.Count == 0)
         {
             notes.Add("specification_empty — в документе нет объектов спецификации: список пуст");
-            return new GetSpecificationResult(rows, 0, SpecificationRoute, notes);
+            return new GetSpecificationResult(rows, 0, SpecificationRoute, notes)
+            {
+                Verification = SpecificationVerification(rows.Count, notes),
+            };
         }
 
         var specification = Specification5(document);
@@ -68,9 +76,40 @@ public partial class Api5Session
         }
 
         // One note per fact: a column the style carries without an item is named once, not once per row.
-        return new GetSpecificationResult(
-            rows, rows.Count, SpecificationRoute, notes.Distinct(StringComparer.Ordinal).ToList());
+        var publishedNotes = notes.Distinct(StringComparer.Ordinal).ToList();
+        return new GetSpecificationResult(rows, rows.Count, SpecificationRoute, publishedNotes)
+        {
+            Verification = SpecificationVerification(rows.Count, publishedNotes),
+        };
     }
+
+    /// <summary>The block of one specification read: the rows came out of the document unless a reason
+    /// names something this read could not get.</summary>
+    /// <remarks>INVARIANT: the level describes the ROWS, not the call. A row whose object number, pointer
+    /// or read-back did not answer is a SHORT read and drops the level; a model with no specification
+    /// description at all is an EMPTY read and does not - it answered "there is nothing here".
+    /// History: docs/decisions/contracts.md#read-verification</remarks>
+    private static VerificationDto SpecificationVerification(int rows, IReadOnlyList<string> notes)
+    {
+        var unread = notes.Where(note =>
+            SpecificationUnreadPrefixes.Any(prefix => note.StartsWith(prefix, StringComparison.Ordinal))).ToList();
+        return ReadVerification.Build(
+            "specification_rows_read",
+            unread.Count == 0,
+            "строк " + rows.ToString(CultureInfo.InvariantCulture),
+            unread);
+    }
+
+    /// <summary>Notes that mean "this read could not publish a row it found" - the vocabulary of the note
+    /// sites in this file, which use these names.</summary>
+    private static readonly string[] SpecificationUnreadPrefixes =
+    {
+        "specification_descriptions_absent",
+        "specification_objects_null",
+        "specification_objects_unexpected",
+        "specification_objects_failed",
+        "specification_object_",
+    };
 
     /// <summary>The description the document shows, or null when it has none.</summary>
     /// <remarks>DOC: <c>ikompasdocument_specificationdescriptions.html</c> — the collection comes from the

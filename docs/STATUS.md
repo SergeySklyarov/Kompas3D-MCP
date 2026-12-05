@@ -425,6 +425,29 @@ blind_flat Ø14x60 после оболочки вернул `GEOMETRY_FAILED` «
 `History:` сверены отдельным прибором (2012 ссылок, 78 неразрешённых, 37 якорей). `docs/STATUS.md` -
 52 544 байта (51,3 КБ) при пороге переноса 100 КБ. Отчёт - `DEBT_REVIEW_0_17_0_REPORT_20261205.md`.
 
+**05.12.2026 - строка 118 закрыта: отказ снимка называет исход восстановления вспомогательной
+геометрии (`DEBT_IMAGE_REFUSAL_STATE_0_18`, коммит `2003b45`).** Отказ `kompas_export_image`,
+брошенный после скрытия `hideAllAuxiliaryGeom`, несёт те же поля и тот же смысл, что успех:
+`auxiliary_restored`, `auxiliary_hidden_before/during`, `auxiliary_scope`, `auxiliary_note`,
+`document_changed_before/after`, плюс `auxiliary_restore_cause`/`auxiliary_restore_note` при неудаче и
+`auxiliary_state_limit` (`auxiliary_object_state_not_captured`). Весь участок после скрытия обёрнут
+ОДНИМ `catch` ВОКРУГ `finally`, поэтому значения читаются ПОСЛЕ возврата флага, а не в точке отказа;
+неудача или непроверенный возврат делают `partial_effects=true`, отказ до скрытия полей не несёт.
+Состояние скрытия создаётся до сеттера (`AuxiliaryVisibilitySwap.Prepare`+`Hide`), поэтому исключение
+сеттера не теряет то, что надо вернуть. Форма `details` - чистая `Domain.Imaging.AuxiliaryOutcome`,
+6 тестов; ветки отказа - таблица 14 строк в отчёте; сырые исключения вне контракта (`IOException`
+записи файла, `COMException` вне `KompasContractException`) названы `LIMIT:` и полей не несут.
+
+Проверки: Debug и Release - 0 предупреждений, 2266 тестов 0 FAIL; `--self-test` 136/0;
+`contract-diff.py` 0 ломок (дампи `3c1516a`/`2003b45` по 107 729 байт); стражи 0. Зачётные `--all` на
+Release чистого `2003b45`: **v24** (`24.0.7.0`) - PASS 2402 / NAMED 9 / UNKNOWN 3, FAIL 1
+(`scratch/mcp-smoke/runs/20261205-102734-all-2003b45`), единственный FAIL `CH30` - класс «отказ ядра»
+`AGENTS.md` (снимок `chamfer_on_other_edge`, ответ честный, изменение названо); **v25** (`25.0.5.0`) -
+PASS 2402 / NAMED 10 / UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261205-112238-all-2003b45`).
+Строки приёмки: `IMG.33` - PASS на обеих версиях; `IMG.34` (случай клиента) - PASS на v24 и `NAMED` на
+v25 (ветка читается, отказа нет). Строка 118 реестра закрыта; бюджет 0.18: закрыто 115, открыто 5
+(97, 116, 117, 119, 120). Отчёт - `DEBT_IMAGE_REFUSAL_STATE_0_18_REPORT_20261205.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

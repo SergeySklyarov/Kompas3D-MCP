@@ -329,6 +329,38 @@
 (02.12.2026-04.12.2026) перенесены дословно в `docs/status/journal-2026-12.md` (04.12.2026);
 заголовки не менялись.
 
+**05.12.2026 - долг 117 закрыт: у читающих инструментов ОДНО правило уровня, и 24 ответа публикуют свой
+блок `verification`** (`DEBT_READ_VERIFICATION_0_18`, коммит `181fa99`). Правило -
+`docs/decisions/contracts.md#read-verification`: состоявшееся чтение отвечает `structure_checked` и
+поимённую проверку прочитанного свойства (`gap_measured`, `bom_rows_read`, `specification_rows_read`,
+`document_counters_read`, ...); чтение, вернувшееся коротко, - `call_returned` с названным
+непрочитанным; отказ остаётся отказом. Правило вынесено в чистое
+`Domain.Verification.ReadVerification`, у него 7 модульных проверок (`ReadVerificationTests`).
+
+**Перечень класса сверен по коду:** 38 читающих инструментов (`Behaviour.ReadOnly` каталога) - у 8 свой
+блок был (`get_feature`, `check_interference`, `check_component_links`, `get_sheet_metal`,
+`get_sheet_metal_unfold`, `get_section_view`, `get_title_block`, `get_technical_demand`), у 24 добавлен
+(оба повода - `measure_gap`, `get_bom`, - а также `get_component_properties`, `get_specification`,
+`get_specification_document`, `list_dimensions`, `get_context`, `measure`, `read_topology`,
+`get_pattern` и 13 перечней), 4 называют предел: их нагрузка - голой JSON-массив, и блок потребовал бы
+смены типа поля `result` (ломающее изменение). `kompas_health` и `kompas_capabilities` в класс не
+входят: они читают состояние сервера, а не модель.
+
+**Пол конверта исправлен для всего класса:** успешный ответ читающего инструмента больше не отвечает
+`argument_validated` («вызова COM не было» - неправда), его пол - `call_returned`
+(`ResultVerification.Floor`); аспект `verification_level_set_by_worker_payload` остался для ответа без
+блока.
+
+**Контракт - MINOR:** поле `verification` в нагрузке необязательное, имена и типы прежние;
+`contract-diff.py` на дампах `tools/list` базового коммита и `181fa99` - **0 структурных ломок**;
+`--emit-schemas` - файлы не изменились; `update-tool-listing.py --check` - 0. Стражи: `lint-dashes.py`,
+`check-evidence-links.py`, `long-comment-blocks.py` - 0. Тесты Debug: 2282/0.
+
+**Строки приёмки:** `INT.04.verification_level` (замер: `structure_checked` с проверкой `gap_measured`;
+пара параллельных граней - уровень по факту ответа, непрочитанный отрезок назван аспектом),
+`BOM-01.verification_level`, `BOM-03.verification_level`, `SPEC-01.verification_level`. Зачётный
+`--all` на v24 и v25 - ниже, записью прогонов.
+
 **04.12.2026 - выпуск 0.17.0 ОПУБЛИКОВАН: тег `v0.17.0`, каталог MCP 0.17.0, `ci` зелёный, на GitHub
 один релиз** (`RELEASE_0_17_0`, попытка 3). Публикация разрешена заказчиком 04.12.2026
 (`publish_authorized: true`, замечание `RELEASE_0_17_0-1`); клиентская приёмка поставки `098eb6a` -

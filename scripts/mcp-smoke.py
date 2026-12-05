@@ -55523,6 +55523,39 @@ def sketch_profile_checks(client, rep, app_id, workdir):
 
 
 def finish(rep, client):
+    # ПРАВИЛО УРОВНЯ ЧТЕНИЯ, проверенное НА ВСЁМ ПРОГОНЕ, а не на одной постановке
+    # (`docs/decisions/contracts.md#read-verification`): КАЖДЫЙ блок `verification`, который операция
+    # опубликовала в нагрузке, несёт поимённую проверку (а не одну `host_validation` конверта) и уровень
+    # не ниже чтения - `structure_checked`/`geometry_checked`/`geometry_roundtrip_checked` либо
+    # `call_returned` с НАЗВАННЫМ непрочитанным. Строка ловит возврат прежнего конверта (уровень
+    # `argument_validated`, единственная проверка `host_validation`) на любом инструменте прогона и
+    # работает в обоих режимах - и в вертикали, и в `--all`.
+    checked = 0
+    troubles = []
+    for call_record in CALL_FULL:
+        envelope = (call_record.get("result") or {}).get("structuredContent") or {}
+        if envelope.get("status") != "succeeded":
+            continue
+        payload = envelope.get("result")
+        if not (isinstance(payload, dict) and isinstance(payload.get("verification"), dict)):
+            continue  # ответ без своего блока: предел назван, механизм конверта сохранён
+        verification = payload["verification"]
+        level = verification.get("level")
+        names = [check.get("name") for check in (verification.get("checks") or [])]
+        aspects = [str(a) for a in (verification.get("unverified_aspects") or []) if a]
+        checked += 1
+        level_ok = level not in ("none", "argument_validated") \
+            and (level != "call_returned" or bool(aspects))
+        named = [name for name in names if name != "host_validation"]
+        if not (level_ok and named):
+            troubles.append(f"{call_record.get('tool')}: level={level} checks={names} aspects={aspects[:2]}")
+    rep.add("ALL.verification_blocks",
+            "каждый опубликованный блок проверки описывает состоявшееся чтение: поимённая проверка "
+            "свойства (не одна host_validation) и уровень не ниже structure_checked либо call_returned с "
+            "названным непрочитанным",
+            "PASS" if checked >= 10 and not troubles else "FAIL",
+            f"блоков проверено={checked} нарушений={len(troubles)}"
+            + ("; " + " | ".join(troubles[:5]) if troubles else ""))
     counts = rep.save()
     # Объём сверки ответов со схемой: без него «сверено 0» было бы неотличимо от «схему не нашли».
     schema_counts = {

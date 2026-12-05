@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Kompas6API5;
 using KompasMcp.Contracts;
+using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
 
 namespace KompasMcp.Api5Adapter;
@@ -584,10 +585,13 @@ public partial class Api5Session
     /// side of the requested plane — the extent must not be consulted there.</param>
     /// <param name="conicEntrance">True for <c>through_conic</c>: the axis is read from the CONICAL face,
     /// because a cylinder of the entrance diameter does not exist in that mode.</param>
-    private static void CheckHolePlacement(
+    /// <param name="objectError">Created feature's own error, read before this check; <c>null</c> = not read.</param>
+    private void CheckHolePlacement(
         DocumentEntry document,
+        HoleCommand command,
+        int? objectError,
+        int ordinal,
         FacePlacementMatch.PlanarFace? baseFace,
-        double diameterMm,
         bool cylinderStartsAtEntrance,
         bool conicEntrance,
         string? featureReference,
@@ -602,14 +606,14 @@ public partial class Api5Session
             return;
         }
 
-        var axes = EntranceAxes(document, diameterMm / 2d, conicEntrance);
+        var axes = EntranceAxes(document, command.DiameterMm / 2d, conicEntrance);
         if (axes.Count == 0)
         {
             unverified.Add(conicEntrance
                 ? "hole_placement_not_checked — конической грани отверстия на теле не найдено: "
                     + "сверять ось не с чем"
                 : "hole_placement_not_checked — цилиндрической грани диаметра "
-                    + diameterMm.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                    + command.DiameterMm.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
                     + " мм на теле не найдено: сверять ось не с чем");
             return;
         }
@@ -644,6 +648,20 @@ public partial class Api5Session
                 })
                 .ToList();
 
+            var details = new Dictionary<string, object?>
+            {
+                ["code"] = refused[0].Result.Code,
+                ["feature_ref"] = featureReference,
+                ["requested_face_plane_point_mm"] = baseFace.Point,
+                ["requested_face_plane_normal"] = baseFace.Normal,
+                ["axes_of_entrance"] = measured,
+            };
+            // The hole WAS built, so the error routes belong to no refused call: the snapshot says so
+            // instead of attaching the session's last error to this refusal.
+            details[FeatureCreateFailure.DetailKey] = HoleCreateFailureSnapshot(
+                command, holeTypeRead: null, objectError: objectError, ordinal: ordinal, failure: null,
+                kompasUnread: "не читалось: отказ после создания — по измеренной оси, а не по коду вызова");
+
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Отверстие построено НЕ по запрошенной грани. " + refused[0].Result.Detail
@@ -651,14 +669,7 @@ public partial class Api5Session
                 + "feature_ref и повторите вызов.",
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
-                details: new Dictionary<string, object?>
-                {
-                    ["code"] = refused[0].Result.Code,
-                    ["feature_ref"] = featureReference,
-                    ["requested_face_plane_point_mm"] = baseFace.Point,
-                    ["requested_face_plane_normal"] = baseFace.Normal,
-                    ["axes_of_entrance"] = measured,
-                });
+                details: details);
         }
 
         unverified.Add("hole_placement_not_checked — " + results[0].Result.Detail);

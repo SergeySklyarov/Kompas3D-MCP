@@ -40,6 +40,9 @@ public sealed partial class Api5Session : IDisposable
     private int _extrudeOrdinal;
     private int _extrudeCreateFalseCount;
 
+    /// <summary>Ordinal of the current native-hole operation in this session, for its refusal snapshot.</summary>
+    private int _holeOrdinal;
+
     public bool IsConnected => _applications.Count > 0;
 
     /// <summary>Journal hook of the process that owns the session, for facts a caller cannot see.</summary>

@@ -40009,6 +40009,23 @@ def chamfer_checks(client, rep, app_id, workdir):
         close(doc_cc)
 
 
+# Keys every refused kompas_hole call must carry under details.failure_snapshot: the call's own
+# parameters, the two documented error routes, the session age and the operation ordinal. The exact
+# set is held by HoleFailureSnapshotTests; the rows below ask for the part a reader needs first.
+HOLE_SNAPSHOT_KEYS = ("operation", "mode", "diameter_mm", "depth_mm", "base_face_ref",
+                      "kompas_result_code", "kompas_result_text", "kompas_error_code",
+                      "kompas_error_description", "kompas_error_is_3d",
+                      "session_seconds", "operation_ordinal")
+
+
+def hole_snapshot_missing(details):
+    """Missing keys of the hole refusal's snapshot in an error's details ([] means it is whole)."""
+    snapshot = details.get("failure_snapshot") if isinstance(details, dict) else None
+    if not isinstance(snapshot, dict):
+        return ["failure_snapshot"]
+    return [key for key in HOLE_SNAPSHOT_KEYS if key not in snapshot]
+
+
 def hole_checks(client, rep, app_id, workdir):
     """HO: родное отверстие SM-07 через MCP — три режима, позиция и границы контракта.
 
@@ -41301,6 +41318,20 @@ def hole_checks(client, rep, app_id, workdir):
                     f"code={code_f} object_error={obj_f} feature_ref={ref_f} "
                     f"V {v_fs_before}→{v_fs_after} цилиндров_Ø6={len(cyl_f)} грань={side_f} "
                     f"площадь_грани={side_area} msg={describe(fs_env)[1]}")
+            # The refusal must carry its own evidence: a rare kernel refusal on a valid input is classifiable
+            # (AGENTS.md, «Отказ ядра КОМПАС») ONLY through details.failure_snapshot, and that is exactly the
+            # branch this input exercises (feature error on v24, measured zero effect on v25).
+            snap_f = det_f.get("failure_snapshot")
+            missing_f = hole_snapshot_missing(det_f)
+            rep.add("HO.26s", "отказ kompas_hole несёт details.failure_snapshot: параметры вызова, код и "
+                              "текст КОМПАС, возраст сеанса и порядковый номер операции",
+                    "PASS" if not missing_f else "FAIL",
+                    f"operation={snap_f.get('operation') if isinstance(snap_f, dict) else None} "
+                    f"mode={snap_f.get('mode') if isinstance(snap_f, dict) else None} "
+                    f"diameter={snap_f.get('diameter_mm') if isinstance(snap_f, dict) else None} "
+                    f"ordinal={snap_f.get('operation_ordinal') if isinstance(snap_f, dict) else None} "
+                    f"session_s={snap_f.get('session_seconds') if isinstance(snap_f, dict) else None} "
+                    f"отсутствуют={missing_f} code={code_f}")
             # The feature really stayed in the tree: the ref from the refusal resolves, and its own
             # state is NAMED. Without this row the refusal would prove only its code, not the feature.
             # MEASURED: one version leaves object_error at 0 with is_valid=true on the feature it did
@@ -49877,12 +49908,21 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
     4876, и повтор измеряет ветвь «сверка с состоянием до подавления», а не ветвь «заявленное
     ожидание». Ветвь с заявленным ожиданием — отдельные строки `SR.<постановка>.declared_*`.
     """
+    # Последний отказ, прочитанный ЭТИМ прибором: код, инструмент и details. Нужен строке
+    # SR.<постановка>.control, чтобы отказ постановки (kompas_hole) проверить по снимку, а не по коду.
+    refusals = {}
+
     def call(tool, args, timeout=300):
         payload = dict(args)
         if client.declares_operation_id(tool):
             payload.setdefault("operation_id", str(uuid.uuid4()))
         _e, env, _r = client.tool(tool, payload, timeout=timeout)
-        return env, error_code(env)
+        code = error_code(env)
+        if code:
+            refusals.clear()
+            refusals.update({"tool": tool, "code": code,
+                             "details": ((env or {}).get("error") or {}).get("details")})
+        return env, code
 
     def result(env):
         return (env or {}).get("result") or {}
@@ -50181,11 +50221,15 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
 
     def cycle(setup_name, index, label):
         """Один цикл «построить → подавить → снять» в СВЕЖЕМ документе."""
+        refusals.clear()
         doc, fref, analytic = SETUPS[setup_name](label)
         rec = {"i": index, "setup": setup_name, "document": doc}
         if not doc or not fref or analytic is None:
             rec.update({"stage": "setup", "code": "SETUP_FAILED",
                         "message": "постановка не построена — измерять нечего"})
+            if refusals:
+                # ЧЕМ ИМЕННО отказала постановка: без этого строка контроля видит только «не построено».
+                rec["refusal"] = dict(refusals)
             close(doc)
             return rec
         try:
@@ -50545,14 +50589,28 @@ def suppress_restore_checks(client, rep, app_id, workdir, k):
     app_id = fresh_app
     for name in SUPPRESS_REPEAT_SETUPS:
         rec = cycle(name, 1, "SR-control-%s" % name)
+        # ОТКАЗ ПОСТАНОВКИ — ТОЖЕ ИЗМЕРЕНИЕ. Если постановка не построилась из-за отказа `kompas_hole`,
+        # то по AGENTS.md («Отказ ядра КОМПАС») он пригоден к разбору и не блокирует прогон ТОЛЬКО при
+        # наличии details.failure_snapshot: без снимка это дефект продукта, и строка FAIL. С снимком
+        # измерение «подавить → снять» не состоялось — исход назван NAMED, а не выдан за PASS.
+        refusal = rec.get("refusal") or {}
+        missing = hole_snapshot_missing(refusal.get("details")) if refusal else []
+        if rec.get("outcome") in ("restored", "refused_with_data"):
+            verdict = "PASS"
+        elif refusal and not missing:
+            verdict = "NAMED"
+        else:
+            verdict = "FAIL"
         emit("SR.%s.control" % name,
-             "постановка %s: один цикл в СВЕЖЕМ сеансе — контроль к K циклам длинного" % name,
-             "PASS" if rec.get("outcome") in ("restored", "refused_with_data") else "FAIL",
-             "исход=%s код_снятия=%s объём_до=%s подавлено=%s после=%s"
+             "постановка %s: один цикл в СВЕЖЕМ сеансе — контроль к K циклам длинного; отказ "
+             "постановки называется снимком (класс «отказ ядра»)" % name,
+             verdict,
+             "исход=%s код_снятия=%s объём_до=%s подавлено=%s после=%s; отказ=%s отсутствуют_ключи=%s"
              % (rec.get("outcome"), rec.get("restore_code"),
                 (rec.get("state_before") or {}).get("volume_total"),
                 (rec.get("state_suppressed") or {}).get("volume_total"),
-                (rec.get("state_after") or {}).get("volume_total")),
+                (rec.get("state_after") or {}).get("volume_total"),
+                refusal.get("code"), missing),
              details=rec)
 
     # ── Заявленное ожидание объёма: верное проходит, неверное отклоняется ─────────────────────────

@@ -63,6 +63,8 @@ public partial class Api5Session
 
         ValidateHoleMode(command);
 
+        var ordinal = ++_holeOrdinal;
+
         // The base face reduced to its PLANE before the mutation: the axis is read from the body after it,
         // and the two together are what tells "drilled into the face that was asked for" from "into
         // another one" (the volume cannot tell them apart on a body with equivalent faces).
@@ -94,21 +96,39 @@ public partial class Api5Session
                 "Опорная грань не перенесена в API7 (" +
                 (bridge.BridgeFailure ?? "TransferInterface вернул null") + ") — отверстие не создавалось.",
                 RetryPolicy.ReacquireContext,
-                partialEffects: true);
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    [FeatureCreateFailure.DetailKey] = HoleCreateFailureSnapshot(
+                        command, holeTypeRead: null, objectError: null, ordinal: ordinal, failure: null,
+                        kompasUnread: "не читалось: отказ до вызова КОМПАС — грань не перенесена в API7"),
+                });
         }
 
         var placementNotes = new List<string>();
+        // The documented reason route is cleared BEFORE the call, so the code read after a refusal is this
+        // call's own and not a stale one from an earlier operation.
+        ClearKompasResult(document);
         var (created, failure, reportedCountersinkDepth) =
             CreateHoleMode(container, command, baseSurface, placementNotes);
 
         if (!created)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["api7_failure"] = failure,
+            };
+            // The routes are read FIRST: every text read clears the same error store, so a later COM read
+            // would leave the snapshot with a stale or missing code.
+            details[FeatureCreateFailure.DetailKey] = HoleCreateFailureSnapshot(
+                command, holeTypeRead: null, objectError: null, ordinal: ordinal,
+                failure: ReadKompasFailure(document));
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Отверстие через IHole3D не создано: " + (failure ?? "причина не сообщена"),
                 RetryPolicy.SameOperationId,
                 partialEffects: true,
-                details: new Dictionary<string, object?> { ["api7_failure"] = failure });
+                details: details);
         }
 
         // Without RebuildModel the API7 write stays a representation: MEASURED by probe E on
@@ -262,6 +282,19 @@ public partial class Api5Session
         };
         if (effect.Verdict == HoleEffectVerdict.FeatureError)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["code"] = HoleEffectPolicy.FeatureErrorDetailCode,
+                ["object_error"] = effect.ObjectError,
+                ["feature_ref"] = referenceDto?.Id,
+                ["revision_after"] = document.Revision,
+            };
+            // The creation itself SUCCEEDED, so the error routes belong to no refused call: the snapshot
+            // names that instead of attaching the last error of the session to this refusal.
+            details[FeatureCreateFailure.DetailKey] = HoleCreateFailureSnapshot(
+                command, holeTypeRead: null, objectError: effect.ObjectError, ordinal: ordinal,
+                failure: null,
+                kompasUnread: "не читалось: признак создан, отказ — по object_error признака");
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Отверстие создано (IHole3D.Update() вернул true), но признак сообщает об ошибке ядра "
@@ -270,13 +303,7 @@ public partial class Api5Session
                 + "." + featureNote,
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
-                details: new Dictionary<string, object?>
-                {
-                    ["code"] = HoleEffectPolicy.FeatureErrorDetailCode,
-                    ["object_error"] = effect.ObjectError,
-                    ["feature_ref"] = referenceDto?.Id,
-                    ["revision_after"] = document.Revision,
-                });
+                details: details);
         }
 
         if (effect.Verdict is HoleEffectVerdict.NoGeometryChange or HoleEffectVerdict.EffectUnsettled)
@@ -289,6 +316,10 @@ public partial class Api5Session
                 ["feature_ref"] = referenceDto?.Id,
                 ["revision_after"] = document.Revision,
             };
+            details[FeatureCreateFailure.DetailKey] = HoleCreateFailureSnapshot(
+                command, holeTypeRead: null, objectError: effect.ObjectError, ordinal: ordinal,
+                failure: null,
+                kompasUnread: "не читалось: признак создан, отказ — по измеренному нулевому эффекту");
             throw new KompasContractException(
                 effect.RefusalErrorCode!,
                 unsettled
@@ -319,7 +350,7 @@ public partial class Api5Session
         // from the body, and the check stands after the two refusals above and before the declared
         // expectation: an axis on the wrong face is a more precise finding than a mismatched delta.
         // History: docs/decisions/adapter-features.md#edge-placement-other-ops
-        CheckHolePlacement(document, baseFacePlane, command.DiameterMm,
+        CheckHolePlacement(document, command, objectError, ordinal, baseFacePlane,
             command.Mode == HoleMode.BlindFlat, IsConicEntrance(command.Mode), referenceDto?.Id,
             checks, unverified);
 
@@ -1045,9 +1076,14 @@ public partial class Api5Session
 
         ValidateHoleEdit(command, mode.Value);
 
+        var ordinal = ++_holeOrdinal;
+
         bool written;
         string? failure;
         double? reportedCountersinkDepth = null;
+        // The documented reason route is cleared BEFORE the write, so the code read after a refusal is this
+        // call's own and not a stale one from an earlier operation.
+        ClearKompasResult(document);
         switch (mode.Value)
         {
             case HoleMode.BlindFlat:
@@ -1117,16 +1153,20 @@ public partial class Api5Session
 
         if (!written)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["api7_failure"] = failure,
+                ["hole_mode"] = mode.Value.ToString(),
+            };
+            details[FeatureCreateFailure.DetailKey] = HoleEditFailureSnapshot(
+                command, mode.Value, readBefore?.HoleType, objectError: null, ordinal: ordinal,
+                failure: ReadKompasFailure(document));
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Параметры отверстия не записаны: " + (failure ?? "причина не сообщена"),
                 RetryPolicy.SameOperationId,
                 partialEffects: true,
-                details: new Dictionary<string, object?>
-                {
-                    ["api7_failure"] = failure,
-                    ["hole_mode"] = mode.Value.ToString(),
-                });
+                details: details);
         }
 
         // The order "write → Update() → rebuild" is part of the contract, not style: without
@@ -1146,6 +1186,20 @@ public partial class Api5Session
         // History: docs/decisions/adapter-features.md#hole-false-success
         if (stateAfter.ObjectError != 0)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["code"] = HoleEffectPolicy.FeatureErrorDetailCode,
+                ["object_error"] = stateAfter.ObjectError,
+                ["feature_ref"] = command.FeatureRef,
+                ["revision_after"] = document.Revision,
+                ["hole_mode"] = mode.Value.ToString(),
+            };
+            // The write and the rebuild themselves succeeded: the routes belong to no refused call, and the
+            // snapshot says so instead of attaching the session's last error to this refusal.
+            details[FeatureCreateFailure.DetailKey] = HoleEditFailureSnapshot(
+                command, mode.Value, readBack?.HoleType, objectError: stateAfter.ObjectError,
+                ordinal: ordinal, failure: null,
+                kompasUnread: "не читалось: признак перестроен, отказ — по object_error признака");
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Параметры отверстия записаны и признак перестроен, но признак сообщает об ошибке ядра "
@@ -1155,14 +1209,7 @@ public partial class Api5Session
                 + "kompas_get_feature и повторите правку.",
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
-                details: new Dictionary<string, object?>
-                {
-                    ["code"] = HoleEffectPolicy.FeatureErrorDetailCode,
-                    ["object_error"] = stateAfter.ObjectError,
-                    ["feature_ref"] = command.FeatureRef,
-                    ["revision_after"] = document.Revision,
-                    ["hole_mode"] = mode.Value.ToString(),
-                });
+                details: details);
         }
 
         var checks = new List<NamedCheck>
@@ -1519,6 +1566,83 @@ public partial class Api5Session
                 details: new Dictionary<string, object?> { ["field"] = field, ["value"] = value });
         }
     }
+
+    /// <summary>The snapshot a refused hole CREATION carries: the call as sent, the error routes when they
+    /// were read, the session age and the ordinal of this operation.</summary>
+    /// <remarks>INVARIANT: creation and editing are assembled by one builder pair for the same reason, so
+    /// the key set of the two answers cannot drift; <paramref name="kompasUnread"/> names why the routes
+    /// were not read on a refusal that is not a refused COM call.
+    /// History: docs/decisions/adapter-features.md#hole-failure-snapshot</remarks>
+    private Dictionary<string, object?> HoleCreateFailureSnapshot(
+        HoleCommand command,
+        string? holeTypeRead,
+        int? objectError,
+        int ordinal,
+        KompasFailure? failure,
+        string? kompasUnread = null) =>
+        FeatureCreateFailure.HoleSnapshot(new FeatureCreateFailure.HoleObservation(
+            Operation: "create",
+            Mode: command.Mode.ToString().ToLowerInvariant(),
+            DiameterMm: command.DiameterMm,
+            DepthMm: command.DepthMm,
+            CounterboreDiameterMm: command.CounterboreDiameterMm,
+            CounterboreDepthMm: command.CounterboreDepthMm,
+            CountersinkDiameterMm: command.CountersinkDiameterMm,
+            CountersinkAngleDeg: command.CountersinkAngleDeg,
+            ConicAngleDeg: command.ConicAngleDeg,
+            OffsetXMm: command.OffsetXMm,
+            OffsetYMm: command.OffsetYMm,
+            BaseFaceRef: command.FaceRef,
+            HoleTypeRead: holeTypeRead,
+            ObjectError: objectError,
+            Kompas: ReadsOf(failure),
+            KompasUnread: kompasUnread,
+            SessionSeconds: _sessionClock.Elapsed.TotalSeconds,
+            OperationOrdinal: ordinal));
+
+    /// <summary>The snapshot a refused hole PARAMETER EDIT carries. The offsets and the support face do not
+    /// exist on an edit, so they travel as "not specified" rather than as unread values.</summary>
+    /// <remarks>History: docs/decisions/adapter-features.md#hole-failure-snapshot</remarks>
+    private Dictionary<string, object?> HoleEditFailureSnapshot(
+        UpdateFeatureCommand command,
+        HoleMode mode,
+        string? holeTypeRead,
+        int? objectError,
+        int ordinal,
+        KompasFailure? failure,
+        string? kompasUnread = null) =>
+        FeatureCreateFailure.HoleSnapshot(new FeatureCreateFailure.HoleObservation(
+            Operation: "update",
+            Mode: mode.ToString().ToLowerInvariant(),
+            DiameterMm: command.DiameterMm,
+            DepthMm: command.DepthMm,
+            CounterboreDiameterMm: command.CounterboreDiameterMm,
+            CounterboreDepthMm: command.CounterboreDepthMm,
+            CountersinkDiameterMm: command.CountersinkDiameterMm,
+            CountersinkAngleDeg: command.CountersinkAngleDeg,
+            ConicAngleDeg: command.ConicAngleDeg,
+            OffsetXMm: null,
+            OffsetYMm: null,
+            BaseFaceRef: null,
+            HoleTypeRead: holeTypeRead,
+            ObjectError: objectError,
+            Kompas: ReadsOf(failure),
+            KompasUnread: kompasUnread,
+            SessionSeconds: _sessionClock.Elapsed.TotalSeconds,
+            OperationOrdinal: ordinal));
+
+    /// <summary>The adapter's failure reading as the snapshot's shape; <c>null</c> means "not read".</summary>
+    private static FeatureCreateFailure.KompasReads? ReadsOf(KompasFailure? failure) =>
+        failure is { } read
+            ? new FeatureCreateFailure.KompasReads(
+                read.ResultCode,
+                read.ResultText,
+                read.ResultUnavailable,
+                read.ErrorCode,
+                read.ErrorDescription,
+                read.ErrorIs3D,
+                read.ErrorUnavailable)
+            : null;
 }
 
 /// <summary>Result of a native hole. Diameter and depth are returned read back from the model, not

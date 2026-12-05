@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 135
+EXPECTED_TOOL_COUNT = 137
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -4534,6 +4534,43 @@ def assembly_checks(client, rep, app_id, workdir):
                     and absent_body_code in ("STALE_REFERENCE",) else "FAIL",
                     f"component_ref={absent_code} body_ref={absent_body_code} "
                     f"ревизия={current_rev(vis_asm)}")
+
+            # ── ЦВЕТ ЭКЗЕМПЛЯРА (наряд MODEL_COLOR_0_18) ──────────────────────────────────────────
+            # Ссылки предыдущей ревизии устарели после скрытия и показа, поэтому берётся свежая строка.
+            # Строка утверждает НАБЛЮДАЕМОЕ: записанные цвет и оптика читаются обратно у ЭКЗЕМПЛЯРА — тот
+            # же маршрут IColorParam7, что у модели и тела, и отдельного адреса для него не нужно.
+            fresh_rows = component_rows(vis_asm)
+            colour_comp = fresh_rows[0].get("component_ref") if fresh_rows else None
+            if not colour_comp:
+                rep.add("ASM.10.create",
+                        "цвет и оптика экземпляра сборки: задаются по component_ref и читаются обратно",
+                        "FAIL", f"свежая ссылка на компонент не получена: строк={len(fresh_rows)}")
+            else:
+                env, colour_read_code = call("kompas_get_color", {
+                    "document_id": vis_asm, "component_ref": colour_comp})
+                colour_before = (result(env) or {}).get("state") or {}
+                colour_value = colour_before.get("color")
+                colour_wanted = {"ambient": 0.25, "diffuse": 0.65, "specularity": 0.35,
+                                 "shininess": 0.45, "transparency": 0.3, "emission": 0.15}
+                colour_payload = {"document_id": vis_asm,
+                                  "expected_revision": current_rev(vis_asm),
+                                  "component_ref": colour_comp, "color": colour_value}
+                colour_payload.update(colour_wanted)
+                env, colour_write_code = call("kompas_set_color", colour_payload)
+                colour_after = (result(env) or {}).get("after") or {}
+                colour_ok = (colour_read_code is None and colour_write_code is None
+                             and colour_value is not None
+                             and colour_after.get("color") == colour_value
+                             and isinstance(colour_after.get("use_color"), str)
+                             and all(abs((colour_after.get(field) or -1) - value) <= 0.005
+                                     for field, value in colour_wanted.items()))
+                rep.add("ASM.10.create",
+                        "цвет и оптика экземпляра сборки: задаются по component_ref и читаются обратно "
+                        "(тот же маршрут IColorParam7, что у модели и тела), use_color назван",
+                        "PASS" if colour_ok else "FAIL",
+                        f"чтение={colour_read_code} запись={colour_write_code} "
+                        f"было={colour_before!r} стало={colour_after!r} "
+                        f"written={(result(env) or {}).get('written_fields')!r}")
 
         call("kompas_close_document", {"document_id": vis_asm, "dirty_policy": "discard"})
 
@@ -24542,6 +24579,9 @@ READ_BLOCK_TOOLS = (
     "kompas_list_drawing_views", "kompas_list_aux_geometry", "kompas_list_sketch_entities",
     "kompas_list_sketch_constraints", "kompas_list_copies_geometry", "kompas_list_variables",
     "kompas_get_material", "kompas_list_feature_parameters", "kompas_get_sketch_status",
+    # The colour read publishes `color_state_read` and `structure_checked` (or `call_returned` with the
+    # unread properties named), so it is held to the same rule as every other reader.
+    "kompas_get_color",
 )
 
 
@@ -51954,6 +51994,186 @@ def image_checks(client, rep, app_id, workdir):
         _e, env, _r = client.tool("kompas_close_document", {
             "document_id": vis_doc, "dirty_policy": "discard",
             "operation_id": str(uuid.uuid4())}, timeout=120)
+
+    # ═══════════════════ ЦВЕТ И ОПТИКА МОДЕЛИ (наряд MODEL_COLOR_0_18) ══════════════════════════════
+    #
+    # ПРОСЬБА ЗАКАЗЧИКА (живая сессия, наряд MODEL_COLOR_0_18): в свойствах модели КОМПАС можно выбрать
+    # «Способ задания: Вручную» и менять цвет, прозрачность и оптику, а MCP этого не умел. Строки
+    # утверждают НАБЛЮДАЕМОЕ:
+    #   * записанные цвет и оптика читаются ОБРАТНО тем же значением (ответ несёт состояние после
+    #     записи, а не факт вызова), и это проверяется на МОДЕЛИ и на ТЕЛЕ;
+    #   * значения переживают save → close → open — то есть цвет действительно записан в документ, а не
+    #     живёт в памяти сеанса;
+    #   * неверный вход отвергается ДО записи и называет поле.
+    # ДОПУСК. Ядро хранит оптику шагом 0.01 (измерено: 0.375 читается как 0.37, проба
+    # scripts/probe-model-color.py). Поэтому все заданные здесь значения стоят НА шаге 0.01, и они
+    # обязаны вернуться ТОЧНО: допуск 0.005 (полшага) не превращает проверку в «примерно».
+    # ГРАНИЦА. Цвет — свойство отображения: объём и масса здесь не перечитываются, поэтому строка не
+    # утверждает о них ничего (это названо в unverified_aspects ответа).
+    colour_fields = {"ambient": 0.2, "diffuse": 0.7, "specularity": 0.3, "shininess": 0.5,
+                     "transparency": 0.4, "emission": 0.1}
+    colour_tolerance = 0.005
+
+    def colour_matches(state, wanted):
+        """Совпало ли прочитанное с заданным: цвет точно, оптика — в пределах шага ядра."""
+        if not isinstance(state, dict):
+            return False
+        for field, value in wanted.items():
+            observed = state.get(field)
+            if observed is None or abs(observed - value) > colour_tolerance:
+                return False
+        return True
+
+    colour_doc, colour_rev = build_plate()
+    colour_path = os.path.join(workdir, "color-plate.m3d")
+    if not colour_doc:
+        rep.add("IMG.34.create",
+                "цвет и оптика: задаются модели и телу, чтение совпадает, use_color назван",
+                "FAIL", "документ не создан — остальные строки цвета неисполнимы")
+    else:
+        _e, env, _r = client.tool("kompas_get_color", {"document_id": colour_doc}, timeout=180)
+        start_state = (result(env) or {}).get("state") or {}
+        start_use = start_state.get("use_color")
+        start_colour = start_state.get("color")
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": colour_doc}, timeout=180)
+        colour_bodies = result(env) or []
+        colour_body = (colour_bodies[0].get("body_ref")
+                       if isinstance(colour_bodies, list) and colour_bodies else None)
+        if start_colour is None or colour_body is None:
+            rep.add("IMG.34.create",
+                    "цвет и оптика: задаются модели и телу, чтение совпадает, use_color назван",
+                    "FAIL", f"чтение модели или тела недоступно: state={start_state!r} "
+                            f"тел={len(colour_bodies) if isinstance(colour_bodies, list) else None}")
+        else:
+            part_payload = {"document_id": colour_doc, "expected_revision": colour_rev,
+                            "color": start_colour, "operation_id": str(uuid.uuid4())}
+            part_payload.update(colour_fields)
+            _e, env, _r = client.tool("kompas_set_color", part_payload, timeout=180)
+            part_code = error_code(env)
+            part_res = result(env) or {}
+            colour_rev = revision_of(env, colour_rev)
+            part_after = part_res.get("after") or {}
+
+            # ТЕЛО: адрес из kompas_list_bodies, тот же маршрут. Прозрачность не задаётся вторым
+            # вызовом намеренно: непереданное поле НЕ трогается, и это тоже проверяется — оно обязано
+            # остаться тем, что записала модель.
+            body_payload = {"document_id": colour_doc, "expected_revision": colour_rev,
+                            "body_ref": colour_body, "color": start_colour,
+                            "operation_id": str(uuid.uuid4())}
+            body_payload.update({k: v for k, v in colour_fields.items() if k != "transparency"})
+            _e, env, _r = client.tool("kompas_set_color", body_payload, timeout=180)
+            body_code = error_code(env)
+            body_res = result(env) or {}
+            colour_rev = revision_of(env, colour_rev)
+            body_after = body_res.get("after") or {}
+            untouched = body_after.get("transparency")
+
+            rep.add("IMG.34.create",
+                    "цвет и оптика: задаются модели (без адреса) и телу (body_ref), ответ несёт "
+                    "прочитанное ПОСЛЕ записи — цвет и шесть свойств совпадают, use_color назван, "
+                    "непереданное поле не тронуто",
+                    "PASS" if (part_code is None and body_code is None
+                               and part_res.get("target") == "part"
+                               and body_res.get("target") == "body"
+                               and colour_matches(part_after, colour_fields)
+                               and part_after.get("color") == start_colour
+                               and isinstance(part_after.get("use_color"), str)
+                               and colour_matches(body_after,
+                                                  {k: v for k, v in colour_fields.items()
+                                                   if k != "transparency"})
+                               and body_after.get("color") == start_colour
+                               and isinstance(body_after.get("use_color"), str)
+                               and untouched is not None
+                               and abs(untouched - colour_fields["transparency"]) <= colour_tolerance
+                               and "transparency" not in (body_res.get("written_fields") or [])
+                               and colour_rev > 0) else "FAIL",
+                    f"модель: код={part_code} state={part_after!r} "
+                    f"written={part_res.get('written_fields')!r} "
+                    f"changed={part_res.get('changed_fields')!r} "
+                    f"doc_changed={part_res.get('document_changed_before')!r}→"
+                    f"{part_res.get('document_changed_after')!r}; "
+                    f"тело: код={body_code} state={body_after!r} "
+                    f"нетронутая_прозрачность={untouched!r} ревизия={colour_rev}",
+                    details={"part": part_res, "body": body_res})
+
+            # ── значения переживают сохранение и переоткрытие ─────────────────────────────────────
+            clear_path(colour_path)
+            _e, env, _r = client.tool("kompas_save_document", {
+                "document_id": colour_doc, "expected_revision": colour_rev,
+                "target_path": colour_path, "operation_id": str(uuid.uuid4())}, timeout=300)
+            save_code = error_code(env)
+            saved = save_code is None and os.path.isfile(colour_path)
+            _e, env, _r = client.tool("kompas_close_document", {
+                "document_id": colour_doc, "dirty_policy": "refuse",
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+            close_code = error_code(env)
+            _e, env, _r = client.tool("kompas_open_document", {
+                "application_id": app_id, "path": colour_path, "access": "edit",
+                "operation_id": str(uuid.uuid4())}, timeout=300)
+            open_code = error_code(env)
+            reopened = ((result(env) or {}).get("document_id")
+                        or (result(env) or {}).get("id"))
+            reopened_part, reopened_body, reopened_body_ref = {}, {}, None
+            if reopened:
+                _e, env, _r = client.tool("kompas_get_color", {"document_id": reopened},
+                                          timeout=180)
+                reopened_part = ((result(env) or {}).get("state") or {})
+                _e, env, _r = client.tool("kompas_list_bodies", {"document_id": reopened},
+                                          timeout=180)
+                rows_after_open = result(env) or []
+                if isinstance(rows_after_open, list) and rows_after_open:
+                    reopened_body_ref = rows_after_open[0].get("body_ref")
+                if reopened_body_ref:
+                    _e, env, _r = client.tool("kompas_get_color", {
+                        "document_id": reopened, "body_ref": reopened_body_ref}, timeout=180)
+                    reopened_body = ((result(env) or {}).get("state") or {})
+            rep.add("IMG.35.save_reopen",
+                    "цвет и оптика: после save → close → open модель и тело читают те же значения "
+                    "(цвет записан в документ, а не живёт в сеансе)",
+                    "PASS" if (saved and close_code is None and open_code is None and reopened
+                               and colour_matches(reopened_part, colour_fields)
+                               and reopened_part.get("color") == start_colour
+                               and colour_matches(reopened_body,
+                                                  {k: v for k, v in colour_fields.items()
+                                                   if k != "transparency"})
+                               and reopened_body.get("color") == start_colour) else "FAIL",
+                    f"save={save_code} файл={os.path.isfile(colour_path)} close={close_code} "
+                    f"open={open_code} документ={reopened} модель={reopened_part!r} "
+                    f"тело={reopened_body!r}")
+
+            # ── отказы до записи: значение вне 0…1, оба адреса, чужая ссылка ──────────────────────
+            _e, env, _r = client.tool("kompas_set_color", {
+                "document_id": reopened or colour_doc, "expected_revision": revision_of(env, colour_rev),
+                "transparency": 1.5, "operation_id": str(uuid.uuid4())}, timeout=120)
+            range_code = error_code(env)
+            range_error = (env or {}).get("error") or {}
+            violations = ((range_error.get("details") or {}).get("violations") or [])
+            range_field = violations[0].get("path") if violations else None
+            _e, env, _r = client.tool("kompas_set_color", {
+                "document_id": reopened or colour_doc,
+                "expected_revision": 1, "body_ref": reopened_body_ref,
+                "component_ref": "component:absent", "transparency": 0.5,
+                "operation_id": str(uuid.uuid4())}, timeout=120)
+            both_code = error_code(env)
+            _e, env, _r = client.tool("kompas_set_color", {
+                "document_id": reopened or colour_doc,
+                "expected_revision": 1, "body_ref": "body:absent",
+                "transparency": 0.5, "operation_id": str(uuid.uuid4())}, timeout=120)
+            absent_code = error_code(env)
+            rep.add("IMG.36.negative_tests",
+                    "цвет и оптика: значение вне 0…1 отвергается схемой с именем поля, оба адреса — "
+                    "INVALID_ARGUMENT, несуществующая ссылка — STALE_REFERENCE; ни один отказ записи не "
+                    "выдаёт за успех",
+                    "PASS" if (range_code == "INVALID_ARGUMENT" and range_field == "$/transparency"
+                               and both_code == "INVALID_ARGUMENT"
+                               and absent_code == "STALE_REFERENCE") else "FAIL",
+                    f"вне_диапазона={range_code} поле={range_field} оба_адреса={both_code} "
+                    f"чужая_ссылка={absent_code}")
+
+        if reopened:
+            _e, env, _r = client.tool("kompas_close_document", {
+                "document_id": reopened, "dirty_policy": "discard",
+                "operation_id": str(uuid.uuid4())}, timeout=120)
 
 
 DEP_CODES = {

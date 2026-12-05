@@ -199,6 +199,10 @@ public static class WorkerCommandTable
         // A visibility write sets one documented flag, calls Update and re-reads it: no rebuild and no
         // geometry work, so the common budget applies.
         Cad(WorkerCommands.SetVisibility, WorkerAction.ModelMutation);
+        // A colour write sets documented properties, calls Update where the help requires it and re-reads
+        // them: no rebuild and no geometry work, so the common budget applies.
+        Cad(WorkerCommands.GetColor, WorkerAction.Read);
+        Cad(WorkerCommands.SetColor, WorkerAction.ModelMutation);
         Cad(WorkerCommands.DeleteFeature, WorkerAction.ModelMutation);
         Cad(WorkerCommands.PatternGrid, WorkerAction.ModelMutation);
         Cad(WorkerCommands.PatternCircular, WorkerAction.ModelMutation);

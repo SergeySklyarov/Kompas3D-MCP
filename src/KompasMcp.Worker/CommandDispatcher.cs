@@ -434,6 +434,8 @@ public sealed class CommandDispatcher
             WorkerCommands.PatternRead => _sta.Run(() => PatternRead(request), "pattern.read", cancellationToken),
             WorkerCommands.SuppressFeature => _sta.Run(() => SuppressFeature(request), "feat.suppress", cancellationToken),
             WorkerCommands.SetVisibility => _sta.Run(() => SetVisibility(request), "visibility.set", cancellationToken),
+            WorkerCommands.GetColor => _sta.Run(() => GetColor(request), "color.get", cancellationToken),
+            WorkerCommands.SetColor => _sta.Run(() => SetColor(request), "color.set", cancellationToken),
             WorkerCommands.DeleteFeature => _sta.Run(() => DeleteFeature(request), "feat.delete", cancellationToken),
             WorkerCommands.Rebuild => _sta.Run(() => Rebuild(request), "doc.rebuild", cancellationToken),
             WorkerCommands.ExportStep => _sta.Run(() => ExportStep(request), "export.step", cancellationToken),
@@ -1480,6 +1482,77 @@ public sealed class CommandDispatcher
         var document = _session.DocumentForReference(address);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.SetVisibility(command), document);
+    }
+
+    /// <summary>Read or write the colour and optics of one object. The document comes from the ADDRESS
+    /// when a reference is given, because the registry is the only place that knows which document owns
+    /// it; without an address the command names the document itself.</summary>
+    /// <remarks>DOC: <c>icolorparam7.html</c>, <c>ikompasdocument3d_toppart.html</c>. A read returns the
+    /// revision it read at; a write goes through <c>TaggedAfter</c>, so the answer names the revision
+    /// AFTER the change. History: docs/decisions/adapter-core.md#model-color</remarks>
+    private object? GetColor(IpcFrame request)
+    {
+        var command = Argument<GetColorCommand>(request);
+        var document = ColorDocument(command.DocumentId, command.ComponentRef, command.BodyRef);
+        return Tagged(document.Id, document.Revision, _session.GetColor(command));
+    }
+
+    private object? SetColor(IpcFrame request)
+    {
+        var command = Argument<SetColorCommand>(request);
+        var document = ColorDocument(command.DocumentId, command.ComponentRef, command.BodyRef);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.SetColor(command), document);
+    }
+
+    /// <summary>The document a colour call belongs to: the one that owns the reference, or the named
+    /// one when no reference arrived.</summary>
+    private DocumentEntry ColorDocument(
+        string documentId, string? componentRef, string? bodyRef)
+    {
+        var hasComponent = componentRef is { Length: > 0 };
+        var hasBody = bodyRef is { Length: > 0 };
+        if (hasComponent && hasBody)
+        {
+            // BEFORE the registry lookup: two addresses are a malformed request, and resolving one of
+            // them first would answer STALE_REFERENCE instead of naming the real problem.
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Заданы оба адреса (component_ref и body_ref): нужен не более одного, иначе неясно, чьи "
+                + "цвет и оптика читаются или меняются. Ни одного адреса — сам документ.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["component_ref"] = componentRef,
+                    ["body_ref"] = bodyRef,
+                });
+        }
+
+        var address = hasComponent ? componentRef : hasBody ? bodyRef : null;
+        if (address is null)
+        {
+            return _session.RequireDocument(documentId);
+        }
+
+        var document = _session.DocumentForReference(address);
+
+        // INVARIANT: a reference of another document is refused here rather than silently landing on a
+        // neighbour — the same rule the visibility command follows.
+        if (!string.Equals(document.Id, documentId, StringComparison.Ordinal))
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Ссылка принадлежит другому документу: цвет не читается и не пишется. Нужен адрес "
+                + "объекта из документа, названного document_id.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = documentId,
+                    ["reference_document_id"] = document.Id,
+                });
+        }
+
+        return document;
     }
 
     private object? DeleteFeature(IpcFrame request)

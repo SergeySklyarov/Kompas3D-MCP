@@ -439,6 +439,11 @@ public static class OutputResultFields
                 ("profile_input_reason", "string"), ("revision", "integer"), ("unverified_aspects", "array"),
                 ("warnings", "array")
             },
+            ["kompas_get_color"] = new[]
+            {
+            ("notes", "array"), ("state", "object"), ("target", "string"), ("target_ref", "string"),
+                ("verification", "object")
+            },
             ["kompas_get_title_block"] = new[]
             {
             ("cells", "array"), ("notes", "array"), ("tables_gabarits", "array"),
@@ -619,6 +624,13 @@ public static class OutputResultFields
             ("byte_length", "integer"), ("context", "object"), ("file_kind", "string"), ("path", "string"),
                 ("revision", "integer"), ("saved_subassembly_files", "array"), ("sha256", "string"),
                 ("warnings", "array")
+            },
+            ["kompas_set_color"] = new[]
+            {
+            ("after", "object"), ("before", "object"), ("changed_fields", "array"),
+                ("document_changed_after", "boolean"), ("document_changed_before", "boolean"),
+                ("notes", "array"), ("target", "string"), ("target_ref", "string"),
+                ("verification", "object"), ("written_fields", "array")
             },
             ["kompas_set_component_placement"] = new[]
             {

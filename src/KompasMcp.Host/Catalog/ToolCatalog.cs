@@ -545,6 +545,94 @@ public static class ToolCatalog
                 requiresDocument: true,
                 requiresRevision: true),
 
+            // ===== model colour (customer request, 0.18) =====
+            // One route for three addresses, all of them documented as owners of IColorParam7: the
+            // document's own top component («Верхний компонент (сам документ)»), an assembly instance and
+            // a solid body. History: docs/decisions/adapter-core.md#model-color
+            ReadOnly("kompas_get_color", "Цвет и оптика объекта",
+                "Читает цвет и оптические свойства ОДНОГО объекта: самой модели (верхний компонент "
+                + "документа — «деталь целиком»), экземпляра сборки (component_ref из "
+                + "kompas_list_components, вложенный тоже) или тела (body_ref из kompas_list_bodies). "
+                + "Адрес — НЕ БОЛЕЕ ОДНОГО: оба сразу — INVALID_ARGUMENT; ни одного — сама модель. "
+                + "МАРШРУТ: API7 IColorParam7 — по справке дополнительный интерфейс IModelObject, IBody7 "
+                + "и IEmbodiment, получаемый через IUnknown::QueryInterface (icolorparam7.html; "
+                + "imodelobject.html п.6; ibody7.html п.3); у модели и экземпляра он берётся от IPart7 "
+                + "(«TopPart - Верхний компонент (сам документ)», ikompasdocument3d_toppart.html). Поля: "
+                + "color (целое, единицы ядра), use_color — НАБЛЮДЕНИЕ режима (own — собственный цвет, "
+                + "owner — цвет сборки/хозяина, source — цвет источника, layer — цвет слоя, unknown — "
+                + "«тип не определен» из usecolor.html), ambient, diffuse, specularity, shininess, "
+                + "transparency, emission — числа 0…1 («от 0 до 1» на странице каждого члена). "
+                + "ПРОЗРАЧНОСТЬ: по справке 1 — поверхность совершенно непрозрачная, 0 — полностью "
+                + "прозрачная (icolorparam7_transparency.html). ФОРМАТ color справка НЕ называет (только "
+                + "«Тип данных: long»): значение передаётся и возвращается как есть и как RGB не "
+                + "истолковывается. ИЗМЕРЕНО: ядро хранит оптику шагом 0.01 (0.375 читается как 0.37), а "
+                + "режим use_color выводится из состояния объекта и записью не задаётся — у модели он "
+                + "читается unknown. Цвет — свойство ОТОБРАЖЕНИЯ: объём, масса и состав этим вызовом не "
+                + "перечитываются. Меняет — kompas_set_color.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("component_ref", Sch.Nullable(Sch.Str(
+                        "Ссылка на экземпляр из kompas_list_components. Взаимоисключающе с body_ref."))),
+                    ("body_ref", Sch.Nullable(Sch.Str(
+                        "Ссылка на тело из kompas_list_bodies. Взаимоисключающе с component_ref.")))),
+                WorkerCommands.GetColor,
+                requiresDocument: true,
+                requiresOperationId: false),
+
+            Mutation("kompas_set_color", "Задать цвет и оптику объекта",
+                "Меняет цвет и оптические свойства ОДНОГО объекта: самой модели (верхний компонент "
+                + "документа — «деталь целиком»), экземпляра сборки (component_ref, вложенный тоже) либо "
+                + "тела (body_ref). Адрес — НЕ БОЛЕЕ ОДНОГО: оба сразу — INVALID_ARGUMENT; ни одного — "
+                + "сама модель. ЗАПИСЬ ТОЛЬКО ПЕРЕДАННЫХ ПОЛЕЙ: непереданное поле не трогается, поэтому "
+                + "один вызов может задать, например, только прозрачность. Запись цвета сама по себе "
+                + "делает цвет собственным (ИЗМЕРЕНО: у тела и у экземпляра сборки режим после записи "
+                + "читается own) — отдельного поля режима нет: use_color в ответе только читается. "
+                + "ОТВЕТ — НАБЛЮДЕНИЕ: свойства перечитываются после записи (before/after, "
+                + "written_fields, changed_fields), а не возвращается факт вызова; расхождение "
+                + "записанного и прочитанного — отказ VERIFICATION_FAILED с обоими значениями и "
+                + "partial_effects. ГРАНИЦЫ ДО COM: оптика — только 0…1 («от 0 до 1» на странице каждого "
+                + "члена), иначе INVALID_ARGUMENT с именем поля. ПРИМЕНЕНИЕ: у модели и экземпляра "
+                + "вызывается IModelObject::Update — «метод Update необходимо вызвать для объекта, "
+                + "свойства которого были изменены … чтобы эти изменения вступили в силу» "
+                + "(imodelobject_update.html); у тела такого предписания для цвета справка не даёт "
+                + "(ibody7_update.html перечисляет имя, обозначение и свойства ММХ), и это названо в "
+                + "unverified_aspects. ИЗМЕНЕНИЕ МОДЕЛИ: ревизия поднимается, если значение действительно "
+                + "сдвинулось (в том числе при отказе после частичной записи); "
+                + "document_changed_before/after — признак «документ изменён» самого ядра. ТОЧНОСТЬ: "
+                + "ядро хранит оптику шагом 0.01, поэтому ответ может отличаться от заданного на "
+                + "половину шага, и такое поле названо в notes (ИЗМЕРЕНО: 0.375 читается как 0.37). "
+                + "ФОРМАТ color справка НЕ называет — значение ядра передаётся как есть и как RGB не "
+                + "истолковывается. Цвет — свойство ОТОБРАЖЕНИЯ: объём и масса не перечитываются.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("component_ref", Sch.Nullable(Sch.Str(
+                        "Ссылка на экземпляр из kompas_list_components. Взаимоисключающе с body_ref."))),
+                    ("body_ref", Sch.Nullable(Sch.Str(
+                        "Ссылка на тело из kompas_list_bodies. Взаимоисключающе с component_ref."))),
+                    ("color", Sch.Nullable(Sch.Int(
+                        "Цвет в единицах ядра — то же число, что вернул kompas_get_color. 32-битное целое "
+                        + "(тип свойства long); порядок байтов справка не называет, поэтому «#RRGGBB» сюда "
+                        + "не переводится. Не задан — цвет не меняется.",
+                        int.MinValue, int.MaxValue))),
+                    ("ambient", Sch.Nullable(Sch.Num("Общий свет, 0…1 (icolorparam7_ambient.html).",
+                        ModelColorSpec.MinValue, ModelColorSpec.MaxValue))),
+                    ("diffuse", Sch.Nullable(Sch.Num("Диффузия, 0…1 (icolorparam7_diffuse.html).",
+                        ModelColorSpec.MinValue, ModelColorSpec.MaxValue))),
+                    ("specularity", Sch.Nullable(Sch.Num("Зеркальность, 0…1 (icolorparam7_specularity.html).",
+                        ModelColorSpec.MinValue, ModelColorSpec.MaxValue))),
+                    ("shininess", Sch.Nullable(Sch.Num("Блеск, 0…1 (icolorparam7_shininess.html).",
+                        ModelColorSpec.MinValue, ModelColorSpec.MaxValue))),
+                    ("transparency", Sch.Nullable(Sch.Num(
+                        "Прозрачность, 0…1 (icolorparam7_transparency.html). 1 — поверхность совершенно "
+                        + "непрозрачная, 0 — полностью прозрачная.", ModelColorSpec.MinValue,
+                        ModelColorSpec.MaxValue))),
+                    ("emission", Sch.Nullable(Sch.Num("Излучение, 0…1 (icolorparam7_emission.html).",
+                        ModelColorSpec.MinValue, ModelColorSpec.MaxValue)))),
+                WorkerCommands.SetColor,
+                requiresDocument: true,
+                requiresRevision: true),
+
             // ===== BOM domain (block BOM_MINIMAL, profile bom-minimal-v1) =====
             // The route is the one measured by the BOM probe: ksDocument3D.PartCollection(true) → ksPart,
             // with the filters applied by the TOOL (an excluded/hidden instance stays in the collection).

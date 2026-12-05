@@ -52,6 +52,20 @@ public static class WorkerCommands
     /// state for a component through API5. History: docs/decisions/adapter-core.md#object-visibility</remarks>
     public const string SetVisibility = "visibility.set";
 
+    /// <summary>Reads the colour and optical properties of ONE object: the document's own top component,
+    /// an assembly instance or a solid body.</summary>
+    /// <remarks>DOC: <c>icolorparam7.html</c> — the additional interface of <c>IModelObject</c>,
+    /// <c>IBody7</c>, <c>IEmbodiment</c> via <c>IUnknown::QueryInterface</c>; members <c>Color</c>,
+    /// <c>UseColor</c>, <c>Ambient</c>, <c>Diffuse</c>, <c>Specularity</c>, <c>Shininess</c>,
+    /// <c>Transparency</c>, <c>Emission</c>. History: docs/decisions/adapter-core.md#model-color</remarks>
+    public const string GetColor = "color.get";
+
+    /// <summary>Writes the colour and optical properties of ONE object and answers with the re-read
+    /// state.</summary>
+    /// <remarks>DOC: <c>imodelobject_update.html</c> — «метод Update необходимо вызвать … чтобы эти
+    /// изменения вступили в силу». History: docs/decisions/adapter-core.md#model-color</remarks>
+    public const string SetColor = "color.set";
+
     /// <summary>Creates one «Копия геометрии» operation from another part's saved file.</summary>
     /// <remarks>DOC: <c>imodelcontainer_copiesgeometry.html</c> → <c>icopiesgeometry_add.html</c> →
     /// <c>icopygeometry_addinitialobjectsfromexternaldocument.html</c> →
@@ -1044,6 +1058,131 @@ public sealed record SetVisibilityResultDto
 
     /// <summary>The kernel's own «документ изменён с момента сохранения» flag before and after the write,
     /// read through <c>IKompasDocument.Changed</c>; null — not read.</summary>
+    public bool? DocumentChangedBefore { get; init; }
+
+    public bool? DocumentChangedAfter { get; init; }
+
+    public required VerificationDto Verification { get; init; }
+
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>The colour and optical properties of one object, as the kernel reports them now.</summary>
+/// <remarks>INVARIANT: an unread field is null, never zero and never the previous value. DOC:
+/// <c>icolorparam7_color.html</c> (long), <c>icolorparam7_usecolor.html</c> (<c>UseColor</c>), the six
+/// members «от 0 до 1» (<c>icolorparam7_ambient.html</c> … <c>icolorparam7_emission.html</c>).
+/// LIMIT: the byte order inside <c>Color</c> is not named by the help, so the number is passed through
+/// as the kernel's own value and never interpreted as RGB. History:
+/// docs/decisions/adapter-core.md#model-color</remarks>
+public sealed record ColorStateDto
+{
+    public int? Color { get; init; }
+
+    /// <summary>The documented word of the <c>UseColor</c> value: <c>own</c>, <c>owner</c>,
+    /// <c>source</c>, <c>layer</c> or <c>unknown</c>.</summary>
+    public string? UseColor { get; init; }
+
+    /// <summary>The same value as the number the enumeration defines, so a client can compare it with
+    /// the property itself.</summary>
+    public int? UseColorValue { get; init; }
+
+    public double? Ambient { get; init; }
+
+    public double? Diffuse { get; init; }
+
+    public double? Specularity { get; init; }
+
+    public double? Shininess { get; init; }
+
+    public double? Transparency { get; init; }
+
+    public double? Emission { get; init; }
+}
+
+/// <summary>Read the colour and optics of one object: exactly one address or none (the document itself).</summary>
+/// <remarks>DOC: <c>ikompasdocument3d_toppart.html</c> — «TopPart - Верхний компонент (сам документ)»;
+/// <c>icolorparam7.html</c> note 1 — the interface is additional for <c>IModelObject</c>,
+/// <c>IBody7</c>, <c>IEmbodiment</c>. History: docs/decisions/adapter-core.md#model-color</remarks>
+public sealed record GetColorCommand
+{
+    public required string DocumentId { get; init; }
+
+    /// <summary>Reference to an instance from <c>kompas_list_components</c>; mutually exclusive with
+    /// <c>body_ref</c>.</summary>
+    public string? ComponentRef { get; init; }
+
+    /// <summary>Reference to a body from <c>kompas_list_bodies</c>; mutually exclusive with
+    /// <c>component_ref</c>.</summary>
+    public string? BodyRef { get; init; }
+}
+
+public sealed record GetColorResultDto
+{
+    /// <summary><c>part</c>, <c>component</c> or <c>body</c>.</summary>
+    public required string Target { get; init; }
+
+    /// <summary>The address the call used: the reference, or the document's own top component.</summary>
+    public required string TargetRef { get; init; }
+
+    public required ColorStateDto State { get; init; }
+
+    public required VerificationDto Verification { get; init; }
+
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>Write colour and optics of one object. Only the fields that arrive are written; the rest of
+/// the object's properties are left exactly as they were.</summary>
+/// <remarks>INVARIANT: a value outside the documented 0…1 is refused BEFORE the write.
+/// LIMIT: <c>UseColor</c> is read-only here — MEASURED that the mode is derived from the object's state
+/// (the top component always reads <c>unknown</c>, a body reads <c>own</c> after its colour was written),
+/// so writing it would publish a mode the kernel does not keep.
+/// DOC: <c>icolorparam7_ambient.html</c> «(от 0 до 1)», <c>icolorparam7_usecolor.html</c> (the mode's own
+/// table). History: docs/decisions/adapter-core.md#model-color</remarks>
+public sealed record SetColorCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    public string? ComponentRef { get; init; }
+
+    public string? BodyRef { get; init; }
+
+    /// <summary>The kernel's own value, passed through unchanged (see <see cref="ColorStateDto"/>).</summary>
+    public int? Color { get; init; }
+
+    public double? Ambient { get; init; }
+
+    public double? Diffuse { get; init; }
+
+    public double? Specularity { get; init; }
+
+    public double? Shininess { get; init; }
+
+    public double? Transparency { get; init; }
+
+    public double? Emission { get; init; }
+}
+
+/// <summary>What a colour write measured: the state before, the state read back after, which fields
+/// moved, and the kernel's own «документ изменён» flag.</summary>
+public sealed record SetColorResultDto
+{
+    public required string Target { get; init; }
+
+    public required string TargetRef { get; init; }
+
+    public required ColorStateDto Before { get; init; }
+
+    public required ColorStateDto After { get; init; }
+
+    /// <summary>The names of the properties this call wrote.</summary>
+    public required IReadOnlyList<string> WrittenFields { get; init; }
+
+    /// <summary>The names of the properties whose value actually moved.</summary>
+    public required IReadOnlyList<string> ChangedFields { get; init; }
+
     public bool? DocumentChangedBefore { get; init; }
 
     public bool? DocumentChangedAfter { get; init; }

@@ -68,6 +68,25 @@ API7. One `Api5Session` partial class, one file per domain.
   normal, not a random rotation of it in the plane.
 - DOC: `ksdocument3d_partcollection.html`, `kspart_bodycollection.html`, `ipart7_getsummmatrix.html`.
 
+### model colour (`Api5Session.Color.cs`)
+
+- ROUTE: ONE documented interface for three addresses - `IColorParam7`, an ADDITIONAL interface of
+  `IModelObject`, `IBody7` and `IEmbodiment`, taken by `IUnknown::QueryInterface`
+  (`icolorparam7.html` note 1). The model itself is `IKompasDocument3D.TopPart`
+  («TopPart - Верхний компонент (сам документ)») → `IModelObject` → `IColorParam7`; an instance is the
+  `IPart7` that already carries `component_ref` (nested too); a body is its `IBody7`.
+- INVARIANT: the answer is the state READ BACK after the write - a mismatch beyond the measured step is
+  `VERIFICATION_FAILED` with both values, and only the fields that arrived are written.
+- INVARIANT: the revision moves when a value really changed, and it moves BEFORE a refusal that follows a
+  partial write: a refusal must not leave live references to a changed model.
+- MEASURED: the kernel stores an optic in steps of 0.01 (0.375 reads back as 0.37); `UseColor` is derived
+  from the object's state and is therefore read-only - the top component always reads `unknown`.
+- LIMIT: the byte order inside `Color` is not documented, so the number passes through unchanged; optics
+  are refused outside 0…1 before COM.
+- DOC: `icolorparam7.html`, `icolorparam7_usecolor.html`, `icolorparam7_transparency.html`,
+  `usecolor.html`, `ikompasdocument3d_toppart.html`, `imodelobject.html`, `ibody7.html`,
+  `imodelobject_update.html`, `ibody7_update.html`.
+
 ## History
 
 - `docs/decisions/adapter-core.md`

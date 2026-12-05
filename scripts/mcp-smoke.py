@@ -10281,13 +10281,16 @@ def section_checks(client, rep, app_id, workdir):
             if not dims_doc:
                 state["steps"]["document"] = code
                 continue
+            # The view group is laid out at 1:4 so that the isometric - which the kernel BUILDS after the
+            # creation check measured it, growing past the right frame at 1:2 - stays inside the sheet:
+            # the row below requires every view within the frames, and the fixture must not create one
+            # outside. The section keeps its own scale (1:1 / 1:2), so the dimension rows are unaffected.
             env, code = call("kompas_create_drawing_views", {
                 "document_id": dims_doc, "expected_revision": dims_rev,
                 "source_path": part_path, "projections": ["front", "top", "left", "isometric"],
-                "x": 40.0, "y": 120.0, "scale": 0.5})
+                "x": 40.0, "y": 120.0, "scale": 0.25})
             dims_rev = (env or {}).get("revision_after") or dims_rev
             views_within = (checks_of(env).get("views_within_sheet") or {})
-            views_notes = unverified_of(env)
             env, _c = call("kompas_list_drawing_views", {"document_id": dims_doc})
             dims_candidates = [r for r in (result(env).get("views") or []) if r.get("view_ref")]
             for candidate in sorted(dims_candidates, key=lambda r: r.get("object_count") or 0,
@@ -10324,9 +10327,12 @@ def section_checks(client, rep, app_id, workdir):
                              "diametral": next((r for r in rows if r.get("kind") == "diametral"),
                                                None)}
 
-            # Пункт 1A наряда: чертёж пластины (виды + разрез + размеры) умещается в лист, поэтому
-            # габарит каждого вида обязан быть прочитан И признан лежащим внутри рамок. Числа - в
-            # подробностях строки, а не «PASS по факту вызова».
+            # The plate drawing (views + section + dimensions) must fit the sheet, so every view's gabarit
+            # is read AND compared with the frames; the numbers sit in the row detail, never "PASS because
+            # the call returned". The outside note is read WHERE the answer writes it: on a READ
+            # (`list_drawing_views`) it is `result.notes` - an answer about the model, not a gap in the
+            # read (`docs/decisions/contracts.md#read-verification`) - so `unverified_of` alone is blind,
+            # and an empty note list would pass silently.
             env, _c = call("kompas_list_drawing_views", {"document_id": dims_doc})
             dims_rows = result(env).get("views") or []
             dims_client = [row for row in dims_rows if row.get("number") != 0]
@@ -10334,14 +10340,16 @@ def section_checks(client, rep, app_id, workdir):
                              if isinstance(row.get("gabarit_min"), list)
                              and isinstance(row.get("gabarit_max"), list)]
             section_within = state.get("within") or {}
-            outside_notes = [note for note in unverified_of(env) if "view_outside_sheet" in note]
+            read_notes = [str(note) for note in (result(env).get("notes") or [])]
+            outside_notes = [note for note in read_notes + unverified_of(env)
+                             if "view_outside_sheet" in note]
             rep.add("DRW-07.views_within_sheet",
                     "Габарит видов прочитан (ksGetObjGabaritRect) и сверен с местом внутри рамок "
                     "листа: чертёж пластины с видами, разрезом и размерами",
                     "PASS" if views_within.get("passed") is True and dims_client
                     and len(dims_measured) == len(dims_client) and not outside_notes else "FAIL",
-                    "виды={} разрез={} числа={!r} габарит_прочитан_у={}/{} за_рамкой={} "
-                    "предупреждение={}".format(
+                    "виды={} разрез={} числа={!r} габарит_прочитан_у={}/{} без_габарита={} "
+                    "за_рамкой={}".format(
                         views_within.get("passed"), section_within.get("passed"),
                         section_within.get("observed"), len(dims_measured), len(dims_client),
                         [row.get("name") for row in dims_client

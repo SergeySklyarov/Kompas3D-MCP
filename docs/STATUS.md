@@ -358,8 +358,17 @@
 
 **Строки приёмки:** `INT.04.verification_level` (замер: `structure_checked` с проверкой `gap_measured`;
 пара параллельных граней - уровень по факту ответа, непрочитанный отрезок назван аспектом),
-`BOM-01.verification_level`, `BOM-03.verification_level`, `SPEC-01.verification_level`. Зачётный
-`--all` на v24 и v25 - ниже, записью прогонов.
+`BOM-01.verification_level`, `BOM-03.verification_level`, `SPEC-01.verification_level` и
+`ALL.verification_blocks`: блок обязателен у каждого из 32 читающих, уровень судится только у них.
+
+**Разбор первого `--all`** (v24, `831a7d2`: PASS 2405 / FAIL 3 / UNKNOWN 3 / NAMED 9; коммит
+`93e7b52`). Два FAIL - `ALL.verification_blocks`: `get_sheet_metal` (31 вызов) и
+`get_sheet_metal_unfold` (4) отвечали `call_returned` с прошедшими проверками и пустым непрочитанным -
+блоки переписаны под правило (`sheet_metal_bodies_read`, `unfold_parameters_read`); ещё 4 нарушения -
+изменяющий `kompas_move_faces`, чьи уровни наряд исключает, поэтому строка теперь судит только
+чтение. Третий FAIL - `DRW-07.views_within_sheet`: аспектами стали ВСЕ заметки, включая
+`view_outside_sheet` (ответ о модели); теперь аспекты - только непрочитанное. Зачётный `--all` на
+v24 и v25 по `93e7b52` - записью прогонов следующей сессии.
 
 **04.12.2026 - выпуск 0.17.0 ОПУБЛИКОВАН: тег `v0.17.0`, каталог MCP 0.17.0, `ci` зелёный, на GitHub
 один релиз** (`RELEASE_0_17_0`, попытка 3). Публикация разрешена заказчиком 04.12.2026

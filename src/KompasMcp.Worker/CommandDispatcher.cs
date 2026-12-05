@@ -760,7 +760,7 @@ public sealed class CommandDispatcher
     /// <remarks>INVARIANT: an auxiliary read made for the RESPONSE does not cancel the mutation it only
     /// describes. <see cref="Api5Session.TryCountFeatures"/> already answers null for a document with no
     /// 3D model; this guard covers any remaining failure so that no document kind can turn a mutation into
-    /// a refusal before the mutation has run. History: docs/decisions/worker-ipc.md#feature-left.</remarks>
+    /// a refusal before the mutation has run. History: docs/decisions/adapter-core.md#feature-left.</remarks>
     private int? CountFeaturesSafe(DocumentEntry document)
     {
         try
@@ -891,7 +891,7 @@ public sealed class CommandDispatcher
         // and the documents of the previous session are gone with their instance. The durable evidence is
         // the journal record, which still blocks a further mutation of the same document; the flag itself
         // must not outlive the session it describes.
-        // History: docs/decisions/worker-ipc.md#reconciliation-scope
+        // History: docs/decisions/host.md#reconciliation-history
         NeedsReconciliation = false;
 
         // A launched KOMPAS needs up to a minute on a cold start; report what it actually took.

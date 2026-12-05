@@ -6,7 +6,7 @@ namespace KompasMcp.Host.Catalog;
 /// <remarks>INVARIANT: the listing is GENERATED from <see cref="ToolCatalog.All"/>, never written by
 /// hand — a manual list drifts from the catalog silently (the documents named 50 tools while the
 /// catalog held 63). The generator and the documents therefore share one source.
-/// History: docs/decisions/host.md#tool-listing</remarks>
+///</remarks>
 public static class ToolListing
 {
     /// <summary>The markers a document must carry around the generated block. Editing between them by

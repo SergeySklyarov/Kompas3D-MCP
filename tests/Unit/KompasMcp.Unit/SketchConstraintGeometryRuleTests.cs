@@ -6,7 +6,6 @@ namespace KompasMcp.Unit;
 /// <summary>TEST: the constraint relation rules are the ONLY place "the geometry obeyed" is decided, so
 /// every branch is pinned here without КОМПАС — including the two ways a rule must REFUSE to answer: a
 /// relation that does not hold, and a relation that is not a number at all.</summary>
-/// <remarks>History: docs/decisions/tests.md#constraint-geometry</remarks>
 public sealed class SketchConstraintGeometryRuleTests
 {
     private static SketchShape Segment(double x1, double y1, double x2, double y2) =>

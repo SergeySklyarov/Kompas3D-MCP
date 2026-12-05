@@ -7,7 +7,7 @@ namespace KompasMcp.Contracts.Ipc;
 /// drawing container (<c>IDrawingContainer.GetObjects</c>), not from <c>IView1::FindObject</c>, whose
 /// parameter class is not registered on the target installation.
 /// INVARIANT: <see cref="Value"/>, <see cref="Expression"/> and <see cref="Variable"/> are accepted
-/// for <c>ksCDimWithVariable</c> ONLY. History: docs/decisions/contracts.md#sketch-constraints</remarks>
+/// for <c>ksCDimWithVariable</c> ONLY.</remarks>
 public sealed record CreateSketchConstraintCommand
 {
     public required string SketchRef { get; init; }

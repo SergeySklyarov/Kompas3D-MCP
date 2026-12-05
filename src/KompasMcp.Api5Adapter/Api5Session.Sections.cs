@@ -15,7 +15,7 @@ namespace KompasMcp.Api5Adapter;
 /// «Версия Компас v18.1»; <c>idynamiccrosssection_addstep.html</c>;
 /// <c>idynamiccrosssectionstepparametersbyoffsetplane_offsetplane.html</c>.
 /// INVARIANT: a section is confirmed by reading it back after <c>Update()</c>, never by the object the add
-/// call returned. History: docs/decisions/sections.md#route</remarks>
+/// call returned. History: docs/decisions/sections.md#probe</remarks>
 public sealed partial class Api5Session
 {
     private const string SectionsRoute =
@@ -323,7 +323,7 @@ public sealed partial class Api5Session
     /// <summary>One step: the documented kind, then the plane handed out by the parameters, configured
     /// through <c>IPlane3DByOffset</c>. DOC: <c>idynamiccrosssectionstep_parameters.html</c> — the member
     /// is read only and typed <c>IKompasAPIObject</c>, so the concrete kind is reached by a cast.
-    /// History: docs/decisions/sections.md#route</summary>
+    /// History: docs/decisions/sections.md#probe</summary>
     private void WriteStep(
         DocumentEntry document,
         IDynamicCrossSection section,

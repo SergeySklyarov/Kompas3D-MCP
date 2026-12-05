@@ -15,7 +15,7 @@ namespace KompasMcp.Api5Adapter;
 /// the list from <c>IDrawingObject1::Constraints</c>.
 /// INVARIANT: a write is CONFIRMED by re-reading the object's list, the sketch state AND the geometry
 /// the constraint must bind — never by the return of <c>Create()</c>; the kernel's movement is published.
-/// History: docs/decisions/adapter-sketch.md#sketch-constraints</remarks>
+/// History: docs/decisions/adapter-api7.md#constraint-refusal-cleanup</remarks>
 public sealed partial class Api5Session
 {
     /// <summary>Writes ONE constraint on one object of an existing sketch.</summary>
@@ -787,7 +787,7 @@ public sealed partial class Api5Session
     /// READ ONLY: only the getter is called — the mode is reported, never set. The twin declares the PUT as
     /// well solely because a vtable is reproduced in order.
     /// INVARIANT: an unreadable mode is <c>null</c> with the reason named; it is never substituted.
-    /// History: docs/decisions/adapter-sketch.md#sketch-constraints</remarks>
+    /// History: docs/decisions/assembly.md#api7-document2d1-twin</remarks>
     private static bool? ReadParametricMode(KompasAPI7.IFragmentDocument fragment, List<string> notes)
     {
         try

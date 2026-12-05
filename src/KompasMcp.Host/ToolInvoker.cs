@@ -583,7 +583,7 @@ public sealed class ToolInvoker : IAsyncDisposable
     /// spelling replays the same operation instead of conflicting.
     /// INVARIANT: the fold runs on EVERY path that validates arguments, including <c>kompas_run</c>, whose
     /// arguments arrive nested under <c>args</c> and are validated before the re-entry.
-    /// History: docs/decisions/host.md#material-toward-input</remarks>
+    /// History: docs/decisions/adapter-core.md#material-toward-input</remarks>
     internal static void FoldMaterialTowardMinus(JsonObject arguments)
     {
         if (arguments["material_toward"] is JsonValue value
@@ -966,7 +966,7 @@ public sealed class ToolInvoker : IAsyncDisposable
             // A transmission field on another type is the same defect as a parameter where the type
             // has none: the number would be accepted and never applied. And a transmission without its
             // ratio has nothing to write at all.
-            // History: docs/decisions/host.md#mate-transmission
+            // History: docs/decisions/host.md#mate-param
             var transmissionFields = new[]
                 { "motion1", "motion2", "scale1", "scale2", "direction1", "direction2" }
                 .Where(f => Present(arguments, f))
@@ -1020,7 +1020,7 @@ public sealed class ToolInvoker : IAsyncDisposable
         // The side is given by EXACTLY ONE of the two fields. Accepting "both" would silently pick one and
         // pass off as honoured a request that was contradicted; accepting "neither" would leave the side to a
         // guess, which is the very defect material_toward exists to remove.
-        // History: docs/decisions/host.md#material-toward-input
+        // History: docs/decisions/adapter-core.md#material-toward-input
         if (hasDirection == hasToward)
         {
             yield return new SchemaViolation(

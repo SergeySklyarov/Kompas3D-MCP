@@ -11,7 +11,7 @@ namespace KompasMcp.Unit;
 /// Worker runs its end sequence once and names the route it ended on.</summary>
 /// <remarks>MEASURED: the Host wrote the frame and disposed the pipe in the same breath, so the Worker read
 /// zero bytes, the command was unreachable and the journal could not name the reason of the end.
-/// History: docs/decisions/tests.md#session-end-frame</remarks>
+/// History: docs/decisions/tests.md#shutdown-frame-reaches-worker</remarks>
 public class SessionEndTests
 {
     private static async Task<(NamedPipeServerStream Server, NamedPipeClientStream Client)> ConnectAsync()

@@ -8,7 +8,7 @@ namespace KompasMcp.Api5Adapter;
 
 /// <summary>Variable and material operations — block VM. Read-back, not echo: every field of a response is
 /// taken from the document AFTER the write, and every refusal is named rather than substituted.
-/// History: docs/decisions/variables-material.md#adapter</remarks>
+///</remarks>
 public sealed partial class Api5Session
 {
     /// <summary>Documented route that publishes the physical density with its unit as an ARGUMENT.</summary>

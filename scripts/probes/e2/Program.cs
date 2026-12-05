@@ -27,7 +27,7 @@ internal static class Program
     /// <summary>Loads the vendor interop from the installation: the project references it with
     /// <c>Private=false</c>, so nothing is copied next to the probe.</summary>
     /// <remarks>INVARIANT: the directory comes from the build, not from the current directory - a probe
-    /// that guesses paths measures the guess. History: docs/decisions/ribs.md#probe</remarks>
+    /// that guesses paths measures the guess. History: docs/decisions/ribs.md#routes</remarks>
     private static void ResolveInteropFromInstallation()
     {
         var directory = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

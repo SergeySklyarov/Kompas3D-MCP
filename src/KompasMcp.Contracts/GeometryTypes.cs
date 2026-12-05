@@ -41,7 +41,7 @@ public sealed record SketchEntityDto
     /// <see cref="SweepDeg"/> — the two forms are mutually exclusive.</summary> <remarks>DOC:
     /// <c>ksdocument2d_ksarcbypoint.html</c> documents the route (centre, radius, start point, end point,
     /// direction), so a caller holding two points of a real contour need not convert them to angles.
-    /// History: docs/decisions/adapter-core.md#arc-by-endpoints</remarks>
+    /// History: docs/decisions/adapter-core.md#arc-direction-documented</remarks>
     public IReadOnlyList<double>? StartPointMm { get; init; }
 
     /// <summary>Arc by END POINTS: the end point on the circle. Required together with

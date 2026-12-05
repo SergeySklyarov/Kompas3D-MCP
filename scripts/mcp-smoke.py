@@ -22630,6 +22630,7 @@ def main():
         "delete_sketch": delete_sketch_only,
         "sketch_vertex": sketch_vertex_only,
         "drawing": drawing_only,
+        "section": section_only,
         "variables_material": variables_material_only,
         "variables_bind": variables_bind_only,
         "export_inertia": export_inertia_only,

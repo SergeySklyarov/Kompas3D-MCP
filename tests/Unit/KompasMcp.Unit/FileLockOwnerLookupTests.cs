@@ -6,7 +6,7 @@ namespace KompasMcp.Unit;
 
 /// <summary>Holds the test that deliberately starves the shared thread pool. It owns every pool worker
 /// while it runs, so it must not share the pool with any other test collection.</summary>
-/// <remarks>History: docs/decisions/tests.md#file-locked-guard</remarks>
+/// <remarks>History: docs/decisions/files.md#file-locked-guard</remarks>
 [CollectionDefinition("file-lock-owner-lookup-pool-starvation", DisableParallelization = true)]
 public sealed class PoolStarvationCollection
 {
@@ -16,7 +16,7 @@ public sealed class PoolStarvationCollection
 /// abandoned and the refusal must go out with the holder named unread and the reason stated, never wait
 /// for a process name. The decision is a pure function of a substituted probe, so it is tested without the
 /// Restart Manager and without a locked file.</summary>
-/// <remarks>History: docs/decisions/tests.md#file-locked-guard</remarks>
+/// <remarks>History: docs/decisions/files.md#file-locked-guard</remarks>
 public class FileLockOwnerLookupTests
 {
     // WHY A WIDE BUDGET HERE: the lookup returns as soon as the probe ends, so a budget far above any
@@ -96,7 +96,7 @@ public class FileLockOwnerLookupTests
 
 /// <summary>The pool-starvation case: the lookup must answer even when the shared pool has no free worker.
 /// Kept in its own class and collection because it deliberately blocks every pool worker.</summary>
-/// <remarks>History: docs/decisions/tests.md#file-locked-guard</remarks>
+/// <remarks>History: docs/decisions/files.md#file-locked-guard</remarks>
 [Collection("file-lock-owner-lookup-pool-starvation")]
 public class FileLockOwnerLookupPoolStarvationTests
 {

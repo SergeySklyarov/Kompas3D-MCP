@@ -15,7 +15,7 @@ namespace E2Probe;
 /// DOC: E2_RESEARCH_DEVELOPER_PROMPT.md §1.5; the rib family of the SDK 24 help snapshot this order
 /// captured under reference/kompas-sdk-v24/ (`docs-wire-...-e2`): ksribdefinition*.html, irib*.html,
 /// iribs*.html, imodelcontainer_ribs.html, ksribsideenum.html, ksthinparam*.html, obj3dtype.html.
-/// History: docs/decisions/ribs.md#probe</remarks>
+/// History: docs/decisions/ribs.md#routes</remarks>
 internal sealed partial class E2Probe : IDisposable
 {
     // Fixture: a plate 40 x 30 x 20 mm spanning y = -15..+15, so the XOZ plane (y = 0) is its middle

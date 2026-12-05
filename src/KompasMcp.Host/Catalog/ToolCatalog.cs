@@ -5234,7 +5234,7 @@ public static class ToolCatalog
             // ===== master geometry (order OMEGA_G8_MASTER_GEOMETRY, profile master-geometry-minimal-v1) =====
             // The route was measured before it was written: the operation reaches the tree only after
             // IModelObject.Update(), and the copy is confirmed by re-reading bodies/volume.
-            // History: docs/decisions/master-geometry.md#copy-route
+            // History: docs/decisions/master-geometry.md#copy-geometry-route
             ReadOnly("kompas_list_copies_geometry", "Копии геометрии",
                 "Операции «Копия геометрии» документа: номер (его принимают мутации), путь источника, "
                 + "признак слежения за источником и режимы. Читается маршрутом "

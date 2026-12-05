@@ -13,7 +13,7 @@ namespace KompasMcp.Unit;
 /// <remarks>MEASURED: the instructions carried only call order and session ownership, while the pitfalls that
 /// actually cost calls (millimetres, revision-stale references, ambiguous selection, union needing a shared
 /// surface) lived only in per-tool descriptions the model reads one call at a time.
-/// History: docs/decisions/tests.md#server-instructions</remarks>
+/// History: docs/decisions/host.md#catalog-mode-removed</remarks>
 public class ServerInstructionsTests
 {
     /// <summary>Every tool name mentioned, e.g. <c>kompas_export_image</c>. A slash-separated pair

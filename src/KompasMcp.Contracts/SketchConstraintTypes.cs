@@ -9,7 +9,6 @@ namespace KompasMcp.Contracts;
 /// (<c>SketchConstraintTypes.AgreementProblems</c>), not by memory: a name added to the enum and not
 /// here, or the other way round, is a named failure rather than a silent hole.
 /// DOC: <c>ksconstrainttypeenum.html</c> — «Типы параметрических ограничений».
-/// History: docs/decisions/contracts.md#sketch-constraints
 /// </remarks>
 public static class SketchConstraintTypes
 {

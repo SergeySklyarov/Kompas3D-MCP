@@ -107,7 +107,7 @@ COM-вызова, а не COM-исключением.
 **Добавлены во втором заходе.** `EditViewCommand`/`EditViewResult` (изменение вида) и
 `SetTechnicalDemandCommand`/`SetTechnicalDemandResult` (пункт 6 наряда).
 
-## <a id="create-drawing"></a>Создание чертежа (расширение документа)
+## <a id="create-drawing"></a><a id="document-entry"></a>Создание чертежа (расширение документа)
 
 **Что было.** `KompasObject.Document3D().Create()` создаёт только деталь или сборку;
 `kompas_create_document(kind=drawing)` отвергал запрос.
@@ -203,7 +203,7 @@ History: docs/decisions/drawings.md#open-drawing
 работает как раньше. Строка прибора - `DRW-01.views.create_standard.empty_projections`; на сборке до
 правки она падает с `GEOMETRY_FAILED`.
 
-## <a id="view-edit"></a>Изменение вида и его отказ
+## <a id="view-edit"></a><a id="view-address"></a>Изменение вида и его отказ
 
 **Что было НЕВЕРНО названо.** Первый отчёт утверждал, что «отдельного документированного маршрута
 ИЗМЕНЕНИЯ вида справка v24 не даёт». Это утверждение ложно: справка v24 документирует изменение
@@ -320,7 +320,7 @@ History: docs/decisions/drawings.md#open-drawing
 каждое чтение). Структурная проверка счётчиком объектов вида остаётся отдельной строкой и называет
 свою границу: удаление она ловит, порчу значения - нет.
 
-## <a id="stamp-cells"></a>Ячейки основной надписи
+## <a id="stamp-cells"></a><a id="stamp-read"></a>Ячейки основной надписи
 
 **Что измерено.** `IStamp.Text(Id)` - ТОЛЬКО ЧТЕНИЕ и возвращает `IText`; запись идёт через
 `IText.Str`, затем `IStamp.Update()`. Числовые идентификаторы ячеек справкой НЕ документированы.
@@ -343,7 +343,7 @@ History: docs/decisions/drawings.md#open-drawing
 ожидаемого значения и потому пригоден свидетельствовать сохранность при переоткрытии, даже когда
 сам факт записи подтвердить нечем.
 
-## <a id="technical-demand"></a>Технические требования (пункт 6 наряда)
+## <a id="technical-demand"></a><a id="technical-demand-read"></a>Технические требования (пункт 6 наряда)
 
 **Что измерено по справке.** `idrawingdocument_technicaldemand.html` - `IDrawingDocument.TechnicalDemand`
 отдаёт указатель на `ITechnicalDemand` («доступно только для чтения» - это про свойство, а не про

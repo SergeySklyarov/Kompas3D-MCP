@@ -8,7 +8,7 @@ namespace KompasMcp.Unit;
 /// name and an instance excluded from the calculation sitting BEFORE them. That excluded instance is in
 /// <c>ksPartCollection</c> and absent from <c>IPart7.PartsEx</c>, so a counter over the records shifts every
 /// later address by one — the defect this rule exists to remove.
-/// History: docs/decisions/tests.md#component-address</remarks>
+/// History: docs/decisions/tests.md#component-identity</remarks>
 public class ComponentAddressTests
 {
     private const string DirA = @"C:\fixture\a";

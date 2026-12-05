@@ -12,7 +12,7 @@ namespace KompasMcp.Unit;
 /// built from <c>ksPart.GetGabarit(full=true)</c>, which covers sketches and auxiliary geometry too; the
 /// numbers matched a sketch arc 89 mm across. The contract now publishes both boxes and names what each
 /// covers, so the distinction cannot be lost in the envelope.
-/// History: docs/decisions/contracts.md#gabarit-scope</remarks>
+/// History: docs/decisions/adapter-core.md#gabarit-scope</remarks>
 public class GabaritScopeTests
 {
     private static DocumentContextDto Context(GabaritDto? gabarit) => new()

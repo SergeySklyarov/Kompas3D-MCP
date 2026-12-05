@@ -454,7 +454,7 @@ public sealed record ListDimensionsResult(
 /// <c>IKompasDocument2D1.RebuildDocument()</c> (Boolean), while <c>IDrawingDocument.RebuildViews</c> —
 /// named by the SDK reference — is declared NOWHERE in the assembly, so the documented-but-absent member
 /// is named rather than guessed. The rebuild is applied on the document, and the views are RE-READ
-/// afterwards to show the effect, never assumed. History: docs/decisions/drawings.md#view-rebuild</remarks>
+/// afterwards to show the effect, never assumed.</remarks>
 public sealed record RebuildDrawingViewsCommand
 {
     public required string DocumentId { get; init; }

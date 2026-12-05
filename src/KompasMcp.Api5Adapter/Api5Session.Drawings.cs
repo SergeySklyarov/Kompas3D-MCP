@@ -420,7 +420,7 @@ public sealed partial class Api5Session
     /// the SDK reference) is declared by NO type of the assembly, so the documented-but-absent member is
     /// reported rather than guessed. INVARIANT: the returned boolean is a CHECK; the verdict is the view
     /// RE-READ after the rebuild, because the help's TRUE says "the call completed", not "the projection
-    /// changed". History: docs/decisions/drawings.md#view-rebuild</remarks>
+    /// changed".</remarks>
     public RebuildDrawingViewsResult RebuildDrawingViews(RebuildDrawingViewsCommand command)
     {
         var document = RequireDrawing(command.DocumentId, command.ExpectedRevision);
@@ -2329,7 +2329,7 @@ public sealed partial class Api5Session
     /// collection dropped it while API5 still holds it" — the two need different fixes and a bare
     /// <c>Count = 0</c> cannot distinguish them. Each read is guarded: a dead handle answers with the
     /// exception type, not with a fabricated value.
-    /// History: docs/decisions/drawings.md#reopen-resolution</summary>
+    /// History: docs/decisions/drawings.md#open-drawing</summary>
     private static string ProbeApi5Side(DocumentEntry document, ApplicationEntry? application)
     {
         var parts = new List<string>();
@@ -2551,7 +2551,7 @@ public sealed partial class Api5Session
 
     /// <summary>Whether a KOMPAS document name equals the file name of a path. Used only as a tie-break
     /// among documents already classified as drawings by <c>DocumentType</c> — the name is a note, the
-    /// type is the decision. History: docs/decisions/drawings.md#reopen-resolution</summary>
+    /// type is the decision. History: docs/decisions/drawings.md#open-drawing</summary>
     private static bool FileNamesMatch(string? documentName, string? path)
     {
         if (string.IsNullOrWhiteSpace(documentName) || string.IsNullOrWhiteSpace(path))

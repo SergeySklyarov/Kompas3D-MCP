@@ -7,7 +7,7 @@ namespace KompasMcp.Unit;
 /// <summary>INVARIANT: published tool listings must match the catalog to prevent documentation drift.</summary>
 /// <remarks>TEST: the full generated block is compared with the working tree; publish check 16
 /// compares tool names in the index.
-/// History: docs/decisions/tests.md#tool-listing</remarks>
+///</remarks>
 public sealed class ToolListingTests
 {
     private static readonly string RepoRoot = FindRepoRoot();

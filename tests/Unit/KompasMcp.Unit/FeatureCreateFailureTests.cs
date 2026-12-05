@@ -8,7 +8,7 @@ namespace KompasMcp.Unit;
 /// reproduced on demand; the one part of it that must not fail silently is its SHAPE - the same keys on
 /// every refusal, and an unread value named rather than dropped. That part is a pure assembly and can be
 /// held here. The reads themselves need a live session and are covered by the acceptance row.
-/// History: docs/decisions/tests.md#feature-create-failure-snapshot</remarks>
+/// History: docs/decisions/adapter-features.md#create-false-snapshot</remarks>
 public class FeatureCreateFailureTests
 {
     private static FeatureCreateFailure.Observation Full() => new(

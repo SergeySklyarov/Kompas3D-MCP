@@ -12,7 +12,7 @@ namespace KompasMcp.Unit;
 /// <remarks>TEST: the adapter's own vocabulary is checked against the constants assembly at runtime
 /// (<c>Api7SketchConstraints.VocabularyProblems</c>); here the CONTRACT side is pinned, so a name
 /// dropped from the list or an unregistered tool is caught without КОМПАС.
-/// History: docs/decisions/tests.md#sketch-constraints</remarks>
+///</remarks>
 public sealed class SketchConstraintContractTests
 {
     [Fact]

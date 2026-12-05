@@ -14,7 +14,7 @@ public enum SketchShapeKind
 /// <remarks>INVARIANT: the fields carry only what the object's own interface publishes
 /// (<c>ILineSegment.X1/Y1/X2/Y2</c>, <c>ICircle.Xc/Yc/Radius</c>, <c>IArc.Xc/Yc/Radius/X1/Y1/X2/Y2/X3/Y3</c>,
 /// <c>IPoint.X/Y</c>). A value that could not be read leaves the relation UNVERIFIABLE rather than
-/// guessed. History: docs/decisions/geometry.md#constraint-geometry</remarks>
+/// guessed.</remarks>
 public sealed record SketchShape(
     SketchShapeKind Kind,
     double? X = null,
@@ -94,7 +94,7 @@ public sealed record ConstraintRelationVerdict(
 /// LIMIT: the rules read the geometry AFTER the write only — they do not re-run the edit that would prove
 /// a temporal property (<c>ksCFixedPoint</c> holds a point across a LATER edit of a neighbour), so those
 /// types are NotExpressible here and are proved by the acceptance rows instead.
-/// History: docs/decisions/geometry.md#constraint-geometry</remarks>
+///</remarks>
 public static class SketchConstraintGeometryRule
 {
     /// <summary>How far a length-like relation may miss, mm. The project's geometry delta class
@@ -477,7 +477,7 @@ public static class SketchConstraintGeometryRule
     /// <remarks>MEASURED: the placement — object is the bisector itself, partner and axis are the two
     /// lines — is not described by the v24 help (the <c>BisectorVariant</c> page names only "two
     /// straight lines"), so the rule checks the RELATION rather than trusting the accepted write.
-    /// History: docs/decisions/geometry.md#constraint-geometry</remarks>
+    ///</remarks>
     private static ConstraintRelationVerdict Bisector(SketchShape? target, SketchShape? partner,
         SketchShape? axis)
     {

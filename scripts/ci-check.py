@@ -11,7 +11,8 @@ Steps, one row of the final table each:
   schemas     schema dump of the built Host vs the committed `schemas/` - a drift is a FAIL
   contract    published `tools/list` vs the committed schemas, read by scripts/contract-diff.py
   sbom        CycloneDX bill of materials of this build, written into `--out`
-  guards      lint-dashes.py, long-comment-blocks.py, check-evidence-links.py
+  guards      lint-dashes.py, long-comment-blocks.py, check-evidence-links.py,
+              check-history-anchors.py
   self-tests  --self-test of the release instruments named in SELF_TESTS
 
 MODES. A machine without the KOMPAS interop cannot build `KompasMcp.Api5Adapter` (the only assembly
@@ -71,6 +72,7 @@ SELF_TESTS = [
     "scripts/lint-dashes.py",
     "scripts/long-comment-blocks.py",
     "scripts/check-evidence-links.py",
+    "scripts/check-history-anchors.py",
 ]
 
 
@@ -343,6 +345,8 @@ def step_guards(step, cloud):
                                  "src", "tests", "scripts"]),
         ("check-evidence-links", [PY, "-I", os.path.join(ROOT, "scripts", "check-evidence-links.py")]
          + (["--tracked-only"] if cloud else [])),
+        ("check-history-anchors", [PY, "-I", os.path.join(ROOT, "scripts",
+                                                          "check-history-anchors.py")]),
     ]
     for index, (name, argv) in enumerate(commands):
         code, text = run(argv, os.path.join(step.dir, f"guard-{index}-{name}.log"))

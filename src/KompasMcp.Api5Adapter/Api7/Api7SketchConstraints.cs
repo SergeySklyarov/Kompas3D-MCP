@@ -39,7 +39,7 @@ internal sealed record SketchConstraintObject(
 /// MEASURED: an object and its <c>Constraints</c> are alive ONLY INSIDE the edit session — after
 /// <c>EndEdit()</c> the same object answers <c>Constraints → null</c> and zero coordinates.
 /// INVARIANT: confirmation is the RE-READ LIST, never the return of <c>Create()</c>.
-/// History: docs/decisions/adapter-api7.md#sketch-constraints</remarks>
+/// History: docs/decisions/adapter-api7.md#constraint-refusal-cleanup</remarks>
 internal static class Api7SketchConstraints
 {
     /// <summary>The write route, named once so the response and the acceptance evidence cannot
@@ -71,7 +71,7 @@ internal static class Api7SketchConstraints
     /// <summary>The objects of a sketch, enumerated inside ONE session that the caller owns.</summary>
     /// <remarks>The enumeration itself lives in <see cref="Api7SketchEntities.ObjectsInSession"/> — the
     /// module of sketch ENTITIES owns the route; this module only adds the constraint host.
-    /// History: docs/decisions/adapter-api7.md#sketch-constraints</remarks>
+    /// History: docs/decisions/adapter-api7.md#sketch-entities</remarks>
     public static (IReadOnlyList<SketchConstraintObject> Objects, string? Failure) EnumerateInSession(
         IFragmentDocument fragment, List<string> notes)
     {
@@ -379,7 +379,7 @@ internal static class Api7SketchConstraints
     /// <c>icircle_props.html</c> (Xc/Yc/Radius/X/Y) and <c>iarc_props.html</c>
     /// (Xc/Yc/Radius/X1/Y1/X2/Y2/X3/Y3) and <c>ipoint_props.html</c> (X/Y). The ARC is checked before the
     /// CIRCLE: an arc carries a radius too, and naming it a circle would lose its endpoints.
-    /// History: docs/decisions/adapter-api7.md#constraint-geometry</remarks>
+    ///</remarks>
     public static SketchShape? ReadShape(IDrawingObject drawing, List<string> notes)
     {
         try

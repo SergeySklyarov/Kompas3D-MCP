@@ -7,7 +7,7 @@ namespace KompasMcp.Unit;
 /// aspects, not left as a lone failed entry among the checks.</summary>
 /// <remarks>The decision is a pure function of the declared and the read-back numbers, so a SUBSTITUTED
 /// read result exercises it — the same discipline <see cref="PatternReadBackMarks"/> follows.
-/// History: docs/decisions/tests.md#declared-volume-mark</remarks>
+/// History: docs/decisions/tests.md#declared-expectation-rule</remarks>
 public class DeclaredVolumeMarksTests
 {
     private const double Tolerance = 0.01d;

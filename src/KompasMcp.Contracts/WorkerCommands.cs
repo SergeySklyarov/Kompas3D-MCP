@@ -228,7 +228,7 @@ public static class WorkerCommands
     /// MEASURED: the object is taken from the sketch's own drawing container, and its <c>Constraints</c>
     /// list is readable ONLY inside the edit session — outside it the same object answers <c>null</c>
     /// without an exception, so every confirmation happens inside the session.
-    /// History: docs/decisions/contracts.md#sketch-constraints</remarks>
+    ///</remarks>
     public const string CreateSketchConstraint = "sketch.constraint.create";
 
     /// <summary>Reads the constraints of the sketch's objects (block G6).</summary>

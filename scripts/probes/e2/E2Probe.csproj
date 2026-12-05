@@ -6,7 +6,7 @@
     the shipping graph could not be used to argue about what the product does.
     DOC: E2_RESEARCH_DEVELOPER_PROMPT.md §1.5; the rib family of the SDK 24 help snapshot under
     reference/kompas-sdk-v24/ (the `docs-wire-...-e2` directory).
-    History: docs/decisions/ribs.md#probe
+    History: docs/decisions/ribs.md#routes
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

@@ -10,7 +10,7 @@ namespace KompasMcp.Unit;
 /// </summary>
 /// <remarks>MEASURED: a field whose name does not match a command property is dropped silently by
 /// deserialisation — the call succeeds and the value never arrives.
-/// History: docs/decisions/sections.md#tests</remarks>
+/// History: docs/decisions/sections.md#contract</remarks>
 public sealed class SectionContractTests
 {
     public static TheoryData<string, Type> Tools { get; } = new()

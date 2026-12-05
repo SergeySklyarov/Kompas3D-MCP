@@ -359,7 +359,9 @@
 **Строки приёмки:** `INT.04.verification_level` (замер: `structure_checked` с проверкой `gap_measured`;
 пара параллельных граней - уровень по факту ответа, непрочитанный отрезок назван аспектом),
 `BOM-01.verification_level`, `BOM-03.verification_level`, `SPEC-01.verification_level` и
-`ALL.verification_blocks`: блок обязателен у каждого из 32 читающих, уровень судится только у них.
+`ALL.verification_blocks`: блок обязателен у каждого из 31 читающего, уровень судится только у них;
+`check_interference` судится своей строкой `INT.06.verification_level` - его уровень называет ответ ядра
+на каждую пару, и понижать его «ради осторожности» запрещено решением `assembly.md#interference-verification`.
 
 **Разбор первого `--all`** (v24, `831a7d2`: PASS 2405 / FAIL 3 / UNKNOWN 3 / NAMED 9; коммит
 `93e7b52`). Два FAIL - `ALL.verification_blocks`: `get_sheet_metal` (31 вызов) и

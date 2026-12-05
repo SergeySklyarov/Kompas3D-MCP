@@ -24519,8 +24519,11 @@ _LEVEL_RANK = {"none": 0, "argument_validated": 1, "call_returned": 2, "file_cre
 # Readers that MUST publish their own block by the one rule (`docs/decisions/contracts.md#read-verification`).
 # The four readers with a bare-array payload are named LIMITs there (a block needs a MAJOR payload-type
 # change), and the two host-state tools read no model, so all six stay out of this list.
+# `kompas_check_interference` is also out: its level describes the kernel's answer per pair, not a read of
+# model structure, and its own row `INT.06.verification_level` judges it (`docs/decisions/assembly.md
+# #interference-verification`); downgrading that level "for caution" is forbidden there.
 READ_BLOCK_TOOLS = (
-    "kompas_check_component_links", "kompas_check_interference", "kompas_get_sheet_metal",
+    "kompas_check_component_links", "kompas_get_sheet_metal",
     "kompas_get_sheet_metal_unfold", "kompas_get_feature", "kompas_get_section_view",
     "kompas_get_title_block", "kompas_get_technical_demand", "kompas_measure_gap", "kompas_get_bom",
     "kompas_get_component_properties", "kompas_get_specification",
@@ -55546,7 +55549,8 @@ def finish(rep, client):
     # конверта) и уровень `structure_checked` либо `call_returned` с НАЗВАННЫМ непрочитанным. Строка ловит
     # и возврат прежнего конверта (`argument_validated`), и блок, который называет проверки, но оставляет
     # уровень ниже (так `get_sheet_metal` отвечал `call_returned` на состоявшемся чтении), и пропажу
-    # блока. Мутирующие ответы сюда не входят: их уровни - отдельное правило, этой строкой не судимое.
+    # блока. Мутирующие ответы и `check_interference` сюда не входят: у них свои строки - правило
+    # изменяющих ответов и `INT.06.verification_level` (почему - `READ_BLOCK_TOOLS`).
     checked = 0
     troubles = []
     for call_record in CALL_FULL:

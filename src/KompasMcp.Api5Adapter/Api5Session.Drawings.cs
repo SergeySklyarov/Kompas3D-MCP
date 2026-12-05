@@ -579,13 +579,18 @@ public sealed partial class Api5Session
                 .Select(row => (ViewLabel(row.Name, row.Number), RowGabarit(row)))
                 .ToList()).Notes);
 
-        // INVARIANT: the collection answered, so the views came out of the drawing; a view the read could
-        // not describe is named in the notes.
+        // INVARIANT: only a note naming what was NOT read becomes an unverified aspect. "view_outside_sheet"
+        // is an ANSWER about the model (the view really lies outside the frame), not a gap in the read.
         // History: docs/decisions/contracts.md#read-verification
+        var unread = notes
+            .Where(note => note.StartsWith("view_gabarit_not_read", StringComparison.Ordinal)
+                || note.StartsWith("views_within_sheet_not_measured", StringComparison.Ordinal))
+            .ToList();
+
         return new ListDrawingViewsResult(rows, "IKompasDocument2D.ViewsAndLayersManager.Views", notes)
         {
             Verification = ReadVerification.Build(
-                "drawing_view_rows_read", true, $"видов {rows.Count}", notes),
+                "drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}", unread),
         };
     }
 

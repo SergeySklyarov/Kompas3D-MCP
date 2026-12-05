@@ -6,6 +6,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.SheetMetal;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -209,12 +210,6 @@ public partial class Api5Session
         var unfold = RequireUnfoldParameters(sheet, "Чтение невозможно");
 
         var state = ReadUnfold(document, unfold);
-        var checks = new List<NamedCheck>
-        {
-            new("unfold_flag_read", state.Unfold is not null, Observed: DescribeFlag(state.Unfold)),
-            new("is_created_read", state.IsCreated is not null, Observed: DescribeFlag(state.IsCreated)),
-        };
-
         var unverified = new List<string>();
         if (state.FixedFaceCount is null)
         {
@@ -226,10 +221,18 @@ public partial class Api5Session
             unverified.Add("excluded_bends_not_read — ExcludedBendObjects не прочитан");
         }
 
+        // INVARIANT: the block describes the state that came back, not the call: both documented flags
+        // read and every collection that answers named is a performed read, not call_returned.
+        // History: docs/decisions/contracts.md#read-verification
+        var read = state.Unfold is not null && state.IsCreated is not null && unverified.Count == 0;
+
         return new GetSheetMetalUnfoldResult(
             state,
             ReadBody(document, body, ordinal: null),
-            new VerificationDto(VerificationLevel.CallReturned, checks, unverified));
+            ReadVerification.Build("unfold_parameters_read", read,
+                $"плоская={state.Unfold?.ToString() ?? "не прочитано"} "
+                + $"создана={state.IsCreated?.ToString() ?? "не прочитано"}",
+                unverified));
     }
 
     // ─── shared ─────────────────────────────────────────────────────────────

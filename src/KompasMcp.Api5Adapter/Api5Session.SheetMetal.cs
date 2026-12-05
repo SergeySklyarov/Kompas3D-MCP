@@ -10,6 +10,7 @@ using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.References;
 using KompasMcp.Domain.SheetMetal;
+using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -262,25 +263,25 @@ public partial class Api5Session
             }
         }
 
-        var checks = new List<NamedCheck>
-        {
-            new("bodies_read", bodies.Count > 0, Observed: bodies.Count.ToString(CultureInfo.InvariantCulture)),
-            new("counters_read", counters.Unread.Count == 0,
-                Observed: counters.Unread.Count == 0 ? "все счётчики прочитаны"
-                    : "не прочитаны: " + string.Join(", ", counters.Unread)),
-        };
-
+        // INVARIANT: "read" means the answer carries the bodies it was asked for - a body by reference,
+        // else every body the counter named - and every collection counter answered. A zero-body part is
+        // a performed read, not a short one.
+        // History: docs/decisions/contracts.md#read-verification
+        var expected = command.BodyRef is not null ? 1 : counters.Bodies;
+        var read = expected is { } total && bodies.Count == total && counters.Unread.Count == 0;
         var unverified = new List<string>();
         if (counters.Unread.Count > 0)
         {
-            unverified.Add("counters_unread — часть счётчиков коллекций не ответила: пустое значение "
-                + "означает «не прочитано», а не ноль");
+            unverified.Add("counters_unread — часть счётчиков коллекций не ответила ("
+                + string.Join(", ", counters.Unread) + "): пустое значение означает «не прочитано», а не ноль");
         }
 
         return new GetSheetMetalResult(
             bodies,
             counters,
-            new VerificationDto(VerificationLevel.CallReturned, checks, unverified))
+            ReadVerification.Build("sheet_metal_bodies_read", read,
+                $"тел {bodies.Count} из {expected?.ToString(CultureInfo.InvariantCulture) ?? "неизвестно"}",
+                unverified))
         {
             Bends = ReadCollection(counters.Bends, index => SafeObject(() => sheet.SheetMetalBends[index])
                 as ISheetMetalBend, (bend, index) => ReadBend(bend, requestedEdge: null, ordinal: index)),

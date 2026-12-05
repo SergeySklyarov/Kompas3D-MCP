@@ -24516,6 +24516,23 @@ _LEVEL_RANK = {"none": 0, "argument_validated": 1, "call_returned": 2, "file_cre
                "syntax_checked": 4, "structure_checked": 5, "geometry_checked": 6}
 
 
+# Readers that MUST publish their own block by the one rule (`docs/decisions/contracts.md#read-verification`).
+# The four readers with a bare-array payload are named LIMITs there (a block needs a MAJOR payload-type
+# change), and the two host-state tools read no model, so all six stay out of this list.
+READ_BLOCK_TOOLS = (
+    "kompas_check_component_links", "kompas_check_interference", "kompas_get_sheet_metal",
+    "kompas_get_sheet_metal_unfold", "kompas_get_feature", "kompas_get_section_view",
+    "kompas_get_title_block", "kompas_get_technical_demand", "kompas_measure_gap", "kompas_get_bom",
+    "kompas_get_component_properties", "kompas_get_specification",
+    "kompas_get_specification_document", "kompas_list_dimensions", "kompas_get_context",
+    "kompas_measure", "kompas_read_topology", "kompas_get_pattern", "kompas_list_sketches",
+    "kompas_list_components", "kompas_list_mates", "kompas_list_sections", "kompas_list_dismantle_steps",
+    "kompas_list_drawing_views", "kompas_list_aux_geometry", "kompas_list_sketch_entities",
+    "kompas_list_sketch_constraints", "kompas_list_copies_geometry", "kompas_list_variables",
+    "kompas_get_material", "kompas_list_feature_parameters", "kompas_get_sketch_status",
+)
+
+
 def verification_level(res):
     """Уровень проверки, как его публикует САМА полезная нагрузка; None — поля нет.
 
@@ -55524,37 +55541,39 @@ def sketch_profile_checks(client, rep, app_id, workdir):
 
 def finish(rep, client):
     # ПРАВИЛО УРОВНЯ ЧТЕНИЯ, проверенное НА ВСЁМ ПРОГОНЕ, а не на одной постановке
-    # (`docs/decisions/contracts.md#read-verification`): КАЖДЫЙ блок `verification`, который операция
-    # опубликовала в нагрузке, несёт поимённую проверку (а не одну `host_validation` конверта) и уровень
-    # не ниже чтения - `structure_checked`/`geometry_checked`/`geometry_roundtrip_checked` либо
-    # `call_returned` с НАЗВАННЫМ непрочитанным. Строка ловит возврат прежнего конверта (уровень
-    # `argument_validated`, единственная проверка `host_validation`) на любом инструменте прогона и
-    # работает в обоих режимах - и в вертикали, и в `--all`.
+    # (`docs/decisions/contracts.md#read-verification`): КАЖДЫЙ читающий инструмент из класса публикует
+    # свой блок `verification` - поимённую проверку прочитанного свойства (не одну `host_validation`
+    # конверта) и уровень `structure_checked` либо `call_returned` с НАЗВАННЫМ непрочитанным. Строка ловит
+    # и возврат прежнего конверта (`argument_validated`), и блок, который называет проверки, но оставляет
+    # уровень ниже (так `get_sheet_metal` отвечал `call_returned` на состоявшемся чтении), и пропажу
+    # блока. Мутирующие ответы сюда не входят: их уровни - отдельное правило, этой строкой не судимое.
     checked = 0
     troubles = []
     for call_record in CALL_FULL:
+        tool = call_record.get("tool")
+        if tool not in READ_BLOCK_TOOLS:
+            continue
         envelope = (call_record.get("result") or {}).get("structuredContent") or {}
         if envelope.get("status") != "succeeded":
             continue
+        checked += 1
         payload = envelope.get("result")
-        if not (isinstance(payload, dict) and isinstance(payload.get("verification"), dict)):
-            continue  # ответ без своего блока: предел назван, механизм конверта сохранён
-        verification = payload["verification"]
+        verification = payload.get("verification") if isinstance(payload, dict) else None
+        if not isinstance(verification, dict):
+            troubles.append(f"{tool}: нет блока verification в нагрузке ответа")
+            continue
         level = verification.get("level")
         names = [check.get("name") for check in (verification.get("checks") or [])]
         aspects = [str(a) for a in (verification.get("unverified_aspects") or []) if a]
-        checked += 1
-        level_ok = level not in ("none", "argument_validated") \
-            and (level != "call_returned" or bool(aspects))
         named = [name for name in names if name != "host_validation"]
+        level_ok = (level == "structure_checked" or (level == "call_returned" and bool(aspects)))
         if not (level_ok and named):
-            troubles.append(f"{call_record.get('tool')}: level={level} checks={names} aspects={aspects[:2]}")
+            troubles.append(f"{tool}: level={level} checks={names} aspects={aspects[:2]}")
     rep.add("ALL.verification_blocks",
-            "каждый опубликованный блок проверки описывает состоявшееся чтение: поимённая проверка "
-            "свойства (не одна host_validation) и уровень не ниже structure_checked либо call_returned с "
-            "названным непрочитанным",
-            "PASS" if checked >= 10 and not troubles else "FAIL",
-            f"блоков проверено={checked} нарушений={len(troubles)}"
+            "каждый читающий инструмент публикует свой блок проверки: поимённая проверка свойства "
+            "(не одна host_validation) и structure_checked либо call_returned с названным непрочитанным",
+            "PASS" if checked >= 20 and not troubles else "FAIL",
+            f"читающих ответов проверено={checked} нарушений={len(troubles)}"
             + ("; " + " | ".join(troubles[:5]) if troubles else ""))
     counts = rep.save()
     # Объём сверки ответов со схемой: без него «сверено 0» было бы неотличимо от «схему не нашли».

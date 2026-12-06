@@ -30,6 +30,13 @@ public static class KompJson
 
     public static T? Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options);
 
+    /// <summary>The wire word of an enum member: exactly the form this contract reads and writes.</summary>
+    /// <remarks>INVARIANT: an answer names a mode with the word the caller used, so a client compares request
+    /// and answer without its own table. The word comes from the ONE naming policy, not a second list.
+    /// History: docs/decisions/adapter-features.md#hole-mode-word</remarks>
+    public static string EnumName<T>(T value) where T : struct, Enum =>
+        JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
+
     /// <summary> Serialise to a <see cref="JsonNode"/> so the value can be embedded as MCP <c>structuredContent</c>
     /// without a string round-trip re-camel-casing anything. A null result is represented by a null node —
     /// System.Text.Json has no non-null "JSON null" JsonNode value. </summary>

@@ -247,7 +247,7 @@ public partial class Api5Session
             new("body_set_outcome", BodySetRule.Confirmed(ribBodySet),
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " + Num(volumeBefore)
                           + " → " + Num(volumeAfter) + " мм³ — " + BodySetRule.Describe(ribBodySet),
-                Expected: "приклеивание: тела сохранены или слились, материал добавлен"),
+                Expected: BodySetRule.Expected),
             new("face_count_grew", facesAfter > facesBefore,
                 Observed: Num(facesBefore) + " → " + Num(facesAfter),
                 Expected: "у ребра появились свои грани"),

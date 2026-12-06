@@ -272,7 +272,7 @@ public partial class Api5Session
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " +
                           Num(volumeBefore) + " → " + Num(volumeAfter) + " мм³ — " +
                           BodySetRule.Describe(bodySet),
-                Expected: "приклеивание: тела сохранены или слились, материал добавлен"),
+                Expected: BodySetRule.Expected),
         };
 
         if (command.Couplings.Count > 0)

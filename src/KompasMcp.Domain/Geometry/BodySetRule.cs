@@ -58,6 +58,13 @@ public static class BodySetRule
     public static bool Confirmed(BodySetChange change) => change is
         BodySetChange.Glued or BodySetChange.Merged or BodySetChange.Split;
 
+    /// <summary>The expectation of <c>body_set_outcome</c>, shared by loft, rib and sweep.</summary>
+    /// <remarks>INVARIANT: the expectation names BOTH accepted classes - gluing and a NEW body (also on an
+    /// empty part) - because the observation names whichever happened (F8.1). One text, not three copies.
+    /// History: docs/decisions/adapter-features.md#body-set-outcome</remarks>
+    public const string Expected = "материал добавлен: тела сохранены или слились (приклеивание) "
+        + "либо появилось новое тело (в том числе на пустой детали)";
+
     /// <summary>The classification as the caller reads it: what happened, in one clause.</summary>
     public static string Describe(BodySetChange change) => change switch
     {

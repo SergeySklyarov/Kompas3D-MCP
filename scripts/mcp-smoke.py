@@ -4100,7 +4100,25 @@ def assembly_checks(client, rep, app_id, workdir):
     env, code = call("kompas_insert_component", {
         "document_id": asm_n, "expected_revision": current_rev(asm_n), "source_path": sub_path,
         "fixed": False})
-    sub_insert_err = code
+    sub_env, sub_insert_err = env, code
+    # F5.1: ONE answer named two numbers. result.component_count is recursive (this subassembly plus its
+    # nested part), component_count_increased counts DIRECT components. Both are honest only when each
+    # names its scope; the row compares the answer's own texts, not literals.
+    sub_result = result(sub_env)
+    sub_checks = {c.get("name"): c for c in
+                  ((sub_env or {}).get("verification") or {}).get("checks") or []}
+    count_check = sub_checks.get("component_count_increased") or {}
+    rep.add("ASM.03.component_count_scope",
+            "component_count ответа и проверка component_count_increased называют РАЗНЫЕ области счёта: "
+            "поле - рекурсивно (подсборка и вложенная деталь), проверка - прямые компоненты",
+            "PASS" if (isinstance(sub_result.get("component_count"), int)
+                       and sub_result["component_count"] > 1
+                       and count_check.get("passed") is True
+                       and "прямых" in str(count_check.get("observed"))
+                       and "прямых" in str(count_check.get("expected"))) else "FAIL",
+            f"поле={sub_result.get('component_count')} проверка="
+            f"{count_check.get('observed')} ожидание={count_check.get('expected')} "
+            f"err={sub_insert_err}")
     env, code = call("kompas_list_components", {"document_id": asm_n, "recursive": True})
     rows_r = result(env).get("components") or []
     notes_r = result(env).get("notes") or []
@@ -40318,9 +40336,13 @@ def hole_checks(client, rep, app_id, workdir):
         ver = (env or {}).get("verification") or {}
         checks = {c.get("name"): c for c in (ver.get("checks") or [])}
         code = error_code(env)
-        passed = ver.get("level") == expect_level and code is None if expect_level else code is None
+        # INVARIANT: the answer names the mode with the word the REQUEST used (finding F9.1); a second
+        # word would force the client to keep its own table. Compared request to answer, not to a literal.
+        mode_ok = res.get("mode") == args.get("mode")
+        passed = code is None and mode_ok and (ver.get("level") == expect_level if expect_level else True)
         rep.add(cid, description, "PASS" if passed else "FAIL",
-                f"уровень={ver.get('level')} режим={res.get('mode')} D={res.get('diameter_read_back_mm')} "
+                f"режим_совпал={mode_ok} уровень={ver.get('level')} режим={res.get('mode')} "
+                f"D={res.get('diameter_read_back_mm')} "
                 f"h={res.get('depth_read_back_mm')} h_зенк={res.get('countersink_depth_read_back_mm')} "
                 f"центр={res.get('center_mm')} V={res.get('volume_mm3')} тел={res.get('body_count')} "
                 f"грань+={checks.get('face_count_grew', {}).get('observed')} "
@@ -41410,8 +41432,9 @@ def hole_checks(client, rep, app_id, workdir):
             side_f, side_area = side_face(doc_f, body_f)
             v_fs_before = volume(body_f)
             rev_f, _ = ctx(doc_f)
+            fs_mode = "blind_flat"
             _e, fs_env, _r = client.tool("kompas_hole", {
-                "face_ref": side_f, "expected_revision": rev_f, "mode": "blind_flat",
+                "face_ref": side_f, "expected_revision": rev_f, "mode": fs_mode,
                 "diameter_mm": 6.0, "depth_mm": 8.0,
                 "offset_x_mm": 40.0, "offset_y_mm": 16.0,
                 "expected_volume_delta_mm3": 226.1946710584651,
@@ -41440,9 +41463,10 @@ def hole_checks(client, rep, app_id, workdir):
             missing_f = hole_snapshot_missing(det_f)
             rep.add("HO.26s", "отказ kompas_hole несёт details.failure_snapshot: параметры вызова, код и "
                               "текст КОМПАС, возраст сеанса и порядковый номер операции",
-                    "PASS" if not missing_f else "FAIL",
+                    "PASS" if not missing_f
+                    and isinstance(snap_f, dict) and snap_f.get("mode") == fs_mode else "FAIL",
                     f"operation={snap_f.get('operation') if isinstance(snap_f, dict) else None} "
-                    f"mode={snap_f.get('mode') if isinstance(snap_f, dict) else None} "
+                    f"mode={snap_f.get('mode') if isinstance(snap_f, dict) else None}/{fs_mode} "
                     f"diameter={snap_f.get('diameter_mm') if isinstance(snap_f, dict) else None} "
                     f"ordinal={snap_f.get('operation_ordinal') if isinstance(snap_f, dict) else None} "
                     f"session_s={snap_f.get('session_seconds') if isinstance(snap_f, dict) else None} "

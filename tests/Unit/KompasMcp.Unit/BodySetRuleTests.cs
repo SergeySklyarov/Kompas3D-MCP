@@ -66,4 +66,15 @@ public sealed class BodySetRuleTests
         Assert.Equal(BodySetChange.Unread, change);
         Assert.False(BodySetRule.Confirmed(change));
     }
+
+    [Fact]
+    public void ExpectationNamesBothAcceptedClasses()
+    {
+        // F8.1: on an empty part the observation says "появилось новое тело", so an expectation naming
+        // only gluing contradicted it. One shared text must name every class the check accepts.
+        Assert.Contains("новое тело", BodySetRule.Expected);
+        Assert.Contains("сохранены", BodySetRule.Expected);
+        Assert.Contains("слились", BodySetRule.Expected);
+        Assert.Contains("новое тело", BodySetRule.Describe(BodySetChange.Split));
+    }
 }

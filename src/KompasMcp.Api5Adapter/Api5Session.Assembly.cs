@@ -715,8 +715,14 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
+            // INVARIANT: the check names its OWN scope - DIRECT components of the top assembly. The answer's
+            // component_count is recursive (CountComponents), so an unqualified "2 -> 3" next to "4" read as
+            // one number contradicted by another (F5.1). The direct count stays: it addresses the insertion.
+            // History: docs/decisions/assembly.md#component-count-scope
             new("component_count_increased", afterParts.Count == beforeOrdinals + 1,
-                Observed: $"{beforeOrdinals} → {afterParts.Count}", Expected: $"{beforeOrdinals + 1}"),
+                Observed: $"прямых компонентов {beforeOrdinals} → {afterParts.Count}",
+                Expected: $"прямых компонентов {beforeOrdinals + 1}; вложенные не считаются, " +
+                          "их называет result.component_count"),
             new("inserted_component_read_back", true,
                 Observed: $"«{inserted.Name ?? "?"}», источник «{inserted.SourcePath ?? "?"}»"),
             new("inserted_address_confirmed", true, Observed: addressNote),

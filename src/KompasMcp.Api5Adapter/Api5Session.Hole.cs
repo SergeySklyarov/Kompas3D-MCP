@@ -416,7 +416,7 @@ public partial class Api5Session
             unverified.Add("feature_ref_withheld — признак не найден в дереве API5, ссылка не выдана");
             return new HoleResult(
                 null,
-                command.Mode.ToString().ToLowerInvariant(),
+                KompJson.EnumName(command.Mode),
                 readBack?.DiameterMm,
                 readBack?.DepthMm,
                 countersinkDepth,
@@ -430,7 +430,7 @@ public partial class Api5Session
 
         return new HoleResult(
             ToDto(referenceDto, $"hole Ø{command.DiameterMm:0.###} {command.Mode}"),
-            command.Mode.ToString().ToLowerInvariant(),
+            KompJson.EnumName(command.Mode),
             readBack?.DiameterMm,
             readBack?.DepthMm,
             countersinkDepth,
@@ -1582,7 +1582,7 @@ public partial class Api5Session
         string? kompasUnread = null) =>
         FeatureCreateFailure.HoleSnapshot(new FeatureCreateFailure.HoleObservation(
             Operation: "create",
-            Mode: command.Mode.ToString().ToLowerInvariant(),
+            Mode: KompJson.EnumName(command.Mode),
             DiameterMm: command.DiameterMm,
             DepthMm: command.DepthMm,
             CounterboreDiameterMm: command.CounterboreDiameterMm,
@@ -1613,7 +1613,7 @@ public partial class Api5Session
         string? kompasUnread = null) =>
         FeatureCreateFailure.HoleSnapshot(new FeatureCreateFailure.HoleObservation(
             Operation: "update",
-            Mode: mode.ToString().ToLowerInvariant(),
+            Mode: KompJson.EnumName(mode),
             DiameterMm: command.DiameterMm,
             DepthMm: command.DepthMm,
             CounterboreDiameterMm: command.CounterboreDiameterMm,

@@ -169,8 +169,7 @@ public partial class Api5Session
             new("body_set_outcome", BodySetRule.Confirmed(sweepBodySet),
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " + Num(volumeBefore)
                           + " → " + Num(volumeAfter) + " мм³ — " + BodySetRule.Describe(sweepBodySet),
-                Expected: "материал добавлен, и число тел отвечает одному из исходов: сохранены, "
-                          + "слились или появилось новое тело"),
+                Expected: BodySetRule.Expected),
             new("path_length_read", pathLength is not null, "длина траектории: " + Num(pathLength) + " мм"),
         };
         if (reach is { Measured: true, Check: { } reachCheck })

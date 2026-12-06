@@ -9,8 +9,8 @@ parameters and this generator are kept in git - the STEP files go to the evidenc
 The families also decide what `geom-verify.py --self-test` expects: each JSON file lists its parts
 and the pairs of them with the expected verdict. That makes the acceptance set data, not code.
 
-Usage (the OCCT environment outside the product tree):
-  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I scripts\\geom-ref-build.py --out <dir>
+Usage (the OCCT environment `<venv>` outside the product tree):
+  <venv>\\Scripts\\python.exe -I scripts\\geom-ref-build.py --out <dir>
 
 Exit code 0 - every part written and `pairs.json` produced; 2 - an unknown family, part or kind.
 """

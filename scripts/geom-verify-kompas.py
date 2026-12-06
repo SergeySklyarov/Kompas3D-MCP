@@ -15,8 +15,8 @@ WHAT IT CHECKS, and why each check is there:
 The КОМПАС version is read from the `kompas_connect` answer, never assumed. The stand tool
 `.cycle/tools/kompas_switch.py` switches the version and is not called from here.
 
-Usage (the OCCT environment, because the verification code is imported):
-  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I scripts\\geom-verify-kompas.py \
+Usage (the OCCT environment `<venv>`, because the verification code is imported):
+  <venv>\\Scripts\\python.exe -I scripts\\geom-verify-kompas.py \
       --out <dir> [--family plate-thickness] [--host <KompasMcp.Host.exe>]
 
 Exit code 0 - every expectation held; 1 - at least one did not; 2 - the driver could not run.

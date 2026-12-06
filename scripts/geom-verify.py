@@ -20,11 +20,11 @@ ignores the declared length unit, so a millimetre file and an inch file of the s
 as shapes 25.4 times apart. This instrument therefore reads the declared unit out of the file itself
 and scales the shape before any measurement. A file whose unit cannot be read is `inconclusive`.
 
-Usage (the OCCT environment lives outside the product tree):
-  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I scripts\\geom-verify.py \
+Usage (the OCCT environment `<venv>` lives outside the product tree):
+  <venv>\\Scripts\\python.exe -I scripts\\geom-verify.py \
       --model <model.step> --reference <reference.step> [--tol 0.1] [--align none|bbox|principal] \
       [--samples 1500] [--out <dir>]
-  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I scripts\\geom-verify.py --self-test
+  <venv>\\Scripts\\python.exe -I scripts\\geom-verify.py --self-test
 
 Exit code 0 - passed, 1 - failed, 2 - inconclusive, 3 - the instrument itself could not run.
 """
@@ -49,9 +49,9 @@ MISSING_KERNEL = """Ядро OCCT не найдено в этом интерпр
 Прибор работает в отдельном окружении вне дерева продукта (решение и причина - в
 docs/decisions/geometry.md#occt-verify). Создайте его и запустите прибор его интерпретатором:
 
-  {python} -I -m venv C:\\Projects\\KompasMCP-tools\\occt-venv
-  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -m pip install -r {req}
-  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I {script} --self-test
+  {python} -I -m venv <venv>
+  <venv>\\Scripts\\python.exe -m pip install -r {req}
+  <venv>\\Scripts\\python.exe -I {script} --self-test
 """
 
 try:

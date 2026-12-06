@@ -5,12 +5,12 @@
 не поднимался, тег и релиз не делались. Ниже - вердикт по шести пунктам, дословные цитаты (одна-две на
 пункт), страница-источник и оценка наряда по правилам `AGENTS.md`. Пробы на стенде не запускались:
 вопрос каждого пункта решается чтением, а переживание связи строки с компонентом уже измерено нарядом
-`SPEC_SPW_LINK_ROW_0_15` (`#spec-spw-link-row`), и повторять доказанное запрещено.
+`SPEC_SPW_LINK_ROW_0_15` (`docs/decisions/bom.md#spec-spw-link-row`), и повторять доказанное запрещено.
 
 ## <a id="method"></a>Как проверено
 
-- **Снимок по проводу.** Зеркало v24 не содержало 25 нужных страниц API7 (в нём были только страницы
-  v25). Они сняты тем же способом, что прежние снимки, в
+- **Снимок по проводу.** Зеркало v24 не содержало 25 нужных страниц API7; их тексты были только в
+  зеркале v25. Страницы v24 сняты тем же способом, что прежние снимки, в
   `reference/kompas-sdk-v24/docs-wire-20261206-roadmap/`: 26 имён, 25 ответов `200`, одно имя
   (`ikompasdocument3d1_addvariable`) - `404`; отрицательные контроли `isymbols2dcontainer_positionleaders`
   и `ipositionleader_create` - `404`. Скрипт - `_fetch_docs_wire_20261206_roadmap.py`, отчёт -
@@ -20,9 +20,10 @@
   против «Виды и слои» в v24). Различий формулировок, ограничений и примечаний не найдено.
 - **Имена, а не память.** Перечень интерфейсов собран по ссылкам зеркала и по `obj3dtype.html`
   (`o3d_positionLeader3D` = 89 → `IPositionLeader`, `o3d_leader3D` = 86 → `ILeader`), а не по TLB.
-- **Что продукт уже умеет** проверено по `docs/TOOLS.md` и записям решений (`#spec-spw`,
-  `#spec-spw-row-write`, `#spec-spw-columns`, `#spec-spw-link-row`, `#nested-components`,
-  `#nested-implemented`, `#sketch-dimension`, `#sketch-dimension-kinds`).
+- **Что продукт уже умеет** проверено по `docs/TOOLS.md` и записям решений:
+  `docs/decisions/bom.md#spec-spw`, `#spec-spw-row-write`, `#spec-spw-columns`, `#spec-spw-link-row`;
+  `docs/decisions/assembly-ext.md#nested-components`, `#nested-implemented`;
+  `docs/decisions/adapter-sketch.md#sketch-dimension`, `#sketch-dimension-kinds`.
 
 ## <a id="assembly-drawing"></a>1. Сборочный чертёж
 
@@ -120,7 +121,7 @@ PropertyObject, FillText, Geometry)`, где `PropertyObject` - «объект, 
 
 **Условие сохранения справка не даёт.** Единственное утверждение о сохранении - «в метаданных»; ни
 одна страница не называет условия, при котором общий ключ попадает в файл. Измерение наряда
-`SPEC_SPW_LINK_ROW_0_15` (`#spec-spw-link-row`) этому утверждению противоречит: ключ строки равен ключу
+`SPEC_SPW_LINK_ROW_0_15` (`docs/decisions/bom.md#spec-spw-link-row`) этому утверждению противоречит: ключ строки равен ключу
 компонента в СЕАНСЕ, но после `Save()` и переоткрытия - «0 из 5» строк модели и «0 из 2» строк `.spw`,
 при обоих значениях `fill_text`, при втором сохранении и при перестроении. Флаг `CreateSpcObjects` в том
 замере не трогался, и его влияние на переживание ключа НЕ измерено; он говорит об удалении объектов при
@@ -161,12 +162,12 @@ PropertyObject, FillText, Geometry)`, где `PropertyObject` - «объект, 
 компонента) и у `kompas_set_variable` (запись через документ-источник, с сохранением файла компонента и
 перечитыванием). Запись обязана быть замерена до кода: правка через `OpenSourceDocument` - документированный
 вход, но переживание её сохранением на вставленном компоненте не измерялось (в отличие от размещения,
-где измерено `#nested-implemented`). `--all` на обеих версиях.
+где измерено `docs/decisions/assembly-ext.md#nested-implemented`). `--all` на обеих версиях.
 
 ## <a id="sketch-dimension-variable"></a>5. Размер эскиза, управляемый переменной
 
 **Вердикт: маршрут есть.** Продукт уже ставит управляющий размер через `ksCDimWithVariable`
-(`#sketch-dimension`, `#sketch-dimension-kinds`), но имя переменной назначает ядро, а выражения у
+(`docs/decisions/adapter-sketch.md#sketch-dimension`, `#sketch-dimension-kinds`), но имя переменной назначает ядро, а выражения у
 инструмента нет.
 
 - **Имя переменной.** `IParametriticConstraint.Variable` - «Свойство позволяет установить и получить имя
@@ -196,7 +197,7 @@ PropertyObject, FillText, Geometry)`, где `PropertyObject` - «объект, 
 ## <a id="nested-assembly"></a>6. Вложенные сборки
 
 **Вердикт: маршрут есть.** Вставка, обход дерева, адрес второго уровня, размещение и замена уже
-реализованы (`#nested-components`, `#nested-implemented`); не хватает чтения/записи сопряжений через
+реализованы (`docs/decisions/assembly-ext.md#nested-components`, `#nested-implemented`); не хватает чтения/записи сопряжений через
 уровни как отдельной проверки.
 
 - **Подсборка - это компонент.** `IPart7.Detail`: «TRUE - компонент является деталью, FALSE - компонент
@@ -208,7 +209,7 @@ PropertyObject, FillText, Geometry)`, где `PropertyObject` - «объект, 
   коллекция компонентов c помощью свойства `IPart7::Parts`. И так далее, пока имеются вложенные
   коллекции компонентов» (`ipart7.html`); элемент - `IParts7::Part(index)`.
 - **Адрес второго уровня** - путь индексов `Parts` (в продукте `component:<uuid>/<i>/<j>`); он
-  разрешается заново, а не сохранённым указателем (`#nested-implemented`).
+  разрешается заново, а не сохранённым указателем (`docs/decisions/assembly-ext.md#nested-implemented`).
 - **Сопряжения через уровни.** Создание - `IMateConstraints3D.Add(Type)`, базовые объекты
   `IMateConstraint3D.BaseObject1/2` имеют тип `IModelObject` (`imateconstraint3d_baseobject1.html`) без
   ограничения уровня; чтение сопряжений самого компонента - `IPart7.MateConstraints` («Коллекция
@@ -235,7 +236,7 @@ PropertyObject, FillText, Geometry)`, где `PropertyObject` - «объект, 
 | 4 | Сборка: вставка A и B, размещение, сопряжение, параметр сопряжения | `kompas_create_document(assembly)`, `kompas_insert_component`, `kompas_set_component_placement`, `kompas_create_mate`, `kompas_set_mate_parameter` | `kompas_list_mates` и `kompas_get_component_properties` подтверждают |
 | 5 | Подсборка и сопряжение через уровень | пункт 6: `kompas_insert_component` подсборки, `kompas_list_components`, `kompas_create_mate` | вложенный адрес и сопряжение переживают сохранение |
 | 6 | Проверка пересечений и зазоров | `kompas_check_interference`, `kompas_measure_gap` | отчёт без пересечений и минимальный зазор |
-| 7 | Спецификация модели: строки, позиции, связь позиции со строкой | `kompas_specification_add_row`, `kompas_specification_edit_row`, `kompas_get_specification`, `geometry_ref` (пункт 1) | строка и её геометрия читаются обратно; позицию ставит документ (`#spec-spw-columns`) |
+| 7 | Спецификация модели: строки, позиции, связь позиции со строкой | `kompas_specification_add_row`, `kompas_specification_edit_row`, `kompas_get_specification`, `geometry_ref` (пункт 1) | строка и её геометрия читаются обратно; позицию ставит документ (`docs/decisions/bom.md#spec-spw-columns`) |
 | 8 | Позиционные выноски сборки и их передача в вид | пункт 1: выноска 3D, `project_positions` | `kompas_list_drawing_views` видит вид, выноски читаются |
 | 9 | Чертёж: виды сборки, основная надпись, размеры, выгрузка | `kompas_create_document(drawing)`, `kompas_create_drawing_views` (`source_path` = `.a3d`), `kompas_set_title_block`, `kompas_add_dimension`, `kompas_export_drawing`, `kompas_export_image` | вид из сборки, надпись и выгрузка |
 | 10 | Документ-спецификация `.spw` с нуля и подключение к сборке | пункт 2: `kompas_create_document(specification)`, подключение (`SpecificationDocumentName`, `LinkType`), `kompas_save_document` | строки `.spw` после сохранения и переоткрытия; связь с моделью |

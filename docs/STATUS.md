@@ -23,9 +23,9 @@
   `artifacts/publish-v0.18.0-1e6c9a1`, паспорт `fully_ready=true`
   (`docs/acceptance/delivery-v0.18.0-1e6c9a1/delivery-passport.json`), примечания -
   `docs/distribution/v0.18.0.md`, каталог MCP - версия `0.18.0` (`isLatest`, `.mcpb` этого релиза,
-  `fileSha256` равен SHA-256 скачанного файла). Workflow `ci` на GitHub - **зелёный** на `main`
-  (`47672517885`, 3 м 12 с) и на теге `v0.18.0` (`47672521584`, 2 м 36 с). Предыдущий релиз GitHub
-  `v0.17.0` удалён, тег остаётся: на GitHub ровно один релиз.
+  `fileSha256` равен SHA-256 скачанного файла). Workflow `ci` на GitHub - **зелёный** на коммите
+  выпуска `78e79d5` (`main` `47672517885`, 3 м 12 с; тег `v0.18.0` `47672521584`, 2 м 36 с).
+  Предыдущий релиз GitHub `v0.17.0` удалён, тег остаётся: на GitHub ровно один релиз.
 - **Выпуск 0.18.0 опубликован 06.12.2026** (наряд `RELEASE_0_18_0`, попытка 5): паспорт -
   `acceptance.verdict = PASS`, `fully_ready = true`, все четыре уровня PASS (транспорт и доставка
   `client-entry-check` PASS 15/0; функциональная приёмка 2424 строки PASS 2412 / NAMED 9 / UNKNOWN 3 /

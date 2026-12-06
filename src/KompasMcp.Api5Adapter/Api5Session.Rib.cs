@@ -407,7 +407,7 @@ public partial class Api5Session
     /// reported, not predicted: the side→axis correspondence needs the sketch frame.</summary>
     /// <remarks>DOC: <c>ksbody_getgabarit.html</c> — the per-body corners the snapshots already carry; the
     /// document box is <c>kspart_getgabarit.html</c>, answered by whichever body spans the most.
-    /// MEASURED: a rib added inside a loft body left the document box still (another body spanned z 0..120).
+    /// MEASURED: a rib added inside a loft body left the document box still (another body spanned it).
     /// INVARIANT: the box is the TARGET body's, or the only body's; with the kernel-chosen body in a
     /// multi-body part the document box stands in, and a still box is inapplicable there rather than failed.
     /// History: docs/decisions/ribs.md#bounds-body</remarks>

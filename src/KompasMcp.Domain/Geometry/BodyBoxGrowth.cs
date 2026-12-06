@@ -6,7 +6,7 @@ namespace KompasMcp.Domain.Geometry;
 /// <remarks>DOC: <c>ksbody_getgabarit.html</c> — «GetGabarit - Получить габарит тела», the documented per-body
 /// route: two corners of the body's box, in millimetres. <c>kspart_getgabarit.html</c> is the DOCUMENT box and
 /// is answered by whichever body spans the most. MEASURED: a rib added INSIDE a loft body left the document box
-/// still (another body already spanned z 0..120) while the correct operation added 2400 mm3.
+/// still (another body already spanned it) while the correct operation added volume.
 /// INVARIANT: a still box is a FAILURE only where the material could not lie inside the body, i.e. in a part
 /// with ONE body; with several bodies the check is inapplicable, and an inapplicable check is never passed.
 /// LIMIT: the box is conservative for trimmed analytic surfaces, so "grew" names the extent, not the surface.

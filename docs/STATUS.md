@@ -374,6 +374,16 @@
 (стенд возвращён на v24). Группа R1 - 75 PASS /
 0 FAIL.
 
+**После наряда `DEBT_ANSWER_TRUTH_0_19`** (07.12.2026, коммит `98bf4e6`) строки **121, 122, 124 и 126
+ЗАКРЫТЫ**: слово режима `kompas_hole` берётся из политики имён контракта (`KompJson.EnumName`), два
+счёта `component_count` назвали свои области (поле - рекурсивно, проверка - прямые компоненты),
+ожидание `body_set_outcome` - одна константа `BodySetRule.Expected` для `loft`/`rib`/`sweep` с обоими
+классами, описание `writable_roots` называет корни сохранения И экспорта. `contract-diff.py` - 0
+структурных ломок, `tools_array_compact` 81 663 → 81 767 (потолок 85 400), `--emit-schemas` файлов не
+изменил, тесты 2320/0, группы HO/ASM/B5/R1 - 0 FAIL. По таблице реестра: строк **128**, закрыто **124**,
+открыто **4** - 97, 125, 127, 128; этапы 2-3 снимут 3, к выпуску остаётся **97**. Смена значения `mode`
+у `kompas_hole` - MINOR до 1.0, в заметки 0.19. Зачётные `--all` на v24 и v25 - в отчёте.
+
 ## Журнал текущего цикла выпуска (с публикации 0.18.0)
 
 Цикл открывает запись о публикации выпуска `v0.18.0` (06.12.2026). Записи цикла выпуска 0.17.0
@@ -427,6 +437,23 @@ UNKNOWN 3 / FAIL 0 (44 мин), v25 (`25.0.5.0`) - PASS 2414 / NAMED 10 / UNKNOW
 коммит документов `4fd7170`, код тот же; стенд возвращён на v24). Бюджет 0.19: открыто 8 при бюджете 1,
 роста против публикации нет. Решение - `docs/decisions/ribs.md#bounds-body`; отчёт -
 `DEBT_RIB_BOUNDS_CHECK_0_19_REPORT_20261206.md`.
+
+**07.12.2026 - долг 0.19, строки 121, 122, 124 и 126: ответ инструмента говорит одним языком с контрактом**
+(наряд `DEBT_ANSWER_TRUTH_0_19`, `HEAD` `98bf4e6`). `kompas_hole` называет режим словом входа
+(`KompJson.EnumName` из той же `JsonNamingPolicy.SnakeCaseLower`, что у контракта) - в ответе и в
+`details.failure_snapshot`; смена значения `mode` - MINOR до 1.0, в заметки 0.19. `kompas_insert_component`
+оставил `result.component_count` рекурсивным, а проверка `component_count_increased` называет свою область
+(прямые компоненты `PartCollection(true)`: она адресует вставленный экземпляр), вариант (б). Ожидание
+`body_set_outcome` у `loft`, `rib` и `sweep` вынесено в одну `BodySetRule.Expected` и называет и
+приклеивание, и новое тело на пустой детали. Описание `writable_roots` называет объединение корней
+сохранения и экспорта. Проверки: `contract-diff.py` - 0 ломок, `tools_array_compact` 81 663 → 81 767,
+`--emit-schemas` без изменений, тесты 2320/0, группы HO 101 PASS, ASM 99 PASS (новая строка
+`ASM.03.component_count_scope`: поле 2, проверка «прямых 0 → 1»), B5 114 PASS, R1 75 PASS. Бюджет 0.19:
+открыто 4 при бюджете 1, этапы 2-3 снимут 3, к выпуску остаётся **97**. Решения -
+`docs/decisions/adapter-features.md#hole-mode-word`, `#body-set-outcome`,
+`docs/decisions/assembly.md#component-count-scope`,
+`docs/decisions/contracts.md#capabilities-writable-roots`; отчёт -
+`DEBT_ANSWER_TRUTH_0_19_REPORT_20261207.md`.
 
 ## Архив журнала
 

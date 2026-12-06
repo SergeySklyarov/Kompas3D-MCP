@@ -2,28 +2,28 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-04T16:38:34+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-06T15:12:56+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 181, маршрутов 843.
-- Измеряемая сборка: `delivery`; поставка 0.17.0, коммит 098eb6a из штампа сборки; путь `../KompasMCP-accept/run-v0.17.0-098eb6a`; `KompasMcp.Host.dll` sha256 `c1c51924eac67d8330a8e08f718edf2fcb9129647dab332263cca7378272bb2a`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 182, маршрутов 852.
+- Измеряемая сборка: `delivery`; поставка 0.18.0, коммит 1e6c9a1 из штампа сборки; путь `../KompasMCP-accept/run-v0.18.0-1e6c9a1`; `KompasMcp.Host.dll` sha256 `8114c7e5d6e20ded536ba6a074471d9aa4613c1ea2b288adcb83695ee85c3488`.
 
 ## 2. Сверка полноты
 
 | Показатель | Значение |
 |---|---|
 | tools_on_wire | 14 |
-| schemas_on_disk | 135 |
+| schemas_on_disk | 137 |
 | tools_with_schema | 11 |
 | schemas_matching_wire_by_property_names | 11 |
 | schemas_matching_wire_by_shape | 11 |
 | matrix_rows | 242 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 859 |
-| com_routes_confirmed_by_documentation | 843 |
-| com_routes_confirmed_over_wire | 843 |
+| com_routes | 868 |
+| com_routes_confirmed_by_documentation | 852 |
+| com_routes_confirmed_over_wire | 852 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -37,16 +37,16 @@
 | rows_action_without_dedicated_row | 34 |
 | rows_actions_without_required_calls | 41 |
 | rows_status_lowered_by_unsupported_actions | 41 |
-| acceptance_rows | 2404 |
-| acceptance_calls_journal | 21032 |
-| acceptance_rows_with_call_window | 2404 |
+| acceptance_rows | 2424 |
+| acceptance_calls_journal | 21102 |
+| acceptance_rows_with_call_window | 2424 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 551, 'api5': 292, 'adapter-twins': 16}.
+COM-маршрутов по сборкам: {'api7': 560, 'api5': 292, 'adapter-twins': 16}.
 
 ## 3. Инструменты
 
@@ -1380,6 +1380,14 @@ COM-маршрутов по сборкам: {'api7': 551, 'api5': 292, 'adapter-
 | `ksEntity.GetDefinition` | api5 | method | `Object GetDefinition()` | 42 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.SetChamferParam` | api5 | method | `Boolean SetChamferParam(Boolean transfer, Double distance1, Double dis` | 2 | Подтверждено | перечень интерфейса |
 | `ksEntity.Update` | api5 | method | `Boolean Update()` | 10 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Color` | api7 | property | `prop Int32 Color` | 2 | Подтверждено | перечень интерфейса |
+| `IColorParam7.UseColor` | api7 | property | `prop ksUseColorEnum UseColor` | 3 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Ambient` | api7 | property | `prop Double Ambient` | 2 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Diffuse` | api7 | property | `prop Double Diffuse` | 2 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Specularity` | api7 | property | `prop Double Specularity` | 2 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Shininess` | api7 | property | `prop Double Shininess` | 2 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Transparency` | api7 | property | `prop Double Transparency` | 2 | Подтверждено | перечень интерфейса |
+| `IColorParam7.Emission` | api7 | property | `prop Double Emission` | 2 | Подтверждено | перечень интерфейса |
 | `IModelContainer.CopiesGeometry` | api7 | property | `prop CopiesGeometry CopiesGeometry` | 3 | Подтверждено | перечень интерфейса |
 | `ICopiesGeometry.Add` | api7 | method | `CopyGeometry Add()` | 1 | Подтверждено | перечень интерфейса |
 | `ICopyGeometry.ContextObjects` | api7 | property | `prop Boolean ContextObjects` | 2 | Подтверждено | перечень интерфейса |
@@ -1429,7 +1437,9 @@ COM-маршрутов по сборкам: {'api7': 551, 'api5': 292, 'adapter-
 | `ISymbols2DContainer.LineDimensions` | api7 | property | `prop LineDimensions LineDimensions` | 4 | Подтверждено | перечень интерфейса |
 | `ISymbols2DContainer.RadialDimensions` | api7 | property | `prop RadialDimensions RadialDimensions` | 3 | Подтверждено | перечень интерфейса |
 | `ISymbols2DContainer.DiametralDimensions` | api7 | property | `prop DiametralDimensions DiametralDimensions` | 3 | Подтверждено | перечень интерфейса |
-| `ILineDimensions.Count` | api7 | property | `prop Int32 Count` | 1 | Подтверждено | перечень интерфейса |
+| `ILineDimensions.Count` | api7 | property | `prop Int32 Count` | 2 | Подтверждено | перечень интерфейса |
+| `IRadialDimensions.Count` | api7 | property | `prop Int32 Count` | 2 | Подтверждено | перечень интерфейса |
+| `IDiametralDimensions.Count` | api7 | property | `prop Int32 Count` | 2 | Подтверждено | перечень интерфейса |
 | `ILineDimensions.get_LineDimension` | api7 | method | `LineDimension get_LineDimension(Object Index)` | 1 | Подтверждено | перечень интерфейса |
 | `ILineDimension.X1` | api7 | property | `prop Double X1` | 2 | Подтверждено | перечень интерфейса |
 | `ILineDimension.Y1` | api7 | property | `prop Double Y1` | 2 | Подтверждено | перечень интерфейса |
@@ -1437,14 +1447,12 @@ COM-маршрутов по сборкам: {'api7': 551, 'api5': 292, 'adapter-
 | `ILineDimension.Y2` | api7 | property | `prop Double Y2` | 2 | Подтверждено | перечень интерфейса |
 | `ILineDimension.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
 | `ILineDimension.Valid` | api7 | property | `prop Boolean Valid` | 2 | Подтверждено | перечень интерфейса |
-| `IRadialDimensions.Count` | api7 | property | `prop Int32 Count` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimensions.get_RadialDimension` | api7 | method | `RadialDimension get_RadialDimension(Object Index)` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.Xc` | api7 | property | `prop Double Xc` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.Yc` | api7 | property | `prop Double Yc` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.Valid` | api7 | property | `prop Boolean Valid` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.Radius` | api7 | property | `prop Double Radius` | 1 | Подтверждено | перечень интерфейса |
-| `IDiametralDimensions.Count` | api7 | property | `prop Int32 Count` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimensions.get_DiametralDimension` | api7 | method | `DiametralDimension get_DiametralDimension(Object Index)` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Xc` | api7 | property | `prop Double Xc` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Yc` | api7 | property | `prop Double Yc` | 1 | Подтверждено | перечень интерфейса |
@@ -1492,6 +1500,7 @@ COM-маршрутов по сборкам: {'api7': 551, 'api5': 292, 'adapter-
 | `ITextLine.get_TextItem` | api7 | method | `TextItem get_TextItem(Int32 Index)` | 1 | Подтверждено | перечень интерфейса |
 | `ITextItem.ItemType` | api7 | property | `prop ksTextItemEnum ItemType` | 1 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.BlocksGabarits` | api7 | property | `prop Object BlocksGabarits` | 2 | Подтверждено | перечень интерфейса |
+| `ITechnicalDemand.BlocksStartLineNumbers` | api7 | property | `prop Object BlocksStartLineNumbers` | 1 | Подтверждено | перечень интерфейса |
 | `ILayoutSheet.GetPlaceInsideFrames` | api7 | method | `Boolean GetPlaceInsideFrames(Double& Left, Double& Top, Double& Right,` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.AutoNominalValue` | api7 | property | `prop Boolean AutoNominalValue` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.NominalText` | api7 | property | `prop TextLine NominalText` | 2 | Подтверждено | перечень интерфейса |

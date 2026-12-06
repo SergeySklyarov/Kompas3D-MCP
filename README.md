@@ -31,8 +31,10 @@
 > (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
 > rows together with extra columns such as format, note and mass), drawings, sheet metal, direct face
 > editing (move, delete, restore), stiffening ribs, counterbored, countersunk, spherical-bottom and
-> conical holes, STEP/DXF/IGES export, and visibility control: a model snapshot without auxiliary
-> geometry, plus hiding and showing an assembly instance or a body. On KOMPAS-3D v25 it also reads
+> conical holes, STEP/DXF/IGES export, visibility control (a model snapshot without auxiliary
+> geometry, plus hiding and showing an assembly instance or a body) and colour and optical properties
+> (diffuse, specularity, shininess, transparency, emission) of a model, a body or an assembly
+> instance. On KOMPAS-3D v25 it also reads
 > thread designation and standard, thread limit points, an arbitrary dimension text and the stamp
 > table gabarits. Every tool publishes an `outputSchema`. Each mutating call reports a measured
 > verification level, is journaled for safe retries and is confined to configured disk roots. No
@@ -120,6 +122,9 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 - **Видимость.** Снимок модели без вспомогательной геометрии (общий флаг документа возвращается после
   снимка, в том числе при отказе) и адресное скрытие или показ экземпляра сборки либо тела детали;
   признак `hidden` читается. Скрытие - не удаление: состав и объём не меняются.
+- **Цвет и оптика.** Цвет, прозрачность, диффузия, зеркальность, блеск и излучение модели, тела детали
+  или экземпляра сборки: чтение и запись только переданных полей, ответ - наблюдение после повторного
+  чтения. Значения переживают сохранение и повторное открытие, режим `use_color` читается.
 - **Только на КОМПАС-3D v25.** Обозначение и стандарт резьбы, её предельные точки, произвольный текст
   размера и габариты таблиц штампа читаются на v25; на v24 поля пусты, а причина названа.
 - **Переменные и материал.** Внешние переменные и привязка к ним параметров; материал, плотность и
@@ -139,11 +144,11 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 
 Чего пока нет и что в работе: [состояние и планы](docs/project-status.md).
 
-Текущий выпуск - **0.17.0**: 135 операций, 14 прямых инструментов, 24 профиля приёмки, режимов
+Текущий выпуск - **0.18.0**: 137 операций, 14 прямых инструментов, 24 профиля приёмки, режимов
 **150/150** и зависимостей **82/82**, открытых нет. Одна поставка работает с КОМПАС-3D **v24 и v25**, а
 ответ сервера называет версию, с которой он работает. Кроме архива сервер поставляется пакетом `.mcpb`
 для официального каталога MCP, а в файлах выпуска лежит SBOM (CycloneDX 1.6). Заметки выпуска:
-[distribution/v0.17.0.md](docs/distribution/v0.17.0.md).
+[distribution/v0.18.0.md](docs/distribution/v0.18.0.md).
 
 ## Почему ему можно доверять
 

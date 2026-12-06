@@ -1,0 +1,25 @@
+{
+  "family": "plate-pocket",
+  "description": "Plate 100x60x10 with 20x20 through pockets. The last pair carries the same volume, area, bounding box, centroid and principal moments as its reference, and differs in form only.",
+  "parts": [
+    {"name": "plate", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10}},
+    {"name": "pocket-origin", "kind": "plate",
+     "params": {"x": 100, "y": 60, "z": 10, "cut_boxes": [[10, 10, 20, 20]]}},
+    {"name": "pocket-shifted", "kind": "plate",
+     "params": {"x": 100, "y": 60, "z": 10, "cut_boxes": [[60, 30, 20, 20]]}},
+    {"name": "holes-diagonal", "kind": "plate",
+     "params": {"x": 100, "y": 60, "z": 10, "cut_boxes": [[15, 10, 20, 20], [65, 30, 20, 20]]}},
+    {"name": "holes-swapped", "kind": "plate",
+     "params": {"x": 100, "y": 60, "z": 10, "cut_boxes": [[65, 10, 20, 20], [15, 30, 20, 20]]}}
+  ],
+  "pairs": [
+    {"id": "identical", "model": "plate", "reference": "plate", "expect": "passed",
+     "why": "the same file on both sides"},
+    {"id": "pocket-shifted", "model": "pocket-shifted", "reference": "pocket-origin",
+     "expect": "failed", "expect_rows_passed": ["volume", "area", "bbox"],
+     "why": "one 20x20 pocket moved by 50 mm: volume and bounding box are equal, the centroid moves"},
+    {"id": "holes-mirrored", "model": "holes-swapped", "reference": "holes-diagonal",
+     "expect": "failed", "expect_rows_passed": ["volume", "area", "bbox", "centroid", "moments", "topology"],
+     "why": "two pockets on the other diagonal: every scalar row is equal, only the form distance and the symmetric difference separate the pair"}
+  ]
+}

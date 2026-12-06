@@ -1,0 +1,12 @@
+{
+  "family": "plate-units",
+  "description": "The same plate written twice: once in millimetres and once with the coordinates in inches and the file declaring inch as its length unit. The pair must pass after the declared unit is applied.",
+  "parts": [
+    {"name": "mm", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10}},
+    {"name": "inch", "kind": "plate", "units": "inch", "params": {"x": 100, "y": 60, "z": 10}}
+  ],
+  "pairs": [
+    {"id": "inch-against-mm", "model": "inch", "reference": "mm", "expect": "passed",
+     "why": "an inch file of the same solid: the declared unit is applied, so every row agrees"}
+  ]
+}

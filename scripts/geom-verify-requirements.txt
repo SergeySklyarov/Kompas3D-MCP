@@ -1,0 +1,12 @@
+# Exact versions of the external kernel and its Python packages, as installed into the
+# out-of-tree environment `C:\Projects\KompasMCP-tools\occt-venv`:
+#
+#   C:\Users\Administrator\.local\bin\python3.12.exe -I -m venv C:\Projects\KompasMCP-tools\occt-venv
+#   C:\Projects\KompasMCP-tools\occt-venv\Scripts\python.exe -m pip install -r scripts\geom-verify-requirements.txt
+#
+# The kernel is Open CASCADE Technology (OCCT) 7.9.3, packed by the `cadquery-ocp` wheel whose
+# version starts with the kernel version; `cadquery` is the modelling front end used only to build
+# the reference solids. Licences are named in docs/decisions/geometry.md#occt-verify.
+cadquery==2.8.0
+cadquery-ocp==7.9.3.1.1
+numpy==2.5.5

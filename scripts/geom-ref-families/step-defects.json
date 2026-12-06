@@ -1,0 +1,18 @@
+{
+  "family": "step-defects",
+  "description": "Files the instrument must refuse with inconclusive: a truncated STEP, an empty file and a STEP with no length unit declared. None of them may be reported as passed.",
+  "parts": [
+    {"name": "mm", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10}},
+    {"name": "broken", "kind": "broken"},
+    {"name": "empty", "kind": "empty"},
+    {"name": "no-unit", "kind": "unit_less", "from": "mm"}
+  ],
+  "pairs": [
+    {"id": "broken-step", "model": "broken", "reference": "mm", "expect": "inconclusive",
+     "why": "the DATA section ends in the middle of an entity"},
+    {"id": "empty-step", "model": "empty", "reference": "mm", "expect": "inconclusive",
+     "why": "a zero-byte file carries no geometry"},
+    {"id": "no-length-unit", "model": "no-unit", "reference": "mm", "expect": "inconclusive",
+     "why": "no length unit declared, so the scale is unknown and must not be guessed"}
+  ]
+}

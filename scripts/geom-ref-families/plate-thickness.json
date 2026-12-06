@@ -1,0 +1,15 @@
+{
+  "family": "plate-thickness",
+  "description": "One plate whose thickness differs from the reference by less and by more than the 0.1 mm default tolerance.",
+  "parts": [
+    {"name": "plate-10", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10}},
+    {"name": "plate-10.08", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10.08}},
+    {"name": "plate-10.15", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10.15}}
+  ],
+  "pairs": [
+    {"id": "below-tolerance", "model": "plate-10.08", "reference": "plate-10", "expect": "passed",
+     "why": "0.08 mm of thickness is under the 0.1 mm default tolerance"},
+    {"id": "above-tolerance", "model": "plate-10.15", "reference": "plate-10", "expect": "failed",
+     "why": "0.15 mm of thickness is over the 0.1 mm default tolerance"}
+  ]
+}

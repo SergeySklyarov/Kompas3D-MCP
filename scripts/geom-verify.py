@@ -1,0 +1,687 @@
+"""Independent geometry verification of a STEP model against a STEP reference (OCCT kernel).
+
+WHY THIS EXISTS. The product's own checks read volume, bounding box and inertia from the same kernel
+that built the model, so a mistake of that kernel shows up on both sides of the comparison. This
+instrument reads two finished STEP files with an external kernel (Open CASCADE) and decides whether
+the model IS the reference, not whether two numbers happen to match.
+
+THE RULE THIS INSTRUMENT IS BUILT ON. `inconclusive` is never a pass. A file that is not readable, a
+length unit that is not declared, a boolean operation that failed, a sample that could not be
+measured - each of those makes the whole verdict `inconclusive`, because "could not check" and
+"checked and equal" are different statements.
+
+WHICH ROWS DRIVE THE VERDICT. Volume, area, bounding box, centroid and the principal moments are
+coarse: two different solids can share all of them, and the `holes-mirrored` acceptance pair is such
+a pair. The rows that separate form from numbers are `hausdorff` (two-sided distance between the
+surfaces, measured on surface samples) and `symdiff` (volume of the symmetric difference by booleans).
+
+THE STEP READER DOES NOT CONVERT UNITS. MEASURED: OCCT reads coordinates exactly as written and
+ignores the declared length unit, so a millimetre file and an inch file of the same solid come out
+as shapes 25.4 times apart. This instrument therefore reads the declared unit out of the file itself
+and scales the shape before any measurement. A file whose unit cannot be read is `inconclusive`.
+
+Usage (the OCCT environment lives outside the product tree):
+  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I scripts\\geom-verify.py \
+      --model <model.step> --reference <reference.step> [--tol 0.1] [--align none|bbox|principal] \
+      [--samples 1500] [--out <dir>]
+  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I scripts\\geom-verify.py --self-test
+
+Exit code 0 - passed, 1 - failed, 2 - inconclusive, 3 - the instrument itself could not run.
+"""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+REQUIREMENTS = "scripts/geom-verify-requirements.txt"
+FAMILIES_DIR = "scripts/geom-ref-families"
+REF_BUILDER = "scripts/geom-ref-build.py"
+
+MISSING_KERNEL = """Ядро OCCT не найдено в этом интерпретаторе: {exc}
+
+Прибор работает в отдельном окружении вне дерева продукта (решение и причина - в
+docs/decisions/geometry.md#occt-verify). Создайте его и запустите прибор его интерпретатором:
+
+  {python} -I -m venv C:\\Projects\\KompasMCP-tools\\occt-venv
+  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -m pip install -r {req}
+  C:\\Projects\\KompasMCP-tools\\occt-venv\\Scripts\\python.exe -I {script} --self-test
+"""
+
+try:
+    import numpy as np
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepBuilderAPI import (BRepBuilderAPI_GTransform, BRepBuilderAPI_MakeVertex,
+                                        BRepBuilderAPI_Transform)
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.BRepGProp import BRepGProp
+    from OCP.Bnd import Bnd_Box
+    from OCP.GProp import GProp_GProps
+    from OCP.GeomAbs import (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere,
+                             GeomAbs_Torus, GeomAbs_BezierSurface, GeomAbs_BSplineSurface,
+                             GeomAbs_SurfaceOfRevolution, GeomAbs_SurfaceOfExtrusion)
+    from OCP.gp import gp_GTrsf, gp_Pnt, gp_Trsf, gp_XYZ
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPControl import STEPControl_Reader
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+except ImportError as exc:  # noqa: BLE001 - the message is the point, not the traceback
+    print(MISSING_KERNEL.format(exc=exc, python=sys.executable, req=REQUIREMENTS,
+                                script=os.path.join("scripts", "geom-verify.py")))
+    raise SystemExit(3)
+
+KIND_NAMES = {GeomAbs_Plane: "plane", GeomAbs_Cylinder: "cylinder", GeomAbs_Cone: "cone",
+              GeomAbs_Sphere: "sphere", GeomAbs_Torus: "torus",
+              GeomAbs_BezierSurface: "bezier", GeomAbs_BSplineSurface: "bspline",
+              GeomAbs_SurfaceOfRevolution: "revolution", GeomAbs_SurfaceOfExtrusion: "extrusion"}
+
+# A declared non-SI length unit, as the millimetres one written unit stands for.
+CONVERSION_UNITS = {"INCH": 25.4, "IN": 25.4, "FOOT": 304.8, "FT": 304.8, "MIL": 0.0254,
+                    "THOU": 0.0254}
+
+SI_UNITS = {".MILLI.": ("mm", 1.0), ".CENTI.": ("cm", 10.0), ".MICRO.": ("um", 0.001),
+            "$": ("m", 1000.0)}
+
+# LIMIT: a shape difference confined to a region smaller than the sample spacing can be missed by
+# the `hausdorff` row; the `symdiff` row does not depend on sampling and covers a volume difference.
+DEFAULT_SAMPLES = 1500
+VERDICTS = ("passed", "failed", "inconclusive")
+
+
+class Refused(Exception):
+    """A row that cannot be decided; the verdict of the comparison cannot be `passed`."""
+
+    def __init__(self, reason, detail=""):
+        super().__init__(reason)
+        self.reason = reason
+        self.detail = detail
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_units(path):
+    """The length unit DECLARED in the STEP file → {"name", "factor_mm", "source"}.
+
+    A `CONVERSION_BASED_UNIT` wins over an `SI_UNIT`, because the conversion instance names the unit
+    the file is written in while the SI instance it points at is only its base. INVARIANT: the numeric
+    conversion wins over the name of the unit - a file that calls its unit INCH while declaring 25.4
+    metres per unit is measured by what it declares, and that is the only reading a third-party
+    reader would get as well.
+    """
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        text = handle.read()
+    statements = {}
+    for match in re.finditer(r"#(\d+)\s*=[^;]*;", text):
+        statements[match.group(1)] = match.group(0)
+    converted, si_prefix = None, None
+    for chunk in statements.values():
+        if "LENGTH_UNIT" not in chunk:
+            continue
+        named = re.search(r"CONVERSION_BASED_UNIT\(\s*'([^']+)'\s*,\s*#(\d+)", chunk)
+        if named and converted is None:
+            name, measure = named.group(1).strip().upper(), named.group(2)
+            factor = declared_factor(statements, measure)
+            if factor is None:
+                factor = CONVERSION_UNITS.get(name)
+            converted = {"name": name.lower(), "factor_mm": factor,
+                         "source": "CONVERSION_BASED_UNIT"}
+            continue
+        prefix = re.search(r"SI_UNIT\(\s*(\.MILLI\.|\.CENTI\.|\.MICRO\.|\$)\s*,\s*\.METRE\.\s*\)",
+                           chunk)
+        if prefix and si_prefix is None:
+            si_prefix = prefix.group(1)
+    if converted is not None:
+        return converted
+    if si_prefix is not None:
+        name, factor = SI_UNITS[si_prefix]
+        return {"name": name, "factor_mm": factor, "source": "SI_UNIT"}
+    return {"name": None, "factor_mm": None, "source": None}
+
+
+def declared_factor(statements, measure_id):
+    """Millimetres per unit from a `LENGTH_MEASURE_WITH_UNIT` instance, or None if unreadable."""
+    chunk = statements.get(measure_id)
+    if not chunk or "LENGTH_MEASURE_WITH_UNIT" not in chunk:
+        return None
+    value = re.search(r"LENGTH_MEASURE\(\s*([-+0-9.eE]+)\s*\)", chunk)
+    base = re.search(r",\s*#(\d+)\s*\)", chunk)
+    if not value or not base:
+        return None
+    base_chunk = statements.get(base.group(1)) or ""
+    prefix = re.search(r"SI_UNIT\(\s*(\.MILLI\.|\.CENTI\.|\.MICRO\.|\$)\s*,\s*\.METRE\.\s*\)",
+                       base_chunk)
+    if not prefix:
+        return None
+    try:
+        return float(value.group(1)) * SI_UNITS[prefix.group(1)][1]
+    except ValueError:
+        return None
+
+
+def read_shape(path, label):
+    """The OCCT shape of a STEP file scaled to millimetres, plus what was read about its units."""
+    if not os.path.isfile(path):
+        raise Refused("file_missing", f"{label}: {path}")
+    size = os.path.getsize(path)
+    if size == 0:
+        raise Refused("file_empty", f"{label}: {path}")
+    units = read_units(path)
+    reader = STEPControl_Reader()
+    if reader.ReadFile(path) != IFSelect_RetDone:
+        raise Refused("file_not_read", f"{label}: {path}")
+    reader.TransferRoots()
+    shape = reader.OneShape()
+    if shape.IsNull():
+        raise Refused("no_shape", f"{label}: {path}")
+    solids = count_of(shape, TopAbs_SOLID)
+    if solids == 0:
+        raise Refused("no_solid", f"{label}: {path}")
+    factor = units["factor_mm"]
+    if factor is None:
+        raise Refused("unit_not_declared",
+                      f"{label}: {path} declares no length unit this instrument can read")
+    if factor != 1.0:
+        shape = scaled(shape, factor)
+    return shape, units
+
+
+def count_of(shape, kind):
+    count = 0
+    explorer = TopExp_Explorer(shape, kind)
+    while explorer.More():
+        count += 1
+        explorer.Next()
+    return count
+
+
+def affine(shape, matrix, offset):
+    """The shape transformed by `matrix` and then moved by `offset`; reflections are allowed."""
+    trsf = gp_GTrsf()
+    for row in range(3):
+        for col in range(3):
+            trsf.SetValue(row + 1, col + 1, float(matrix[row][col]))
+    trsf.SetTranslationPart(gp_XYZ(float(offset[0]), float(offset[1]), float(offset[2])))
+    transformed = BRepBuilderAPI_GTransform(shape, trsf, True)
+    if not transformed.IsDone():
+        raise Refused("transform_failed")
+    return transformed.Shape()
+
+
+def scaled(shape, factor):
+    """The shape scaled uniformly about the origin.
+
+    INVARIANT: a similarity keeps elementary surfaces elementary. MEASURED: the general transform
+    turns every plane into a B-spline, which would make the face types of an inch file meaningless.
+    """
+    if factor == 1.0:
+        return shape
+    trsf = gp_Trsf()
+    trsf.SetScale(gp_Pnt(0.0, 0.0, 0.0), factor)
+    transformed = BRepBuilderAPI_Transform(shape, trsf, True)
+    if not transformed.IsDone():
+        raise Refused("scale_failed")
+    return transformed.Shape()
+
+
+def volume_of(shape):
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    return props.Mass()
+
+
+def measure(shape):
+    """Volume, area, edge length, bbox, centroid and the principal moments about the centroid."""
+    volume = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, volume)
+    surface = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(shape, surface)
+    linear = GProp_GProps()
+    BRepGProp.LinearProperties_s(shape, linear)
+    box = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape, box, False, False)
+    com = volume.CentreOfMass()
+    shift = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    centred = affine(shape, shift, [-com.X(), -com.Y(), -com.Z()])
+    moments = GProp_GProps()
+    BRepGProp.VolumeProperties_s(centred, moments)
+    matrix = moments.MatrixOfInertia()
+    tensor = np.array([[matrix.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)], dtype=float)
+    principal = sorted((float(value) for value in np.linalg.eigvalsh(tensor)), reverse=True)
+    faces = count_of(shape, TopAbs_FACE)
+    kinds = {}
+    explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    while explorer.More():
+        kind = BRepAdaptor_Surface(TopoDS.Face_s(explorer.Current()), True).GetType()
+        name = KIND_NAMES.get(kind, "other")
+        kinds[name] = kinds.get(name, 0) + 1
+        explorer.Next()
+    return {"volume": volume.Mass(), "area": surface.Mass(), "edge_length": linear.Mass(),
+            "bbox": list(box.Get()), "centroid": [com.X(), com.Y(), com.Z()],
+            "moments": principal, "solids": count_of(shape, TopAbs_SOLID), "faces": faces,
+            "face_kinds": kinds, "matrix": tensor}
+
+
+def surface_samples(shape, target, tol):
+    """Points INSIDE the triangulated surface: the mesh is trimmed to the face, a parameter box is not.
+
+    MEASURED: a grid over a face's parameter box puts points into the holes of that face, and a plate
+    with a pocket then reported the pocket depth as a distance against an identical copy of itself.
+    INVARIANT: every point returned lies on the triangulation of the shape, so a distance it measures
+    is a distance of the surface and not of a region the face does not cover.
+    """
+    BRepMesh_IncrementalMesh(shape, max(tol / 8.0, 1e-3), False, 0.5, True)
+    triangles = []
+    explorer = TopExp_Explorer(shape, TopAbs_FACE)
+    while explorer.More():
+        face = TopoDS.Face_s(explorer.Current())
+        location = TopLoc_Location()
+        mesh = BRep_Tool.Triangulation_s(face, location)
+        explorer.Next()
+        if mesh is None:
+            continue
+        transform = location.Transformation()
+        nodes = [mesh.Node(index).Transformed(transform)
+                 for index in range(1, mesh.NbNodes() + 1)]
+        array = mesh.Triangles()
+        for index in range(1, array.Length() + 1):
+            triangle = array.Value(index)
+            triangles.append([nodes[triangle.Value(corner) - 1] for corner in (1, 2, 3)])
+    if not triangles:
+        raise Refused("no_triangles")
+    if len(triangles) >= target:
+        level = 0
+    else:
+        level = max(1, min(12, int(math.ceil(math.sqrt(2.0 * target / len(triangles))))))
+    points = []
+    for first, second, third in triangles:
+        if level == 0:
+            points.append(gp_Pnt((first.X() + second.X() + third.X()) / 3.0,
+                                 (first.Y() + second.Y() + third.Y()) / 3.0,
+                                 (first.Z() + second.Z() + third.Z()) / 3.0))
+            continue
+        for i in range(level + 1):
+            for j in range(level + 1 - i):
+                weight_first = (level - i - j) / level
+                weight_second = i / level
+                weight_third = j / level
+                points.append(gp_Pnt(
+                    first.X() * weight_first + second.X() * weight_second + third.X() * weight_third,
+                    first.Y() * weight_first + second.Y() * weight_second + third.Y() * weight_third,
+                    first.Z() * weight_first + second.Z() * weight_second + third.Z() * weight_third))
+    return points
+
+def one_sided_distance(points, shape):
+    """Furthest distance from `points` to `shape`; one solver is reused for every point."""
+    solver = BRepExtrema_DistShapeShape()
+    solver.LoadS1(shape)
+    worst = 0.0
+    for point in points:
+        solver.LoadS2(BRepBuilderAPI_MakeVertex(point).Vertex())
+        solver.Perform()
+        if not solver.IsDone():
+            raise Refused("distance_not_computed")
+        worst = max(worst, solver.Value())
+    return worst
+
+
+def symmetric_difference(model, reference, model_volume, reference_volume):
+    """Volume of the symmetric difference of the two solids, by the kernel's boolean operation."""
+    common = BRepAlgoAPI_Common(model, reference)
+    common.Build()
+    if not common.IsDone() or common.Shape().IsNull():
+        raise Refused("boolean_failed")
+    shared = volume_of(common.Shape())
+    if shared < -1e-6 * max(model_volume, reference_volume):
+        raise Refused("boolean_inconsistent", f"common volume {shared!r} is negative")
+    if shared > min(model_volume, reference_volume) * (1.0 + 1e-6) + 1e-9:
+        raise Refused("boolean_inconsistent",
+                      f"common volume {shared!r} exceeds {min(model_volume, reference_volume)!r}")
+    return max(0.0, model_volume + reference_volume - 2.0 * shared)
+
+
+def principal_frame(matrix, centroid):
+    """(axes as columns, centroid, ambiguous) of the inertia tensor principal directions."""
+    values, vectors = np.linalg.eigh(matrix)
+    order = np.argsort(values)[::-1]
+    axes = vectors[:, order]
+    ambiguous = False
+    for col in range(3):
+        column = axes[:, col]
+        ordered = sorted((abs(float(value)) for value in column), reverse=True)
+        if ordered[1] > 0.0 and ordered[0] - ordered[1] <= 1e-3 * ordered[0]:
+            ambiguous = True
+        pivot = int(np.argmax(np.abs(column)))
+        if column[pivot] < 0.0:
+            axes[:, col] = -column
+    return axes, centroid, ambiguous
+
+
+def align(shape, model_measure, reference_measure, mode):
+    """Transform the model for comparison; returns (shape, note) or raises Refused."""
+    if mode == "none":
+        return shape, None
+    if mode == "bbox":
+        model_box = model_measure["bbox"]
+        reference_box = reference_measure["bbox"]
+        offset = [((reference_box[k] + reference_box[k + 3]) - (model_box[k] + model_box[k + 3])) / 2.0
+                  for k in range(3)]
+        return affine(shape, identity(), offset), "bounding boxes centred before comparison"
+    model_axes, model_centroid, model_ambiguous = principal_frame(
+        shape, model_measure["matrix"], model_measure["centroid"])
+    reference_axes, reference_centroid, reference_ambiguous = principal_frame(
+        shape, reference_measure["matrix"], reference_measure["centroid"])
+    if model_ambiguous or reference_ambiguous:
+        raise Refused("principal_frame_ambiguous",
+                      "a principal axis of one solid has two nearly equal components")
+    rotation = reference_axes @ model_axes.T
+    offset = [reference_centroid[k] - float(rotation[k] @ np.array(model_centroid))
+              for k in range(3)]
+    note = "principal frames: axes by eigenvalue, sign by the dominant component"
+    if float(np.linalg.det(rotation)) < 0.0:
+        note += "; the frames differ by a reflection, so mirror evidence is removed"
+    return affine(shape, rotation.tolist(), offset), note
+
+
+def identity():
+    return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+
+
+def row(identifier, status, model=None, reference=None, deviation=None, tolerance=None, note=None):
+    return {"id": identifier, "status": status, "model": model, "reference": reference,
+            "deviation": deviation, "tolerance": tolerance, "note": note}
+
+
+def decide(value, tolerance):
+    return "passed" if value <= tolerance else "failed"
+
+
+def compare(model_path, reference_path, tol, align_mode, samples):
+    """Every row of one comparison plus the verdict; raises nothing the caller cannot report."""
+    result = {"model": {"path": os.path.abspath(model_path)},
+              "reference": {"path": os.path.abspath(reference_path)},
+              "tolerance_mm": tol, "align": align_mode, "samples": samples,
+              "kernel": kernel_versions(), "rows": [], "limits": []}
+    started = time.time()
+    try:
+        model_shape, model_units = read_shape(model_path, "model")
+        reference_shape, reference_units = read_shape(reference_path, "reference")
+    except Refused as exc:
+        result["rows"].append(row("file", "inconclusive", note=f"{exc.reason} {exc.detail}".strip()))
+        result["verdict"] = "inconclusive"
+        result["reason"] = exc.reason
+        result["elapsed_s"] = round(time.time() - started, 2)
+        return result
+    for side, path, units in (("model", model_path, model_units),
+                              ("reference", reference_path, reference_units)):
+        result[side].update({"bytes": os.path.getsize(path), "sha256": sha256_of(path),
+                             "declared_units": units["name"],
+                             "unit_factor_mm": units["factor_mm"],
+                             "unit_source": units["source"]})
+    model_measure = measure(model_shape)
+    reference_measure = measure(reference_shape)
+    rows = result["rows"]
+    rows.append(row("units", "passed",
+                    model=f"{model_units['name']} x{model_units['factor_mm']}",
+                    reference=f"{reference_units['name']} x{reference_units['factor_mm']}",
+                    note="declared unit read from each file and applied to millimetres"))
+    try:
+        model_shape, align_note = align(model_shape, model_measure, reference_measure, align_mode)
+    except Refused as exc:
+        rows.append(row("align", "inconclusive", model=align_mode, reference=align_mode,
+                        note=f"{exc.reason} {exc.detail}".strip()))
+        result["verdict"] = "inconclusive"
+        result["reason"] = exc.reason
+        result["elapsed_s"] = round(time.time() - started, 2)
+        return result
+    if align_note:
+        model_measure = measure(model_shape)
+        rows.append(row("align", "passed", model=align_mode, reference=align_mode,
+                        note=align_note))
+
+    same_topology = (model_measure["solids"] == reference_measure["solids"]
+                     and model_measure["face_kinds"] == reference_measure["face_kinds"])
+    rows.append(row("topology", "passed" if same_topology else "failed",
+                    model={"solids": model_measure["solids"], "faces": model_measure["faces"],
+                           "face_kinds": model_measure["face_kinds"]},
+                    reference={"solids": reference_measure["solids"],
+                               "faces": reference_measure["faces"],
+                               "face_kinds": reference_measure["face_kinds"]},
+                    deviation=None if same_topology else "counts differ",
+                    note="solid count and face count by surface type"))
+
+    volume_tolerance = max(tol * reference_measure["area"],
+                           1e-6 * abs(reference_measure["volume"]))
+    volume_deviation = abs(model_measure["volume"] - reference_measure["volume"])
+    rows.append(row("volume", decide(volume_deviation, volume_tolerance),
+                    model=model_measure["volume"], reference=reference_measure["volume"],
+                    deviation=volume_deviation, tolerance=volume_tolerance,
+                    note="tolerance is the tolerance of form times the reference surface area"))
+
+    area_tolerance = max(tol * reference_measure["edge_length"],
+                         1e-6 * reference_measure["area"])
+    area_deviation = abs(model_measure["area"] - reference_measure["area"])
+    rows.append(row("area", decide(area_deviation, area_tolerance),
+                    model=model_measure["area"], reference=reference_measure["area"],
+                    deviation=area_deviation, tolerance=area_tolerance,
+                    note="tolerance is a boundary-sweep estimate, not a proof of form"))
+
+    box_deviation = max(abs(a - b) for a, b in zip(model_measure["bbox"],
+                                                  reference_measure["bbox"]))
+    rows.append(row("bbox", decide(box_deviation, tol),
+                    model=model_measure["bbox"], reference=reference_measure["bbox"],
+                    deviation=box_deviation, tolerance=tol,
+                    note="the largest absolute difference of the six bounding numbers"))
+
+    centroid_deviation = math.dist(model_measure["centroid"], reference_measure["centroid"])
+    rows.append(row("centroid", decide(centroid_deviation, tol),
+                    model=model_measure["centroid"], reference=reference_measure["centroid"],
+                    deviation=centroid_deviation, tolerance=tol, note="distance between centres of mass"))
+
+    shortest = min(reference_measure["bbox"][3] - reference_measure["bbox"][0],
+                   reference_measure["bbox"][4] - reference_measure["bbox"][1],
+                   reference_measure["bbox"][5] - reference_measure["bbox"][2])
+    if shortest <= 0.0:
+        raise Refused("degenerate_reference_box")
+    moment_tolerance = 3.0 * tol / shortest
+    moment_deviation = max(abs(m - r) / max(abs(r), 1e-12) for m, r in
+                           zip(model_measure["moments"], reference_measure["moments"]))
+    rows.append(row("moments", decide(moment_deviation, moment_tolerance),
+                    model=model_measure["moments"], reference=reference_measure["moments"],
+                    deviation=moment_deviation, tolerance=moment_tolerance,
+                    note="largest relative difference of the principal moments about the centroid"))
+
+    try:
+        model_points = surface_samples(model_shape, samples, tol)
+        reference_points = surface_samples(reference_shape, samples, tol)
+        result["sample_counts"] = {"model": len(model_points),
+                                   "reference": len(reference_points)}
+        forward = one_sided_distance(model_points, reference_shape)
+        backward = one_sided_distance(reference_points, model_shape)
+        distance = max(forward, backward)
+        rows.append(row("hausdorff", decide(distance, tol), model=distance,
+                        deviation=distance, tolerance=tol,
+                        note="two-sided distance between the surfaces, measured on surface samples"))
+    except Refused as exc:
+        rows.append(row("hausdorff", "inconclusive", note=f"{exc.reason} {exc.detail}".strip()))
+
+    try:
+        difference = symmetric_difference(model_shape, reference_shape,
+                                          model_measure["volume"], reference_measure["volume"])
+        difference_tolerance = tol * reference_measure["area"]
+        rows.append(row("symdiff", decide(difference, difference_tolerance),
+                        model=difference, reference=0.0, deviation=difference,
+                        tolerance=difference_tolerance,
+                        note="volume of the symmetric difference, by a boolean operation"))
+    except Refused as exc:
+        rows.append(row("symdiff", "inconclusive", note=f"{exc.reason} {exc.detail}".strip()))
+
+    statuses = [entry["status"] for entry in rows]
+    if "failed" in statuses:
+        verdict = "failed"
+    elif "inconclusive" in statuses:
+        verdict = "inconclusive"
+    else:
+        verdict = "passed"
+    result["verdict"] = verdict
+    result["elapsed_s"] = round(time.time() - started, 2)
+    if verdict == "inconclusive":
+        result["reason"] = next(entry["id"] for entry in rows if entry["status"] == "inconclusive")
+    result["limits"].append("a form difference confined to a region smaller than the sample "
+                            "spacing can be missed by the hausdorff row; the symdiff row does not "
+                            "depend on sampling")
+    return result
+
+
+def kernel_versions():
+    """The kernel and package versions the report has to name."""
+    import importlib.metadata as metadata
+    versions = {"python": sys.version.split()[0]}
+    for package in ("cadquery", "cadquery-ocp", "numpy"):
+        try:
+            versions[package] = metadata.version(package)
+        except metadata.PackageNotFoundError:
+            versions[package] = None
+    versions["occt"] = (versions.get("cadquery-ocp") or "").split(".")[:3]
+    versions["occt"] = ".".join(versions["occt"]) if versions["occt"] else None
+    return versions
+
+
+def render_markdown(result):
+    """The human report: one line per row with the numbers and the tolerance."""
+    lines = ["# geom-verify: " + result["verdict"], ""]
+    lines.append(f"- model: `{result['model']['path']}`")
+    lines.append(f"- reference: `{result['reference']['path']}`")
+    lines.append(f"- tolerance: {result['tolerance_mm']} mm; align: {result['align']}")
+    kernel = result.get("kernel") or {}
+    lines.append(f"- kernel: OCCT {kernel.get('occt')} via {kernel.get('cadquery')} "
+                 f"(cadquery-ocp {kernel.get('cadquery-ocp')})")
+    if result.get("reason"):
+        lines.append(f"- reason: {result['reason']}")
+    lines.append("")
+    lines.append("| check | model | reference | deviation | tolerance | status |")
+    lines.append("|---|---|---|---|---|---|")
+    for entry in result.get("rows", []):
+        lines.append("| {} | {} | {} | {} | {} | {} |".format(
+            entry["id"], short(entry["model"]), short(entry["reference"]),
+            short(entry["deviation"]), short(entry["tolerance"]), entry["status"]))
+    if result.get("limits"):
+        lines.append("")
+        for limit in result["limits"]:
+            lines.append(f"- limit: {limit}")
+    return "\n".join(lines) + "\n"
+
+
+def short(value):
+    if value is None:
+        return "-"
+    if isinstance(value, float):
+        return f"{value:.6g}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(short(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return ", ".join(f"{key}: {short(item)}" for key, item in value.items())
+    return str(value).replace("|", "/")
+
+
+def write_reports(result, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "geom-verify.json"), "w", encoding="utf-8",
+              newline="\n") as handle:
+        json.dump(result, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    with open(os.path.join(out_dir, "geom-verify.md"), "w", encoding="utf-8",
+              newline="\n") as handle:
+        handle.write(render_markdown(result))
+
+
+def self_test():
+    """Build the CadQuery families and check every expected verdict of every pair.
+
+    Returns 0 only when every pair produced exactly the expected verdict AND every row the pair
+    declares `expect_rows_passed` came back `passed` - that second half is what proves the
+    instrument separates form from numbers rather than merely reporting a difference somewhere.
+    """
+    workdir = tempfile.mkdtemp(prefix="geom-verify-selftest-")
+    builder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "geom-ref-build.py")
+    built = subprocess.run([sys.executable, "-I", builder, "--out", workdir],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if built.returncode != 0:
+        print("FAIL the reference families did not build: " + (built.stdout + built.stderr)[-800:])
+        return 1
+    with open(os.path.join(workdir, "pairs.json"), encoding="utf-8") as handle:
+        pairs = json.load(handle)["pairs"]
+    checks, failures = [], []
+    for pair in pairs:
+        result = compare(os.path.join(workdir, pair["model"]),
+                         os.path.join(workdir, pair["reference"]), 0.1, "none",
+                         DEFAULT_SAMPLES)
+        ok = result["verdict"] == pair["expect"]
+        detail = f"{pair['id']}: got {result['verdict']}, want {pair['expect']}"
+        if ok and result["verdict"] == "inconclusive":
+            ok = result["verdict"] != "passed" and "inconclusive" in [
+                entry["status"] for entry in result["rows"]]
+        for identifier in pair.get("expect_rows_passed", []):
+            entry = next((item for item in result["rows"] if item["id"] == identifier), None)
+            if entry is None or entry["status"] != "passed":
+                ok = False
+                detail += f"; row {identifier} is {entry['status'] if entry else 'absent'}"
+        print(("PASS " if ok else "FAIL ") + detail)
+        checks.append(ok)
+        if not ok:
+            failures.append(pair["id"])
+    print(f"SELF-TEST {'PASS' if not failures else 'FAIL'} {sum(checks)}/{len(checks)}")
+    return 0 if not failures else 1
+
+
+def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    parser = argparse.ArgumentParser(description="Verify a STEP model against a STEP reference.")
+    parser.add_argument("--model")
+    parser.add_argument("--reference")
+    parser.add_argument("--tol", type=float, default=0.1, help="tolerance of form, millimetres")
+    parser.add_argument("--align", choices=("none", "bbox", "principal"), default="none")
+    parser.add_argument("--samples", type=int, default=DEFAULT_SAMPLES)
+    parser.add_argument("--out", help="directory for geom-verify.json and geom-verify.md")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        return self_test()
+    if not args.model or not args.reference:
+        parser.print_usage()
+        print("нужны --model и --reference (или --self-test)")
+        return 3
+    if args.tol <= 0.0:
+        print("--tol обязан быть больше нуля")
+        return 3
+    result = compare(args.model, args.reference, args.tol, args.align, args.samples)
+    print(render_markdown(result))
+    if args.out:
+        write_reports(result, args.out)
+    return {"passed": 0, "failed": 1, "inconclusive": 2}[result["verdict"]]
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

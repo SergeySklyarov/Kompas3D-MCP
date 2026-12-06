@@ -277,9 +277,9 @@ public sealed partial class Api5Session
     }
 
     /// <summary>The requested properties as (name, number): one entry per field that arrived.</summary>
-    /// <remarks>INVARIANT: <c>color</c> and <c>use_color</c> are integers in the kernel's own units and
-    /// the optics are the documented 0…1 doubles; the list is the only place that decides which field
-    /// was asked for.</remarks>
+    /// <remarks>INVARIANT: <c>color</c> is an integer in the kernel's own units and the optics are the
+    /// documented 0…1 doubles; the list is the only place that decides which field was asked for, so the
+    /// mode <c>use_color</c> is never among them (it is derived, not written).</remarks>
     private static List<(string Field, double Value)> RequestedValues(SetColorCommand command)
     {
         var values = new List<(string, double)>();

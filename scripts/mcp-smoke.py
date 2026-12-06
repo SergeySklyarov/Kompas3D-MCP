@@ -66887,6 +66887,24 @@ def r1_checks(client, rep, app_id, workdir):
         rows = result(env)
         return rows if isinstance(rows, list) else []
 
+    def box_of(row):
+        """Габарит тела из строки kompas_list_bodies; (None, None), когда не прочитан."""
+        box = row.get("bbox") or {}
+        lo, hi = box.get("min_mm") or [], box.get("max_mm") or []
+        return (lo, hi) if len(lo) == 3 and len(hi) == 3 else (None, None)
+
+    def union_box(rows):
+        """Габарит ВСЕХ тел - прежняя точка отсчёта проверки; None, если хоть одно тело не прочитано."""
+        pairs = [box_of(row) for row in rows]
+        if not pairs or any(lo is None for lo, _hi in pairs):
+            return None
+        return ([min(lo[i] for lo, _hi in pairs) for i in range(3)],
+                [max(hi[i] for _lo, hi in pairs) for i in range(3)])
+
+    def first_x(row):
+        lo, _hi = box_of(row)
+        return lo[0] if lo else None
+
     def measure(doc):
         rows = bodies(doc)
         if not rows:
@@ -67654,6 +67672,100 @@ def r1_checks(client, rep, app_id, workdir):
                    "удаление симметричного ребра возвращает объём к базовому телу; эскиз ребра "
                    "ОСТАЁТСЯ", sym_doc, PLATE_VOLUME)
     close(sym_doc)
+
+    # --- R1.reg_017: ребро в ОДНОМ теле многотельной детали (строка долга 123) ---
+    # Габарит такой детали задаёт ДРУГОЕ тело: рост целевого тела не двигает габарит документа, и старая
+    # проверка «габарит вырос» объявляла верную операцию непройденной (измерено приёмкой, F12.1).
+    # Утверждение - по правилу: рост габарита ЦЕЛЕВОГО тела проходит, неприменимая проверка названа в
+    # unverified_aspects и провалом не является; провал на верной операции - FAIL строки.
+    doc, problem = plate("r1-two-body")
+    if not problem:
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": revision(doc),
+            "plane": {"base": "xy", "offset_mm": 0}, "name": "r1-big"})
+        big = result(env).get("sketch_ref") or result(env).get("id")
+        big = big.get("id") if isinstance(big, dict) else big
+        if code or not big:
+            problem = "эскиз второго тела: %s" % code
+        else:
+            env, code = call("kompas_edit_sketch", {
+                "sketch_ref": big, "expected_revision": revision(doc), "mode": "append",
+                "entities": [{"kind": "rectangle", "start_mm": [100.0, -30.0],
+                              "width_mm": 60.0, "height_mm": 60.0}]})
+            if code:
+                problem = "прямоугольник второго тела: %s" % code
+            else:
+                call("kompas_finish_sketch", {"sketch_ref": big, "require_closed_profile": False})
+                env, code = call("kompas_extrude", {
+                    "sketch_ref": big, "expected_revision": revision(doc), "operation": "base",
+                    "depth_mm": 120.0, "direction": "positive",
+                    "expected_volume_delta_mm3": 60.0 * 60.0 * 120.0})
+                if code:
+                    problem = "выдавливание второго тела: %s" % code
+
+    if problem:
+        rep.add("R1.reg_017.premise",
+                "заготовка: ребро растёт ВНУТРИ габарита, занятого другим телом", "FAIL", problem)
+        rep.add("R1.reg_017",
+                "ребро в одном теле многотельной детали: проверка габарита не проваливается",
+                "FAIL", problem)
+        close(doc)
+    else:
+        # Ссылки на тела читаются ПОСЛЕ эскиза: мутация поднимает ревизию и гасит ссылки, снятые раньше.
+        chain, chain_problem = chain_sketch(doc, [(0, 20), (20, 40), (40, 20)],
+                                            name="r1-chain-two-body")
+        rows_before = bodies(doc)
+        union_before = union_box(rows_before)
+        plate_row = next((row for row in rows_before if first_x(row) is not None
+                          and first_x(row) < 50.0), None)
+        plate_before = box_of(plate_row) if plate_row else (None, None)
+        if chain_problem or plate_row is None:
+            problem = chain_problem or "тело плиты не найдено среди тел"
+            rep.add("R1.reg_017.premise",
+                    "заготовка: ребро растёт ВНУТРИ габарита, занятого другим телом", "FAIL", problem)
+            rep.add("R1.reg_017",
+                    "ребро в одном теле многотельной детали: проверка габарита не проваливается",
+                    "FAIL", problem)
+        else:
+            env, code = call("kompas_rib", {"sketch_ref": chain, "expected_revision": revision(doc),
+                                            "side": 0, "thickness_mm": THICKNESS,
+                                            "body_ref": plate_row.get("body_ref")})
+            rib = result(env)
+            checks = {row.get("name"): row.get("passed") for row in
+                      ((rib.get("verification") or {}).get("checks") or [])}
+            unverified = (rib.get("verification") or {}).get("unverified_aspects") or []
+            rows_after = bodies(doc)
+            union_after = union_box(rows_after)
+            plate_after_row = next((row for row in rows_after if first_x(row) is not None
+                                    and first_x(row) < 50.0), None)
+            plate_after = box_of(plate_after_row) if plate_after_row else (None, None)
+            grew_body = (plate_before[1] is not None and plate_after[1] is not None
+                         and plate_after[1][2] - plate_before[1][2] > 1.0)
+            still_document = (union_before is not None and union_after is not None
+                              and all(abs(union_before[0][i] - union_after[0][i]) <= 1e-6
+                                      and abs(union_before[1][i] - union_after[1][i]) <= 1e-6
+                                      for i in range(3)))
+            # Вырос габарит тела - проверка пройдена; не вырос и не уменьшился - она НЕПРИМЕНИМА и обязана
+            # быть названа аспектом. False без названной причины, как и False при выросшем теле, - FAIL.
+            bounds = checks.get("bounds_grew")
+            bounds_honest = bounds is True or (bounds is None
+                                               and any("bounds" in str(aspect) for aspect in unverified))
+            added = rib.get("volume_added_mm3")
+            rep.add("R1.reg_017.premise",
+                    "заготовка: ребро растёт ВНУТРИ габарита, занятого другим телом",
+                    "PASS" if (grew_body and still_document) else "FAIL",
+                    "плита z-max %s→%s; габарит всех тел до=%s после=%s"
+                    % (plate_before[1][2] if plate_before[1] else None,
+                       plate_after[1][2] if plate_after[1] else None, union_before, union_after))
+            rep.add("R1.reg_017",
+                    "ребро в одном теле многотельной детали: проверка габарита не проваливается",
+                    "PASS" if (code is None and rib.get("feature_ref")
+                               and near(added, EXPECTED_ADDED, EXPECTED_ADDED * TOL)
+                               and checks.get("volume_matches_contour") is True
+                               and bounds is not False and bounds_honest) else "FAIL",
+                    "код=%s прирост=%s проверки=%s непрочитанное=%s"
+                    % (code, added, checks, unverified))
+        close(doc)
 
 
 _DIAG_SEPARATORS = re.compile(r"[\\/]+")

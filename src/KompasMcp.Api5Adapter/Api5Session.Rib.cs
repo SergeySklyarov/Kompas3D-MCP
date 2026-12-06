@@ -168,6 +168,7 @@ public partial class Api5Session
         var bodiesAfter = CountBodies(document);
         var facesAfter = CountFaces(document);
         var boxAfter = part.GetMainBody() is ksBody bodyAfter ? ReadBodyBox(bodyAfter) : null;
+        var bodySnapshotsAfter = ReadBodySnapshots(part);
 
         if (bodyTarget is not null && !bodyWritten)
         {
@@ -301,9 +302,9 @@ public partial class Api5Session
             }
         }
 
-        AddBoundsChecks(boxBefore, boxAfter, checks, unverified);
+        AddBoundsChecks(bodySnapshots, bodySnapshotsAfter, bodyTarget, boxBefore, boxAfter, checks, unverified);
         AddReadBackChecks(parameters, command, checks, unverified);
-        AddBodyChecks(part, bodySnapshots, bodyTarget, checks, unverified);
+        AddBodyChecks(bodySnapshots, bodySnapshotsAfter, bodyTarget, checks, unverified);
 
         return new RibResult(
             ToDto(reference, entity.name),
@@ -367,9 +368,9 @@ public partial class Api5Session
     /// from the per-body volumes read before and after. Without a target body the check is not added at all:
     /// the kernel chooses, and a "grew somewhere" claim would be the server's guess, not the model's.
     /// History: docs/decisions/ribs.md#body</remarks>
-    private void AddBodyChecks(
-        ksPart part,
+    private static void AddBodyChecks(
         List<BodySnapshot> before,
+        List<BodySnapshot> after,
         BodyTarget? target,
         List<NamedCheck> checks,
         List<string> unverified)
@@ -381,7 +382,6 @@ public partial class Api5Session
             return;
         }
 
-        var after = ReadBodySnapshots(part);
         var targetAfter = after.FirstOrDefault(snapshot => snapshot.Index == target.Index);
         var grew = target.Snapshot.Volume is double from
                    && targetAfter?.Volume is double to
@@ -403,49 +403,57 @@ public partial class Api5Session
             Expected: "остальные тела не изменились: материал добавлен только целевому"));
     }
 
-    /// <summary>The box must GROW and never shrink: a rib adds material outside the body, so a box that
-    /// moved inward means the material went somewhere other than the side the caller asked for. WHICH axis
-    /// grew is reported, not predicted — the side→axis correspondence needs the sketch frame, and a
-    /// predicted axis would be the server's own geometry rather than the model's.</summary>
+    /// <summary>The box of the body that took the material must GROW and never shrink. WHICH axis grew is
+    /// reported, not predicted: the side→axis correspondence needs the sketch frame.</summary>
+    /// <remarks>DOC: <c>ksbody_getgabarit.html</c> — the per-body corners the snapshots already carry; the
+    /// document box is <c>kspart_getgabarit.html</c>, answered by whichever body spans the most.
+    /// MEASURED: a rib added inside a loft body left the document box still (another body spanned z 0..120).
+    /// INVARIANT: the box is the TARGET body's, or the only body's; with the kernel-chosen body in a
+    /// multi-body part the document box stands in, and a still box is inapplicable there rather than failed.
+    /// History: docs/decisions/ribs.md#bounds-body</remarks>
     private static void AddBoundsChecks(
-        BoundingBoxDto? before,
-        BoundingBoxDto? after,
+        List<BodySnapshot> before,
+        List<BodySnapshot> after,
+        BodyTarget? target,
+        BoundingBoxDto? documentBefore,
+        BoundingBoxDto? documentAfter,
         List<NamedCheck> checks,
         List<string> unverified)
     {
-        if (before is null || after is null
-            || before.MinMm.Count < 3 || before.MaxMm.Count < 3
-            || after.MinMm.Count < 3 || after.MaxMm.Count < 3)
+        // The subject of the check: the addressed body; the only body of the part; otherwise the body the
+        // kernel chose is unknown and the document box stands in for it.
+        var index = target?.Index ?? (before.Count == 1 ? before[0].Index : (int?)null);
+        var boxBefore = index is int bodyIndex
+            ? Box(before.FirstOrDefault(row => row.Index == bodyIndex))
+            : documentBefore;
+        var boxAfter = index is int afterIndex
+            ? Box(after.FirstOrDefault(row => row.Index == afterIndex))
+            : documentAfter;
+        var subject = index is int number ? "тела " + number : "главного тела";
+
+        var verdict = BodyBoxGrowth.Compare(boxBefore, boxAfter, out var grown, out var shrunk);
+        if (verdict == BodyBoxGrowth.Verdict.NotRead)
         {
-            unverified.Add("bounds_not_compared — габарит до или после операции не прочитан, поэтому "
-                + "«габарит вырос» не проверено, а не опровергнуто");
+            unverified.Add("bounds_not_compared — габарит " + subject + " до или после операции не прочитан, "
+                + "поэтому «габарит вырос» не проверено, а не опровергнуто");
             return;
         }
 
-        var axes = new[] { "x", "y", "z" };
-        var grown = new List<string>();
-        var shrunk = new List<string>();
-        for (var axis = 0; axis < 3; axis++)
+        if (verdict == BodyBoxGrowth.Verdict.Still && !BodyBoxGrowth.StillBoxIsFailure(before.Count))
         {
-            var low = before.MinMm[axis] - after.MinMm[axis];
-            var high = after.MaxMm[axis] - before.MaxMm[axis];
-            if (low > 1e-6 || high > 1e-6)
-            {
-                grown.Add(axes[axis] + (low > 1e-6 ? " min" : string.Empty)
-                    + (high > 1e-6 ? " max" : string.Empty));
-            }
-
-            if (low < -1e-6 || high < -1e-6)
-            {
-                shrunk.Add(axes[axis]);
-            }
+            // MEASURED: the material can lie wholly INSIDE a body, where no box moves; the document box may
+            // belong to another body. An inapplicable check is not passed, so it raises no verification level.
+            unverified.Add("bounds_inapplicable — в детали тел " + before.Count + ", и габарит " + subject
+                + " не изменился: материал может лежать ВНУТРИ тела, поэтому рост габарита этим маршрутом "
+                + "не измеряется; проверка неприменима и пройденной не считается");
+            return;
         }
 
-        checks.Add(new NamedCheck("bounds_grew", grown.Count > 0 && shrunk.Count == 0,
-            Observed: "габарит " + BoxText(before) + " → " + BoxText(after)
+        checks.Add(new NamedCheck("bounds_grew", verdict == BodyBoxGrowth.Verdict.Grew,
+            Observed: "габарит " + subject + " " + BoxText(boxBefore) + " → " + BoxText(boxAfter)
                       + (grown.Count > 0 ? "; вырос по " + string.Join(", ", grown) : "; не вырос")
                       + (shrunk.Count > 0 ? "; уменьшился по " + string.Join(", ", shrunk) : string.Empty),
-            Expected: "ребро добавляет материал наружу: габарит растёт и не уменьшается"));
+            Expected: "ребро добавляет материал наружу: габарит целевого тела растёт и не уменьшается"));
     }
 
     /// <summary>The parameters as the MODEL holds them, right after creation. The read-back is what tells

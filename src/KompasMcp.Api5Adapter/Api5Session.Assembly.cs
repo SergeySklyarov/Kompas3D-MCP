@@ -1738,13 +1738,21 @@ public partial class Api5Session
     private void CollectLinks(
         DocumentEntry document, IPart7 node, List<ComponentLinkDto> links, List<string> notes)
     {
+        // THE ADDRESS IS FOUND HERE TOO, not counted: `links.Count` shifts every later address onto a
+        // FOREIGN component as soon as `IPart7.PartsEx` omits an excluded instance, and the same instance
+        // would then be read under two addresses. The rank is counted per source file, as the structure
+        // walk counts it, so both reads resolve one index (ComponentAddress).
+        // History: docs/decisions/assembly.md#one-live-reference
+        var ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var child in ChildrenOf(node, notes))
         {
             var path = Text(() => child.FileName);
             var exists = path is { Length: > 0 } && SafeFileExists(path);
-            var stored = References.Register(
+            var ordinal = AddressOf(document, child, SummMatrix7(node, child), ranks, notes);
+            var stored = References.RegisterLive(
                 ComponentRefKind, document.Id, document.Revision,
-                new ComponentPayload(child, node, Int(() => child.Reference), links.Count));
+                new ComponentPayload(child, node, Int(() => child.Reference), ordinal),
+                ComIdentity.Of(child));
             links.Add(new ComponentLinkDto(
                 stored.Id,
                 Text(() => child.Name),

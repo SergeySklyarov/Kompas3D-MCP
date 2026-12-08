@@ -3,6 +3,7 @@ using Kompas6API5;
 using Kompas6Constants3D;
 using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
+using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
@@ -350,7 +351,10 @@ public partial class Api5Session
     /// <c>InitialObjects</c> (VT_DISPATCH versus VT_ARRAY|VT_DISPATCH) or on object identity across API7 and
     /// the registry.
     /// INVARIANT: each answer is registered as a component reference with a CONFIRMED address, so the client
-    /// can feed it straight back into a call.</remarks>
+    /// can feed it straight back into a call.
+    /// INVARIANT: the answer is the LIVE reference of that instance (<c>RegisterLive</c>), so the array row
+    /// and the structure read name one instance the same way.
+    /// History: docs/decisions/assembly.md#one-live-reference</remarks>
     private IReadOnlyList<ReferenceDto> ReadInitialComponentRefs(
         IFeaturePattern pattern, DocumentEntry document, List<string> notes)
     {
@@ -388,9 +392,10 @@ public partial class Api5Session
 
             var matrix7 = SummMatrix7(top, child);
             var ordinal = AddressOf(document, child, matrix7, ranks: null, notes);
-            var stored = References.Register(
+            var stored = References.RegisterLive(
                 ComponentRefKind, document.Id, document.Revision,
-                new ComponentPayload(child, top, Int(() => child.Reference), ordinal));
+                new ComponentPayload(child, top, Int(() => child.Reference), ordinal),
+                ComIdentity.Of(child));
             result.Add(ToDto(stored, "component"));
         }
 

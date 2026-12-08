@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Kompas6API5;
 using KompasAPI7;
+using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Assembly;
 using KompasMcp.Domain.Verification;
@@ -368,9 +369,14 @@ public partial class Api5Session
                     continue;
                 }
 
-                refs.Add(References.Register(
+                // THE ADDRESS IS MATCHED (above), and the answer is the LIVE reference of that instance:
+                // the step row and the structure read must name one component the same way, or the state
+                // remembered under one address looks absent from the other (RegisterLive).
+                // History: docs/decisions/assembly.md#one-live-reference
+                refs.Add(References.RegisterLive(
                     ComponentRefKind, document.Id, document.Revision,
-                    new ComponentPayload(part, top, Int(() => part.Reference), ordinal)).Id);
+                    new ComponentPayload(part, top, Int(() => part.Reference), ordinal),
+                    ComIdentity.Of(part)).Id);
             }
 
             rows.Add(new DismantleStepRowDto(

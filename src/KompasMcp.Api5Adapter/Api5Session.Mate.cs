@@ -1883,6 +1883,9 @@ public sealed partial class Api5Session
     /// <summary>A sample object as a <c>component:</c> reference: the ordinal is FOUND by the product's
     /// own rule (<c>ComponentAddress</c>), never counted, and an unconfirmed address is named by that
     /// rule instead of being replaced by a neighbour's number.</summary>
+    /// <remarks>INVARIANT: the answer is the LIVE reference of that instance (<c>RegisterLive</c>), so
+    /// the mate row and the structure read name one instance the same way.
+    /// History: docs/decisions/assembly.md#one-live-reference</remarks>
     private string? SampleReference(
         DocumentEntry document, IPart7? top, IPart7? sample, List<string> notes)
     {
@@ -1894,9 +1897,10 @@ public sealed partial class Api5Session
         var ordinal = top is null
             ? UnaddressedComponentOrdinal
             : AddressOf(document, sample, SummMatrix7(top, sample), null, notes);
-        return References.Register(
+        return References.RegisterLive(
             ComponentRefKind, document.Id, document.Revision,
-            new ComponentPayload(sample, top, Int(() => sample.Reference), ordinal)).Id;
+            new ComponentPayload(sample, top, Int(() => sample.Reference), ordinal),
+            ComIdentity.Of(sample)).Id;
     }
 
 

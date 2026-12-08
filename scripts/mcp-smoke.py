@@ -3431,6 +3431,20 @@ def assembly_checks(client, rep, app_id, workdir):
                 "PASS" if (ref1 and listed == ref1 and again_refs and again_refs[0] == listed) else "FAIL",
                 f"ссылка вставки={ref1} перечня={listed} повторного перечня={again_refs[:1]}")
 
+    # ПРОВЕРКА ССЫЛОК - ТОЖЕ. `kompas_check_component_links` зовёт `CollectLinks`, который до наряда
+    # СЧИТАЛ адрес (links.Count) и выдавал СВОЮ ссылку на тот же экземпляр; теперь адрес находится по
+    # правилу структуры, а ссылка - живая.
+    # History: docs/decisions/assembly.md#one-live-reference
+    if rows:
+        env, link_code = call("kompas_check_component_links", {"document_id": asm})
+        link_refs = [row.get("component_ref") for row in (result(env).get("links") or [])]
+        listed_refs = [row.get("component_ref") for row in rows]
+        rep.add("ASM.03.one_live_reference_links",
+                "проверка ссылок называет компоненты теми же живыми ссылками, что структура сборки",
+                "PASS" if (not link_code and link_refs and sorted(link_refs) == sorted(listed_refs))
+                else "FAIL",
+                f"ссылки проверки={link_refs} структуры={listed_refs} ошибка={link_code}")
+
     # ГЕОМЕТРИЯ КОМПОНЕНТА. Без этой строки «компонент вставлен» неотличимо от «вставлен ПУСТОЙ
     # компонент»: именно так и было, пока вставка шла методом CreatePartInAssembly, который по
     # справке СОЗДАЁТ деталь в сборке, а не вставляет существующую. Числа читаются документированным
@@ -64197,6 +64211,16 @@ def dismantle_checks(client, rep, app_id, workdir):
             f"после={r4.get('steps_count_after')} прочитано={read4.get('steps_count')} "
             f"расстояние={row4.get('distance_mm')} ошибки={one_code or read4_code}")
 
+    # ШАГ РАЗНЕСЕНИЯ - ЖИВАЯ ССЫЛКА СТРУКТУРЫ. `ReadSteps` до наряда находил адрес, но выдавал СВОЮ
+    # ссылку на тот же экземпляр; теперь это ссылка по тождеству.
+    # History: docs/decisions/assembly.md#one-live-reference
+    step_refs = row4.get("component_refs") or []
+    listed_step = [row.get("component_ref") for row in components(asm)]
+    rep.add("DSM-04.one_live_reference",
+            "шаг разнесения называет компонент той же живой ссылкой, что структура сборки",
+            "PASS" if (step_refs == [first] and first in listed_step) else "FAIL",
+            f"ссылка шага={step_refs} структура={listed_step} ссылка постановки={first}")
+
     # ===== DSM-05: разнесение доказано геометрией =====
     during_rows, _c = components(asm)
     during = [translation(row) for row in during_rows]
@@ -68871,6 +68895,17 @@ def pattern_components_checks(client, rep, app_id, workdir):
             f"copy_kind={readout.get('copy_kind')} count={readout.get('count1')}×{readout.get('count2')} "
             f"step1={readout.get('step1')} initial_objects={len(initial)} ошибка={code} {emsg(env)}")
 
+    # ИСХОДНЫЕ КОМПОНЕНТЫ МАССИВА - ЖИВЫЕ ССЫЛКИ СТРУКТУРЫ. `ReadInitialComponentRefs` до наряда
+    # выдавал СВОЮ ссылку на тот же экземпляр; теперь это ссылка по тождеству.
+    # History: docs/decisions/assembly.md#one-live-reference
+    initial_ids = [row.get("id") for row in initial if isinstance(row, dict)]
+    listed_ids = [row.get("component_ref") for row in components(asm)[0]]
+    rep.add("ASM.09.one_live_reference",
+            "исходный компонент массива назван той же живой ссылкой, что структура сборки",
+            "PASS" if (initial_ids and comp_ref in initial_ids and set(initial_ids) <= set(listed_ids))
+            else "FAIL",
+            f"initial_objects={initial_ids} структура={listed_ids} ссылка источника={comp_ref}")
+
     env, code = call("kompas_rebuild", {"document_id": asm})
     again, _ = origins(asm)
     pattern_ref = ref_by_owner(asm, owner)
@@ -69927,6 +69962,19 @@ def mate_ext_checks(client, rep, app_id, workdir):
             f"тип={row2.get('constraint_type')} valid={row2.get('valid')} "
             f"by_sample={row2.get('by_sample')} образцы="
             f"{row2.get('sample_object1_ref')}/{row2.get('sample_object2_ref')} ошибка={code2}")
+
+    # ОБРАЗЦЫ - ЖИВЫЕ ССЫЛКИ СТРУКТУРЫ. `SampleReference` до наряда выдавал СВОЮ ссылку на тот же
+    # экземпляр; теперь это ссылка по тождеству, и структура называет экземпляр той же строкой.
+    # History: docs/decisions/assembly.md#one-live-reference
+    dep_live = component_at(asm2, 50.0)[0]
+    base_live = component_at(asm2, -10.0)[0]
+    rep.add("MATE.09.one_live_reference",
+            "образцы зависимого положения названы теми же живыми ссылками, что структура сборки",
+            "PASS" if (dep_live and base_live
+                       and row2.get("sample_object1_ref") == dep_live
+                       and row2.get("sample_object2_ref") == base_live) else "FAIL",
+            f"образцы={row2.get('sample_object1_ref')}/{row2.get('sample_object2_ref')} "
+            f"структура={dep_live}/{base_live}")
 
     # ── отказы ──
     refusals2 = []

@@ -1923,17 +1923,14 @@ public sealed partial class Api5Session : IDisposable
                 continue;
             }
 
-            var registration = new ComponentPayload(child, top, Int(() => child.Reference), ordinal);
-            var identity = ComIdentity.Of(child);
-            if (identity is not null
-                && References.FindLiveByIdentity(ComponentRefKind, document.Id, document.Revision, identity)
-                    is { } live)
-            {
-                return live.Id;
-            }
-
-            return References.Register(ComponentRefKind, document.Id, document.Revision, registration,
-                identity: identity).Id;
+            // INVARIANT: one live reference per instance per revision — the same rule as the structure
+            // read, stated by RegisterLive, not repeated here (a hidden instance must not get a second
+            // address while an excluded one keeps none).
+            // History: docs/decisions/assembly.md#one-live-reference
+            return References.RegisterLive(
+                ComponentRefKind, document.Id, document.Revision,
+                new ComponentPayload(child, top, Int(() => child.Reference), ordinal),
+                ComIdentity.Of(child)).Id;
         }
 
         notes.Add($"excluded_component_reference_unmatched — у компонента «{Text(() => part5.name) ?? "?"}» "

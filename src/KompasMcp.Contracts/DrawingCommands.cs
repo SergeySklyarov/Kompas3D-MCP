@@ -46,6 +46,86 @@ public sealed record CreateDrawingViewsCommand
     public double? DY { get; init; }
 }
 
+/// <summary>The drawing's sheet as the DOCUMENT reads it back: format, orientation, multiplicity, the sides
+/// in mm and the free place inside the frames.</summary>
+/// <remarks>DOC: <c>ilayoutsheet_format.html</c> — <c>ILayoutSheet.Format</c> is a READ-ONLY pointer to
+/// <c>ISheetFormat</c>; <c>isheetformat_format.html</c>, <c>isheetformat_verticalorientation.html</c>,
+/// <c>isheetformat_formatmultiplicity.html</c>, <c>isheetformat_formatwidth.html</c>,
+/// <c>isheetformat_formatheight.html</c>; <c>ilayoutsheet_getplaceinsideframes.html</c>.
+/// INVARIANT: every member is nullable and null means «не прочитано», never zero or a default: a sheet whose
+/// format the document did not answer must not read as A4. The sides are read from the document, never
+/// computed from the format word — MEASURED: A5 reads 148.5, not the standard's 148.
+/// History: docs/decisions/drawings.md#sheet-format</remarks>
+public sealed record SheetDto
+{
+    /// <summary>Wire word of the format: <c>a0</c>…<c>a5</c> or <c>user</c>.</summary>
+    public string? Format { get; init; }
+
+    /// <summary><c>portrait</c> (книжная) or <c>landscape</c> (альбомная); read from the document.</summary>
+    public string? Orientation { get; init; }
+
+    /// <summary>Multiplicity of the standard format; null when the document did not answer.</summary>
+    public int? Multiplicity { get; init; }
+
+    /// <summary>Sheet side in mm as the document reports it, WITH the multiplicity applied.</summary>
+    public double? WidthMm { get; init; }
+
+    public double? HeightMm { get; init; }
+
+    /// <summary>Free place inside the frames (<c>GetPlaceInsideFrames</c>), mm: upper-left corner.</summary>
+    public double? FrameLeftMm { get; init; }
+
+    public double? FrameTopMm { get; init; }
+
+    public double? FrameRightMm { get; init; }
+
+    public double? FrameBottomMm { get; init; }
+}
+
+/// <summary>Give an EXISTING drawing a different sheet format.</summary>
+/// <remarks>DOC: <c>ilayoutsheet_format.html</c> — «После изменения значений свойств формата листа, для того
+/// чтобы изменения вступили в силу, надо вызвать метод Update»; <c>ilayoutsheet_update.html</c> — every
+/// change of this interface and of the format interface applies only after <c>Update()</c>; the application
+/// help page «Диалог Формат листа» — multiplicity is a multiple of the standard size and the sheet's side
+/// fields include it. MEASURED: the frame and the free place inside it move only after <c>Update()</c>.
+/// History: docs/decisions/drawings.md#sheet-format</remarks>
+public sealed record SetSheetFormatCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    /// <summary>Wire word of the target format: <c>a0</c>…<c>a5</c> or <c>user</c>. Required: the tool's whole
+    /// purpose is the format, and a rotation alone is the same format with the other orientation.</summary>
+    public required string SheetFormat { get; init; }
+
+    /// <summary><c>portrait</c> or <c>landscape</c>; null leaves the sheet's own orientation alone. Applies only
+    /// to a standard format (<c>isheetformat_verticalorientation.html</c>).</summary>
+    public string? SheetOrientation { get; init; }
+
+    /// <summary>Multiplicity of the standard format; null leaves the document's value alone. Standard formats
+    /// only (<c>isheetformat_formatmultiplicity.html</c>).</summary>
+    public int? SheetMultiplicity { get; init; }
+
+    /// <summary>Width of a USER format in mm (<c>isheetformat_formatwidth.html</c>); required with
+    /// <c>user</c>, refused with a standard format.</summary>
+    public double? SheetWidthMm { get; init; }
+
+    /// <summary>Height of a USER format in mm (<c>isheetformat_formatheight.html</c>).</summary>
+    public double? SheetHeightMm { get; init; }
+}
+
+/// <summary>Result of changing the sheet format: the sheet READ BEFORE and AFTER, never the request echoed.</summary>
+/// <remarks>INVARIANT: <see cref="SheetAfter"/> is read after <c>Update()</c>; a value that differs from the
+/// request is refused, not reported as success. <see cref="DocumentChanged"/> is the comparison of the two
+/// readings: re-requesting the current format leaves the document as it was, and then the revision does not
+/// move. History: docs/decisions/drawings.md#sheet-format</remarks>
+public sealed record SetSheetFormatResult(
+    SheetDto Before,
+    SheetDto After,
+    VerificationDto Verification,
+    bool DocumentChanged);
+
 /// <summary>Enumerate the views of a drawing.</summary>
 public sealed record ListDrawingViewsCommand
 {

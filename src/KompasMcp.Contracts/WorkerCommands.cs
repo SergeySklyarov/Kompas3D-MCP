@@ -418,6 +418,11 @@ public static class WorkerCommands
     public const string ListDrawingViews = "drawing.list_views";
     public const string AddDimension = "drawing.add_dimension";
     public const string SetTitleBlock = "drawing.set_title_block";
+    // drawing.set_sheet_format: the format of an EXISTING drawing through ILayoutSheet.Format →
+    // ISheetFormat, committed by ILayoutSheet.Update(). A separate command, not a field of the stamp setter:
+    // that answer's document_changed is a comparison of STAMP CELL readings, and a sheet that changed while
+    // every cell stayed would be reported as «документ не изменён».
+    public const string SetSheetFormat = "drawing.set_sheet_format";
     public const string ExportDrawing = "drawing.export";
     public const string SetTechnicalDemand = "drawing.set_technical_demand";
     public const string EditView = "drawing.edit_view";
@@ -916,6 +921,24 @@ public sealed record CreateDocumentCommand
     public string? Name { get; init; }
 
     public string? Marking { get; init; }
+
+    /// <summary>Sheet format of a DRAWING: <c>a0</c>…<c>a5</c> or <c>user</c>. Null keeps the template's own
+    /// format, which is what the tool did before this field existed. Refused for a part or an assembly: a
+    /// sheet belongs to a 2D document, and silence would read as «applied».
+    /// History: docs/decisions/drawings.md#sheet-format</summary>
+    public string? SheetFormat { get; init; }
+
+    /// <summary><c>portrait</c> or <c>landscape</c>; null leaves the template's orientation alone.</summary>
+    public string? SheetOrientation { get; init; }
+
+    /// <summary>Multiplicity of the standard format; null leaves the template's value alone.</summary>
+    public int? SheetMultiplicity { get; init; }
+
+    /// <summary>Width of a USER format in mm; required with <c>user</c>, refused otherwise.</summary>
+    public double? SheetWidthMm { get; init; }
+
+    /// <summary>Height of a USER format in mm; required with <c>user</c>, refused otherwise.</summary>
+    public double? SheetHeightMm { get; init; }
 }
 
 public sealed record OpenDocumentCommand

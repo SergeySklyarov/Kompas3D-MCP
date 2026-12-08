@@ -8,7 +8,7 @@
      Источник - src/KompasMcp.Host/Catalog/ToolCatalog.cs. -->
 
 <!-- BEGIN TOOL LISTING -->
-Всего инструментов: 137.
+Всего инструментов: 138.
 
 | Инструмент | Путь вызова | Назначение | Что делает |
 |---|---|---|---|
@@ -120,6 +120,7 @@
 | `kompas_list_dimensions` | run | Перечень размеров вида чертежа | Читает размеры выбранного вида через ISymbols2DContainer, полученный из IView: LineDimensions, RadialDimensions, DiametralDimensions. |
 | `kompas_add_dimension` | run | Поставить размер на виде | Линейный, радиальный или диаметральный размер в выбранном виде через ISymbols2DContainer, полученный из IView: LineDimensions.Add(), RadialDimensions.Add(), DiametralDimensions.Add() - каждый Add() без аргументов возвращает объект,… |
 | `kompas_set_title_block` | run | Заполнить основную надпись | Записывает значения в ячейки основной надписи через ILayoutSheet.Stamp → IStamp: IStamp.Text(Id) ВОЗВРАЩАЕТ IText (чтение - не установщик), запись идёт через IText.Str, затем IStamp.Update(). |
+| `kompas_set_sheet_format` | run | Сменить формат листа чертежа | Меняет формат листа СУЩЕСТВУЮЩЕГО чертежа документированным маршрутом: ILayoutSheet.Format → ISheetFormat (свойства Format, VerticalOrientation, FormatMultiplicity, FormatWidth, FormatHeight), затем ОБЯЗАТЕЛЬНЫЙ ILayoutSheet.Update -… |
 | `kompas_export_drawing` | run | Выгрузить чертёж в DXF или DWG | Экспорт чертежа документированным маршрутом конвертера: IApplication.Converter → IConverter.GetFilter(docType, saveAs, out command) → IConverter.Convert(InputFile, Outfile, Command, ShowParam). |
 | `kompas_edit_view` | run | Изменить вид чертежа | Изменяет СУЩЕСТВУЮЩИЙ вид документированными записываемыми свойствами: масштаб (IView.Scale) и точку привязки (IView.X / IView.Y). |
 | `kompas_rebuild_drawing_views` | run | Перестроить чертёж после изменения модели | Перестраивает чертёж документированным маршрутом API7, чтобы ассоциативный вид заново построил проекцию из изменённой модели: IDrawingDocument приводится к IKompasDocument2D1, вызывается RebuildDocument() (справка v24:… |

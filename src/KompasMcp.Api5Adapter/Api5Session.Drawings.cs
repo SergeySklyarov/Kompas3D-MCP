@@ -573,11 +573,16 @@ public sealed partial class Api5Session
 
         var rows = ReadViewRows(document, views);
         var notes = new List<string>();
-        notes.AddRange(CheckViewsWithinSheet(
+        // The placement check is PUBLISHED, not only turned into a note: a client that changed the sheet
+        // format needs the same named answer the view creation gives, otherwise «помещается» rests on the
+        // absence of a warning and a silent empty list would pass for it.
+        // History: docs/decisions/drawings.md#sheet-format
+        var placement = CheckViewsWithinSheet(
             document,
             rows.Where(row => row.Number != 0)
                 .Select(row => (ViewLabel(row.Name, row.Number), RowGabarit(row)))
-                .ToList()).Notes);
+                .ToList());
+        notes.AddRange(placement.Notes);
 
         // INVARIANT: only a note naming what was NOT read becomes an unverified aspect. "view_outside_sheet"
         // is an ANSWER about the model (the view really lies outside the frame), not a gap in the read.
@@ -587,10 +592,21 @@ public sealed partial class Api5Session
                 || note.StartsWith("views_within_sheet_not_measured", StringComparison.Ordinal))
             .ToList();
 
+        var checks = new List<NamedCheck>
+        {
+            new("drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}"),
+        };
+        if (placement.Check is { } sheetCheck)
+        {
+            checks.Add(sheetCheck);
+        }
+
         return new ListDrawingViewsResult(rows, "IKompasDocument2D.ViewsAndLayersManager.Views", notes)
         {
-            Verification = ReadVerification.Build(
-                "drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}", unread),
+            Verification = new VerificationDto(
+                unread.Count == 0 ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
+                checks,
+                unread),
         };
     }
 
@@ -2757,7 +2773,8 @@ public sealed partial class Api5Session
         DocumentEntry document, IReadOnlyList<(string Label, IReadOnlyList<double>? Gabarit)> views)
     {
         var notes = new List<string>();
-        var frames = ReadSheetFrames(document);
+        var sheet = SafeSheet(document);
+        var frames = Frames(sheet) ?? ReadSheetFrames(document);
         if (frames is not { Count: 4 })
         {
             notes.Add("views_within_sheet_not_measured — свободное место листа (GetPlaceInsideFrames) "
@@ -2800,7 +2817,7 @@ public sealed partial class Api5Session
         if (outside.Count > 0)
         {
             notes.Add("view_outside_sheet — вид за рамкой листа: " + string.Join(", ", outside)
-                + ". Вид создан; куда его сдвинуть, решает клиент.");
+                + ". Вид создан; куда его сдвинуть, решает клиент." + SheetAdvice(sheet, views));
         }
 
         return (new NamedCheck(
@@ -2808,6 +2825,84 @@ public sealed partial class Api5Session
             outside.Count == 0,
             string.Join("; ", observed),
             "все виды внутри рамок листа"), notes);
+    }
+
+    /// <summary>What a view outside the frames can do about it: move, or take a bigger sheet — and which one.</summary>
+    /// <remarks>INVARIANT: the comparison is the picture's OWN SIZE, not its position: a view placed far outside
+    /// is moved, not given a bigger sheet, and saying otherwise would send the client to change the format for
+    /// nothing. The candidate sizes are the standard's (see <see cref="SheetFormatRule"/>), and the insets are the
+    /// document's own — the sheet minus its free place inside the frames — so an unusual layout style narrows
+    /// every candidate by what it actually takes. History: docs/decisions/drawings.md#sheet-format</remarks>
+    private static string SheetAdvice(
+        SheetDto? sheet, IReadOnlyList<(string Label, IReadOnlyList<double>? Gabarit)> views)
+    {
+        var union = UnionOf(views);
+        if (sheet is null || union is null || Frames(sheet) is not { } frames
+            || sheet.WidthMm is not { } sheetWidth || sheet.HeightMm is not { } sheetHeight)
+        {
+            return " Габарит видов или лист прочитан не полностью — формат по габариту не подсказан.";
+        }
+
+        var size = SheetFormatRule.DescribeSize(union);
+        if (SheetFormatRule.FitsUsableArea(union, frames) == true)
+        {
+            return $" По размеру изображение ({size}) помещается в свободное место ТЕКУЩЕГО листа "
+                + $"({SheetFormatRule.Describe(sheet.Format, sheet.Orientation)}): сдвиньте вид внутрь рамок, "
+                + "формат менять не нужно.";
+        }
+
+        if (SheetFormatRule.SmallestFitting(union, frames, sheetWidth, sheetHeight, sheet.Orientation)
+            is { } fit)
+        {
+            return $" Наименьший стандартный формат, в который этот габарит ({size}) помещается при текущем "
+                + $"масштабе: {SheetFormatRule.Describe(fit.Format, fit.Orientation)}. Лист сервер сам не "
+                + "меняет: формат задаётся kompas_set_sheet_format или при создании чертежа.";
+        }
+
+        return $" Габарит видов ({size}) не помещается ни в один стандартный формат A4…A0 при текущем "
+            + "масштабе: уменьшите масштаб видов либо задайте произвольный формат листа.";
+    }
+
+    /// <summary>The bounding box of every view whose gabarit was read, as <c>{left, top, right, bottom}</c>.</summary>
+    private static IReadOnlyList<double>? UnionOf(
+        IReadOnlyList<(string Label, IReadOnlyList<double>? Gabarit)> views)
+    {
+        double left = double.MaxValue, right = double.MinValue, top = double.MinValue, bottom = double.MaxValue;
+        var measured = 0;
+        foreach (var (_, gabarit) in views)
+        {
+            if (gabarit is not { Count: 4 })
+            {
+                continue;
+            }
+
+            left = Math.Min(left, Math.Min(gabarit[0], gabarit[2]));
+            right = Math.Max(right, Math.Max(gabarit[0], gabarit[2]));
+            bottom = Math.Min(bottom, Math.Min(gabarit[1], gabarit[3]));
+            top = Math.Max(top, Math.Max(gabarit[1], gabarit[3]));
+            measured++;
+        }
+
+        return measured == 0 ? null : new[] { left, top, right, bottom };
+    }
+
+    /// <summary>The sheet's frames as four numbers, or <c>null</c> when any of them was not read.</summary>
+    private static IReadOnlyList<double>? Frames(SheetDto? sheet) =>
+        sheet is { FrameLeftMm: { } left, FrameTopMm: { } top, FrameRightMm: { } right, FrameBottomMm: { } bottom }
+            ? new[] { left, top, right, bottom }
+            : null;
+
+    /// <summary>The sheet of a drawing, or <c>null</c> without a note: callers that name their own gaps use it.</summary>
+    private SheetDto? SafeSheet(DocumentEntry document)
+    {
+        try
+        {
+            return SheetOf(RequireSheet(document));
+        }
+        catch (Exception ex) when (ex is COMException or KompasContractException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Name of a view for a client-facing message: the kernel's name, else its number.</summary>
@@ -3425,6 +3520,336 @@ public sealed partial class Api5Session
         return sheet.GetPlaceInsideFrames(out var left, out var top, out var right, out var bottom)
             ? new[] { left, top, right, bottom }
             : null;
+    }
+
+    // ── sheet format (ILayoutSheet.Format → ISheetFormat + Update) ─────────────────────────────────────
+
+    /// <summary>Check the sheet fields of a request and return them, or <c>null</c> when none was given.</summary>
+    /// <remarks>INVARIANT: the vocabulary is decided by <see cref="SheetFormatRule.Validate"/> BEFORE any COM
+    /// call, and its refusal is passed through with the field and the allowed values it named — a typo must not
+    /// create a document or leave a half-changed sheet. History: docs/decisions/drawings.md#sheet-format</remarks>
+    private static SheetFormatRule.Request? ValidateSheetRequest(
+        string? format, string? orientation, int? multiplicity, double? widthMm, double? heightMm,
+        bool formatRequired)
+    {
+        var verdict = SheetFormatRule.Validate(
+            format, orientation, multiplicity, widthMm, heightMm, formatRequired);
+        if (verdict.Refusal is null)
+        {
+            return verdict.Request;
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.InvalidArgument,
+            verdict.Refusal,
+            RetryPolicy.Never,
+            details: new Dictionary<string, object?>
+            {
+                ["field"] = verdict.Field,
+                ["value"] = verdict.Value,
+                ["allowed"] = verdict.Allowed,
+            });
+    }
+
+    /// <summary>The drawing's layout sheet, or a named refusal when the document does not give one.</summary>
+    /// <remarks>DOC: <c>ikompasdocument_layoutsheets.html</c> — <c>LayoutSheets</c> is the collection of the
+    /// drawing's sheets; <c>ilayoutsheet_format.html</c> — its <c>Format</c> is a read-only pointer to the
+    /// writable <c>ISheetFormat</c>. History: docs/decisions/drawings.md#sheet-format</remarks>
+    private ILayoutSheet RequireSheet(DocumentEntry document)
+    {
+        try
+        {
+            if (RequireDrawing7(document).LayoutSheets is ILayoutSheets sheets && sheets.Count > 0
+                && sheets[(object)0] is ILayoutSheet sheet)
+            {
+                return sheet;
+            }
+        }
+        catch (COMException ex)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                $"Чертёж «{document.Id}» не отдал лист: ILayoutSheet недоступен ({ex.Message}).",
+                RetryPolicy.Never,
+                hresult: ex.HResult,
+                details: new Dictionary<string, object?> { ["document_id"] = document.Id });
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.CapabilityUnavailable,
+            $"Чертёж «{document.Id}» не отдал лист (LayoutSheets пуст): формат листа недоступен.",
+            RetryPolicy.Never,
+            details: new Dictionary<string, object?> { ["document_id"] = document.Id });
+    }
+
+    /// <summary>The sheet as the DOCUMENT reads it: every member null means «не прочитано».</summary>
+    /// <remarks>INVARIANT: the sides are read from the document (<c>FormatWidth</c>/<c>FormatHeight</c>)
+    /// rather than derived from the format word — MEASURED: A5 reads 148.5 there, and multiplicity is already
+    /// applied to those two numbers. History: docs/decisions/drawings.md#sheet-format</remarks>
+    private static SheetDto SheetOf(ILayoutSheet sheet)
+    {
+        var format = sheet.Format as ISheetFormat;
+        var frames = frameOf(sheet);
+        return new SheetDto
+        {
+            Format = format is null ? null : WordOf(EnumOrNull<ksDocumentFormatEnum>(() => format.Format)),
+            Orientation = format is null ? null : OrientationOf(Bool(() => format.VerticalOrientation)),
+            Multiplicity = format is null ? null : Int(() => format.FormatMultiplicity),
+            WidthMm = format is null ? null : Double(() => format.FormatWidth),
+            HeightMm = format is null ? null : Double(() => format.FormatHeight),
+            FrameLeftMm = frames?[0],
+            FrameTopMm = frames?[1],
+            FrameRightMm = frames?[2],
+            FrameBottomMm = frames?[3],
+        };
+
+        static IReadOnlyList<double>? frameOf(ILayoutSheet sheet)
+        {
+            try
+            {
+                return sheet.GetPlaceInsideFrames(out var left, out var top, out var right, out var bottom)
+                    ? new[] { left, top, right, bottom }
+                    : null;
+            }
+            catch (COMException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>The sheet of a drawing, or <c>null</c> with the reason NAMED in <paramref name="unverified"/>.</summary>
+    private SheetDto? TryReadSheet(DocumentEntry document, List<string> unverified)
+    {
+        try
+        {
+            return SheetOf(RequireSheet(document));
+        }
+        catch (Exception ex) when (ex is COMException or KompasContractException)
+        {
+            unverified.Add("sheet_not_read — лист чертежа не прочитан: " + ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Wire word of the documented format enum; null for a value the enum does not publish.</summary>
+    /// <remarks>DOC: <c>ksdocumentformatenum.html</c> — <c>ksFormatA0=0 … ksFormatA5=5, ksFormatUser=6</c>.
+    /// History: docs/decisions/drawings.md#sheet-format</remarks>
+    private static string? WordOf(ksDocumentFormatEnum? code) => code switch
+    {
+        ksDocumentFormatEnum.ksFormatA0 => "a0",
+        ksDocumentFormatEnum.ksFormatA1 => "a1",
+        ksDocumentFormatEnum.ksFormatA2 => "a2",
+        ksDocumentFormatEnum.ksFormatA3 => "a3",
+        ksDocumentFormatEnum.ksFormatA4 => "a4",
+        ksDocumentFormatEnum.ksFormatA5 => "a5",
+        ksDocumentFormatEnum.ksFormatUser => SheetFormatRule.UserFormat,
+        _ => null,
+    };
+
+    private static ksDocumentFormatEnum SheetCode(string word) => SheetFormatRule.Normalize(word) switch
+    {
+        "a0" => ksDocumentFormatEnum.ksFormatA0,
+        "a1" => ksDocumentFormatEnum.ksFormatA1,
+        "a2" => ksDocumentFormatEnum.ksFormatA2,
+        "a3" => ksDocumentFormatEnum.ksFormatA3,
+        "a4" => ksDocumentFormatEnum.ksFormatA4,
+        "a5" => ksDocumentFormatEnum.ksFormatA5,
+        _ => ksDocumentFormatEnum.ksFormatUser,
+    };
+
+    private static string? OrientationOf(bool? vertical) => vertical is null ? null : vertical.Value ? "portrait" : "landscape";
+
+    /// <summary>Write the request into the format object and commit it with the documented <c>Update()</c>.</summary>
+    /// <remarks>DOC: <c>ilayoutsheet_format.html</c> — «После изменения значений свойств формата листа, для
+    /// того чтобы изменения вступили в силу, надо вызвать метод Update»; <c>ilayoutsheet_update.html</c> — every
+    /// change of the sheet and of its format applies only after that call. MEASURED: the free place inside the
+    /// frames stays at the old size until <c>Update()</c> runs, so the call is not cosmetic.
+    /// INVARIANT: the boolean Update returns is reported, never used as the verdict: the sheet is re-read.
+    /// History: docs/decisions/drawings.md#sheet-format</remarks>
+    private static bool ApplySheetFormat(ILayoutSheet sheet, SheetFormatRule.Request request)
+    {
+        var format = sheet.Format as ISheetFormat
+            ?? throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "ILayoutSheet.Format не приводится к ISheetFormat: формат листа недоступен.",
+                RetryPolicy.Never);
+
+        format.Format = SheetCode(request.Format);
+        if (request.IsUser)
+        {
+            format.FormatWidth = request.WidthMm!.Value;
+            format.FormatHeight = request.HeightMm!.Value;
+        }
+        else
+        {
+            if (request.Orientation is { } orientation)
+            {
+                format.VerticalOrientation = orientation == "portrait";
+            }
+
+            if (request.Multiplicity is { } multiplicity)
+            {
+                format.FormatMultiplicity = multiplicity;
+            }
+        }
+
+        return sheet.Update();
+    }
+
+    /// <summary>Whether the sheet the document READ already carries everything the request asked for.</summary>
+    /// <remarks>INVARIANT: a field the document did not answer makes the answer false, so an unread sheet is
+    /// never reported as «уже такой» and the write is not skipped on a guess.
+    /// History: docs/decisions/drawings.md#sheet-format</remarks>
+    private static bool SheetHolds(SheetDto sheet, SheetFormatRule.Request request)
+    {
+        if (SheetFormatRule.Normalize(sheet.Format) != request.Format)
+        {
+            return false;
+        }
+
+        if (request.IsUser)
+        {
+            return Close(sheet.WidthMm, request.WidthMm) && Close(sheet.HeightMm, request.HeightMm);
+        }
+
+        if (request.Orientation is { } orientation
+            && SheetFormatRule.Normalize(sheet.Orientation) != orientation)
+        {
+            return false;
+        }
+
+        return request.Multiplicity is not { } multiplicity || sheet.Multiplicity == multiplicity;
+
+        static bool Close(double? read, double? wanted) =>
+            read is { } value && wanted is { } target && Math.Abs(value - target) <= 0.01d;
+    }
+
+    /// <summary>One line naming what the document reads against what was asked, in the words the help uses.</summary>
+    private static string DescribeSheet(SheetDto sheet)
+    {
+        var sides = sheet.WidthMm is { } width && sheet.HeightMm is { } height
+            ? string.Format(CultureInfo.InvariantCulture, "{0:F1}×{1:F1} мм", width, height)
+            : "стороны не прочитаны";
+        var multiplicity = sheet.Multiplicity is { } value
+            ? "кратность " + value.ToString(CultureInfo.InvariantCulture)
+            : "кратность не прочитана";
+        return SheetFormatRule.Describe(sheet.Format, sheet.Orientation) + ", " + sides + ", " + multiplicity;
+    }
+
+    /// <summary>Give an existing drawing a different sheet format.</summary>
+    /// <remarks>INVARIANT: the answer carries the sheet the document read BEFORE and AFTER the change, never the
+    /// request echoed; a value that does not match the request is a refusal with both readings, not a success.
+    /// INVARIANT: a request the sheet already satisfies is answered without a write and without a revision bump,
+    /// because nothing changed. DOC: the pages named on <see cref="SetSheetFormatCommand"/>.
+    /// History: docs/decisions/drawings.md#sheet-format</remarks>
+    public SetSheetFormatResult SetSheetFormat(SetSheetFormatCommand command)
+    {
+        var request = ValidateSheetRequest(
+            command.SheetFormat, command.SheetOrientation, command.SheetMultiplicity,
+            command.SheetWidthMm, command.SheetHeightMm, formatRequired: true)!;
+
+        var document = RequireDrawing(command.DocumentId, command.ExpectedRevision);
+        var sheet = RequireSheet(document);
+        var before = SheetOf(sheet);
+        if (SheetHolds(before, request))
+        {
+            var unchanged = new VerificationDto(
+                VerificationLevel.StructureChecked,
+                new[]
+                {
+                    new NamedCheck("sheet_format_read_back", SheetHolds(before, request),
+                        DescribeSheet(before), DescribeSheet(before)),
+                },
+                new[] { "sheet_format_unchanged — лист уже имел запрошенные параметры: запись не выполнялась, "
+                    + "ревизия не поднята" });
+            return new SetSheetFormatResult(before, before, unchanged, DocumentChanged: false);
+        }
+
+        var updateReturned = ApplySheetFormat(sheet, request);
+        // The sheet is part of the document: a change that landed invalidates every reference minted before,
+        // and the revision moves BEFORE a refusal that follows it, so a refusal never leaves live references
+        // to a changed document.
+        BumpRevision(document, "drawing.set_sheet_format");
+
+        var after = SheetOf(sheet);
+        var checks = new List<NamedCheck>
+        {
+            new("sheet_format_read_back",
+                SheetFormatRule.Normalize(after.Format) == request.Format,
+                SheetFormatRule.Describe(after.Format, after.Orientation),
+                SheetFormatRule.Describe(request.Format, request.Orientation ?? after.Orientation)),
+        };
+        if (!request.IsUser && request.Orientation is { } orientation)
+        {
+            checks.Add(new NamedCheck("sheet_orientation_read_back",
+                SheetFormatRule.Normalize(after.Orientation) == orientation,
+                after.Orientation ?? "не прочитано", orientation));
+        }
+
+        if (!request.IsUser && request.Multiplicity is { } multiplicity)
+        {
+            checks.Add(new NamedCheck("sheet_multiplicity_read_back", after.Multiplicity == multiplicity,
+                after.Multiplicity?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано",
+                multiplicity.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (request.IsUser)
+        {
+            checks.Add(new NamedCheck("sheet_size_read_back",
+                after.WidthMm is { } readWidth && after.HeightMm is { } readHeight
+                && request.WidthMm is { } wantedWidth && request.HeightMm is { } wantedHeight
+                && Math.Abs(readWidth - wantedWidth) <= 0.01d && Math.Abs(readHeight - wantedHeight) <= 0.01d,
+                string.Format(CultureInfo.InvariantCulture, "{0}×{1}", after.WidthMm, after.HeightMm),
+                string.Format(CultureInfo.InvariantCulture, "{0}×{1}", request.WidthMm, request.HeightMm)));
+        }
+
+        var unverified = new List<string>();
+        if (after.FrameLeftMm is null)
+        {
+            unverified.Add("sheet_frames_not_read — свободное место внутри рамок (GetPlaceInsideFrames) не "
+                + "прочитано: перенос рамки и основной надписи не подтверждён чтением");
+        }
+
+        var matched = checks.All(check => check.Passed);
+        if (!matched)
+        {
+            throw new KompasContractException(
+                ErrorCodes.VerificationFailed,
+                "Формат листа записан, но документ читает не то, что просили: было "
+                + DescribeSheet(before) + ", прочитано " + DescribeSheet(after) + ". Изменение листа "
+                + "осталось в документе (частичный эффект): ревизия "
+                + document.Revision.ToString(CultureInfo.InvariantCulture) + ". Выход: назовите формат из "
+                + "документированного перечня и прочитайте лист через kompas_get_context (поле sheet).",
+                RetryPolicy.SameOperationId,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["sheet_before"] = before,
+                    ["sheet_after"] = after,
+                    ["sheet_requested"] = new
+                    {
+                        format = request.Format,
+                        orientation = request.Orientation,
+                        multiplicity = request.Multiplicity,
+                        width_mm = request.WidthMm,
+                        height_mm = request.HeightMm,
+                    },
+                    ["update_returned"] = updateReturned,
+                    ["revision_after"] = document.Revision,
+                });
+        }
+
+        var warnings = new List<string>();
+        if (!updateReturned)
+        {
+            warnings.Add("sheet_update_returned_false — ILayoutSheet.Update() вернул false, хотя лист "
+                + "перечитан и совпадает с запросом: возврат метода не вердикт, вердикт — чтение");
+        }
+
+        var verification = new VerificationDto(VerificationLevel.StructureChecked, checks, unverified);
+        return new SetSheetFormatResult(before, after, verification, DocumentChanged: true);
     }
 
     private static IReadOnlyList<double>? SafeDoubles(Func<object?> call)

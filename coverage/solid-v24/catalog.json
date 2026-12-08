@@ -63,7 +63,7 @@
   },
   "counters": {
    "families": 49,
-   "operations": 169,
+   "operations": 170,
    "operations_as_bare_strings": 0,
    "modes_and_variants": 245,
    "operations_without_level": 0,
@@ -7101,6 +7101,52 @@
       "Живого прогона не было: уровень mcp_implemented, не mcp_verified. Строка закрывается только после перечитывания текста в группе DRW."
      ]
     },
+  {
+   "id": "DRW-08.sheet_format",
+   "name": "Формат листа чертежа: задать при создании, сменить у существующего чертежа, прочитать из документа",
+   "level": "mcp_verified",
+   "doc_source": [
+    "ikompasdocument_layoutsheets",
+    "ilayoutsheet",
+    "ilayoutsheet_props",
+    "ilayoutsheet_format",
+    "ilayoutsheet_update",
+    "ilayoutsheet_getplaceinsideframes",
+    "isheetformat",
+    "isheetformat_props",
+    "isheetformat_format",
+    "isheetformat_verticalorientation",
+    "isheetformat_formatmultiplicity",
+    "isheetformat_formatwidth",
+    "isheetformat_formatheight",
+    "ksdocumentformatenum"
+   ],
+   "interfaces": {
+    "api7": [
+     "IKompasDocument.LayoutSheets → ILayoutSheets.Item(0) → ILayoutSheet",
+     "ILayoutSheet.Format → ISheetFormat (свойство только для чтения: указатель на интерфейс формата)",
+     "ISheetFormat.Format (ksDocumentFormatEnum) — «Формат листа»",
+     "ISheetFormat.VerticalOrientation — «Вертикальная ориентация формата листа» (используется только для стандартных форматов)",
+     "ISheetFormat.FormatMultiplicity — «Кратность формата листа» (только для стандартных форматов)",
+     "ISheetFormat.FormatWidth / FormatHeight — «Ширина/Высота пользовательского формата» (только для пользовательских форматов); чтение отдаёт и стороны стандартного листа",
+     "ILayoutSheet.Update() → BOOL — «все изменения, сделанные в данном интерфейсе и интерфейсе формата листа, вступают в силу только после вызова этого метода»",
+     "ILayoutSheet.GetPlaceInsideFrames(Left, Top, Right, Bottom) — «свободное место внутри рамок»"
+    ],
+    "enums": [
+     "ksDocumentFormatEnum: ksFormatA0=0, ksFormatA1=1, ksFormatA2=2, ksFormatA3=3, ksFormatA4=4, ksFormatA5=5, ksFormatUser=6"
+    ]
+   },
+   "route": "Справка ilayoutsheet_format: «После изменения значений свойств формата листа, для того чтобы изменения вступили в силу, надо вызвать метод Update»; ilayoutsheet_update: «Все изменения … вступают в силу только после вызова этого метода». Маршрут: ILayoutSheet.Format (указатель только для чтения) → ISheetFormat: Format, а для стандартного формата VerticalOrientation и FormatMultiplicity, для произвольного FormatWidth/FormatHeight → ILayoutSheet.Update() → ПЕРЕЧИТЫВАНИЕ формата, сторон и GetPlaceInsideFrames. ИЗМЕРЕНО на v24: до Update свободное место внутри рамок остаётся прежнего размера (A4 → A2 меняет рамку только после вызова); страницы форматов читаются и для стандартных форматов (A0 1189×841 … A5 210×148.5), поэтому стороны в мм берутся чтением, а не таблицей; кратность умножает короткую сторону (A4 альбомный, кратность 2 → 420×297).",
+   "mcp_support": "kompas_create_document (kind=drawing; необязательные sheet_format, sheet_orientation, sheet_multiplicity, sheet_width_mm, sheet_height_mm), kompas_set_sheet_format (мутация: document_id, expected_revision, operation_id; ответ несёт before/after), чтение — kompas_get_context (поле sheet); подсказка наименьшего формата — kompas_list_drawing_views (примечание view_outside_sheet)",
+   "modes": [],
+   "limitations": [
+    "Стороны листа в мм читаются у документа (ISheetFormat.FormatWidth/FormatHeight): измерено, что A5 читается как 148.5, а не как 148 из таблицы стандарта — поэтому таблица размеров в коде не используется, а число берётся чтением.",
+    "Кратность: допустимый верхний предел справка не публикует; принимается целое ≥ 1, вердикт даёт чтение листа после Update.",
+    "Положение основной надписи справка не публикует: перенос рамки подтверждается GetPlaceInsideFrames, штамп следует за рамкой как часть листа; координаты штампа не заявляются.",
+    "Виды не переставляются: вид за рамкой нового листа называется view_outside_sheet с подсказкой наименьшего подходящего формата, сдвигает его клиент.",
+    "Шаблон оформления (стиль листа) и другие стандарты основной надписи не выбираются."
+   ]
+  },
     {
      "id": "DRW-07.section_view.create.stepped",
      "name": "Ступенчатый разрез по линии с перегибами",

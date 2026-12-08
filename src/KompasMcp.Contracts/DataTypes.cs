@@ -142,6 +142,11 @@ public sealed record DocumentContextDto
     /// <summary>What <c>ksDocument3D.SetActive()</c> returned when the document was presented.</summary>
     public bool? DocumentActiveReported { get; init; }
 
+    /// <summary>The sheet of a DRAWING, read from the document; null for a part, an assembly and a
+    /// specification, and for a drawing whose sheet did not answer (the reason then travels in
+    /// <see cref="UnverifiedAspects"/>). History: docs/decisions/drawings.md#sheet-format</summary>
+    public SheetDto? Sheet { get; init; }
+
     public required ExternalChangeDetection ExternalChangeDetection { get; init; }
 }
 

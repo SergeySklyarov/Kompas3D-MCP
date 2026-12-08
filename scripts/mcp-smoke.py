@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 137
+EXPECTED_TOOL_COUNT = 138
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -13325,8 +13325,296 @@ def drawing_checks(client, rep, app_id, workdir):
     if drw_rebuild:
         call("kompas_close_document", {"document_id": drw_rebuild, "dirty_policy": "discard"})
 
+    # ФОРМАТ ЛИСТА: задать при создании, сменить у существующего чертежа, прочитать из документа.
+    sheet_format_checks(client, rep, app_id, workdir, src)
+
     # Маршруты, строящие временный чертёж или вид, проверяются ещё и в ВИДИМОМ экземпляре (находка F10).
     visible_route_checks(client, rep, workdir)
+
+
+def sheet_format_checks(client, rep, app_id, workdir, model_path):
+    """DRW-08.sheet_format.* — формат листа: задать, сменить, прочитать (наряд DRAWING_SHEET_FORMAT_0_19).
+
+    ЧТО ЗДЕСЬ ДОКАЗЫВАЕТСЯ. Формат листа живёт в документе, а не в запросе: каждая строка читает лист
+    ИЗ ДОКУМЕНТА после Update (kompas_get_context, поле sheet) и сверяет формат, ориентацию, стороны в
+    мм и место внутри рамок. Смена формата доказывается ЧТЕНИЕМ ДО и ПОСЛЕ (рамка у A2 шире, чем у A4) и
+    поднятой ревизией, а не успехом ILayoutSheet.Update. Сохранность доказывается save → close → open.
+    Подсказка формата доказывается двумя состояниями ОДНОГО чертежа: вид, не помещавшийся в A4, назван
+    вместе с наименьшим подходящим форматом, а после смены на него тот же вид внутри рамок.
+
+    ЧЕГО ЗДЕСЬ НЕТ. Клиентская приёмка не трогается. Основная надпись НЕ сверяется координатами: справка
+    не публикует её положение, поэтому перенос рамки читается по GetPlaceInsideFrames, а штамп следует
+    за рамкой как часть листа — отдельного чтения его места у сервера нет и не заявляется.
+    """
+    import os
+
+    def call(tool, args, timeout=300):
+        payload = dict(args)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return env, error_code(env)
+
+    def near(a, b, tol=0.01):
+        return (a is not None) and (b is not None) and abs(a - b) <= tol
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def sheet_of(env):
+        return result(env).get("sheet") or {}
+
+    def current_sheet(doc):
+        env, _code = call("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return sheet_of(env)
+
+    def doc_id(env):
+        r = result(env)
+        return r.get("document_id") or r.get("id") or (env or {}).get("document_id")
+
+    def current_rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def notes_of(env):
+        return [str(note) for note in (result(env).get("notes") or [])]
+
+    def checks_of(env):
+        return ((env or {}).get("verification") or {}).get("checks") or []
+
+    def named_check(env, name):
+        return next((c for c in checks_of(env) if c.get("name") == name), {})
+
+    def frame_of(sheet):
+        keys = ("frame_left_mm", "frame_top_mm", "frame_right_mm", "frame_bottom_mm")
+        if all(isinstance(sheet.get(key), (int, float)) for key in keys):
+            return [sheet[key] for key in keys]
+        return None
+
+    def frame_size(frame):
+        return (frame[2] - frame[0], frame[1] - frame[3]) if frame else (None, None)
+
+    work = os.path.join(workdir, "drawings-sheet")
+    os.makedirs(work, exist_ok=True)
+    created = []
+
+    def make(args):
+        env, code = call("kompas_create_document", dict({"application_id": app_id, "kind": "drawing"}, **args))
+        doc = doc_id(env)
+        if doc:
+            created.append(doc)
+        return env, code, doc
+
+    def make_part(name, path, entities, depth):
+        """Деталь-источник для вида: сохраняется на диск, иначе проекция строить нечего."""
+        env, code = call("kompas_create_document", {"application_id": app_id, "kind": "part", "name": name})
+        doc = doc_id(env)
+        if not doc:
+            return env, code, None
+        try:
+            prev = ((env or {}).get("revision_after") or 1)
+            env, code = call("kompas_create_sketch", {
+                "document_id": doc, "expected_revision": prev,
+                "plane": {"base": "xy", "offset_mm": 0}, "name": name + "-sketch"})
+            sk = result(env).get("id")
+            prev = ((env or {}).get("revision_after") or prev)
+            env, code = call("kompas_edit_sketch", {
+                "sketch_ref": sk, "expected_revision": prev, "mode": "append", "entities": entities})
+            prev = ((env or {}).get("revision_after") or prev)
+            env, code = call("kompas_finish_sketch", {"sketch_ref": sk, "require_closed_profile": False})
+            prev = ((env or {}).get("revision_after") or prev)
+            env, code = call("kompas_extrude", {
+                "sketch_ref": sk, "expected_revision": prev, "operation": "base",
+                "depth_mm": depth, "direction": "positive"})
+            prev = ((env or {}).get("revision_after") or prev)
+            env, code = call("kompas_save_document", {
+                "document_id": doc, "expected_revision": prev, "target_path": path})
+            return env, code, (path if (not code and os.path.isfile(path)) else None)
+        finally:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
+    # ========= создание: A2 альбомный читается из документа =========
+    env, code, a2_doc = make({"sheet_format": "a2", "sheet_orientation": "landscape"})
+    sheet = sheet_of(env)
+    frame = frame_of(sheet)
+    size = frame_size(frame)
+    a2_ok = (not code and doc_id(env)
+             and sheet.get("format") == "a2" and sheet.get("orientation") == "landscape"
+             and near(sheet.get("width_mm"), 594.0) and near(sheet.get("height_mm"), 420.0)
+             and frame is not None and near(size[0], 569.0) and near(size[1], 341.0))
+    rep.add("DRW-08.sheet_format.create",
+            "A2 альбомный создаётся и читается ИЗ ДОКУМЕНТА: формат a2, ориентация landscape, стороны "
+            "594×420 мм, место внутри рамок 569×341 мм (все числа — чтение после Update, не эхо запроса)",
+            "PASS" if a2_ok else "FAIL",
+            f"document_id={a2_doc} sheet={sheet} error={code}")
+
+    # ========= создание без поля: прежнее поведение, формат шаблона =========
+    env, code, default_doc = make({})
+    sheet = sheet_of(env)
+    default_ok = (not code and default_doc
+                  and sheet.get("format") == "a4" and sheet.get("orientation") == "portrait")
+    rep.add("DRW-08.sheet_format.create_default",
+            "Создание БЕЗ поля листа оставляет формат шаблона КОМПАС (A4 книжный) — прежнее поведение "
+            "не изменилось, и ответ называет именно прочитанный формат",
+            "PASS" if default_ok else "FAIL",
+            f"document_id={default_doc} sheet={sheet} error={code}")
+
+    # ========= смена формата существующего чертежа =========
+    env, code, change_doc = make({"sheet_format": "a4", "sheet_orientation": "landscape"})
+    before_sheet = sheet_of(env)
+    before_frame = frame_of(before_sheet)
+    rev = current_rev(change_doc) if change_doc else None
+    env_set, code_set = call("kompas_set_sheet_format", {
+        "document_id": change_doc, "expected_revision": rev,
+        "sheet_format": "a2", "sheet_orientation": "landscape"})
+    after_sheet = result(env_set).get("after") or {}
+    after_frame = frame_of(after_sheet)
+    revision_moved = ((env_set or {}).get("revision_after") or 0) > ((env_set or {}).get("revision_before") or 0)
+    sizes = frame_size(after_frame)
+    edit_ok = (not code_set and revision_moved
+               and before_sheet.get("format") == "a4" and after_sheet.get("format") == "a2"
+               and after_sheet.get("orientation") == "landscape"
+               and near(after_sheet.get("width_mm"), 594.0) and near(after_sheet.get("height_mm"), 420.0)
+               and before_frame is not None and after_frame is not None
+               and sizes[0] > frame_size(before_frame)[0] + 1.0
+               and sizes[1] > frame_size(before_frame)[1] + 1.0
+               and named_check(env_set, "sheet_format_read_back").get("passed") is True)
+    rep.add("DRW-08.sheet_format.edit",
+            "Смена A4 → A2 читается ДО и ПОСЛЕ: рамка выросла (272×131 → 569×341 мм), ревизия поднята, "
+            "проверка sheet_format_read_back пройдена; ответ несёт оба чтения",
+            "PASS" if edit_ok else "FAIL",
+            f"before={before_sheet} after={after_sheet} ревизия "
+            f"{(env_set or {}).get('revision_before')}→{(env_set or {}).get('revision_after')} "
+            f"error={code_set}")
+
+    # ========= повтор того же формата: записи нет, ревизия не двигается =========
+    rev = current_rev(change_doc)
+    env_same, code_same = call("kompas_set_sheet_format", {
+        "document_id": change_doc, "expected_revision": rev,
+        "sheet_format": "a2", "sheet_orientation": "landscape"})
+    same_ok = (not code_same
+               and result(env_same).get("document_changed") is False
+               and ((env_same or {}).get("revision_after") == (env_same or {}).get("revision_before"))
+               and any("sheet_format_unchanged" in u
+                       for u in ((env_same or {}).get("verification") or {}).get("unverified_aspects") or []))
+    rep.add("DRW-08.sheet_format.unchanged",
+            "Повтор текущего формата не пишется: document_changed=false, ревизия не поднята, ответ "
+            "называет sheet_format_unchanged",
+            "PASS" if same_ok else "FAIL",
+            f"document_changed={result(env_same).get('document_changed')!r} ревизия "
+            f"{(env_same or {}).get('revision_before')}→{(env_same or {}).get('revision_after')} "
+            f"aspects={((env_same or {}).get('verification') or {}).get('unverified_aspects')} "
+            f"error={code_same}")
+
+    # ========= подсказка: вид не помещается в A4, назван наименьший формат =========
+    # ИСТОЧНИК СВОЙ, а не общий модель-файл группы: тот к этому месту ПРАВЛЕН прибором (строка
+    # перестроения вида снимает признак и сохраняет файл), и пустая проекция дала бы нулевой габарит —
+    # ряд измерял бы не формат, а состояние чужой модели.
+    source = os.path.join(work, "sheet-source.m3d")
+    env, code, source_doc = make_part("SHEET-src", source,
+                                      [{"kind": "rectangle", "start_mm": [-40, -30],
+                                        "width_mm": 80, "height_mm": 60}], 20)
+    env, code, big_doc = make({"sheet_format": "a4", "sheet_orientation": "landscape"})
+    if source and big_doc:
+        env_views, code_views = call("kompas_create_drawing_views", {
+            "document_id": big_doc, "expected_revision": current_rev(big_doc),
+            "source_path": source, "projections": ["front"], "x": 180, "y": 180, "scale": 4})
+        env_list, code_list = call("kompas_list_drawing_views", {"document_id": big_doc})
+        notes = notes_of(env_list)
+        hint_notes = [note for note in notes if "Наименьший стандартный формат" in note]
+        hinted = next((word for word in ("a3", "a2", "a1", "a0")
+                       if hint_notes and ("A" + word[1:]) in hint_notes[0]), None)
+        within_before = named_check(env_list, "views_within_sheet")
+        hint_ok = (not code_views and not code_list and within_before.get("passed") is False
+                   and bool(hint_notes) and hinted == "a2" and "альбомн" in hint_notes[0])
+        rep.add("DRW-08.sheet_format.hint",
+                "Вид за рамкой A4 назван, и подсказка называет НАИМЕНЬШИЙ подходящий формат (A2 "
+                "альбомная) с габаритом изображения; проверка views_within_sheet при этом НЕ пройдена — "
+                "лист сервер сам не меняет",
+                "PASS" if hint_ok else "FAIL",
+                f"document_id={big_doc} scale=4 подсказка={hint_notes} "
+                f"views_within_sheet={within_before.get('passed')!r} error={code_views}/{code_list}")
+
+        # после смены на подсказанный формат тот же вид внутри рамок
+        env_switch, code_switch = call("kompas_set_sheet_format", {
+            "document_id": big_doc, "expected_revision": current_rev(big_doc),
+            "sheet_format": hinted or "a2", "sheet_orientation": "landscape"})
+        env_after, code_after = call("kompas_list_drawing_views", {"document_id": big_doc})
+        within_after = named_check(env_after, "views_within_sheet")
+        outside_after = [note for note in notes_of(env_after) if "view_outside_sheet" in note]
+        switched_ok = (not code_switch and not code_after
+                       and within_after.get("passed") is True and not outside_after
+                       and (result(env_switch).get("after") or {}).get("format") == (hinted or "a2"))
+        rep.add("DRW-08.sheet_format.hint_after_switch",
+                "После смены на подсказанный формат ТОТ ЖЕ вид внутри рамок: проверка views_within_sheet "
+                "пройдена, примечания view_outside_sheet больше нет",
+                "PASS" if switched_ok else "FAIL",
+                f"формат={(result(env_switch).get('after') or {}).get('format')} "
+                f"views_within_sheet={within_after.get('observed')} passed={within_after.get('passed')!r} "
+                f"за_рамкой={outside_after} error={code_switch}/{code_after}")
+
+        # ========= сохранность: формат переживает save → close → reopen =========
+        path = os.path.join(work, "sheet-a2-with-view.cdw")
+        env_save, code_save = call("kompas_save_document", {
+            "document_id": big_doc, "expected_revision": current_rev(big_doc), "target_path": path})
+        saved = (not code_save) and os.path.isfile(path)
+        call("kompas_close_document", {"document_id": big_doc, "dirty_policy": "save"})
+        env_open, code_open = call("kompas_open_document", {
+            "application_id": app_id, "path": path, "access": "edit"})
+        reopened = doc_id(env_open)
+        if reopened:
+            created.append(reopened)
+        sheet_open = sheet_of(env_open)
+        reopen_ok = (saved and not code_save and not code_open and reopened
+                     and sheet_open.get("format") == "a2"
+                     and near(sheet_open.get("width_mm"), 594.0)
+                     and near(sheet_open.get("height_mm"), 420.0))
+        rep.add("DRW-08.sheet_format.save_reopen",
+                "Формат листа переживает save → close → reopen: переоткрытый чертёж читается как A2 "
+                "594×420 (чтение ИЗ ФАЙЛА, а не из ответа записи)",
+                "PASS" if reopen_ok else "FAIL",
+                f"saved={saved} path={path} sheet={sheet_open} "
+                f"error={code_save}/{code_open}")
+        if reopened:
+            call("kompas_close_document", {"document_id": reopened, "dirty_policy": "discard"})
+    else:
+        for row in ("DRW-08.sheet_format.hint", "DRW-08.sheet_format.hint_after_switch",
+                    "DRW-08.sheet_format.save_reopen"):
+            rep.add(row, "подсказка формата и сохранность листа", "NAMED",
+                    "источник-модель не сохранён — вид не построить")
+
+    # ========= отказ: недопустимые поля не меняют документ =========
+    rev = current_rev(change_doc)
+    sheet_before_refusals = current_sheet(change_doc)
+    env_bad, code_bad = call("kompas_set_sheet_format", {
+        "document_id": change_doc, "expected_revision": rev, "sheet_format": "a7"})
+    env_width, code_width = call("kompas_set_sheet_format", {
+        "document_id": change_doc, "expected_revision": rev, "sheet_format": "a3",
+        "sheet_width_mm": 400})
+    env_user, code_user = call("kompas_set_sheet_format", {
+        "document_id": change_doc, "expected_revision": rev, "sheet_format": "user",
+        "sheet_width_mm": 400})
+    rev_after_refusals = current_rev(change_doc)
+    sheet_after_refusals = current_sheet(change_doc)
+    messages = " ".join(str(((env or {}).get("error") or {}).get("message") or "")
+                        for env in (env_bad, env_width, env_user))
+    negative_ok = (code_bad == "INVALID_ARGUMENT" and code_width == "INVALID_ARGUMENT"
+                   and code_user == "INVALID_ARGUMENT"
+                   and rev_after_refusals == rev
+                   and sheet_after_refusals == sheet_before_refusals
+                   and "a0" in messages and "user" in messages
+                   and "sheet_height_mm" in messages)
+    rep.add("DRW-08.sheet_format.negative",
+            "Недопустимый формат, стороны у стандартного формата и неполный произвольный формат "
+            "отвергаются INVALID_ARGUMENT с названными допустимыми значениями, и документ НЕ меняется "
+            "(ревизия и лист те же)",
+            "PASS" if negative_ok else "FAIL",
+            f"коды={code_bad}/{code_width}/{code_user} ревизия {rev}→{rev_after_refusals} "
+            f"лист_до={sheet_before_refusals} лист_после={sheet_after_refusals}")
+
+    for doc in created:
+        call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
 
 
 def visible_route_checks(client, rep, workdir):

@@ -8,6 +8,7 @@ using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Applications;
 using KompasMcp.Domain.Documents;
+using KompasMcp.Domain.Drawings;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.Paths;
@@ -1038,6 +1039,26 @@ public sealed partial class Api5Session : IDisposable
                 });
         }
 
+        // INVARIANT: the sheet fields belong to a 2D document. Accepting them for a part and ignoring them
+        // would answer «создано» for a request that carried a format — the silence would read as applied.
+        // History: docs/decisions/drawings.md#sheet-format
+        if (command.SheetFormat is not null || command.SheetOrientation is not null
+            || command.SheetMultiplicity is not null || command.SheetWidthMm is not null
+            || command.SheetHeightMm is not null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                $"Поля листа применимы только к kind=drawing: у {command.Kind.ToString().ToLowerInvariant()} "
+                + "листа нет. Уберите sheet_format, sheet_orientation, sheet_multiplicity, sheet_width_mm, "
+                + "sheet_height_mm.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["kind"] = command.Kind.ToString(),
+                    ["supported_kinds"] = new[] { "drawing" },
+                });
+        }
+
         var document = (ksDocument3D)application.Application.Document3D();
 
         // Create(invisible, isDetail): the first argument is exactly the invisibility flag (P0.4b), taken
@@ -1238,6 +1259,13 @@ public sealed partial class Api5Session : IDisposable
     /// <c>IDrawingDocument</c>. History: docs/decisions/drawings.md#create-drawing</remarks>
     private DocumentEntry CreateDrawingDocument(ApplicationEntry application, CreateDocumentCommand command)
     {
+        // INVARIANT: the sheet request is CHECKED before a document exists. An unknown format word must not
+        // leave a drawing behind: the caller would hold no handle to it and the session would keep an
+        // unnamed sheet. History: docs/decisions/drawings.md#sheet-format
+        var sheetRequest = ValidateSheetRequest(
+            command.SheetFormat, command.SheetOrientation, command.SheetMultiplicity,
+            command.SheetWidthMm, command.SheetHeightMm, formatRequired: false);
+
         // ROUTE 1 (preferred) — documented API7 IDocuments.Add. The document types differ between the two
         // APIs, so the API7 enum member is used here and the API5 DocType in the fallback below.
         var bridge = BridgeForApplication(application);
@@ -1248,7 +1276,8 @@ public sealed partial class Api5Session : IDisposable
                 if (documents.Add(DocumentTypeEnum.ksDocumentDrawing, application.DocumentsVisible)
                         is IDrawingDocument added)
                 {
-                    return RegisterDrawing7(application, added, route: "API7.Documents.Add");
+                    var created = RegisterDrawing7(application, added, route: "API7.Documents.Add");
+                    return ApplySheetOnCreate(created, sheetRequest);
                 }
             }
             catch (COMException ex)
@@ -1265,7 +1294,45 @@ public sealed partial class Api5Session : IDisposable
         }
 
         // ROUTE 2 (fallback) — documented API5 2D ksCreateDocument.
-        return CreateDrawingDocumentApi5(application, command, _lastDrawingRouteFailure);
+        return ApplySheetOnCreate(
+            CreateDrawingDocumentApi5(application, command, _lastDrawingRouteFailure), sheetRequest);
+    }
+
+    /// <summary>Give a freshly created drawing the requested sheet format and confirm it by READING the sheet.</summary>
+    /// <remarks>INVARIANT: a drawing whose sheet does not read back as requested is a refusal, not a success —
+    /// the caller gets a document on a format it did not ask for, and that is named with the document id so it
+    /// can be closed. DOC: <c>ilayoutsheet_format.html</c>, <c>ilayoutsheet_update.html</c>.
+    /// History: docs/decisions/drawings.md#sheet-format</remarks>
+    private DocumentEntry ApplySheetOnCreate(DocumentEntry entry, SheetFormatRule.Request? request)
+    {
+        if (request is null)
+        {
+            return entry;
+        }
+
+        var sheet = RequireSheet(entry);
+        var updateReturned = ApplySheetFormat(sheet, request);
+        var after = SheetOf(sheet);
+        entry.LastRevisionReason = "create:sheet_format";
+        if (SheetHolds(after, request))
+        {
+            return entry;
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.VerificationFailed,
+            $"Чертёж создан (document_id {entry.Id}), но лист читается не как запрошено: просили "
+            + SheetFormatRule.Describe(request.Format, request.Orientation) + ", документ читает "
+            + DescribeSheet(after) + ". Чертёж остался в сессии (частичный эффект): закройте его "
+            + "kompas_close_document либо смените формат kompas_set_sheet_format.",
+            RetryPolicy.Never,
+            partialEffects: true,
+            details: new Dictionary<string, object?>
+            {
+                ["document_id"] = entry.Id,
+                ["sheet_after"] = after,
+                ["update_returned"] = updateReturned,
+            });
     }
 
     /// <summary>Why the preferred API7 drawing route was not taken (carried into a both-routes refusal).</summary>
@@ -1619,6 +1686,10 @@ public sealed partial class Api5Session : IDisposable
             DocumentVisible = document.Visible,
             DocumentsVisibleMode = document.DocumentsVisible,
             DocumentActiveReported = document.ActiveReported,
+            // A drawing's sheet is part of what a caller addresses: the format decides what fits on it, and
+            // a client that created the drawing must see the format the DOCUMENT holds, not the one asked
+            // for. A sheet that did not answer is null with its reason in UnverifiedAspects.
+            Sheet = document.Kind == DocumentKind.Drawing ? TryReadSheet(document, unverified) : null,
             ExternalChangeDetection = document.ExternalChangeDetection,
         };
     }

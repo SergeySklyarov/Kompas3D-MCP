@@ -365,7 +365,16 @@ public static class ToolCatalog
                 + "не документирует записываемого имени 2D-документа (idocuments_add.html принимает только тип "
                 + "и видимость), поэтому поле у kind=drawing НЕ применяется, и наименование в основной "
                 + "надписи задаётся kompas_set_title_block; значение по умолчанию («Деталь») кладёт туда само "
-                + "ядро, и это не следствие записи.",
+                + "ядро, и это не следствие записи. "
+                + "ФОРМАТ ЛИСТА (только kind=drawing): sheet_format = a0…a5 или user, sheet_orientation = "
+                + "portrait (книжная) или landscape (альбомная), sheet_multiplicity — кратность стандартного "
+                + "формата; у user стороны задаются sheet_width_mm и sheet_height_mm "
+                + "(isheetformat_format.html, isheetformat_verticalorientation.html, "
+                + "isheetformat_formatmultiplicity.html, isheetformat_formatwidth.html). Без этих полей "
+                + "остаётся формат ШАБЛОНА КОМПАС — A4 книжный, и это не умолчание ЕСКД, а шаблон: "
+                + "формат выбирайте по габаритам изображений и их масштабу ДО расстановки видов. Ответ "
+                + "называет ФАКТИЧЕСКИЙ лист, прочитанный из документа после Update (поле sheet), а "
+                + "расхождение запроса и прочитанного — отказ, не успех.",
                 Sch.Props(
                     ("application_id", Sch.Ref("#/$defs/application_id")),
                     ("kind", Sch.Enum("Тип документа: деталь, сборка или чертёж.",
@@ -374,7 +383,23 @@ public static class ToolCatalog
                         "Имя объекта (ksPart.name) для детали и сборки. У kind=drawing не применяется: "
                         + "наименование в штампе задаёт kompas_set_title_block.",
                         maxLength: 256))),
-                    ("marking", Sch.Nullable(Sch.Str("Обозначение.", maxLength: 128)))),
+                    ("marking", Sch.Nullable(Sch.Str("Обозначение.", maxLength: 128))),
+                    ("sheet_format", Sch.Nullable(Sch.Enum(
+                        "Формат листа чертежа. Без поля — формат шаблона КОМПАС, а не умолчание ЕСКД.",
+                        "a0", "a1", "a2", "a3", "a4", "a5", "user"))),
+                    ("sheet_orientation", Sch.Nullable(Sch.Enum(
+                        "Ориентация листа: portrait — книжная, landscape — альбомная. Только со "
+                        + "стандартным форматом.",
+                        "portrait", "landscape"))),
+                    ("sheet_multiplicity", Sch.Nullable(Sch.Int(
+                        "Кратность стандартного формата: лист в N раз шире по короткой стороне. "
+                        + "Только со стандартным форматом."))),
+                    ("sheet_width_mm", Sch.Nullable(Sch.Num(
+                        "Ширина произвольного формата (sheet_format=user), мм.",
+                        exclusiveMin: true, exclusiveMinValue: 0d))),
+                    ("sheet_height_mm", Sch.Nullable(Sch.Num(
+                        "Высота произвольного формата (sheet_format=user), мм.",
+                        exclusiveMin: true, exclusiveMinValue: 0d)))),
                 WorkerCommands.CreateDocument,
                 requiresDocument: false),
 
@@ -412,7 +437,10 @@ public static class ToolCatalog
                 + "правку называют в unverified_aspects (external_change_detected) ОБА маршрута — событие "
                 + "без своей мутации и СВЕРКА ОТПЕЧАТКА при чтении контекста; любой поднимает ревизию на 1 "
                 + "и гасит старые ссылки, маркер приходит ОДИН раз на изменение. Правка без перестроения "
-                + "отпечаток не меняет.",
+                + "отпечаток не меняет. У ЧЕРТЕЖА контекст несёт поле sheet — формат листа, ориентацию, "
+                + "кратность, стороны в мм и место внутри рамок (GetPlaceInsideFrames), прочитанные из "
+                + "документа; у детали, сборки и спецификации поля нет. Формат листа меняет "
+                + "kompas_set_sheet_format.",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("detail", Sch.Enum(
@@ -4359,7 +4387,14 @@ public static class ToolCatalog
                 + "листа; вид за рамкой назван предупреждением view_outside_sheet с его именем, а "
                 + "непрочитанный габарит — пометкой, а не нулём. У вида-разреза называется вид "
                 + "изображения (kind: cut — разрез, section — сечение) по прочитанному Section. Только "
-                + "чтение.",
+                + "чтение. ЛИСТ читается отдельно: формат, ориентация, кратность, стороны в мм и место "
+                + "внутри рамок приходят в контексте документа (kompas_get_context, поле sheet) — "
+                + "прочитайте его ДО расстановки видов, чтобы выбрать лист по габаритам и масштабу. "
+                + "ПОДСКАЗКА ФОРМАТА: если вид оказался за рамкой, "
+                + "примечание view_outside_sheet говорит, помещается ли изображение в свободное место "
+                + "ТЕКУЩЕГО листа (тогда вид надо сдвинуть) или называет наименьший стандартный формат "
+                + "A4…A0 с ориентацией, в который габарит видов помещается при текущем масштабе. Лист "
+                + "сервер сам не меняет.",
                 Sch.Props(("document_id", Sch.Ref("#/$defs/document_id"))),
                 WorkerCommands.ListDrawingViews,
                 requiresDocument: true),
@@ -4486,6 +4521,54 @@ public static class ToolCatalog
                         + "номерам справка не документирует; номера берутся из раскладки самой основной "
                         + "надписи."))),
                 WorkerCommands.SetTitleBlock,
+                requiresDocument: true,
+                requiresRevision: true),
+
+            Mutation("kompas_set_sheet_format", "Сменить формат листа чертежа",
+                "Меняет формат листа СУЩЕСТВУЮЩЕГО чертежа документированным маршрутом: ILayoutSheet.Format "
+                + "→ ISheetFormat (свойства Format, VerticalOrientation, FormatMultiplicity, FormatWidth, "
+                + "FormatHeight), затем ОБЯЗАТЕЛЬНЫЙ ILayoutSheet.Update — справка v24 прямо говорит, что "
+                + "изменения свойств формата вступают в силу только после него (ilayoutsheet_format.html, "
+                + "ilayoutsheet_update.html, isheetformat_format.html). ИЗМЕРЕНО: до Update свободное место "
+                + "внутри рамок остаётся прежнего размера. ОТВЕТ НАЗЫВАЕТ ЛИСТ ДО и ПОСЛЕ: формат, "
+                + "ориентацию, кратность, стороны в мм и место внутри рамок (GetPlaceInsideFrames) — это "
+                + "чтение из документа, а не эхо запроса; расхождение запрошенного и прочитанного — отказ "
+                + "VERIFICATION_FAILED с обоими значениями, а не успех. Изменение листа помечается ревизией: "
+                + "прежние ссылки гасятся, как у любой правки. Повтор текущего формата не пишется: ответ "
+                + "успешен с document_changed=false и ревизия не двигается. "
+                + "ФОРМАТ: стандартный a0…a5 (ориентация portrait/landscape, кратность) или произвольный "
+                + "user с сторонами sheet_width_mm/sheet_height_mm; у стандартного формата стороны не "
+                + "задаются, у произвольного не задаются ориентация и кратность — справка относит эти поля "
+                + "именно так. СТОРОНЫ В ММ читаются из документа (FormatWidth/FormatHeight) и уже включают "
+                + "кратность; измерено, что A5 читается как 148.5, а не 148. "
+                + "ЧЕГО ИНСТРУМЕНТ НЕ ДЕЛАЕТ: виды не переставляет и масштаб не меняет — вид, оказавшийся за "
+                + "рамкой нового листа, называется kompas_list_drawing_views (view_outside_sheet вместе с "
+                + "подсказкой наименьшего подходящего формата), а сдвигает его клиент. Формат выбирайте по "
+                + "габаритам изображений и их масштабу ДО расстановки видов: A4 — шаблон КОМПАС, а не "
+                + "умолчание ЕСКД.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("sheet_format", Sch.Enum(
+                        "Формат листа: a0…a5 — стандартные (ksdocumentformatenum.html), user — произвольный "
+                        + "со сторонами sheet_width_mm и sheet_height_mm.",
+                        "a0", "a1", "a2", "a3", "a4", "a5", "user")),
+                    ("sheet_orientation", Sch.Nullable(Sch.Enum(
+                        "Ориентация листа: portrait — книжная, landscape — альбомная. Не задана — остаётся "
+                        + "текущая. Только у стандартного формата.",
+                        "portrait", "landscape"))),
+                    ("sheet_multiplicity", Sch.Nullable(Sch.Int(
+                        "Кратность стандартного формата: лист в N раз шире по короткой стороне (N ≥ 1). Не "
+                        + "задана — остаётся текущая. Только у стандартного формата: допустимый верхний "
+                        + "предел справка не публикует, вердикт даёт чтение листа после Update."))),
+                    ("sheet_width_mm", Sch.Nullable(Sch.Num(
+                        "Ширина произвольного формата (sheet_format=user), мм; задаётся только вместе с "
+                        + "sheet_height_mm.",
+                        exclusiveMin: true, exclusiveMinValue: 0d))),
+                    ("sheet_height_mm", Sch.Nullable(Sch.Num(
+                        "Высота произвольного формата (sheet_format=user), мм.", 
+                        exclusiveMin: true, exclusiveMinValue: 0d)))),
+                WorkerCommands.SetSheetFormat,
                 requiresDocument: true,
                 requiresRevision: true),
 

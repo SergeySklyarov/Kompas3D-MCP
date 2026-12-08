@@ -310,6 +310,7 @@ public static class WorkerCommandTable
         Cad(WorkerCommands.ListDimensions, WorkerAction.Read);
         Cad(WorkerCommands.AddDimension, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.SetTitleBlock, WorkerAction.ModelMutation, 240_000);
+        Cad(WorkerCommands.SetSheetFormat, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.ExportDrawing, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.SetTechnicalDemand, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.EditView, WorkerAction.ModelMutation, 240_000);

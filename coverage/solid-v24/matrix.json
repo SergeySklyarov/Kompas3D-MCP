@@ -13473,6 +13473,101 @@
       }
     },
     {
+      "operation_id": "DRW-08.sheet_format",
+      "kind": "profile_mode",
+      "profile": "drawings-minimal-v1",
+      "priority": "practical_required",
+      "queue": "C3",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_set_sheet_format.json",
+      "adapter_route": "kompas_set_sheet_format: API7 IKompasDocument.LayoutSheets → ILayoutSheet.Format (указатель только для чтения) → ISheetFormat.Format / VerticalOrientation / FormatMultiplicity / FormatWidth / FormatHeight (запись) → ILayoutSheet.Update() → перечитать формат, стороны и GetPlaceInsideFrames (ilayoutsheet_format.html, ilayoutsheet_update.html, isheetformat_format.html, isheetformat_verticalorientation.html, isheetformat_formatmultiplicity.html, isheetformat_formatwidth.html, isheetformat_formatheight.html, ksdocumentformatenum.html). Создание — kompas_create_document (kind=drawing) тем же маршрутом сразу после создания документа; чтение — контекст документа (поле sheet).",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "verified",
+        "rebuild": "not_applicable",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "verified"
+      },
+      "tests": [
+        "DRW-08.sheet_format.create",
+        "DRW-08.sheet_format.create_default",
+        "DRW-08.sheet_format.edit",
+        "DRW-08.sheet_format.unchanged",
+        "DRW-08.sheet_format.hint",
+        "DRW-08.sheet_format.hint_after_switch",
+        "DRW-08.sheet_format.save_reopen",
+        "DRW-08.sheet_format.negative"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py"
+      ],
+      "limitations": [
+        "Стороны листа в мм читаются у самого документа (ISheetFormat.FormatWidth/FormatHeight), а не считаются из формата: измерено, что A5 читается как 148.5, а не 148. У произвольного формата эти же поля — единственный источник сторон.",
+        "Кратность справка описывает как «кратность размеров листа стандартному формату», но допустимый верхний предел не публикует: вердикт даёт чтение листа после Update, а не проверка диапазона.",
+        "Основная надпись отдельным чтением не проверяется: справка не публикует её положение, поэтому перенос рамки подтверждается GetPlaceInsideFrames, а штамп следует за рамкой как часть листа — координаты штампа не заявляются.",
+        "Шаблон оформления и стандарт основной надписи не выбираются: маршрут меняет только формат листа.",
+        "Виды сервер не переставляет: вид, оказавшийся за рамкой нового листа, называется (view_outside_sheet) вместе с подсказкой наименьшего подходящего формата, а сдвигает его клиент."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.revisions"
+      ],
+      "not_applicable_reasons": {
+        "discover": "лист читается контекстом документа (kompas_get_context, поле sheet), а отдельного перечисления листов в объём блока C3 не вводится",
+        "rebuild": "формат листа не признак дерева построения: перестроение относится к признакам модели",
+        "suppress_restore": "подавление листа в объём блока C3 не входит",
+        "delete_dependencies": "удаление листа в объём блока C3 не входит"
+      },
+      "create_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_create_document",
+            "require_args": [
+              "kind",
+              "sheet_format"
+            ]
+          }
+        ],
+        "note": "формат задаётся при создании чертежа теми же полями; ответ называет лист, прочитанный после Update"
+      },
+      "edit_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_set_sheet_format"
+          }
+        ]
+      },
+      "read_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_get_context"
+          }
+        ],
+        "note": "лист читается полем sheet контекста документа; у детали и сборки поля нет"
+      },
+      "save_reopen_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_save_document"
+          },
+          {
+            "tool": "kompas_open_document"
+          }
+        ]
+      }
+    },
+    {
       "operation_id": "DRW-07.section_view.create.stepped",
       "kind": "evidence",
       "context": "drawing",

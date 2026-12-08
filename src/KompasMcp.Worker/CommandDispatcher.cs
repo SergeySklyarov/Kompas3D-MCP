@@ -504,6 +504,7 @@ public sealed class CommandDispatcher
             WorkerCommands.ListDimensions => _sta.Run(() => ListDimensions(request), "drawing.list_dimensions", cancellationToken),
             WorkerCommands.AddDimension => _sta.Run(() => AddDimension(request), "drawing.add_dimension", cancellationToken),
             WorkerCommands.SetTitleBlock => _sta.Run(() => SetTitleBlock(request), "drawing.set_title_block", cancellationToken),
+            WorkerCommands.SetSheetFormat => _sta.Run(() => SetSheetFormat(request), "drawing.set_sheet_format", cancellationToken),
             WorkerCommands.ExportDrawing => _sta.Run(() => ExportDrawing(request), "drawing.export", cancellationToken),
             WorkerCommands.SetTechnicalDemand => _sta.Run(() => SetTechnicalDemand(request), "drawing.set_technical_demand", cancellationToken),
             WorkerCommands.GetTitleBlock => _sta.Run(() => GetTitleBlock(request), "drawing.get_title_block", cancellationToken),
@@ -1670,6 +1671,15 @@ public sealed class CommandDispatcher
         var command = Argument<SetTitleBlockCommand>(request);
         var document = _session.RequireDocument(command.DocumentId);
         return TaggedAfter(document.Id, () => _session.SetTitleBlock(command), document);
+    }
+
+    /// <summary>The sheet format of an existing drawing: a model mutation, tagged like every other one.</summary>
+    /// <remarks>History: docs/decisions/drawings.md#sheet-format</remarks>
+    private object? SetSheetFormat(IpcFrame request)
+    {
+        var command = Argument<SetSheetFormatCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        return TaggedAfter(document.Id, () => _session.SetSheetFormat(command), document);
     }
 
     private object? ExportDrawing(IpcFrame request)

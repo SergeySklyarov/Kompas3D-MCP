@@ -103,7 +103,7 @@ public static class CompactCatalog
         ["kompas_update_section_view"] = "drawing", ["kompas_delete_section_view"] = "drawing",
         ["kompas_get_title_block"] = "drawing", ["kompas_set_title_block"] = "drawing",
         ["kompas_get_technical_demand"] = "drawing", ["kompas_set_technical_demand"] = "drawing",
-        ["kompas_export_drawing"] = "drawing",
+        ["kompas_export_drawing"] = "drawing", ["kompas_set_sheet_format"] = "drawing",
         ["kompas_create_variable"] = "variables", ["kompas_list_variables"] = "variables",
         ["kompas_set_variable"] = "variables", ["kompas_bind_parameter"] = "variables",
         ["kompas_get_material"] = "variables", ["kompas_set_material"] = "variables",

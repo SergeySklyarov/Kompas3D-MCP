@@ -3416,6 +3416,21 @@ def assembly_checks(client, rep, app_id, workdir):
                 f"is_detail={first.get('is_detail')} instance_count={first.get('instance_count')} "
                 f"ref_number={first.get('reference_number')} matrix={first.get('matrix')}")
 
+    # ОДНА ЖИВАЯ ССЫЛКА НА ЭКЗЕМПЛЯР. Утверждение - по ПРАВИЛУ, не по литералу: перечень обязан назвать
+    # вставленный экземпляр ТОЙ ЖЕ ссылкой, которую вернула вставка, а второй перечень на неизменной
+    # ревизии - той же снова. Обход, звавший Register на каждую строку, выдавал новую ссылку на тот же
+    # живой экземпляр; правило держит ссылка по тождеству (RegisterLive).
+    # History: docs/decisions/assembly.md#one-live-reference
+    if rows:
+        listed = rows[0].get("component_ref")
+        _e, env_again, _r = client.tool("kompas_list_components", {"document_id": asm}, timeout=300)
+        again = result(env_again).get("components") or []
+        again_refs = [row.get("component_ref") for row in again]
+        rep.add("ASM.03.one_live_reference",
+                "вставка и перечень называют экземпляр ОДНОЙ живой ссылкой (перечень не выдаёт вторую)",
+                "PASS" if (ref1 and listed == ref1 and again_refs and again_refs[0] == listed) else "FAIL",
+                f"ссылка вставки={ref1} перечня={listed} повторного перечня={again_refs[:1]}")
+
     # ГЕОМЕТРИЯ КОМПОНЕНТА. Без этой строки «компонент вставлен» неотличимо от «вставлен ПУСТОЙ
     # компонент»: именно так и было, пока вставка шла методом CreatePartInAssembly, который по
     # справке СОЗДАЁТ деталь в сборке, а не вставляет существующую. Числа читаются документированным

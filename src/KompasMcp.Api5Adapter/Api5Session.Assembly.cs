@@ -213,9 +213,15 @@ public partial class Api5Session
         var ordinal = depth == 0 ? AddressOf(document, part, matrix7, ranks, notes) : NestedComponentOrdinal;
         var addressable = ordinal != NestedComponentOrdinal && ordinal != UnaddressedComponentOrdinal;
 
-        var stored = References.Register(
+        // INVARIANT: one live reference per instance per revision — the enumeration hands back the address
+        // it already issued instead of minting a second one for the same object (RegisterLive).
+        // MEASURED: the inserted instance kept its COM identity across the insert, a rebuild, both
+        // enumerations and a matrix read, so identity decides this, not the ordinal.
+        // History: docs/decisions/assembly.md#one-live-reference
+        var stored = References.RegisterLive(
             ComponentRefKind, document.Id, document.Revision,
             new ComponentPayload(part, parent, reference, ordinal),
+            ComIdentity.Of(part),
             idSuffix: depth == 0 ? null : ComponentPath.Separator + ComponentPath.Format(path));
 
         if (depth != 0)

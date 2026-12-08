@@ -147,23 +147,13 @@ public sealed partial class Api5Session
 
     /// <summary>The reference to hand out for a model object: the one ALREADY live for this same
     /// object, or a newly minted one.</summary>
-    /// <remarks>INVARIANT: one live reference per object per revision. A read tool must not mint a second
-    /// address for an object the session already addressed: the client then holds two strings for one object,
-    /// and state remembered under one looks absent from the other — how a just-drawn profile read as
-    /// "not recorded". Identity is the COM object's own (<see cref="ComIdentity"/>).
-    /// <para>INVARIANT: an object whose identity cannot be stated gets a new reference, never a shared one.</para>
+    /// <remarks>INVARIANT: one live reference per object per revision — stated once, in
+    /// <see cref="ReferenceRegistry.RegisterLive"/>, so a component and a sketch cannot drift apart on it.
+    /// Identity is the COM object's own (<see cref="ComIdentity"/>); an object whose identity cannot be
+    /// stated gets a new reference, never a shared one.
     /// History: docs/decisions/adapter-sketch.md#one-live-reference</remarks>
-    private StoredReference ReferenceForObject(string kind, DocumentEntry document, object payload)
-    {
-        var identity = ComIdentity.Of(payload);
-        if (identity is not null
-            && References.FindLiveByIdentity(kind, document.Id, document.Revision, identity) is StoredReference live)
-        {
-            return live;
-        }
-
-        return References.Register(kind, document.Id, document.Revision, payload, identity: identity);
-    }
+    private StoredReference ReferenceForObject(string kind, DocumentEntry document, object payload) =>
+        References.RegisterLive(kind, document.Id, document.Revision, payload, ComIdentity.Of(payload));
 
     /// <summary>The EXISTING offset plane at the requested base and offset — the only support a re-anchor uses.</summary>
     /// <remarks>MEASURED: <c>NewEntity(o3d_planeOffset).Create()</c> appends the plane to the END of the tree,

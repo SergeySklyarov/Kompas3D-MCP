@@ -90,6 +90,27 @@ public sealed class ReferenceRegistry
             && string.Equals(v.Identity, identity, StringComparison.Ordinal));
     }
 
+    /// <summary>The live reference to the object <paramref name="identity"/> names, or a newly minted one;
+    /// the one place that states "one live reference per object per revision".</summary>
+    /// <remarks>INVARIANT: an object the session already addressed must not get a second address — the
+    /// client then holds two strings for one object, and the state under one looks absent from the other.
+    /// INVARIANT: an unstated identity gets a NEW reference, never a shared one.
+    /// MEASURED: the structure read minted a second live reference for a component the insert had just
+    /// addressed, at the same revision. A reused reference keeps the id it was minted with, suffix included.
+    /// History: docs/decisions/adapter-sketch.md#one-live-reference</remarks>
+    public StoredReference RegisterLive(
+        string kind, string documentId, long revision, object? payload, string? identity,
+        string? idSuffix = null)
+    {
+        if (identity is not null
+            && FindLiveByIdentity(kind, documentId, revision, identity) is { } live)
+        {
+            return live;
+        }
+
+        return Register(kind, documentId, revision, payload, identity: identity, idSuffix: idSuffix);
+    }
+
     /// <summary>Register a reference whose identifier is DETERMINED BY THE SUBJECT, not by a fresh uuid.</summary>
     /// <remarks>Most references are opaque: the caller gets a uuid and hands it back. A fillet's own input
     /// is the exception — the only currency that shrinks a fillet's edge set is the <c>IModelObject</c> set

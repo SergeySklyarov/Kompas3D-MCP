@@ -212,8 +212,36 @@ def count_of(shape, kind):
     return count
 
 
+def proper_rotation(matrix):
+    """Whether the 3x3 part is a rotation: orthonormal columns and determinant +1."""
+    for a in range(3):
+        for b in range(3):
+            dot = sum(matrix[k][a] * matrix[k][b] for k in range(3))
+            if abs(dot - (1.0 if a == b else 0.0)) > 1e-6:
+                return False
+    det = (matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
+           - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
+           + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0]))
+    return abs(det - 1.0) <= 1e-6
+
+
 def affine(shape, matrix, offset):
-    """The shape transformed by `matrix` and then moved by `offset`; reflections are allowed."""
+    """The shape transformed by `matrix` and then moved by `offset`; reflections are allowed.
+
+    MEASURED: a general (G) transform turns every plane into a B-spline, which makes the surface
+    distance and the sampling of a 152-face part take many minutes. A proper rotation keeps
+    elementary surfaces elementary, so it goes through the similarity transform and stays fast.
+    """
+    if proper_rotation(matrix):
+        trsf = gp_Trsf()
+        trsf.SetValues(float(matrix[0][0]), float(matrix[0][1]), float(matrix[0][2]),
+                       float(offset[0]), float(matrix[1][0]), float(matrix[1][1]),
+                       float(matrix[1][2]), float(offset[1]), float(matrix[2][0]),
+                       float(matrix[2][1]), float(matrix[2][2]), float(offset[2]))
+        transformed = BRepBuilderAPI_Transform(shape, trsf, True)
+        if not transformed.IsDone():
+            raise Refused("transform_failed")
+        return transformed.Shape()
     trsf = gp_GTrsf()
     for row in range(3):
         for col in range(3):
@@ -307,6 +335,11 @@ def surface_samples(shape, target, tol):
     if not triangles:
         raise Refused("no_triangles")
     if len(triangles) >= target:
+        # MEASURED: a 152-face part meshes into about 9400 triangles and one distance solve per
+        # triangle costs 0.02 s, so an unsampled run spends minutes in the `hausdorff` row alone.
+        # A uniform stride keeps the requested sample count meaningful on detailed parts.
+        stride = max(1, int(math.ceil(len(triangles) / float(target))))
+        triangles = triangles[::stride]
         level = 0
     else:
         level = max(1, min(12, int(math.ceil(math.sqrt(2.0 * target / len(triangles))))))
@@ -385,9 +418,9 @@ def align(shape, model_measure, reference_measure, mode):
                   for k in range(3)]
         return affine(shape, identity(), offset), "bounding boxes centred before comparison"
     model_axes, model_centroid, model_ambiguous = principal_frame(
-        shape, model_measure["matrix"], model_measure["centroid"])
+        model_measure["matrix"], model_measure["centroid"])
     reference_axes, reference_centroid, reference_ambiguous = principal_frame(
-        shape, reference_measure["matrix"], reference_measure["centroid"])
+        reference_measure["matrix"], reference_measure["centroid"])
     if model_ambiguous or reference_ambiguous:
         raise Refused("principal_frame_ambiguous",
                       "a principal axis of one solid has two nearly equal components")

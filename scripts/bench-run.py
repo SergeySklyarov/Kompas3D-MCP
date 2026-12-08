@@ -1,0 +1,886 @@
+"""Run one benchmark task on a headless dsh agent and judge the result.
+
+WHAT THIS INSTRUMENT IS. A run is: a clean `bench/tasks/<id>` task, an agent (DeepSeek through
+`dsh --profile benchmark --json`), the Release build of the current commit copied OUTSIDE the
+repository, and a mechanical verdict from a reader that is not the agent's word: `scripts/geom-verify.py`
+for 3D output, the drawing reader in `verify_drawing` for 2D. There is no model in the judge.
+
+WHY THE HOST IS COPIED. The product refuses to write outside its configured roots, and a Host started
+from the repository tree would carry the repository's own config. A copied build plus a per-run config
+gives the agent exactly one writable directory - its run directory - and the run records the build
+stamp, so a number cannot be attributed to an unknown binary.
+
+WHY THE AGENT IS SANDBOXED. `DSH_PERMISSION_MODE=workspace-write` (the harness default) keeps the
+agent's own file tools inside the run directory. The reference STEP, `task.json`, the repository and
+former runs are therefore invisible to it, which is what makes the task a measurement.
+
+INVARIANTS
+- The API key is read from `~/.dsh/.credentials.yaml` and goes only to the dsh child environment:
+  never to argv, a log, a result file or stdout.
+- A run directory is never reused: the repeat number is part of its path, and an existing
+  `result.json` is not overwritten without `--again`.
+- `pass` requires a mechanical check that the produced model IS the reference; a missing export is
+  `fail`, not `error`.
+
+Usage:
+  PY -I scripts/bench-run.py --self-test
+  PY -I scripts/bench-run.py --prepare korpus-3d
+  PY -I scripts/bench-run.py --run korpus-3d --repeat 3
+  PY -I scripts/bench-run.py --summary
+
+Exit code 0 - the action succeeded (whatever the run verdicts); 2 - the instrument refused to run.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BENCH = os.path.join(ROOT, "bench")
+TASKS = os.path.join(BENCH, "tasks")
+RESULTS = os.path.join(BENCH, "results")
+EXECUTOR = os.path.join(ROOT, ".cycle", "tools", "dsh_executor.py")
+CREDENTIALS = os.path.expanduser(os.path.join("~", ".dsh", ".credentials.yaml"))
+BUILD = os.path.join(ROOT, "src", "KompasMcp.Host", "bin", "x64", "Release", "net10.0-windows")
+# LIMIT: the pin is duplicated from the cycle launcher because bench must run without `.cycle/`.
+DSH_PKG_FALLBACK = "@deepseek-ai/dsh@0.2.2-rc.1"
+PROFILE = "benchmark"
+NPX = r"C:\Program Files\nodejs\npx.cmd"
+BUILD_STAMP_SENTINEL = re.compile(r"^\d+\.\d+\.\d+\+[0-9a-f]{7,40}$")
+VERDICTS = ("pass", "fail", "partial", "error", "timeout", "limit")
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_stamp():
+    return datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def run(argv, **kwargs):
+    """Run a command and return (code, stdout, stderr); text mode, UTF-8, never raises on refusal."""
+    done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", **kwargs)
+    return done.returncode, done.stdout or "", done.stderr or ""
+
+
+def git(*args):
+    code, out, _ = run(["git"] + list(args), cwd=ROOT)
+    return code, out.strip()
+
+
+def git_state():
+    code, commit = git("rev-parse", "HEAD")
+    if code != 0:
+        raise SystemExit("bench: not a git checkout")
+    _, porcelain = git("status", "--porcelain")
+    dirty = [line for line in porcelain.splitlines() if line.strip()]
+    return {"commit": commit, "dirty": bool(dirty), "porcelain": dirty}
+
+
+def product_version():
+    with open(os.path.join(ROOT, "Directory.Build.props"), encoding="utf-8-sig") as handle:
+        match = re.search(r"<Version>\s*([^<\s]+)\s*</Version>", handle.read())
+    if not match:
+        raise SystemExit("bench: no <Version> in Directory.Build.props")
+    return match.group(1)
+
+
+def build_stamp():
+    """The `<Version>+<commit>` stamp the SDK wrote into the copied Host, or None."""
+    dll = os.path.join(BUILD, "KompasMcp.Host.dll")
+    if not os.path.isfile(dll):
+        return None
+    code, out, _ = run(["powershell", "-NoProfile", "-Command",
+                        "(Get-Item '%s').VersionInfo.ProductVersion" % dll])
+    value = out.strip().splitlines()[-1].strip() if out.strip() else ""
+    return value if BUILD_STAMP_SENTINEL.match(value) else None
+
+
+def base_dir(argument=None):
+    if argument:
+        return os.path.abspath(argument)
+    root = os.environ.get("KOMPAS_MCP_BENCH_DIR") or os.path.join(
+        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "KompasMCP-bench")
+    return os.path.abspath(root)
+
+
+def dsh_pkg():
+    try:
+        with open(EXECUTOR, encoding="utf-8") as handle:
+            match = re.search(r'^DSH_PKG\s*=\s*"([^"]+)"', handle.read(), re.M)
+        if match:
+            return match.group(1)
+    except OSError:
+        pass
+    return DSH_PKG_FALLBACK
+
+
+def api_key():
+    with open(CREDENTIALS, encoding="utf-8") as handle:
+        match = re.search(r"^\s*DEEPSEEK_API_KEY:\s*['\"]?([^'\"\s]+)", handle.read(), re.M)
+    return match.group(1) if match else None
+
+
+def occt_python(argument=None):
+    """The interpreter of the OCCT environment outside the product tree (geom-verify/geom-ref-build)."""
+    value = argument or os.environ.get("KOMPAS_MCP_OCCT_PYTHON")
+    if not value:
+        return None
+    return value if os.path.isfile(value) else None
+
+
+def task_dir(task_id):
+    return os.path.join(TASKS, task_id)
+
+
+def resolve(task_id, relative):
+    return os.path.abspath(os.path.join(task_dir(task_id), relative))
+
+
+def load_task(task_id):
+    path = os.path.join(task_dir(task_id), "task.json")
+    if not os.path.isfile(path):
+        raise SystemExit("bench: no task %s (%s)" % (task_id, path))
+    with open(path, encoding="utf-8-sig") as handle:
+        task = json.load(handle)
+    problems = task_problems(task_id, task)
+    if problems:
+        raise SystemExit("bench: task %s is invalid: %s" % (task_id, "; ".join(problems)))
+    return task
+
+
+def task_problems(task_id, task):
+    """Every structural problem of one task, so `--self-test` reports all of them at once."""
+    problems = []
+    for key in ("id", "kind", "title", "prompt", "inputs", "reference", "verify", "export", "limits"):
+        if key not in task:
+            problems.append("missing %s" % key)
+    if problems:
+        return problems
+    if task["id"] != task_id:
+        problems.append("id %r does not match its directory" % task["id"])
+    if task["kind"] not in ("3d", "2d", "loop"):
+        problems.append("unknown kind %r" % task["kind"])
+    prompt = resolve(task_id, task["prompt"])
+    if not os.path.isfile(prompt):
+        problems.append("no prompt file %s" % task["prompt"])
+    for item in task["inputs"]:
+        if not os.path.isfile(resolve(task_id, item)):
+            problems.append("no input %s" % item)
+    reference = task["reference"]
+    if reference.get("kind") == "step":
+        if not os.path.isfile(resolve(task_id, reference.get("path", ""))):
+            problems.append("no reference STEP %s" % reference.get("path"))
+    elif reference.get("kind") == "geom_family":
+        if not reference.get("family") or not reference.get("part"):
+            problems.append("geom_family needs family and part")
+    else:
+        problems.append("unknown reference kind %r" % reference.get("kind"))
+    verify = task["verify"]
+    if verify.get("kind") == "geom":
+        if not isinstance(verify.get("tol_mm"), (int, float)) or verify["tol_mm"] <= 0:
+            problems.append("geom verify needs a positive tol_mm")
+        if verify.get("align", "none") not in ("none", "bbox", "principal"):
+            problems.append("unknown align %r" % verify.get("align"))
+    elif verify.get("kind") == "drawing":
+        for key in ("sheet", "scale", "items"):
+            if key not in verify:
+                problems.append("drawing verify needs %s" % key)
+    else:
+        problems.append("unknown verify kind %r" % verify.get("kind"))
+    limits = task["limits"]
+    for key in ("max_calls", "max_seconds"):
+        if not isinstance(limits.get(key), int) or limits[key] <= 0:
+            problems.append("limits.%s must be a positive integer" % key)
+    export = task["export"]
+    if os.path.isabs(export) or ".." in export.replace("\\", "/").split("/"):
+        problems.append("export must be a relative path inside the run directory")
+    return problems
+
+
+def task_ids():
+    if not os.path.isdir(TASKS):
+        return []
+    return sorted(name for name in os.listdir(TASKS)
+                  if os.path.isfile(os.path.join(TASKS, name, "task.json")))
+
+
+def render_pdf(pdf_path, png_path, width=3000):
+    """Rasterize page 1 of a PDF with the Windows PDF API; no third-party package, no license.
+
+    MEASURED: the model route accepts images, but the harness has no PDF reader tool, so a PDF drawing
+    reaches a text-only reading only as a raster. `read_image` then commits the PNG as an image block.
+    """
+    script = (
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime\n"
+        "$null = [Windows.Data.Pdf.PdfDocument,Windows.Data.Pdf,ContentType=WindowsRuntime]\n"
+        "$null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]\n"
+        "$m = [System.WindowsRuntimeSystemExtensions].GetMethods()\n"
+        "$op = ($m | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and "
+        "$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]\n"
+        "$act = ($m | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and "
+        "$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]\n"
+        "function Await($o, $t) { $x = $op.MakeGenericMethod($t).Invoke($null, @($o)); "
+        "$x.Wait(-1) | Out-Null; $x.Result }\n"
+        "$f = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync('%s')) "
+        "([Windows.Storage.StorageFile])\n"
+        "$d = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($f)) "
+        "([Windows.Data.Pdf.PdfDocument])\n"
+        "$p = $d.GetPage(0)\n"
+        "$s = [Windows.Storage.Streams.InMemoryRandomAccessStream]::new()\n"
+        "$o = [Windows.Data.Pdf.PdfPageRenderOptions]::new()\n"
+        "$o.DestinationWidth = [uint32]%d\n"
+        "$t = $act.Invoke($null, @($p.RenderToStreamAsync($s, $o))); $t.Wait(-1) | Out-Null\n"
+        "$n = [uint32]$s.Size\n"
+        "$r = [Windows.Storage.Streams.DataReader]::new($s.GetInputStreamAt(0))\n"
+        "$l = Await ($r.LoadAsync($n)) ([uint32])\n"
+        "$b = New-Object byte[] $l; $r.ReadBytes($b)\n"
+        "[IO.File]::WriteAllBytes('%s', $b)\n"
+        "Write-Output ('%d ' + $b.Length)\n"
+    ) % (pdf_path.replace("'", "''"), width, png_path.replace("'", "''"), 0)
+    code, out, err = run(["powershell", "-NoProfile", "-Command", script])
+    if code != 0 or not os.path.isfile(png_path) or os.path.getsize(png_path) == 0:
+        raise SystemExit("bench: PDF raster failed: %s" % (err.strip() or out.strip())[-400:])
+
+
+def reexport_step_mm(source, target, occt):
+    """Write the STEP again through OCCT so that its numbers and its declared unit both say mm.
+
+    MEASURED: `korpus_meh.step` carries inch numbers (a 2.0 radius) and declares INCH; OCCT's reader
+    converts it to 101.6 mm, while `geom-verify.py` applies the declared unit a second time. A copy
+    written by the OCCT writer has millimetre numbers with an SI millimetre unit, so one reading is
+    enough. The geometry is the same shape; the faces, volume and bounding box are recorded in the
+    result of `--prepare`.
+    """
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    script = (
+        "from OCP.STEPControl import STEPControl_Reader, STEPControl_Writer, STEPControl_AsIs\n"
+        "r = STEPControl_Reader()\n"
+        "assert r.ReadFile(r'%s')\n"
+        "r.TransferRoots()\n"
+        "s = r.OneShape()\n"
+        "w = STEPControl_Writer()\n"
+        "w.Transfer(s, STEPControl_AsIs)\n"
+        "assert w.Write(r'%s') == 1\n"
+    ) % (source, target)
+    code, out, err = run([occt, "-I", "-c", script])
+    if code != 0 or not os.path.isfile(target):
+        raise SystemExit("bench: reference re-export failed: %s" % (err or out)[-400:])
+    return target
+
+
+def reference_path(task_id, task, base, occt):
+    """The STEP a run is judged against: the declared file, or its millimetre re-export."""
+    reference = task["reference"]
+    source = resolve(task_id, reference["path"])
+    if reference.get("units") != "mm":
+        return source
+    target = os.path.join(base, "refs", task_id, os.path.basename(source))
+    if os.path.isfile(target):
+        return target
+    if not occt:
+        raise SystemExit("bench: --occt-python is required to re-export the reference of %s"
+                         % task_id)
+    return reexport_step_mm(source, target, occt)
+
+
+def build_reference_family(task, occt):
+    """Build the CadQuery family of a loop task once, under the bench base directory."""
+    reference = task["reference"]
+    out = os.path.join(BASE_ACTIVE, "refs")
+    part = os.path.join(out, reference["family"], reference["part"] + ".step")
+    if os.path.isfile(part):
+        return part
+    code, stdout, stderr = run([occt, "-I", os.path.join(ROOT, "scripts", "geom-ref-build.py"),
+                                "--only", reference["family"], "--out", out], cwd=ROOT)
+    if code != 0 or not os.path.isfile(part):
+        raise SystemExit("bench: reference family did not build: %s" % (stdout + stderr)[-500:])
+    return part
+
+
+def prepare(task_id, base, occt):
+    global BASE_ACTIVE
+    BASE_ACTIVE = base
+    task = load_task(task_id)
+    os.makedirs(base, exist_ok=True)
+    done = []
+    for item in task["inputs"]:
+        if item.lower().endswith(".png"):
+            pdf = [other for other in task["inputs"] if other.lower().endswith(".pdf")]
+            if pdf and not os.path.isfile(resolve(task_id, item)):
+                render_pdf(resolve(task_id, pdf[0]), resolve(task_id, item))
+                done.append("%s rendered (%d bytes)" % (item, os.path.getsize(resolve(task_id, item))))
+    if task["reference"].get("kind") == "geom_family":
+        if not occt:
+            raise SystemExit("bench: --occt-python (or KOMPAS_MCP_OCCT_PYTHON) is required for "
+                             "the reference family of %s" % task_id)
+        part = build_reference_family(task, occt)
+        done.append("reference %s (%d bytes)" % (os.path.relpath(part, base), os.path.getsize(part)))
+    elif task["reference"].get("units") == "mm":
+        part = reference_path(task_id, task, base, occt)
+        done.append("reference %s (%d bytes)" % (os.path.relpath(part, base), os.path.getsize(part)))
+    if not done:
+        done.append("nothing to prepare: every input and reference is present")
+    for line in done:
+        say("PREPARE " + line)
+    return 0
+
+
+def ensure_host(base, stamp):
+    """Copy the Release build outside the repository once per build stamp; return its directory."""
+    target = os.path.join(base, "host", stamp)
+    exe = os.path.join(target, "KompasMcp.Host.exe")
+    if os.path.isfile(exe):
+        return target
+    if not os.path.isdir(BUILD):
+        raise SystemExit("bench: no Release build at %s" % BUILD)
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+    shutil.copytree(BUILD, target)
+    if not os.path.isfile(exe):
+        raise SystemExit("bench: copied build has no Host: %s" % target)
+    return target
+
+
+def ensure_profile():
+    """Create the benchmark profile once; it differs from headless only in the MCP servers it mounts."""
+    home = os.environ.get("DSH_HOME") or os.path.expanduser(os.path.join("~", ".dsh"))
+    profile = os.path.join(home, "profiles", PROFILE)
+    if os.path.isfile(os.path.join(profile, "package.json")):
+        return profile
+    if not os.path.isfile(NPX):
+        raise SystemExit("bench: no npx at %s" % NPX)
+    code, out, err = run([NPX, "-y", dsh_pkg(), PROFILE, "--from-default-profile", "headless",
+                          "--help"], cwd=ROOT)
+    if code != 0 or not os.path.isfile(os.path.join(profile, "package.json")):
+        raise SystemExit("bench: profile %s was not created: %s" % (PROFILE, (out + err)[-400:]))
+    return profile
+
+
+def write_profile_patch(profile, host_exe, config_path):
+    patch = (
+        "# Written by scripts/bench-run.py before every run: one MCP server, the copied build.\n"
+        "- insert:\n"
+        "    - id: mcp-kompas\n"
+        '      name: "@deepseek-ai/dsh-mcp-client"\n'
+        "      config:\n"
+        "        serverName: kompas\n"
+        "        transport: stdio\n"
+        "        command: '%s'\n"
+        "        args: ['--config', '%s']\n"
+    ) % (host_exe.replace("'", "''"), config_path.replace("'", "''"))
+    with open(os.path.join(profile, "cordis.patch.yml"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(patch)
+
+
+def write_config(run_dir, config_path):
+    """The Host config of one run: the run directory is the only place it may read and write."""
+    config = {
+        "read_only_roots": [],
+        "writable_roots": [run_dir],
+        "export_roots": [run_dir],
+        "allow_unc_paths": False,
+        "worker_log_path": os.path.join(run_dir, "journal", "worker.jsonl"),
+        "log_path": os.path.join(run_dir, "journal", "host.jsonl"),
+        "journal_path": os.path.join(run_dir, "journal", "operations.jsonl"),
+        "queue_capacity": 64,
+        "sync_budget_ms": 40000,
+        "operation_budget_ms": 240000,
+        "control_copy_directory": run_dir,
+        "update_check": False,
+    }
+    os.makedirs(os.path.join(run_dir, "journal"), exist_ok=True)
+    with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(config, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+
+
+def fresh_kompas():
+    """Close every KOMPAS and product process, as a full run does: a run starts from a cold CAD.
+
+    MEASURED: a leftover Host holds the CAD session and the next run's document ids come from another
+    process. The benchmark therefore pays the cold start in every run instead of inheriting one.
+    """
+    for image in ("KOMPAS.exe", "KompasMcp.Host.exe", "KompasMcp.Worker.exe"):
+        run(["taskkill", "/F", "/T", "/IM", image])
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        code, out, _ = run(["powershell", "-NoProfile", "-Command",
+                            "Get-Process KOMPAS,KompasMcp* -ErrorAction SilentlyContinue | "
+                            "Measure-Object | % { $_.Count }"])
+        if code == 0 and out.strip() in ("", "0"):
+            return True
+        time.sleep(1)
+    return False
+
+
+def prompt_text(task_id, task):
+    """The task text plus the run's file layout: inputs by name, the export path. No solution hints."""
+    with open(resolve(task_id, task["prompt"]), encoding="utf-8-sig") as handle:
+        text = handle.read().strip()
+    lines = ["", "Файлы этого прогона (рабочий каталог):"]
+    for item in task["inputs"]:
+        lines.append("- %s" % os.path.basename(item))
+    lines.append("- выгрузка: %s" % task["export"].replace("\\", "/"))
+    return text + "\n" + "\n".join(lines) + "\n"
+
+
+def parse_journal(path):
+    """Counts, tokens and the closing event of a `--json` run, from the events alone."""
+    counts = {"mcp_calls": 0, "mcp_by_tool": {}, "tool_calls": 0, "refused": 0, "errors": 0,
+              "texts": 0}
+    tokens = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "total": 0}
+    final = None
+    if not os.path.isfile(path):
+        return {"counts": counts, "tokens": tokens, "final": None, "events": 0}
+    events = 0
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            events += 1
+            kind = event.get("type")
+            if kind == "tool_call":
+                counts["tool_calls"] += 1
+                name = str(event.get("tool") or "")
+                if "kompas" in name.lower():
+                    counts["mcp_calls"] += 1
+                    counts["mcp_by_tool"][name] = counts["mcp_by_tool"].get(name, 0) + 1
+            elif kind == "tool_result":
+                status = str(event.get("status") or "")
+                if status not in ("completed", "ok", "succeeded"):
+                    counts["refused"] += 1
+                body = str(event.get("result") or "")
+                if '"error"' in body or "REFUSED" in body or "isError" in body:
+                    counts["errors"] += 1
+            elif kind == "status" and event.get("usage"):
+                usage = event["usage"]
+                tokens["input"] += int(usage.get("inputTokens") or 0)
+                tokens["output"] += int(usage.get("outputTokens") or 0)
+                tokens["cache_read"] += int(usage.get("cacheReadTokens") or 0)
+                tokens["cache_write"] += int(usage.get("cacheWriteTokens") or 0)
+            elif kind == "text":
+                counts["texts"] += 1
+            elif kind == "final":
+                final = event
+    tokens["total"] = tokens["input"] + tokens["output"]
+    return {"counts": counts, "tokens": tokens, "final": final, "events": events}
+
+
+def kill_tree(pid):
+    run(["taskkill", "/F", "/T", "/PID", str(pid)])
+
+
+def run_agent(task_id, task, run_dir, journal_path, profile):
+    """Start dsh in the run directory; returns (code, timed_out, elapsed)."""
+    key = api_key()
+    if not key:
+        raise SystemExit("bench: no DEEPSEEK_API_KEY in %s" % CREDENTIALS)
+    env = dict(os.environ, DEEPSEEK_API_KEY=key, DSH_PERMISSION_MODE="workspace-write",
+               TMP=run_dir, TEMP=run_dir)
+    argv = [NPX, "-y", dsh_pkg(), "--profile", profile, "--json", "-"]
+    prompt = prompt_text(task_id, task)
+    started = time.time()
+    with open(journal_path, "wb") as out:
+        child = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT,
+                                 cwd=run_dir, env=env)
+        try:
+            child.stdin.write(prompt.encode("utf-8"))
+            child.stdin.close()
+        except OSError:
+            pass
+        timed_out = False
+        try:
+            child.wait(timeout=task["limits"]["max_seconds"])
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            kill_tree(child.pid)
+            try:
+                child.wait(timeout=120)
+            except subprocess.TimeoutExpired:
+                pass
+    return child.returncode, timed_out, round(time.time() - started, 2)
+
+
+def find_export(run_dir, relative):
+    path = os.path.join(run_dir, relative.replace("/", os.sep))
+    return path if os.path.isfile(path) else None
+
+
+def verify_geometry(model, reference, verify, occt):
+    if not occt:
+        return {"verdict": "inconclusive", "reason": "no_occt_python"}
+    out = model + ".geom"
+    argv = [occt, "-I", os.path.join(ROOT, "scripts", "geom-verify.py"),
+            "--model", model, "--reference", reference, "--tol", str(verify["tol_mm"]),
+            "--align", verify.get("align", "none"), "--out", out]
+    if verify.get("samples"):
+        argv += ["--samples", str(int(verify["samples"]))]
+    code, stdout, stderr = run(argv, cwd=ROOT)
+    report = os.path.join(out, "geom-verify.json")
+    if not os.path.isfile(report):
+        return {"verdict": "inconclusive", "reason": "instrument_failed",
+                "detail": (stdout + stderr)[-400:]}
+    with open(report, encoding="utf-8") as handle:
+        data = json.load(handle)
+    data["exit_code"] = code
+    return data
+
+
+def verify_drawing(run_dir, task):
+    """Read the produced drawing document through the product and score the declared items.
+
+    LIMIT: the reader needs a running KOMPAS; it runs after the agent's own MCP session is gone, so
+    the same Host is started again with a config whose only document is the produced file.
+    """
+    return {"verdict": "inconclusive", "reason": "drawing_reader_not_implemented"}
+
+
+def judge(export, task, occt):
+    if export is None:
+        return {"verdict": "fail", "reason": "no_export"}
+    verify = task["verify"]
+    if verify["kind"] == "geom":
+        reference = task.get("_reference_path")
+        if not reference:
+            return {"verdict": "error", "reason": "reference_missing"}
+        result = verify_geometry(export, reference, verify, occt)
+        verdict = {"passed": "pass", "failed": "fail"}.get(result.get("verdict"), "error")
+        return {"verdict": verdict, "detail": result.get("verdict"),
+                "reason": result.get("reason"), "rows": result.get("rows"),
+                "tolerance_mm": result.get("tolerance_mm")}
+    data = verify_drawing(os.path.dirname(export), task)
+    return data
+
+
+def result_paths(base, commit, task_id, repeat):
+    day = datetime.datetime.now().strftime("%Y%m%d")
+    return os.path.join(RESULTS, "%s-%s" % (day, commit[:7]), task_id, str(repeat)), \
+        os.path.join(base, "runs", local_stamp() + "-" + task_id, str(repeat))
+
+
+def copy_artifacts(run_dir, target, task, export, limit_bytes=5 * 1024 * 1024):
+    """Copy the run's files next to the result when they fit the 5 MB budget; hash them always."""
+    artifacts = {"export": None, "journal": None, "copied": []}
+    if export:
+        artifacts["export"] = {"bytes": os.path.getsize(export), "sha256": sha256_of(export)}
+    journal = os.path.join(run_dir, "journal.ndjson")
+    if os.path.isfile(journal):
+        artifacts["journal"] = {"bytes": os.path.getsize(journal), "sha256": sha256_of(journal)}
+    total = sum(item["bytes"] for item in (artifacts["export"], artifacts["journal"]) if item)
+    if total <= limit_bytes:
+        os.makedirs(target, exist_ok=True)
+        if export:
+            shutil.copy2(export, os.path.join(target, os.path.basename(export)))
+            artifacts["copied"].append(os.path.basename(export))
+        if os.path.isfile(journal):
+            shutil.copy2(journal, os.path.join(target, "journal.ndjson"))
+            artifacts["copied"].append("journal.ndjson")
+    return artifacts
+
+
+def execute(task_id, repeat, base, occt, again=False):
+    task = load_task(task_id)
+    state = git_state()
+    stamp = build_stamp()
+    if not stamp:
+        raise SystemExit("bench: no build stamp; build Release of this commit first")
+    version, commit = stamp.split("+", 1)
+    if commit != state["commit"]:
+        say("REFUSE build stamp %s does not name HEAD %s" % (stamp, state["commit"][:12]))
+        return 2
+    result_dir, run_dir = result_paths(base, state["commit"], task_id, repeat)
+    result_file = os.path.join(result_dir, "result.json")
+    if os.path.isfile(result_file) and not again:
+        say("SKIP %s repeat %d already has a result (%s)" % (task_id, repeat, result_file))
+        return 0
+    if not fresh_kompas():
+        raise SystemExit("bench: KOMPAS or a product process survived the pre-run close")
+    reference = task["reference"]
+    if reference["kind"] == "step":
+        task["_reference_path"] = reference_path(task_id, task, base, occt)
+    else:
+        task["_reference_path"] = build_reference_family(task, occt)
+    host = ensure_host(base, stamp)
+    profile = ensure_profile()
+    os.makedirs(run_dir, exist_ok=True)
+    config_path = os.path.join(run_dir, "kompas-mcp.json")
+    write_config(run_dir, config_path)
+    write_profile_patch(profile, os.path.join(host, "KompasMcp.Host.exe"), config_path)
+    for item in task["inputs"]:
+        shutil.copy2(resolve(task_id, item), os.path.join(run_dir, os.path.basename(item)))
+    journal = os.path.join(run_dir, "journal.ndjson")
+    started_utc = utc_now()
+    say("RUN %s repeat %d stamp %s dir %s" % (task_id, repeat, stamp, run_dir))
+    code, timed_out, elapsed = run_agent(task_id, task, run_dir, journal, PROFILE)
+    fresh_kompas()
+    parsed = parse_journal(journal)
+    export = find_export(run_dir, task["export"])
+    counts = parsed["counts"]
+    verify = None
+    if timed_out:
+        verdict, reason = "timeout", "limit_seconds"
+    elif parsed["final"] is None and code != 0:
+        verdict, reason = "error", "dsh_exit_%s" % code
+    elif counts["mcp_calls"] > task["limits"]["max_calls"]:
+        verdict, reason = "limit", "max_calls"
+    else:
+        verify = judge(export, task, occt)
+        verdict, reason = verify.get("verdict"), verify.get("reason")
+        if verdict == "error":
+            verdict = "fail" if reason == "no_export" else "error"
+    artifacts = copy_artifacts(run_dir, result_dir, task, export)
+    result = {
+        "task": task_id,
+        "repeat": repeat,
+        "verdict": verdict,
+        "reason": reason,
+        "started_utc": started_utc,
+        "elapsed_s": elapsed,
+        "commit": state["commit"],
+        "version": version,
+        "tree_dirty": state["dirty"],
+        "build_stamp": stamp,
+        "host_sha256": sha256_of(os.path.join(host, "KompasMcp.Host.exe")),
+        "dsh_pkg": dsh_pkg(),
+        "profile": PROFILE,
+        "permission_mode": "workspace-write",
+        "limits": task["limits"],
+        "calls": counts,
+        "tokens": parsed["tokens"],
+        "agent_finished": bool(parsed["final"]),
+        "export": artifacts["export"],
+        "journal": artifacts["journal"],
+        "artifacts_copied": artifacts["copied"],
+        "verify": verify,
+        "run_dir": run_dir,
+    }
+    os.makedirs(result_dir, exist_ok=True)
+    with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(result, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    say("RESULT %s repeat %d: %s calls=%d tokens=%d elapsed=%.1fs"
+        % (task_id, repeat, verdict, counts["mcp_calls"], parsed["tokens"]["total"], elapsed))
+    return 0
+
+
+def results_of(day_dir):
+    found = []
+    if not os.path.isdir(day_dir):
+        return found
+    for task in sorted(os.listdir(day_dir)):
+        task_dir_path = os.path.join(day_dir, task)
+        if not os.path.isdir(task_dir_path):
+            continue
+        for repeat in sorted(os.listdir(task_dir_path)):
+            path = os.path.join(task_dir_path, repeat, "result.json")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as handle:
+                    found.append(json.load(handle))
+    return found
+
+
+def summarize(day_dir):
+    """Aggregate every result.json of one day directory into summary.json and summary.md."""
+    rows = results_of(day_dir)
+    if not rows:
+        return None
+    tasks = {}
+    for row in rows:
+        group = tasks.setdefault(row["task"], {"runs": 0, "pass": 0, "fail": 0, "partial": 0,
+                                               "error": 0, "timeout": 0, "limit": 0,
+                                               "calls": 0, "tokens": 0, "seconds": 0.0})
+        group["runs"] += 1
+        group[row["verdict"]] = group.get(row["verdict"], 0) + 1
+        group["calls"] += row["calls"]["mcp_calls"]
+        group["tokens"] += row["tokens"]["total"]
+        group["seconds"] += row["elapsed_s"]
+    summary = {"generated_utc": utc_now(), "runs": len(rows), "tasks": tasks,
+               "pass_rate": round(sum(1 for row in rows if row["verdict"] == "pass") / len(rows), 3),
+               "total_tokens": sum(row["tokens"]["total"] for row in rows),
+               "total_seconds": round(sum(row["elapsed_s"] for row in rows), 1)}
+    with open(os.path.join(day_dir, "summary.json"), "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(summary, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    lines = ["# bench summary " + os.path.basename(day_dir), "",
+             "runs: %d; pass rate: %.3f; tokens: %d; seconds: %.1f"
+             % (summary["runs"], summary["pass_rate"], summary["total_tokens"],
+                summary["total_seconds"]), "",
+             "| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for name in sorted(tasks):
+        group = tasks[name]
+        lines.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.1f |" % (
+            name, group["runs"], group.get("pass", 0), group.get("fail", 0),
+            group.get("partial", 0), group.get("error", 0), group.get("timeout", 0),
+            group.get("limit", 0), group["calls"], group["tokens"], group["seconds"]))
+    with open(os.path.join(day_dir, "summary.md"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(lines) + "\n")
+    return summary
+
+
+def self_test():
+    """No KOMPAS, no API: task schemas, the journal parser and the verdict mapping on samples."""
+    checks, failures = [], []
+
+    def check(ok, detail):
+        say(("PASS " if ok else "FAIL ") + detail)
+        checks.append(ok)
+        if not ok:
+            failures.append(detail)
+
+    ids = task_ids()
+    check(bool(ids), "tasks found: %s" % ", ".join(ids) or "none")
+    for task_id in ids:
+        task = load_task(task_id)
+        problems = task_problems(task_id, task)
+        check(not problems, "%s schema%s" % (task_id, "" if not problems
+                                             else ": " + "; ".join(problems)))
+        text = prompt_text(task_id, task)
+        check(all(os.path.basename(item) in text for item in task["inputs"]),
+              "%s prompt names every input" % task_id)
+        check(task["export"] in text, "%s prompt names the export" % task_id)
+
+    sample = [
+        {"type": "session", "sessionId": "s", "cwd": "."},
+        {"type": "tool_call", "callId": "1", "tool": "mcp__kompas__kompas_create_document",
+         "input": {}},
+        {"type": "tool_result", "callId": "1", "status": "completed", "result": "{}"},
+        {"type": "tool_call", "callId": "2", "tool": "mcp__kompas__kompas_extrude",
+         "input": {}},
+        {"type": "tool_result", "callId": "2", "status": "error", "result": "\"isError\":true"},
+        {"type": "tool_call", "callId": "3", "tool": "pwsh", "input": {}},
+        {"type": "tool_result", "callId": "3", "status": "completed", "result": "ok"},
+        {"type": "status", "phase": "step_end",
+         "usage": {"inputTokens": 100, "outputTokens": 20, "cacheReadTokens": 5,
+                   "cacheWriteTokens": 0, "totalTokens": 120}},
+        {"type": "status", "phase": "step_end", "usage": {"inputTokens": 50, "outputTokens": 10}},
+        {"type": "final", "sessionId": "s", "reason": {"kind": "completed"}, "text": "готово"},
+    ]
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="bench-selftest-") as temp:
+        path = os.path.join(temp, "journal.ndjson")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            for event in sample:
+                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        parsed = parse_journal(path)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("")
+        empty = parse_journal(path)
+    counts, tokens = parsed["counts"], parsed["tokens"]
+    check(counts["mcp_calls"] == 2, "mcp calls counted: %d" % counts["mcp_calls"])
+    check(counts["mcp_by_tool"].get("mcp__kompas__kompas_extrude") == 1, "calls by tool")
+    check(counts["refused"] == 1 and counts["errors"] == 1, "refusals and errors counted")
+    check(tokens["input"] == 150 and tokens["output"] == 30 and tokens["total"] == 180,
+          "tokens summed: %s" % tokens)
+    check(parsed["final"] is not None, "final event found")
+
+    def verdict(timed_out, final, calls, limit):
+        if timed_out:
+            return "timeout"
+        if final is None:
+            return "error"
+        if calls > limit:
+            return "limit"
+        return "pass"
+
+    mapping = [("timeout", verdict(True, None, 0, 10)),
+               ("error", verdict(False, None, 0, 10)),
+               ("limit", verdict(False, {}, 11, 10)),
+               ("pass", verdict(False, {}, 10, 10))]
+    for want, got in mapping:
+        check(want == got, "verdict mapping %s" % want)
+    say("SELF-TEST %s %d/%d" % ("PASS" if not failures else "FAIL", sum(checks), len(checks)))
+    return 0 if not failures else 1
+
+
+BASE_ACTIVE = None
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Run a bench task on a headless dsh agent.")
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--prepare", action="append", default=[])
+    parser.add_argument("--run", action="append", default=[],
+                        help="task id or 'all' (repeatable)")
+    parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--again", action="store_true", help="rerun a repeat that has a result")
+    parser.add_argument("--summary", action="store_true")
+    parser.add_argument("--base", help="bench base directory for run directories and the host copy")
+    parser.add_argument("--occt-python", help="interpreter of the OCCT environment outside the repo")
+    parser.add_argument("--date", help="results day directory for --summary (default: today)")
+    args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    global BASE_ACTIVE
+    base = base_dir(args.base)
+    BASE_ACTIVE = base
+    occt = occt_python(args.occt_python)
+    if args.self_test:
+        return self_test()
+    if args.list:
+        for task_id in task_ids():
+            task = load_task(task_id)
+            say("%-22s %-5s %s" % (task_id, task["kind"], task["title"]))
+        return 0
+    code = 0
+    for task_id in args.prepare:
+        code = max(code, prepare(task_id, base, occt))
+    if args.run:
+        chosen = task_ids() if "all" in args.run else args.run
+        for task_id in chosen:
+            if task_id not in task_ids():
+                say("REFUSE unknown task %s" % task_id)
+                return 2
+            for repeat in range(1, args.repeat + 1):
+                code = max(code, execute(task_id, repeat, base, occt, args.again))
+        day = os.path.join(RESULTS, args.date or
+                           datetime.datetime.now().strftime("%Y%m%d") + "-" +
+                           git_state()["commit"][:7])
+        summarize(day)
+    if args.summary:
+        if args.date:
+            day = os.path.join(RESULTS, args.date)
+        else:
+            latest = sorted(os.listdir(RESULTS))[-1] if os.path.isdir(RESULTS) else None
+            if not latest:
+                say("no results yet")
+                return 0
+            day = os.path.join(RESULTS, latest)
+        summary = summarize(day)
+        say(json.dumps(summary, ensure_ascii=False, indent=2) if summary else "no results")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

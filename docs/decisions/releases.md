@@ -510,6 +510,15 @@ Host по `config.command`; `verify-mcp-approval.py` отвечает на во�
 - Проверка: `GET https://registry.modelcontextprotocol.io/v0/servers?search=kompas3d-mcp` - версия
   `isLatest`, `identifier` и `fileSha256` совпадают с файлом, скачанным из релиза.
 
+**Вход и публикация - ОДНОЙ цепочкой (измерено в `RELEASE_0_18_0`, попытки 3-4, 06.12.2026).** JWT,
+который `mcp-publisher login github` сохраняет после ввода кода, живёт **300 с**: `iat` и `exp` одного
+сохранённого входа разошлись ровно на 300 с, а `publish`, запущенный отдельной сессией позже,
+ответил `401 Invalid or expired Registry JWT token` и `token has invalid claims: token is expired`.
+«Код живёт около 15 минут» строкой выше - про код устройства на github.com/login/device, а не про
+токен: это разные сроки, и их смешение и стоило двух `blocked` и повторного входа. Поэтому `login` и
+`publish` идут ОДНОЙ цепочкой `mcp-publisher login github && mcp-publisher publish`; код входа вводит
+заказчик, и цепочка запускается тогда, когда он у экрана, а не отдельной сессией.
+
 **Что собирает прибор (наряд `RELEASE_MCPB_PACKAGING_0_15`).** `.mcpb` и `server.json` собирает
 `scripts/package-release.py` из ТОЙ ЖЕ поставки, что и ZIP: шаблоны `packaging/mcpb/manifest.json` и
 `packaging/registry/server.json` отслеживаются, а версию, адрес файла в релизе и SHA-256 подставляет

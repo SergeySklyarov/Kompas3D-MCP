@@ -64215,7 +64215,7 @@ def dismantle_checks(client, rep, app_id, workdir):
     # ссылку на тот же экземпляр; теперь это ссылка по тождеству.
     # History: docs/decisions/assembly.md#one-live-reference
     step_refs = row4.get("component_refs") or []
-    listed_step = [row.get("component_ref") for row in components(asm)]
+    listed_step = [ref_of(row) for row in components(asm)[0]]
     rep.add("DSM-04.one_live_reference",
             "шаг разнесения называет компонент той же живой ссылкой, что структура сборки",
             "PASS" if (step_refs == [first] and first in listed_step) else "FAIL",

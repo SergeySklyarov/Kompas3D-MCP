@@ -1,0 +1,18 @@
+{
+  "id": "loop-pocket",
+  "kind": "loop",
+  "title": "Плита с одним пазом: чертёж -> 3D",
+  "prompt": "task.md",
+  "inputs": ["inputs/drawing.png"],
+  "reference": {"kind": "geom_family", "family": "plate-pocket", "part": "pocket-origin"},
+  "verify": {"kind": "geom", "tol_mm": 0.5, "align": "principal", "samples": 600},
+  "export": "out/model.step",
+  "limits": {"max_calls": 150, "max_seconds": 900},
+  "drawing": {
+    "plate": [100, 60, 10],
+    "pockets": [[10, 10, 20, 20]],
+    "png": "inputs/drawing.png",
+    "sheet": "a3",
+    "name": "Плита"
+  }
+}

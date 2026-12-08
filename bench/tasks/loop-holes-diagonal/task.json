@@ -1,0 +1,18 @@
+{
+  "id": "loop-holes-diagonal",
+  "kind": "loop",
+  "title": "Плита с двумя пазами по диагонали: чертёж -> 3D",
+  "prompt": "task.md",
+  "inputs": ["inputs/drawing.png"],
+  "reference": {"kind": "geom_family", "family": "plate-pocket", "part": "holes-diagonal"},
+  "verify": {"kind": "geom", "tol_mm": 0.5, "align": "principal", "samples": 600},
+  "export": "out/model.step",
+  "limits": {"max_calls": 150, "max_seconds": 900},
+  "drawing": {
+    "plate": [100, 60, 10],
+    "pockets": [[15, 10, 20, 20], [65, 30, 20, 20]],
+    "png": "inputs/drawing.png",
+    "sheet": "a3",
+    "name": "Плита"
+  }
+}

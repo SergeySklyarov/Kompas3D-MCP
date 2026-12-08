@@ -42,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BENCH = os.path.join(ROOT, "bench")
@@ -192,9 +193,24 @@ def task_problems(task_id, task):
     prompt = resolve(task_id, task["prompt"])
     if not os.path.isfile(prompt):
         problems.append("no prompt file %s" % task["prompt"])
+    generated = (task.get("drawing") or {}).get("png")
     for item in task["inputs"]:
+        if item == generated:
+            continue
         if not os.path.isfile(resolve(task_id, item)):
             problems.append("no input %s" % item)
+    if task["kind"] == "loop":
+        drawing = task.get("drawing") or {}
+        for key in ("plate", "pockets", "png"):
+            if key not in drawing:
+                problems.append("loop task needs drawing.%s" % key)
+        if len(drawing.get("plate") or []) != 3:
+            problems.append("drawing.plate must be [x, y, z]")
+        for pocket in drawing.get("pockets") or []:
+            if len(pocket) != 4:
+                problems.append("every drawing.pockets item must be [x, y, width, height]")
+        if generated and generated not in task["inputs"]:
+            problems.append("drawing.png must be one of the inputs")
     reference = task["reference"]
     if reference.get("kind") == "step":
         if not os.path.isfile(resolve(task_id, reference.get("path", ""))):
@@ -326,6 +342,155 @@ def build_reference_family(task, occt):
     return part
 
 
+def loop_dimensions(task, anchor, side_anchor):
+    """The dimensions a loop task's drawing must carry, in model millimetres.
+
+    INVARIANT: the drawing says every number the part needs, and nothing else: overall size, the
+    thickness, every pocket's size and its offset from the plate's corner. A reader who cannot rebuild
+    the part from these numbers would make the task a guess, not a measurement.
+    """
+    plate = task["drawing"]["plate"]
+    # MEASURED: `kompas_add_dimension` takes points in the VIEW's own coordinates, not on the sheet:
+    # passing gabarit corners put every dimension outside the frame. The view origin is the model
+    # origin, so the drawing's numbers start at zero.
+    ax = ay = bx = by = 0.0
+    rows = [
+        {"view": 1, "p1": [ax, ay + plate[1]], "p2": [ax + plate[0], ay + plate[1]],
+         "pos": [ax + plate[0] / 2, ay + plate[1] + 14], "value": plate[0]},
+        {"view": 1, "p1": [ax, ay], "p2": [ax, ay + plate[1]],
+         "pos": [ax - 10, ay + plate[1] / 2], "value": plate[1]},
+        {"view": 2, "p1": [bx, by], "p2": [bx, by + plate[2]],
+         "pos": [bx - 10, by + plate[2] / 2], "value": plate[2]},
+    ]
+    for pocket in task["drawing"]["pockets"]:
+        px, py, width, height = pocket
+        rows += [
+            {"view": 1, "p1": [ax + px, ay + py + height], "p2": [ax + px + width, ay + py + height],
+             "pos": [ax + px + width / 2, ay + py + height + 8], "value": width},
+            {"view": 1, "p1": [ax + px, ay + py], "p2": [ax + px, ay + py + height],
+             "pos": [ax + px + width + 8, ay + py + height / 2], "value": height},
+            {"view": 1, "p1": [ax, ay], "p2": [ax + px, ay],
+             "pos": [ax + px / 2, ay - 10], "value": px},
+            {"view": 1, "p1": [ax, ay], "p2": [ax, ay + py],
+             "pos": [ax - 20, ay + py / 2], "value": py},
+        ]
+    return rows
+
+
+def prepare_loop_drawing(task_id, task, base, occt, host, profile):
+    """Build the task's drawing with OUR tools: import the reference, project it, dimension it.
+
+    The agent gets only the raster; the model and the STEP stay outside its run directory. The
+    dimensions are lines attached to VIEW POINTS, not to model topology: the drawing is a picture of
+    the part for a reader, and `kompas_add_dimension` documents exactly that.
+    """
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mcp_smoke", os.path.join(ROOT, "scripts",
+                                                                           "mcp-smoke.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    client_class = module.Client
+
+    reference = build_reference_family(task, occt)
+    work = os.path.join(base, "prep", task_id)
+    os.makedirs(os.path.join(work, "out"), exist_ok=True)
+    model = os.path.join(work, os.path.basename(reference))
+    shutil.copy2(reference, model)
+    config = os.path.join(work, "kompas-mcp.json")
+    write_config(work, config)
+    client = client_class(os.path.join(host, "KompasMcp.Host.exe"), config)
+    facts = {}
+    try:
+        def call(tool, payload, timeout=600):
+            body = dict(payload)
+            if client.declares_operation_id(tool):
+                body.setdefault("operation_id", str(uuid.uuid4()))
+            _error, envelope, _raw = client.tool(tool, body, timeout=timeout)
+            return envelope or {}
+
+        def must(step, envelope):
+            failure = (envelope.get("error") or {})
+            if failure.get("code"):
+                raise SystemExit("bench: prep %s refused at %s: %s"
+                                 % (task_id, step, failure.get("code")))
+            return envelope.get("result") or {}
+
+        def revision(document):
+            envelope = call("kompas_get_context", {"document_id": document, "detail": "minimal"})
+            return (envelope.get("result") or {}).get("revision") or 1
+
+        call("kompas_acquire_session", {})
+        application = must("connect", call("kompas_connect", {"mode": "launch",
+                                                              "make_visible": False}))
+        app = application.get("application_id")
+        imported = must("import", call("kompas_import_step", {
+            "application_id": app, "input_path": model, "desired_kind": "part",
+            "target_path": os.path.join(work, task_id + ".m3d")}))
+        built = imported.get("created_document_ids") or []
+        if not built:
+            raise SystemExit("bench: prep %s imported no document" % task_id)
+        drawing = must("create_drawing", call("kompas_create_document", {"application_id": app,
+                                                                        "kind": "drawing"}))
+        document = drawing.get("id")
+        sheet = must("sheet_format", call("kompas_set_sheet_format", {
+            "document_id": document, "expected_revision": revision(document),
+            "sheet_format": task["drawing"].get("sheet", "a3"), "sheet_orientation": "landscape",
+            "sheet_multiplicity": 1}))
+        facts["sheet"] = sheet.get("after")
+        views = must("create_views", call("kompas_create_drawing_views", {
+            "document_id": document, "expected_revision": revision(document),
+            "source_path": os.path.join(work, task_id + ".m3d"),
+            "projections": ["top", "front"], "x": 110, "y": 170, "scale": 1,
+            "dx": 30, "dy": 60}))
+        facts["views"] = [{"number": view.get("number"), "name": view.get("name"),
+                           "gabarit_min": view.get("gabarit_min"),
+                           "gabarit_max": view.get("gabarit_max")}
+                          for view in views.get("views") or []]
+        created = [view for view in views.get("views") or []
+                   if view.get("source_path") and view.get("gabarit_min")]
+        created.sort(key=lambda view: -view["gabarit_min"][1])
+        if len(created) < 2:
+            raise SystemExit("bench: prep %s created views without a readable gabarit" % task_id)
+        plan, side = created[0], created[1]
+        dimensions = loop_dimensions(task, plan["gabarit_min"], side["gabarit_min"])
+        placed = []
+        for row in dimensions:
+            view = plan if row["view"] == 1 else side
+            result = must("dimension", call("kompas_add_dimension", {
+                "document_id": document, "expected_revision": revision(document),
+                "view_ref": view["view_ref"], "dimension_type": "linear",
+                "point1": row["p1"] + [0.0], "point2": row["p2"] + [0.0],
+                "position": row["pos"] + [0.0], "value_mm": row["value"]}))
+            placed.append({"view": row["view"], "value": row["value"],
+                           "read_back": (result.get("dimension") or {}).get("value_mm")})
+        facts["dimensions"] = placed
+        must("title_block", call("kompas_set_title_block", {
+            "document_id": document, "expected_revision": revision(document),
+            "cells": {"1": task.get("drawing", {}).get("name", task_id), "2": task_id}}))
+        must("technical_demand", call("kompas_set_technical_demand", {
+            "document_id": document, "expected_revision": revision(document),
+            "text": task["drawing"].get("note", "Отверстия сквозные.")}))
+        png = os.path.join(task_dir(task_id), "inputs", "drawing.png")
+        staged = os.path.join(work, "drawing.png")
+        must("png", call("kompas_export_image", {
+            "document_id": document, "expected_revision": revision(document),
+            "format": "png", "long_side_px": 1600, "save_path": staged,
+            "return_image_content": False}))
+        os.makedirs(os.path.dirname(png), exist_ok=True)
+        shutil.copy2(staged, png)
+        facts["png"] = {"path": png, "bytes": os.path.getsize(png)}
+        must("save", call("kompas_save_document", {
+            "document_id": document, "expected_revision": revision(document),
+            "target_path": os.path.join(work, task_id + ".cdw")}))
+        call("kompas_release_session", {})
+    finally:
+        client.close()
+    with open(os.path.join(work, "facts.json"), "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(facts, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    return facts
+
+
 def prepare(task_id, base, occt):
     global BASE_ACTIVE
     BASE_ACTIVE = base
@@ -344,6 +509,16 @@ def prepare(task_id, base, occt):
                              "the reference family of %s" % task_id)
         part = build_reference_family(task, occt)
         done.append("reference %s (%d bytes)" % (os.path.relpath(part, base), os.path.getsize(part)))
+        if task["kind"] == "loop":
+            stamp = build_stamp()
+            state = git_state()
+            if not stamp or stamp.split("+", 1)[1] != state["commit"]:
+                raise SystemExit("bench: --prepare of a loop task needs the Release build of HEAD")
+            facts = prepare_loop_drawing(task_id, task, base, occt, ensure_host(base, stamp),
+                                         ensure_profile())
+            done.append("drawing %s (views %d, dimensions %d)"
+                        % (task["drawing"].get("sheet", "a3"), len(facts["views"]),
+                           len(facts["dimensions"])))
     elif task["reference"].get("units") == "mm":
         part = reference_path(task_id, task, base, occt)
         done.append("reference %s (%d bytes)" % (os.path.relpath(part, base), os.path.getsize(part)))

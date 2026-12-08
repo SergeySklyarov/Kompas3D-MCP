@@ -544,7 +544,10 @@ FAIL 1 / UNKNOWN 3 (64 мин; FAIL - `SR.mania20.repeat`, класс «отка
 приведено к тому же правилу. Доказательства: `ComponentReferenceSitesTests` (6 проверок), строки приёмки
 `ASM.03.one_live_reference_links`, `MATE.09.one_live_reference`, `ASM.09.one_live_reference`,
 `DSM-04.one_live_reference`, стражи `lint-dashes.py`, `check-evidence-links.py`,
-`check-history-anchors.py` - 0. Бюджет 0.19: открыто 1 (97) после закрытия 129 при бюджете 1. Решение -
+`check-history-anchors.py` - 0. Зачётные `--all` на `73363a2` (Release, дерево чистое): v24 - PASS 2420 /
+NAMED 9 / UNKNOWN 3 / FAIL 0, v25 - PASS 2420 / NAMED 10 / UNKNOWN 3 / FAIL 0; перезапуск на том же
+коммите - 2331/2331 тестов, `--self-test` 136/0; стенд на v24. Бюджет 0.19: открыто 1 (97) после
+закрытия 129 при бюджете 1. Решение -
 `docs/decisions/assembly.md#one-live-reference`; отчёт -
 `DEBT_COMPONENT_REF_SITES_0_19_REPORT_20261208.md`.
 

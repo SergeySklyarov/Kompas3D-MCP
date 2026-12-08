@@ -551,6 +551,22 @@ NAMED 9 / UNKNOWN 3 / FAIL 0, v25 - PASS 2420 / NAMED 10 / UNKNOWN 3 / FAIL 0; �
 `docs/decisions/assembly.md#one-live-reference`; отчёт -
 `DEBT_COMPONENT_REF_SITES_0_19_REPORT_20261208.md`.
 
+**08.12.2026 - текстовый блок ответа несёт кириллицу текстом, размер ответа - в журнале** (наряд
+`TEXT_BLOCK_UNESCAPED_0_19`, `HEAD` `a19be07`). Хост сериализовал конверт кодировщиком по умолчанию, и
+модель читала `\u0432 \u0430\u0440\u0433...` вместо русского текста; теперь строка текстового блока
+пишется с `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` (это JSON-RPC для модели, а не HTML), а
+`structuredContent` разбирается из той же строки - `Summarize`, порядок полей и запись чисел не
+менялись. Каждый ответ пишет в журнал строку `answer size` (`tool`, `operation`, `operation_id`,
+`text_chars`, `text_chars_escaped`, `image_bytes`), итог сводит новый прибор `scripts/answer-sizes.py`
+(`--self-test` - 0). Тесты 2335/0 (+4), `contract-diff.py` - 0 ломок и 0 изменений (81 767 до и после),
+`--emit-schemas` без изменений, стражи - 0. Зачётные `--all` (Release, дерево чистое): v24 на `a19be07` -
+PASS 2420 / NAMED 9 / UNKNOWN 3 / FAIL 0 (51 мин); v25 на `f6aa671` (поправка плана, закоммиченная
+техлидом во время прогона; код тот же) - PASS 2420 / NAMED 10 / UNKNOWN 3 / FAIL 0 (58 мин); стенд
+возвращён на v24. Размеры ответов по журналу v24: 20 423 вызова, 30 965 979 символов против 48 370 023
+при кодировщике по умолчанию - выигрыш 36.0%; таблица -
+`docs/acceptance/evidence/20261208-answer-sizes-a19be07/`. Решение - `docs/decisions/host.md#text-block-unescaped`;
+отчёт - `TEXT_BLOCK_UNESCAPED_0_19_REPORT_20261208.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

@@ -710,8 +710,11 @@ def transcript_path(session_id):
     """
     if not session_id:
         return None
+    # MEASURED: the `--json` stream names the session `session-<uuid>`, while the session directory is
+    # `session-<uuid>` too; a prefix left in place would ask for `session-session-<uuid>`.
+    bare = session_id[len("session-"):] if session_id.startswith("session-") else session_id
     home = os.environ.get("DSH_HOME") or os.path.expanduser(os.path.join("~", ".dsh"))
-    pattern = os.path.join(home, "sessions", "*", "session-" + session_id, "session.v4.jsonl.zstd")
+    pattern = os.path.join(home, "sessions", "*", "session-" + bare, "session.v4.jsonl.zstd")
     found = sorted(glob.glob(pattern), key=os.path.getmtime)
     return found[-1] if found else None
 
@@ -1084,6 +1087,47 @@ def execute(task_id, repeat, base, occt, again=False):
     return 0
 
 
+def backfill(result_dir):
+    """Rebuild `calls.jsonl` and `audit.json` of a finished run from its dsh session transcript.
+
+    WHY IT EXISTS: the journal locator once asked for `session-session-<id>` and wrote nothing; the
+    run itself is valid, and its transcript is still on disk. Rewriting the result names the repair in
+    `calls_journal.backfilled` instead of pretending the journal came from the run itself.
+    """
+    result_dir = os.path.abspath(result_dir)
+    result_file = os.path.join(result_dir, "result.json")
+    if not os.path.isfile(result_file):
+        raise SystemExit("bench: no result.json at %s" % result_dir)
+    with open(result_file, encoding="utf-8") as handle:
+        result = json.load(handle)
+    run_dir = result.get("run_dir")
+    journal = os.path.join(run_dir or "", "journal.ndjson")
+    parsed = parse_journal(journal)
+    transcript = transcript_path(parsed["session"])
+    unpacked = os.path.join(run_dir, "session.jsonl")
+    calls_path = os.path.join(run_dir, "calls.jsonl")
+    if not transcript or not decompress_zstd(transcript, unpacked):
+        raise SystemExit("bench: no session transcript for %s" % result_dir)
+    written, timed, redacted = write_calls_jsonl(unpacked, calls_path, api_key())
+    audit = audit_run(calls_path)
+    shutil.copy2(calls_path, os.path.join(result_dir, "calls.jsonl"))
+    audit_source = os.path.join(run_dir, "audit.json")
+    if os.path.isfile(audit_source):
+        shutil.copy2(audit_source, os.path.join(result_dir, "audit.json"))
+    result["calls_journal"] = {"source": "dsh_session_transcript", "transcript": transcript,
+                               "calls": written, "timed": timed, "secret_redacted": redacted,
+                               "backfilled": True,
+                               "bytes": os.path.getsize(calls_path),
+                               "sha256": sha256_of(calls_path)}
+    result["audit"] = audit
+    with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(result, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    say("BACKFILL %s calls=%d audit=%s" % (result_dir, written,
+                                           (audit or {}).get("candidates")))
+    return 0
+
+
 def results_of(day_dir):
     found = []
     if not os.path.isdir(day_dir):
@@ -1259,6 +1303,8 @@ def main(argv):
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--again", action="store_true", help="rerun a repeat that has a result")
     parser.add_argument("--summary", action="store_true")
+    parser.add_argument("--backfill", action="append", default=[],
+                        help="rebuild calls.jsonl and audit.json of a finished run")
     parser.add_argument("--base", help="bench base directory for run directories and the host copy")
     parser.add_argument("--occt-python", help="interpreter of the OCCT environment outside the repo")
     parser.add_argument("--date", help="results day directory for --summary (default: today)")
@@ -1280,6 +1326,8 @@ def main(argv):
             say("%-22s %-5s %s" % (task_id, task["kind"], task["title"]))
         return 0
     code = 0
+    for result_dir in args.backfill:
+        code = max(code, backfill(result_dir))
     for task_id in args.prepare:
         code = max(code, prepare(task_id, base, occt))
     if args.run:

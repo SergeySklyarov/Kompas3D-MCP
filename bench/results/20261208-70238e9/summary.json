@@ -1,0 +1,61 @@
+{
+  "generated_utc": "2026-12-08T23:47:51Z",
+  "runs": 12,
+  "tasks": {
+    "korpus-3d": {
+      "runs": 3,
+      "pass": 0,
+      "fail": 3,
+      "partial": 0,
+      "error": 0,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 183,
+      "tokens": 1057369,
+      "seconds": 3197.37
+    },
+    "loop-holes-diagonal": {
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "partial": 0,
+      "error": 0,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 98,
+      "tokens": 215083,
+      "seconds": 575.6899999999999
+    },
+    "loop-holes-swapped": {
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "partial": 0,
+      "error": 0,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 95,
+      "tokens": 214414,
+      "seconds": 533.58
+    },
+    "loop-pocket": {
+      "runs": 3,
+      "pass": 3,
+      "fail": 0,
+      "partial": 0,
+      "error": 0,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 90,
+      "tokens": 194452,
+      "seconds": 516.12
+    }
+  },
+  "pass_rate": 0.75,
+  "total_tokens": 1681318,
+  "total_seconds": 4822.8,
+  "audit": {
+    "runs": 12,
+    "candidates": 7
+  }
+}

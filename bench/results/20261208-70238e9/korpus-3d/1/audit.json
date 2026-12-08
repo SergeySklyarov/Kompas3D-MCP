@@ -1,0 +1,103 @@
+{
+  "generated_utc": "2026-12-08T22:42:33Z",
+  "calls": 62,
+  "candidates": 4,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "candidates",
+      "facts": {
+        "checked": 61,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": [
+        {
+          "seq": 51,
+          "tool": "kompas_chamfer",
+          "path": "result.distance1_read_back_mm",
+          "rule": "type",
+          "message": "expected ['integer', 'null'], got number"
+        },
+        {
+          "seq": 51,
+          "tool": "kompas_chamfer",
+          "path": "result.distance2_read_back_mm",
+          "rule": "type",
+          "message": "expected ['integer', 'null'], got number"
+        },
+        {
+          "seq": 55,
+          "tool": "kompas_create_aux_geometry",
+          "path": "result.offset_mm",
+          "rule": "type",
+          "message": "expected ['integer', 'null'], got number"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "candidates",
+      "facts": {},
+      "note": null,
+      "candidates": [
+        {
+          "seq": 9,
+          "tool": "kompas_create_sketch",
+          "why": "error answer without a readable envelope"
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "source": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261208-232057-korpus-3d\\1\\calls.jsonl"
+}

@@ -1,0 +1,221 @@
+{
+  "task": "loop-pocket",
+  "repeat": 3,
+  "verdict": "pass",
+  "reason": null,
+  "started_utc": "2026-12-08T23:24:14Z",
+  "elapsed_s": 124.84,
+  "commit": "70238e957fbcfe6acffe6c6ba0f3c967dec76f62",
+  "version": "0.18.0",
+  "tree_dirty": true,
+  "build_stamp": "0.18.0+70238e957fbcfe6acffe6c6ba0f3c967dec76f62",
+  "host_sha256": "e3615f7617accd86392dbc2348ef7c78ba47d73625bb857d7fe82ccc1f2dc998",
+  "dsh_pkg": "@deepseek-ai/dsh@0.2.2-rc.1",
+  "profile": "benchmark",
+  "permission_mode": "workspace-write",
+  "limits": {
+    "max_calls": 150,
+    "max_seconds": 900
+  },
+  "calls": {
+    "mcp_calls": 32,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_health": 1,
+      "mcp__kompas__kompas_connect": 1,
+      "mcp__kompas__kompas_find_operations": 4,
+      "mcp__kompas__kompas_describe_operation": 7,
+      "mcp__kompas__kompas_create_document": 1,
+      "mcp__kompas__kompas_run": 16,
+      "mcp__kompas__kompas_get_context": 2
+    },
+    "tool_calls": 40,
+    "refused": 2,
+    "errors": 0,
+    "texts": 3
+  },
+  "tokens": {
+    "input": 44637,
+    "output": 10889,
+    "cache_read": 1334784,
+    "cache_write": 0,
+    "total": 55526
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 12891,
+    "sha256": "aaa75410a1372e3020f972156ed0586f08418e0e0665fb843cac8da7bea19962"
+  },
+  "journal": {
+    "bytes": 172429,
+    "sha256": "8a2d02ef008f95138b3368e9f71e170d4538c213b34af5cc50c05c7bf8a4f007"
+  },
+  "calls_journal": {
+    "source": "dsh_session_transcript",
+    "transcript": "C:\\Users\\Administrator\\.dsh\\sessions\\--C-Users-Administrator-KompasMCP-bench-runs-20261209-002411-loop-pocket-3--\\session-99222653-5bcb-408a-8014-ef16e97045d9\\session.v4.jsonl.zstd",
+    "calls": 32,
+    "timed": true,
+    "secret_redacted": false,
+    "backfilled": true,
+    "bytes": 345360,
+    "sha256": "bac7635930b828f140dde936bd8d22c21c208cc0f1100e78e7cbd8402508db18"
+  },
+  "audit": {
+    "candidates": 0,
+    "calls": 32,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    }
+  },
+  "artifacts_copied": [
+    "model.step",
+    "journal.ndjson"
+  ],
+  "verify": {
+    "verdict": "pass",
+    "detail": "passed",
+    "reason": null,
+    "rows": [
+      {
+        "id": "units",
+        "status": "passed",
+        "model": "mm x1.0",
+        "reference": "mm x1.0",
+        "deviation": null,
+        "tolerance": null,
+        "note": "declared unit read from each file and applied to millimetres"
+      },
+      {
+        "id": "align",
+        "status": "passed",
+        "model": "principal",
+        "reference": "principal",
+        "deviation": null,
+        "tolerance": null,
+        "note": "principal frames: axes by eigenvalue, sign by the dominant component"
+      },
+      {
+        "id": "topology",
+        "status": "passed",
+        "model": {
+          "solids": 1,
+          "faces": 10,
+          "face_kinds": {
+            "plane": 10
+          }
+        },
+        "reference": {
+          "solids": 1,
+          "faces": 10,
+          "face_kinds": {
+            "plane": 10
+          }
+        },
+        "deviation": null,
+        "tolerance": null,
+        "note": "solid count and face count by surface type"
+      },
+      {
+        "id": "volume",
+        "status": "passed",
+        "model": 55999.99999999999,
+        "reference": 56000.0,
+        "deviation": 7.275957614183426e-12,
+        "tolerance": 7600.0,
+        "note": "tolerance is the tolerance of form times the reference surface area"
+      },
+      {
+        "id": "area",
+        "status": "passed",
+        "model": 15200.0,
+        "reference": 15200.0,
+        "deviation": 0.0,
+        "tolerance": 880.0,
+        "note": "tolerance is a boundary-sweep estimate, not a proof of form"
+      },
+      {
+        "id": "bbox",
+        "status": "passed",
+        "model": [
+          0.0,
+          -2.932558432754599e-15,
+          -7.855268287689411e-16,
+          100.0,
+          60.00000000000001,
+          10.000000000000002
+        ],
+        "reference": [
+          0.0,
+          0.0,
+          0.0,
+          100.0,
+          60.0,
+          10.0
+        ],
+        "deviation": 7.105427357601002e-15,
+        "tolerance": 0.5,
+        "note": "the largest absolute difference of the six bounding numbers"
+      },
+      {
+        "id": "centroid",
+        "status": "passed",
+        "model": [
+          52.14285714285715,
+          30.71428571428572,
+          4.999999999999998
+        ],
+        "reference": [
+          52.14285714285715,
+          30.714285714285715,
+          5.0
+        ],
+        "deviation": 3.972054645195637e-15,
+        "tolerance": 0.5,
+        "note": "distance between centres of mass"
+      },
+      {
+        "id": "moments",
+        "status": "passed",
+        "model": [
+          63447619.04761905,
+          46533930.93044561,
+          17847021.450506777
+        ],
+        "reference": [
+          63447619.04761904,
+          46533930.930445604,
+          17847021.45050677
+        ],
+        "deviation": 4.1746913442031347e-16,
+        "tolerance": 0.15,
+        "note": "largest relative difference of the principal moments about the centroid"
+      },
+      {
+        "id": "hausdorff",
+        "status": "passed",
+        "model": 1.5907625280645743e-14,
+        "reference": null,
+        "deviation": 1.5907625280645743e-14,
+        "tolerance": 0.5,
+        "note": "two-sided distance between the surfaces, measured on surface samples"
+      },
+      {
+        "id": "symdiff",
+        "status": "passed",
+        "model": 1.4551915228366852e-11,
+        "reference": 0.0,
+        "deviation": 1.4551915228366852e-11,
+        "tolerance": 7600.0,
+        "note": "volume of the symmetric difference, by a boolean operation"
+      }
+    ],
+    "tolerance_mm": 0.5
+  },
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-002411-loop-pocket\\3"
+}

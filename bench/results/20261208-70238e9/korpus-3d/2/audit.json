@@ -1,0 +1,81 @@
+{
+  "generated_utc": "2026-12-08T23:38:17Z",
+  "calls": 70,
+  "candidates": 1,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 69,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "candidates",
+      "facts": {},
+      "note": null,
+      "candidates": [
+        {
+          "seq": 10,
+          "tool": "kompas_create_sketch",
+          "why": "error answer without a readable envelope"
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "source": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261208-233629-korpus-3d\\2\\calls.jsonl"
+}

@@ -118,10 +118,16 @@ def build_stamp():
 
 
 def base_dir(argument=None):
+    """Where run directories, the host copy and the references live: outside the repository.
+
+    MEASURED: `%LOCALAPPDATA%` is redirected into an application package container on this machine,
+    so a base under it is readable only through that container's path. The user profile is a plain
+    directory and gives the same "outside the repository" guarantee without the redirection.
+    """
     if argument:
         return os.path.abspath(argument)
     root = os.environ.get("KOMPAS_MCP_BENCH_DIR") or os.path.join(
-        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "KompasMCP-bench")
+        os.path.expanduser("~"), "KompasMCP-bench")
     return os.path.abspath(root)
 
 
@@ -378,7 +384,16 @@ def ensure_profile():
     return profile
 
 
-def write_profile_patch(profile, host_exe, config_path):
+def write_profile_patch(profile, host_exe, config_path, run_dir):
+    """Mount exactly one MCP server, the copied build, with its temporary directory in the run.
+
+    INVARIANT: TMP/TEMP go to the product process only. MEASURED: a `TMP`/`TEMP` of the run directory
+    in the AGENT's environment makes the harness sandbox fail its ACL temp-root setup, and then the
+    agent's own shell does not start at all; the product still needs a temporary directory inside the
+    writable root for its exports.
+    """
+    temp = os.path.join(run_dir, "tmp")
+    os.makedirs(temp, exist_ok=True)
     patch = (
         "# Written by scripts/bench-run.py before every run: one MCP server, the copied build.\n"
         "- insert:\n"
@@ -389,7 +404,11 @@ def write_profile_patch(profile, host_exe, config_path):
         "        transport: stdio\n"
         "        command: '%s'\n"
         "        args: ['--config', '%s']\n"
-    ) % (host_exe.replace("'", "''"), config_path.replace("'", "''"))
+        "        env:\n"
+        "          TMP: '%s'\n"
+        "          TEMP: '%s'\n"
+    ) % (host_exe.replace("'", "''"), config_path.replace("'", "''"),
+         temp.replace("'", "''"), temp.replace("'", "''"))
     with open(os.path.join(profile, "cordis.patch.yml"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(patch)
 
@@ -485,7 +504,7 @@ def parse_journal(path):
                 if status not in ("completed", "ok", "succeeded"):
                     counts["refused"] += 1
                 body = str(event.get("result") or "")
-                if '"error"' in body or "REFUSED" in body or "isError" in body:
+                if '"isError":true' in body.replace(" ", ""):
                     counts["errors"] += 1
             elif kind == "status" and event.get("usage"):
                 usage = event["usage"]
@@ -510,8 +529,7 @@ def run_agent(task_id, task, run_dir, journal_path, profile):
     key = api_key()
     if not key:
         raise SystemExit("bench: no DEEPSEEK_API_KEY in %s" % CREDENTIALS)
-    env = dict(os.environ, DEEPSEEK_API_KEY=key, DSH_PERMISSION_MODE="workspace-write",
-               TMP=run_dir, TEMP=run_dir)
+    env = dict(os.environ, DEEPSEEK_API_KEY=key, DSH_PERMISSION_MODE="workspace-write")
     argv = [NPX, "-y", dsh_pkg(), "--profile", profile, "--json", "-"]
     prompt = prompt_text(task_id, task)
     started = time.time()
@@ -541,6 +559,25 @@ def find_export(run_dir, relative):
     return path if os.path.isfile(path) else None
 
 
+def step_reads(path, occt):
+    """Whether the independent kernel can read a STEP at all: (ok, note).
+
+    MEASURED: OCCT dies with an access violation on some STEP files a client exports, and the process
+    exit code is the only evidence - the file itself then cannot be judged by the rows. A separate
+    one-line read tells "the file is unreadable" from "the comparison crashed".
+    """
+    script = (
+        "from OCP.STEPControl import STEPControl_Reader\n"
+        "r = STEPControl_Reader()\n"
+        "assert r.ReadFile(r'%s')\n"
+        "r.TransferRoots()\n"
+        "assert not r.OneShape().IsNull()\n"
+        "print('read')\n"
+    ) % path
+    code, out, err = run([occt, "-I", "-c", script])
+    return code == 0 and "read" in out, (err or out)[-200:]
+
+
 def verify_geometry(model, reference, verify, occt):
     if not occt:
         return {"verdict": "inconclusive", "reason": "no_occt_python"}
@@ -553,7 +590,13 @@ def verify_geometry(model, reference, verify, occt):
     code, stdout, stderr = run(argv, cwd=ROOT)
     report = os.path.join(out, "geom-verify.json")
     if not os.path.isfile(report):
-        return {"verdict": "inconclusive", "reason": "instrument_failed",
+        readable, note = step_reads(model, occt)
+        if not readable:
+            return {"verdict": "fail", "reason": "model_not_readable", "detail": note}
+        readable, note = step_reads(reference, occt)
+        if not readable:
+            return {"verdict": "error", "reason": "reference_not_readable", "detail": note}
+        return {"verdict": "error", "reason": "instrument_failed",
                 "detail": (stdout + stderr)[-400:]}
     with open(report, encoding="utf-8") as handle:
         data = json.load(handle)
@@ -579,7 +622,8 @@ def judge(export, task, occt):
         if not reference:
             return {"verdict": "error", "reason": "reference_missing"}
         result = verify_geometry(export, reference, verify, occt)
-        verdict = {"passed": "pass", "failed": "fail"}.get(result.get("verdict"), "error")
+        verdict = {"passed": "pass", "failed": "fail", "fail": "fail",
+                   "error": "error"}.get(result.get("verdict"), "error")
         return {"verdict": verdict, "detail": result.get("verdict"),
                 "reason": result.get("reason"), "rows": result.get("rows"),
                 "tolerance_mm": result.get("tolerance_mm")}
@@ -640,7 +684,7 @@ def execute(task_id, repeat, base, occt, again=False):
     os.makedirs(run_dir, exist_ok=True)
     config_path = os.path.join(run_dir, "kompas-mcp.json")
     write_config(run_dir, config_path)
-    write_profile_patch(profile, os.path.join(host, "KompasMcp.Host.exe"), config_path)
+    write_profile_patch(profile, os.path.join(host, "KompasMcp.Host.exe"), config_path, run_dir)
     for item in task["inputs"]:
         shutil.copy2(resolve(task_id, item), os.path.join(run_dir, os.path.basename(item)))
     journal = os.path.join(run_dir, "journal.ndjson")

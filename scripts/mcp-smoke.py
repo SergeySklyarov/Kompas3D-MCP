@@ -2684,6 +2684,8 @@ FLAGS = (
     ("--self-test", False, "самопроверка прибора: без Хоста, конфигурации и КОМПАСа"),
     ("--all", False, "полный прогон: вертикальный сценарий плюс все группы вне него"),
     ("--keep", False, "не убирать каталог прогона после прогона"),
+    ("--dump-calls", True,
+     "записать полный журнал вызовов MCP (аргументы и ответы) в файл; вход bench-audit.py"),
     ("--host", True, "исполняемый файл Хоста (по умолчанию сборка x64 Debug)"),
     ("--worker", True, "исполняемый файл Воркера рядом с Хостом поставки"),
     ("--config", True, "конфигурация Хоста (по умолчанию локальная)"),
@@ -56112,6 +56114,22 @@ def sketch_profile_checks(client, rep, app_id, workdir):
             details={"error": err(env), "open_sketch": open_sketch})
 
 
+def dump_calls_journal(path):
+    """Записать полный журнал вызовов MCP: аргументы и ответ целиком, по строке на вызов.
+
+    ИСТОЧНИК ДЛЯ bench-audit.py: сводка отчёта хранит только имена аргументов, а разбор дефекта
+    требует значений (наряд `AGENT_BENCH_MIN` §7). Пишется по явному `--dump-calls`: полный журнал
+    `--all` тяжёл, и складывать его всегда значило бы платить размером за редкий разбор.
+    """
+    target = os.path.abspath(path)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        for entry in CALL_FULL:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    print(f"\nЖурнал вызовов: {target} ({len(CALL_FULL)} вызовов)")
+    return target
+
+
 def finish(rep, client):
     # ПРАВИЛО УРОВНЯ ЧТЕНИЯ, проверенное НА ВСЁМ ПРОГОНЕ, а не на одной постановке
     # (`docs/decisions/contracts.md#read-verification`): КАЖДЫЙ читающий инструмент из класса публикует
@@ -56150,6 +56168,8 @@ def finish(rep, client):
             f"читающих ответов проверено={checked} нарушений={len(troubles)}"
             + ("; " + " | ".join(troubles[:5]) if troubles else ""))
     counts = rep.save()
+    if argument("--dump-calls"):
+        dump_calls_journal(argument("--dump-calls"))
     # Объём сверки ответов со схемой: без него «сверено 0» было бы неотличимо от «схему не нашли».
     schema_counts = {
         "checked": OUTPUT_SCHEMA_COUNTS["checked"],

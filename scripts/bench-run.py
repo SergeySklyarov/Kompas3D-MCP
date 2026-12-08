@@ -33,6 +33,7 @@ Exit code 0 - the action succeeded (whatever the run verdicts); 2 - the instrume
 
 import argparse
 import datetime
+import glob
 import hashlib
 import json
 import os
@@ -479,8 +480,9 @@ def parse_journal(path):
               "texts": 0}
     tokens = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "total": 0}
     final = None
+    session = None
     if not os.path.isfile(path):
-        return {"counts": counts, "tokens": tokens, "final": None, "events": 0}
+        return {"counts": counts, "tokens": tokens, "final": None, "events": 0, "session": None}
     events = 0
     with open(path, encoding="utf-8", errors="replace") as handle:
         for line in handle:
@@ -516,8 +518,124 @@ def parse_journal(path):
                 counts["texts"] += 1
             elif kind == "final":
                 final = event
+            elif kind == "session":
+                session = event.get("sessionId")
     tokens["total"] = tokens["input"] + tokens["output"]
-    return {"counts": counts, "tokens": tokens, "final": final, "events": events}
+    return {"counts": counts, "tokens": tokens, "final": final, "events": events,
+            "session": session}
+
+
+def transcript_path(session_id):
+    """The dsh session transcript of one run, or None.
+
+    The `--json` stream carries the calls but not their times, and truncates a long answer; the
+    session transcript carries the full argument, the full answer and the moment of each. The file is
+    zstd-compressed and is located by session id, so a profile change cannot point the audit at
+    another run.
+    """
+    if not session_id:
+        return None
+    home = os.environ.get("DSH_HOME") or os.path.expanduser(os.path.join("~", ".dsh"))
+    pattern = os.path.join(home, "sessions", "*", "session-" + session_id, "session.v4.jsonl.zstd")
+    found = sorted(glob.glob(pattern), key=os.path.getmtime)
+    return found[-1] if found else None
+
+
+def decompress_zstd(source, target):
+    """Decompress a dsh session file with Node's own zstd support; no extra package."""
+    node = shutil.which("node")
+    if not node:
+        return False
+    script = ("const fs=require('fs'),z=require('zlib');"
+              "fs.writeFileSync(process.argv[2],z.zstdDecompressSync(fs.readFileSync(process.argv[1])))")
+    code, _, _ = run([node, "-e", script, source, target])
+    return code == 0 and os.path.isfile(target)
+
+
+def envelope_of(text):
+    """The response envelope embedded in the client's text block, or None."""
+    marker = text.find("\n{")
+    if marker < 0:
+        return None
+    try:
+        value = json.loads(text[marker + 1:])
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def write_calls_jsonl(transcript, target, secret=None):
+    """One JSON line per MCP call: moment, duration, arguments, full answer, its size.
+
+    The transcript is the source; the `--json` journal is not, because a long answer is truncated
+    there and the call's time is absent. Returns (count, timed, redacted) or (0, False, False) when
+    the transcript is unreadable - the caller then names the missing journal as a limitation.
+    """
+    if not transcript or not os.path.isfile(transcript):
+        return 0, False, False
+    calls, answers = {}, {}
+    with open(transcript, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            kind = event.get("type")
+            if kind == "tool/call":
+                data = event.get("data") or {}
+                calls[data.get("callId")] = {"time": event.get("time"), "name": data.get("name"),
+                                             "arguments": data.get("arguments")}
+            elif kind == "tool/result":
+                data = event.get("data") or {}
+                message = data.get("message") or {}
+                answers[message.get("toolCallId")] = {
+                    "time": event.get("time"), "is_error": message.get("isError"),
+                    "text": "".join(part.get("text", "") for part in message.get("content") or [])}
+    rows, redacted = [], False
+    for call_id, call in calls.items():
+        name = str(call.get("name") or "")
+        if "kompas" not in name:
+            continue
+        answer = answers.get(call_id) or {}
+        text = str(answer.get("text") or "")
+        if secret and secret in text:
+            text = text.replace(secret, "<redacted>")
+            redacted = True
+        try:
+            arguments = json.loads(call.get("arguments") or "{}")
+        except ValueError:
+            arguments = {"_unparsed": call.get("arguments")}
+        started = call.get("time")
+        ended = answer.get("time")
+        rows.append({
+            "tool": name.split("__")[-1],
+            "started_utc": iso_of_ms(started),
+            "duration_ms": (ended - started) if isinstance(ended, int) and isinstance(started, int) else None,
+            "arguments": arguments,
+            "is_error": bool(answer.get("is_error")),
+            "text": text,
+            "text_chars": len(text),
+            "structured": envelope_of(text),
+        })
+    rows.sort(key=lambda row: row["started_utc"] or "")
+    for index, row in enumerate(rows, 1):
+        row["seq"] = index
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    timed = bool(rows) and all(row["duration_ms"] is not None for row in rows)
+    return len(rows), timed, redacted
+
+
+def iso_of_ms(value):
+    if not isinstance(value, (int, float)):
+        return None
+    moment = datetime.datetime.fromtimestamp(value / 1000.0, datetime.timezone.utc)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def kill_tree(pid):
@@ -637,15 +755,33 @@ def result_paths(base, commit, task_id, repeat):
         os.path.join(base, "runs", local_stamp() + "-" + task_id, str(repeat))
 
 
-def copy_artifacts(run_dir, target, task, export, limit_bytes=5 * 1024 * 1024):
+def audit_run(calls_path):
+    """Run `bench-audit.py` on the run's calls journal; return its counts, or None."""
+    script = os.path.join(ROOT, "scripts", "bench-audit.py")
+    if not os.path.isfile(calls_path) or not os.path.isfile(script):
+        return None
+    code, out, err = run([sys.executable, "-I", script, calls_path])
+    target = os.path.join(os.path.dirname(calls_path), "audit.json")
+    if code != 0 or not os.path.isfile(target):
+        return {"error": (out + err)[-400:]}
+    with open(target, encoding="utf-8") as handle:
+        report = json.load(handle)
+    return {"candidates": report.get("candidates"), "calls": report.get("calls"),
+            "checks": {item["id"]: item["status"] for item in report.get("checks") or []}}
+
+
+def copy_artifacts(run_dir, target, task, export, calls_path=None, limit_bytes=5 * 1024 * 1024):
     """Copy the run's files next to the result when they fit the 5 MB budget; hash them always."""
-    artifacts = {"export": None, "journal": None, "copied": []}
+    artifacts = {"export": None, "journal": None, "calls": None, "copied": []}
     if export:
         artifacts["export"] = {"bytes": os.path.getsize(export), "sha256": sha256_of(export)}
     journal = os.path.join(run_dir, "journal.ndjson")
     if os.path.isfile(journal):
         artifacts["journal"] = {"bytes": os.path.getsize(journal), "sha256": sha256_of(journal)}
-    total = sum(item["bytes"] for item in (artifacts["export"], artifacts["journal"]) if item)
+    if calls_path and os.path.isfile(calls_path):
+        artifacts["calls"] = {"bytes": os.path.getsize(calls_path), "sha256": sha256_of(calls_path)}
+    total = sum(item["bytes"] for item in (artifacts["export"], artifacts["journal"],
+                                           artifacts["calls"]) if item)
     if total <= limit_bytes:
         os.makedirs(target, exist_ok=True)
         if export:
@@ -654,6 +790,9 @@ def copy_artifacts(run_dir, target, task, export, limit_bytes=5 * 1024 * 1024):
         if os.path.isfile(journal):
             shutil.copy2(journal, os.path.join(target, "journal.ndjson"))
             artifacts["copied"].append("journal.ndjson")
+        if calls_path and os.path.isfile(calls_path):
+            shutil.copy2(calls_path, os.path.join(target, "calls.jsonl"))
+            artifacts["copied"].append("calls.jsonl")
     return artifacts
 
 
@@ -695,6 +834,25 @@ def execute(task_id, repeat, base, occt, again=False):
     parsed = parse_journal(journal)
     export = find_export(run_dir, task["export"])
     counts = parsed["counts"]
+    calls_path = os.path.join(run_dir, "calls.jsonl")
+    transcript = transcript_path(parsed["session"])
+    unpacked = os.path.join(run_dir, "session.jsonl")
+    if transcript and decompress_zstd(transcript, unpacked):
+        written, timed, redacted = write_calls_jsonl(unpacked, calls_path, api_key())
+        transcript_source = os.path.relpath(transcript, base)
+    else:
+        written, timed, redacted = 0, False, False
+        transcript_source = None
+    # LIMIT: without the session transcript the audit gets the `--json` journal, which truncates an
+    # answer longer than the stream's limit and carries no per-call time; the result names that.
+    calls_journal = {
+        "source": "dsh_session_transcript" if written else "unavailable",
+        "transcript": transcript_source,
+        "calls": written,
+        "timed": timed,
+        "secret_redacted": redacted,
+    }
+    audit = audit_run(calls_path)
     verify = None
     if timed_out:
         verdict, reason = "timeout", "limit_seconds"
@@ -707,7 +865,14 @@ def execute(task_id, repeat, base, occt, again=False):
         verdict, reason = verify.get("verdict"), verify.get("reason")
         if verdict == "error":
             verdict = "fail" if reason == "no_export" else "error"
-    artifacts = copy_artifacts(run_dir, result_dir, task, export)
+    artifacts = copy_artifacts(run_dir, result_dir, task, export, calls_path)
+    if artifacts["calls"]:
+        calls_journal.update(artifacts["calls"])
+    audit_source = os.path.join(run_dir, "audit.json")
+    if os.path.isfile(audit_source):
+        os.makedirs(result_dir, exist_ok=True)
+        shutil.copy2(audit_source, os.path.join(result_dir, "audit.json"))
+        artifacts["copied"].append("audit.json")
     result = {
         "task": task_id,
         "repeat": repeat,
@@ -729,6 +894,8 @@ def execute(task_id, repeat, base, occt, again=False):
         "agent_finished": bool(parsed["final"]),
         "export": artifacts["export"],
         "journal": artifacts["journal"],
+        "calls_journal": calls_journal,
+        "audit": audit,
         "artifacts_copied": artifacts["copied"],
         "verify": verify,
         "run_dir": run_dir,
@@ -776,7 +943,13 @@ def summarize(day_dir):
     summary = {"generated_utc": utc_now(), "runs": len(rows), "tasks": tasks,
                "pass_rate": round(sum(1 for row in rows if row["verdict"] == "pass") / len(rows), 3),
                "total_tokens": sum(row["tokens"]["total"] for row in rows),
-               "total_seconds": round(sum(row["elapsed_s"] for row in rows), 1)}
+               "total_seconds": round(sum(row["elapsed_s"] for row in rows), 1),
+               "audit": {
+                   "runs": sum(1 for row in rows if isinstance(row.get("audit"), dict)
+                               and "candidates" in row["audit"]),
+                   "candidates": sum(int((row.get("audit") or {}).get("candidates") or 0)
+                                     for row in rows),
+               }}
     with open(os.path.join(day_dir, "summary.json"), "w", encoding="utf-8", newline="\n") as handle:
         json.dump(summary, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
@@ -784,6 +957,8 @@ def summarize(day_dir):
              "runs: %d; pass rate: %.3f; tokens: %d; seconds: %.1f"
              % (summary["runs"], summary["pass_rate"], summary["total_tokens"],
                 summary["total_seconds"]), "",
+             "audit: runs audited %d, defect candidates %d"
+             % (summary["audit"]["runs"], summary["audit"]["candidates"]), "",
              "| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in sorted(tasks):
@@ -852,6 +1027,30 @@ def self_test():
     check(tokens["input"] == 150 and tokens["output"] == 30 and tokens["total"] == 180,
           "tokens summed: %s" % tokens)
     check(parsed["final"] is not None, "final event found")
+
+    events = [
+        {"type": "tool/call", "time": 1000000,
+         "data": {"callId": "a", "name": "mcp__kompas__kompas_health",
+                  "arguments": '{"detail": "minimal"}'}},
+        {"type": "tool/result", "time": 1000400,
+         "data": {"message": {"toolCallId": "a", "isError": False, "content": [
+             {"type": "text", "text": 'kompas_health: succeeded | verified: none\n{"status": "succeeded"}'}]}}},
+        {"type": "tool/call", "time": 1001000,
+         "data": {"callId": "b", "name": "pwsh", "arguments": "{}"}},
+    ]
+    with tempfile.TemporaryDirectory(prefix="bench-calls-") as temp:
+        transcript = os.path.join(temp, "session.jsonl")
+        target = os.path.join(temp, "calls.jsonl")
+        with open(transcript, "w", encoding="utf-8", newline="\n") as handle:
+            for event in events:
+                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        written, timed, redacted = write_calls_jsonl(transcript, target, secret="secret-key")
+        rows = [json.loads(line) for line in open(target, encoding="utf-8")]
+    check(written == 1 and rows[0]["tool"] == "kompas_health", "calls journal keeps MCP calls")
+    check(rows[0]["duration_ms"] == 400 and timed, "calls journal carries the call's duration")
+    check((rows[0]["structured"] or {}).get("status") == "succeeded",
+          "calls journal carries the response envelope")
+    check(not redacted, "calls journal does not redact when the key is absent")
 
     def verdict(timed_out, final, calls, limit):
         if timed_out:

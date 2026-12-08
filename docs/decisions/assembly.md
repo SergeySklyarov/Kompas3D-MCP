@@ -422,3 +422,25 @@ Forbidden` читает исходник) и не вредит живому ма
 склеиваются; суффикс пути сохраняется; неозвученное тождество не склеивает; ход ревизии и перестройка),
 строка `ASM.03.one_live_reference` в группе сборок и проба протокола: после починки перечень отдаёт ровно
 те ссылки, что и вставка.
+
+**Все места выдачи (наряд `DEBT_COMPONENT_REF_SITES_0_19`, 08.12.2026).** `RegisterLive` держал только
+`ReadComponent`; ещё четыре места выдавали `component_ref` напрямую и выдавали ВТОРУЮ живую ссылку на
+тот же экземпляр. Теперь все они зовут `RegisterLive` с тождеством COM-объекта: `CollectLinks`
+(`Api5Session.Assembly.cs`, зовётся `kompas_check_component_links`), `SampleReference`
+(`Api5Session.Mate.cs`, образцы зависимого положения), образец массива компонентов
+(`ReadInitialComponentRefs`, `Api5Session.Pattern.cs`) и шаг разнесения (`ReadSteps`,
+`Api5Session.Dismantle.cs`). Поиск `References.Register(` с видом `component` нашёл пятое место -
+`ComponentReference` (`Api5Session.cs`, скрытый компонент в габарите): правило там соблюдалось вручную,
+`FindLiveByIdentity` плюс `Register`, и заменено тем же `RegisterLive`.
+
+**Адрес в `CollectLinks` найден, а не посчитан.** Порядковый номер был `links.Count`, счётчик по строкам
+`IPart7.PartsEx`; исключённый из расчёта экземпляр в `PartsEx` не попадает, поэтому каждый следующий
+адрес съезжал на чужой компонент. Теперь адрес находит то же правило, что у `ReadComponent`
+(`AddressOf`), а ранг считается по файлу-источнику в порядке того же перечисления.
+
+**Доказательство (все места).** Тест `ComponentReferenceSitesTests`: каждое место зовёт `RegisterLive`
+с тождеством, `CollectLinks` находит адрес и не считает строки, а любое место отдаёт ссылку, выданную
+первым. Строки приёмки `ASM.03.one_live_reference_links`, `MATE.09.one_live_reference`,
+`ASM.09.one_live_reference` и `DSM-04.one_live_reference` сверяют ссылку места со ссылкой
+`kompas_list_components` для того же экземпляра; `ComponentReferenceIdentityTests` держит правило
+реестра. Значения прогонов - в отчёте наряда и `docs/STATUS.md`.

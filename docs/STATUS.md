@@ -414,6 +414,19 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 `lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py` - 0. Отчёт -
 `DEBT_DOC_TEXT_0_19_REPORT_20261208.md`.
 
+**После наряда `DEBT_COMPONENT_REF_SITES_0_19`** (08.12.2026, коммит `6e9a01e`) строка **129 ЗАКРЫТА**:
+`CollectLinks` больше не считает адрес (`links.Count`), а находит его тем же правилом, что
+`ReadComponent` (`AddressOf`, индекс в плоском `PartCollection(true)`), поэтому у исключённого
+экземпляра адрес не съезжает на соседа, а ссылка того же экземпляра совпадает у структуры и у проверки
+ссылок. `CollectLinks`, `SampleReference`, `ReadInitialComponentRefs` и `ReadSteps` зовут `RegisterLive`
+с тождеством COM; поиск `References.Register(` с видом `component` нашёл пятое место -
+`ComponentReference` (`Api5Session.cs`, скрытый компонент в габарите) - и оно приведено к тому же
+правилу. Тест `ComponentReferenceSitesTests` (6 проверок) и четыре строки приёмки:
+`ASM.03.one_live_reference_links`, `MATE.09.one_live_reference`, `ASM.09.one_live_reference`,
+`DSM-04.one_live_reference`. По таблице реестра: строк **129**, закрыто **128**, открыто **1** - 97;
+бюджет 0.19 держится ровно. Зачётные `--all` на v24 и v25 - в отчёте. Отчёт -
+`DEBT_COMPONENT_REF_SITES_0_19_REPORT_20261208.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.18.0)
 
 Цикл открывает запись о публикации выпуска `v0.18.0` (06.12.2026). Записи цикла выпуска 0.17.0
@@ -521,6 +534,19 @@ FAIL 1 / UNKNOWN 3 (64 мин; FAIL - `SR.mania20.repeat`, класс «отка
 документы); `lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py` - 0. Решения -
 `docs/decisions/releases.md#mcp-registry`, `docs/decisions/adapter-core.md#object-visibility`; отчёт -
 `DEBT_DOC_TEXT_0_19_REPORT_20261208.md`.
+
+**08.12.2026 - долг 0.19, строка 129: одна живая ссылка во всех местах выдачи `component_ref`** (наряд
+`DEBT_COMPONENT_REF_SITES_0_19`). Четыре места, кроме `ReadComponent`, звали `References.Register`
+напрямую и выдавали ВТОРУЮ живую ссылку на тот же экземпляр; у `CollectLinks` порядковый номер был
+`links.Count`, то есть счётчик по строкам `PartsEx`, и исключённый экземпляр сдвигал адрес следующего.
+Теперь адрес находит `AddressOf` (то же правило структуры), а все места зовут `RegisterLive` с
+`ComIdentity.Of`; пятое место, найденное поиском (`ComponentReference`, скрытый компонент в габарите),
+приведено к тому же правилу. Доказательства: `ComponentReferenceSitesTests` (6 проверок), строки приёмки
+`ASM.03.one_live_reference_links`, `MATE.09.one_live_reference`, `ASM.09.one_live_reference`,
+`DSM-04.one_live_reference`, стражи `lint-dashes.py`, `check-evidence-links.py`,
+`check-history-anchors.py` - 0. Бюджет 0.19: открыто 1 (97) после закрытия 129 при бюджете 1. Решение -
+`docs/decisions/assembly.md#one-live-reference`; отчёт -
+`DEBT_COMPONENT_REF_SITES_0_19_REPORT_20261208.md`.
 
 ## Архив журнала
 

@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KompasMcp.Contracts;
@@ -276,21 +277,90 @@ public static class Program
             duration_ms = (int)(DateTimeOffset.UtcNow - started).TotalMilliseconds,
         });
 
+        var answer = BuildAnswer(envelope, name);
+
+        // A measurement, not a decision: the next order shortens the biggest answers by number, not by
+        // guess. `info` because the log has no level switch - a `debug` label would change nothing a
+        // reader greps for, and the measurement is wanted on every call.
+        log.Write("info", "answer size", new
+        {
+            tool = name,
+            operation = OperationName(name, arguments),
+            operation_id = envelope.OperationId,
+            text_chars = answer.TextChars,
+            text_chars_escaped = answer.TextCharsEscaped,
+            image_bytes = answer.Image?.Length ?? 0,
+        });
+
+        var content = new System.Collections.Generic.List<ModelContextProtocol.Protocol.ContentBlock>
+        {
+            // Both the human summary and the machine envelope travel in the TEXT block, not only in
+            // structuredContent: MEASURED, a client that builds model-visible content from text blocks
+            // ONLY would leave the agent with no document_id, no revision, no error code, no
+            // measurement. MCP 2025-06-18 asks a tool returning structured content to also return the
+            // serialized JSON in a text block. History: docs/decisions/host.md#text-block-envelope
+            new ModelContextProtocol.Protocol.TextContentBlock { Text = answer.Text },
+        };
+
+        if (answer.Image is { Length: > 0 } image)
+        {
+            content.Add(ModelContextProtocol.Protocol.ImageContentBlock.FromBytes(image, answer.ImageMimeType));
+        }
+
+        return new CallToolResult
+        {
+            Content = content,
+            // The full envelope also goes out as structuredContent so a client never has to parse the
+            // text summary to act on a revision or an error code.
+            StructuredContent = answer.Structured.RootElement,
+            IsError = envelope.Status is OperationStatus.Failed or OperationStatus.OutcomeUnknown,
+        };
+    }
+
+    /// <summary>What one answered call delivers, built in one place so the text block, its parsed twin
+    /// and the image block cannot disagree.</summary>
+    /// <param name="TextChars">Length of <paramref name="Text"/>.</param>
+    /// <param name="TextCharsEscaped">Length of the same text under the default JSON encoder.</param>
+    internal sealed record ToolAnswer(
+        string Text,
+        JsonDocument Structured,
+        byte[]? Image,
+        string ImageMimeType,
+        int TextChars,
+        int TextCharsEscaped);
+
+    /// <summary>Text-block serializer: a non-ASCII character goes out as itself, not as <c>\uXXXX</c>.</summary>
+    /// <remarks>INVARIANT: the block is JSON inside a JSON-RPC frame for a model, never HTML in a browser,
+    /// so HTML-safe escaping buys nothing here and costs four to six characters per letter.
+    /// History: docs/decisions/host.md#text-block-unescaped</remarks>
+    private static readonly JsonSerializerOptions TextBlockJson = new()
+    {
+        // The tree is already built, so only the encoder and the indentation are decided here; a number
+        // keeps the token text it was parsed with (12.50, 1E+21).
+        WriteIndented = false,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>The same tree under the default encoder: the size the answer would have had.</summary>
+    private static readonly JsonSerializerOptions EscapedTextJson = new() { WriteIndented = false };
+
+    internal static ToolAnswer BuildAnswer(ResultEnvelope<JsonNode?> envelope, string toolName)
+    {
         var json = JsonSerializer.SerializeToNode(envelope, KompJson.Options) ?? JsonValue.Create("null");
-        var summary = Summarize(name, envelope);
+        var summary = Summarize(toolName, envelope);
 
         // INVARIANT: the image goes as a separate MCP image block, never as base64 inside the result.
         // MEASURED: some clients build model-visible content from TEXT blocks only and park
         // structuredContent where the model never sees it, so base64 there would arrive as a huge wall
         // of text. The field is removed from the structure because the block already delivered it.
         // History: docs/decisions/host.md#image-block
-        string? imageBase64 = null;
+        byte[]? image = null;
         var imageMimeType = "application/octet-stream";
         if (json is JsonObject envelopeNode && envelopeNode["result"] is JsonObject resultNode)
         {
             if (resultNode["image_base64"] is JsonNode base64Node)
             {
-                imageBase64 = base64Node.GetValue<string>();
+                image = Convert.FromBase64String(base64Node.GetValue<string>());
                 resultNode.Remove("image_base64");
             }
 
@@ -300,36 +370,29 @@ public static class Program
             }
         }
 
-        // The ONE place the answer becomes text: both the text block and structuredContent are parsed from
-        // THIS string, so a value rejected by a strict client is removed once, not per tool.
+        // The ONE place the answer becomes text: both the text block and structuredContent are parsed
+        // from THIS string, so a value rejected by a strict client is removed once, not per tool.
         // History: docs/decisions/host.md#lossless-json
         KompJson.NormalizeNegativeZero(json);
-        var jsonText = json.ToJsonString();
-        var content = new System.Collections.Generic.List<ModelContextProtocol.Protocol.ContentBlock>
-        {
-            // Both the human summary and the machine envelope travel in the TEXT block, not only in
-            // structuredContent: MEASURED, a client that builds model-visible content from text blocks
-            // ONLY would leave the agent with no document_id, no revision, no error code, no
-            // measurement. MCP 2025-06-18 asks a tool returning structured content to also return the
-            // serialized JSON in a text block. History: docs/decisions/host.md#text-block-envelope
-            new ModelContextProtocol.Protocol.TextContentBlock { Text = summary + "\n" + jsonText },
-        };
+        var jsonText = json.ToJsonString(TextBlockJson);
+        var text = summary + "\n" + jsonText;
 
-        if (imageBase64 is { Length: > 0 })
-        {
-            content.Add(ModelContextProtocol.Protocol.ImageContentBlock.FromBytes(
-                Convert.FromBase64String(imageBase64), imageMimeType));
-        }
-
-        return new CallToolResult
-        {
-            Content = content,
-            // The full envelope also goes out as structuredContent so a client never has to parse the
-            // text summary to act on a revision or an error code.
-            StructuredContent = JsonDocument.Parse(jsonText).RootElement,
-            IsError = envelope.Status is OperationStatus.Failed or OperationStatus.OutcomeUnknown,
-        };
+        // Both lengths are string lengths of the SAME text under two encoders, so their difference is
+        // the escaping cost and nothing else.
+        return new ToolAnswer(
+            text,
+            JsonDocument.Parse(jsonText),
+            image,
+            imageMimeType,
+            text.Length,
+            summary.Length + 1 + json.ToJsonString(EscapedTextJson).Length);
     }
+
+    /// <summary>The operation a <c>kompas_run</c> call reached: the same argument the dispatcher reads.</summary>
+    private static string? OperationName(string toolName, JsonObject arguments) =>
+        string.Equals(toolName, CompactCatalog.RunTool, StringComparison.Ordinal)
+            ? JsonScalars.ReadString(arguments["id"])
+            : null;
 
     private static string? ReadOperationId(JsonObject arguments) => JsonScalars.ReadString(arguments["operation_id"]);
 

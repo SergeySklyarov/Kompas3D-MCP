@@ -417,19 +417,27 @@ def write_config(run_dir, config_path):
 
 
 def fresh_kompas():
-    """Close every KOMPAS and product process, as a full run does: a run starts from a cold CAD.
+    """Close every KOMPAS and every product process of THIS bench base: a run starts from a cold CAD.
 
-    MEASURED: a leftover Host holds the CAD session and the next run's document ids come from another
-    process. The benchmark therefore pays the cold start in every run instead of inheriting one.
+    INVARIANT: a Host that serves a chat session is not touched. The installed Host in
+    `%LOCALAPPDATA%\\KompasMCP` belongs to the session that starts the run; killing it would take the
+    CAD away from that session and the harness would restart it in the middle of the run.
+    MEASURED: a leftover bench Host holds its own CAD session, and the next run would inherit it.
     """
-    for image in ("KOMPAS.exe", "KompasMcp.Host.exe", "KompasMcp.Worker.exe"):
-        run(["taskkill", "/F", "/T", "/IM", image])
+    run(["taskkill", "/F", "/T", "/IM", "KOMPAS.exe"])
+    pattern = os.path.join(BASE_ACTIVE, "*").replace("\\", "\\\\").replace("'", "''")
+    command = ("Get-CimInstance Win32_Process -Filter \"Name='KompasMcp.Host.exe' or "
+               "Name='KompasMcp.Worker.exe'\" | Where-Object { $_.ExecutablePath -like '%s' } | "
+               "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" % pattern)
     deadline = time.time() + 30
     while time.time() < deadline:
+        run(["powershell", "-NoProfile", "-Command", command])
         code, out, _ = run(["powershell", "-NoProfile", "-Command",
-                            "Get-Process KOMPAS,KompasMcp* -ErrorAction SilentlyContinue | "
-                            "Measure-Object | % { $_.Count }"])
-        if code == 0 and out.strip() in ("", "0"):
+                            "(Get-Process KOMPAS -ErrorAction SilentlyContinue | Measure-Object)."
+                            "Count; (Get-CimInstance Win32_Process -Filter \"Name='KompasMcp.Host.exe' "
+                            "or Name='KompasMcp.Worker.exe'\" | Where-Object { $_.ExecutablePath -like "
+                            "'%s' } | Measure-Object).Count" % pattern])
+        if code == 0 and [line.strip() for line in out.split()] == ["0", "0"]:
             return True
         time.sleep(1)
     return False

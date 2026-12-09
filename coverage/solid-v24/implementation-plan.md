@@ -1993,3 +1993,12 @@ PASS 135 / FAIL 0 группой; засчитано по классу «отк�
 
 Очередь: `BENCH_JUDGE_FIX_0_19` -> `SELFBUILD_DEFECTS_0_19` -> `DRAWING_OVERLAP_CHECK_0_19` -> `KIT_ASM_DRAWING_0_19` ->
 `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 09.12.2026, сто сорок третья (техлид: `BENCH_JUDGE_FIX_0_19` принят).**
+
+`BENCH_JUDGE_FIX_0_19` принят попыткой 1: `symdiff` до сетки (порядок держит `--self-test`), `topology` - сведение
+(судится число тел), сверка только твёрдых тел, числа `korpus-2d` по листу (41,91 и 30°), пересчёт прогонов
+`korpus-3d`/`korpus-2d`, образец техлида в `bench/examples/korpus-selfbuild/` (pass). `src/` не менялся.
+
+Очередь: `SELFBUILD_DEFECTS_0_19` -> `DRAWING_OVERLAP_CHECK_0_19` -> `KIT_ASM_DRAWING_0_19` -> `KIT_E2E_0_19` ->
+`SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.

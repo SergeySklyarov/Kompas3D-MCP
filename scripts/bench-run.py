@@ -1083,7 +1083,7 @@ def drawing_items(task, reading):
     return items, coverage
 
 
-def verify_drawing(run_dir, task, host):
+def verify_drawing(run_dir, task, host, export=None):
     """Read the produced drawing through the product and score the declared items.
 
     INVARIANT: the verdict comes from the DOCUMENT, never from the agent's word: a fresh Host copy opens
@@ -1094,7 +1094,7 @@ def verify_drawing(run_dir, task, host):
     this build - `ICutLine.Text` is read-only and no instrument exposes it - so sections are COUNTED,
     not named, and the result says so.
     """
-    drawing = find_export(run_dir, task["export"])
+    drawing = export if export and os.path.isfile(export) else find_export(run_dir, task["export"])
     if drawing is None:
         return {"verdict": "fail", "reason": "no_export"}
     if not host:
@@ -1159,7 +1159,7 @@ def verify_drawing(run_dir, task, host):
             "dimensions": coverage, "reading": reading}
 
 
-def judge(export, task, occt, host=None):
+def judge(export, task, occt, host=None, run_dir=None):
     if export is None:
         return {"verdict": "fail", "reason": "no_export"}
     verify = task["verify"]
@@ -1174,7 +1174,7 @@ def judge(export, task, occt, host=None):
                 "reason": result.get("reason"), "rows": result.get("rows"),
                 "instrument_detail": result.get("detail"),
                 "tolerance_mm": result.get("tolerance_mm")}
-    return verify_drawing(os.path.dirname(export), task, host)
+    return verify_drawing(run_dir or os.path.dirname(export), task, host, export)
 
 
 def result_paths(base, commit, task_id, repeat):
@@ -1294,7 +1294,7 @@ def execute(task_id, repeat, base, occt, again=False):
     elif counts["mcp_calls"] > task["limits"]["max_calls"]:
         verdict, reason = "limit", "max_calls"
     else:
-        verify = judge(export, task, occt, host)
+        verify = judge(export, task, occt, host, run_dir)
         verdict, reason = verify.get("verdict"), verify.get("reason")
         if verdict == "error":
             verdict = "fail" if reason == "no_export" else "error"
@@ -1410,7 +1410,7 @@ def rejudge(result_dir, base, occt):
     else:
         stamp = build_stamp()
         host = ensure_host(base, stamp) if stamp else None
-    verify = judge(export, task, occt, host)
+    verify = judge(export, task, occt, host, result_dir)
     previous = {"from_verdict": result.get("verdict"), "from_reason": result.get("reason"),
                 "from_detail": (result.get("verify") or {}).get("reason"), "utc": utc_now()}
     result["verdict"] = verify.get("verdict")

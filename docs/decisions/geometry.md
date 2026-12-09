@@ -565,3 +565,38 @@ BSD-3-Clause (`License-Expression` метаданных). Перенос ядр�
 `scripts/geom-verify-kompas.py`: каждая ссылка после обхода через ядро КОМПАС обязана по-прежнему
 проходить против собственного файла, а объявленная пара - сохранять свой вердикт. Отчёт и файлы -
 `docs/acceptance/evidence/20261206-geomverify-*/`; итог - `GEOM_VERIFY_PROBE_REPORT_20261206.md`.
+
+## <a id="step-objects-options"></a>Выгрузка STEP несёт тело, а не оси, которые построил сам сервер (наряд `SELFBUILD_DEFECTS_0_19`, 09.12.2026)
+
+**Что видел клиент.** `kompas_export_step` на детали, собранной через `kompas_rotated` с
+`axis_point1_mm`/`axis_point2_mm`, писал в файл `GEOMETRIC_CURVE_SET` рядом с телом: 10 записей в
+`out\model.step` сквозной сборки «Корпуса». Оси создаёт сам продукт как вспомогательную геометрию
+(`IAuxiliaryGeomContainer.Axes3D.Add(o3d_axis2Points)`, документировано `iaxis3dby2points.html`), и клиент,
+просивший тело, получал ещё и их.
+
+**Документированный маршрут — есть.** `ksadditionformatparam_setobjectsoptions.html`:
+`BOOL SetObjectsOptions(long option, BOOL set)`, «option - константа из перечисления
+ksD3ConverterOptionsEnum». `ksd3converteroptionsenum.html` называет `ksD3COCurves` (4, «Разрешение на
+чтение\запись кривых»), `ksD3COSketches` (6), `ksD3COPoints` (10), `ksD3COInvisibleObjects` (8). Значения
+перечисления сверены с установленным интеропом (`Interop.Kompas6Constants3D.dll`, v24 и v25 совпадают:
+`ksD3COBodyes`=0, `ksD3COSurfaces`=2, `ksD3COCurves`=4 …).
+
+**Правило.** Перед `SaveAsToAdditionFormat` вызывается `SetObjectsOptions(ksD3COCurves, FALSE)`: кривые в
+выгрузку не попадают, тела и поверхности остаются. Признак `TRUE`/`FALSE` набора объектов - это код возврата,
+а не факт о файле, поэтому ответ читает САМ файл: `StepFileInspector` считает `GEOMETRIC_CURVE_SET` и, если их
+больше нуля, публикует `step_contains_curves` в `unverified_aspects`. Если `SetObjectsOptions` ответил 0, это
+тоже названо (`objects_option_not_applied`), а не проглочено.
+
+**Измерено.** Деталь из двух вращений (ось Z и ось Y): до правки - 4 `GEOMETRIC_CURVE_SET` и 1
+`MANIFOLD_SOLID_BREP`, после - 0 и 1. Плита с цилиндрическим вырезом выгружается как `BREP_WITH_VOIDS`, а не
+`MANIFOLD_SOLID_BREP`: счётчик тела обязан считать все три вида B-rep (`MANIFOLD_SOLID_BREP`,
+`BREP_WITH_VOIDS`, `FACETED_BREP`), иначе годный файл читается как «тела нет» - эта ошибка была поймана
+строкой приёмки на первом прогоне.
+
+**Предел.** Документ, у которого НЕТ тел (только кривые), после этой правки выгружается пустым, и прежняя
+проверка «конвертер отказал или файл пуст» отвечает `EXPORT_FAILED`. Это названное ограничение, а не дефект:
+продукт адресует твёрдые тела, а выгрузка «только кривых» отдельным инструментом не заказана. Оно записано в
+описании `kompas_export_step`.
+
+**Чем подтверждается.** Строка приёмки `RO.20c` (группа `rotation`): после `kompas_rotated` файл STEP несёт
+тело и ни одного `GEOMETRIC_CURVE_SET`. Модульные тесты `StepFileInspectorTests` (счёт кривых и аспект).

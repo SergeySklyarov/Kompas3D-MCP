@@ -152,6 +152,12 @@ public static class ErrorCodes
     /// <c>operation_id</c> may be sent again. An unchanged document revision is NOT this proof.</summary>
     public const string OperationNotApplied = "OPERATION_NOT_APPLIED";
 
+    /// <summary>The file exists and is a readable KOMPAS container, but it was written by a NEWER release
+    /// than the connected application: the core refuses to open it and offers no other statement, so the
+    /// version is read from the file's own marker. A separate code, not <see cref="DocumentNotFound"/>:
+    /// nothing is missing and nothing is damaged — the remedy is another installation, not a path.</summary>
+    public const string DocumentVersionUnsupported = "DOCUMENT_VERSION_UNSUPPORTED";
+
     /// <summary>The document has an operation whose outcome still needs reconciliation, so a further mutation
     /// of the SAME document is refused before the journal and before the Worker. A separate code, not
     /// <see cref="OutcomeUnknown"/>: the outcome of the refused call is known (nothing happened), and the
@@ -267,6 +273,11 @@ public static class ErrorMessages
             "мутация того же документа отклонена до журнала и до Worker. Согласуйте её " +
             "(kompas_operation_reconcile с operation_id из details) либо закройте и откройте документ " +
             "заново: новый document_id снимает запрет. Чтение не блокируется.",
+        [ErrorCodes.DocumentVersionUnsupported] =
+            "Файл записан более новой версией КОМПАС, чем подключённая: ядро отказывает в открытии, и " +
+            "причина названа по собственной метке файла (AppFullVersion), а не по ответу ядра. " +
+            "Откройте файл тем выпуском, которым он записан, либо подключитесь к нему " +
+            "(kompas_connect mode=attach): конвертировать вниз эта версия не умеет.",
     };
 
     public static string For(string code) =>

@@ -44,7 +44,28 @@ public static class DocumentFileKind
     /// <c>null</c>, never a guess, so the caller names the kind as unproven instead of assuming it.
     /// LIMIT: the entry is an internal format, not a documented API.
     /// History: docs/decisions/files.md#save-extension-kind</remarks>
-    public static DocumentKind? KindOfNativeFile(string path)
+    public static DocumentKind? KindOfNativeFile(string path) =>
+        Marker(path) switch
+        {
+            { } marker when marker.TryGetValue("FileTypeName", out var name) => name.Trim() switch
+            {
+                "Kompas.m3d" => DocumentKind.Part,
+                "Kompas.a3d" => DocumentKind.Assembly,
+                "Kompas.cdw" => DocumentKind.Drawing,
+                "Kompas.frw" => DocumentKind.Fragment,
+                "Kompas.spw" => DocumentKind.Specification,
+                _ => null,
+            },
+            _ => null,
+        };
+
+    /// <summary>The <c>FileInfo</c> entries of the native container, or <c>null</c> when the container or
+    /// the entry cannot be read.</summary>
+    /// <remarks>INVARIANT: the entries are read once per call and never cached: a lock or an unreadable
+    /// archive is <c>null</c>, which the callers name as "not read".
+    /// LIMIT: the entry is an internal format, not a documented API.
+    /// History: docs/decisions/files.md#save-extension-kind, docs/decisions/files.md#open-version-refusal</remarks>
+    public static IReadOnlyDictionary<string, string>? Marker(string path)
     {
         try
         {
@@ -56,26 +77,17 @@ public static class DocumentFileKind
             }
 
             using var reader = new StreamReader(entry.Open(), Encoding.Unicode);
-            string? name = null;
+            var pairs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             while (reader.ReadLine() is { } line)
             {
                 var separator = line.IndexOf('=');
-                if (separator > 0
-                    && line[..separator].Trim().Equals("FileTypeName", StringComparison.OrdinalIgnoreCase))
+                if (separator > 0)
                 {
-                    name = line[(separator + 1)..].Trim();
+                    pairs[line[..separator].Trim()] = line[(separator + 1)..].Trim();
                 }
             }
 
-            return name switch
-            {
-                "Kompas.m3d" => DocumentKind.Part,
-                "Kompas.a3d" => DocumentKind.Assembly,
-                "Kompas.cdw" => DocumentKind.Drawing,
-                "Kompas.frw" => DocumentKind.Fragment,
-                "Kompas.spw" => DocumentKind.Specification,
-                _ => null,
-            };
+            return pairs;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or NotSupportedException or ArgumentException)

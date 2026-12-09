@@ -146,6 +146,27 @@ public sealed class CommandDispatcher
                 _log.Write("warn", "command refused details", new { command = request.Command, code = contract.Code, details = contract.Details });
             }
 
+            // A refusal that names a DOCUMENT property is a measurement only while our COM object answers.
+            // MEASURED: with the visible instance dead, `kompas_create_drawing_views` answered
+            // WRONG_DOCUMENT_KIND («это не чертёж») while its neighbours already answered
+            // APPLICATION_DISCONNECTED — a documented interface cast on a corpse fails without throwing, so
+            // the null collection said "wrong kind" about an object that said nothing at all. The loss is
+            // CONFIRMED against our own object first, so a live instance keeps its own refusal.
+            // History: docs/decisions/adapter-core.md#document-state-refusal
+            if (observesLoss && _latch.IsSet && ComHResult.IsDocumentStateRefusal(contract.Code)
+                && await ConfirmApplicationAliveAsync(request, cancellationToken).ConfigureAwait(false) == false)
+            {
+                var lost = DocumentStateRefusalAcrossLoss(request, contract);
+                _log.Write("warn", "document-state refusal replaced by the lost connection", new
+                {
+                    command = request.Command,
+                    refused_code = contract.Code,
+                    replaced_by = lost.Code,
+                    observed = _latch.Observation,
+                });
+                return Failure(request, lost.ToErrorDto());
+            }
+
             return Failure(request, contract.ToErrorDto());
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -241,12 +262,26 @@ public sealed class CommandDispatcher
             return;
         }
 
-        // CONFIRM THE MARK AGAINST OUR OWN OBJECT BEFORE REFUSING. The observer cannot tell whose COM call
-        // failed, and a stale ROT entry of a DEAD FOREIGN instance raises the same class of error; binding
-        // such an entry happens inside `kompas_connect mode=attach`. A live answer from OUR application
-        // means the loss was not ours: the mark is lifted and NAMED, and the read proceeds.
-        // The route is captured BEFORE the probe, else the refusal would name `app.probe` — the
-        // instrument — instead of the call that failed.
+        // CONFIRM THE MARK AGAINST OUR OWN OBJECT BEFORE REFUSING. See ConfirmApplicationAliveAsync.
+        var alive = await ConfirmApplicationAliveAsync(request, cancellationToken).ConfigureAwait(false);
+        if (alive == true)
+        {
+            return;
+        }
+
+        throw DisconnectedRead(request.Command, exception: null, route: _sta.CurrentLabel);
+    }
+
+    /// <summary>Whether OUR application still answers one cheap documented call; <c>null</c> when nothing
+    /// can be probed. A live answer LIFTS the mark and names the reason, because a loss seen while binding
+    /// a foreign object is not ours.</summary>
+    /// <remarks>WHY THE OBSERVER NEEDS IT. <c>ComDisconnectLatch</c> observes exceptions, not owners: a
+    /// stale ROT entry of a DEAD FOREIGN instance raises the same class of error, and such an entry is bound
+    /// inside <c>kompas_connect mode=attach</c>. The route is captured BEFORE the probe, else a refusal
+    /// would name <c>app.probe</c> — the instrument — instead of the call that failed.
+    /// History: docs/decisions/adapter-core.md#disconnect-latch</remarks>
+    private async Task<bool?> ConfirmApplicationAliveAsync(IpcFrame request, CancellationToken cancellationToken)
+    {
         var route = _sta.CurrentLabel;
         var alive = await _sta.Run(
             () => _session.ProbeApplication(
@@ -255,23 +290,70 @@ public sealed class CommandDispatcher
             "app.probe",
             cancellationToken).ConfigureAwait(false);
 
-        if (alive == true)
+        if (alive != true)
         {
-            var observed = _latch.Observation;
-            var reason = "наше приложение ответило на дешёвое обращение: потеря, наблюдённая защёлкой, "
-                         + "принадлежит ЧУЖОМУ COM-объекту (например, записи погибшего экземпляра в ROT)";
-            _latch.ClearWithReason(reason);
-            _log.Write("warn", "disconnect mark cleared: our application answers", new
-            {
-                command = request.Command,
-                route,
-                reason,
-                observed,
-            });
-            return;
+            return alive;
         }
 
-        throw DisconnectedRead(request.Command, exception: null, route: route);
+        var observed = _latch.Observation;
+        var reason = "наше приложение ответило на дешёвое обращение: потеря, наблюдённая защёлкой, "
+                     + "принадлежит ЧУЖОМУ COM-объекту (например, записи погибшего экземпляра в ROT)";
+        _latch.ClearWithReason(reason);
+        _log.Write("warn", "disconnect mark cleared: our application answers", new
+        {
+            command = request.Command,
+            route,
+            reason,
+            observed,
+        });
+        return true;
+    }
+
+    /// <summary>The refusal that replaces a document-state code when the loss is confirmed: a read keeps
+    /// the disconnect code, a mutation names its unknown outcome.</summary>
+    /// <remarks>INVARIANT: the refusal NEVER keeps the document code and never drops what the original said
+    /// — the replaced code and message travel in <c>details</c>, and so does the observed loss, so a
+    /// post-mortem sees both the claim and the reason it could not stand.
+    /// History: docs/decisions/adapter-core.md#document-state-refusal</remarks>
+    private KompasContractException DocumentStateRefusalAcrossLoss(
+        IpcFrame request, KompasContractException contract)
+    {
+        var observed = _latch.Observation;
+        var changesModel = WorkerCommandTable.ChangesModel(request.Command);
+        if (changesModel)
+        {
+            NeedsReconciliation = true;
+        }
+
+        var details = new Dictionary<string, object?>
+        {
+            ["failed_call"] = _sta.CurrentLabel,
+            ["reason"] = "connection_lost_during_command",
+            ["refused_code"] = contract.Code,
+            ["refused_message"] = contract.Message,
+            ["hresult"] = observed?.HResult,
+            ["hresult_name"] = observed?.Name,
+            ["exception_type"] = observed?.ExceptionType,
+            ["exception_message"] = observed?.Message,
+            ["observed_at_utc"] = observed?.AtUtc.ToString("O"),
+            ["remedy"] = "вызовите kompas_connect (mode=launch или attach) и перечитайте контекст: "
+                         + "документы прежнего экземпляра в новой сессии недействительны",
+        };
+
+        var name = observed?.Name ?? "код не назван";
+        var message = $"Связь с КОМПАС потеряна во время команды '{request.Command}': вызов КОМПАС отказал "
+            + $"({name}). Ответ КОМПАС ({contract.Code}) называл свойство ДОКУМЕНТА, а документ не отвечал, "
+            + "поэтому этот код не публикуется: "
+            + (changesModel
+                ? "исход команды неизвестен — согласуйте её (kompas_operation_reconcile), прежде чем повторять."
+                : "ничего не прочитано — переподключитесь и повторите чтение.");
+        return new KompasContractException(
+            changesModel ? ErrorCodes.OutcomeUnknown : ErrorCodes.ApplicationDisconnected,
+            message,
+            changesModel ? RetryPolicy.AfterReconciliation : RetryPolicy.ReacquireContext,
+            partialEffects: changesModel,
+            hresult: observed?.HResult,
+            details: details);
     }
 
     /// <summary>The refusal of a read that could not be read because the connection is gone.</summary>

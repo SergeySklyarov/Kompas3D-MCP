@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using KompasMcp.Contracts;
 
 namespace KompasMcp.Domain.Com;
 
@@ -88,6 +89,17 @@ public static class ComHResult
 
     public static bool IsRegistrationFailure(int code) =>
         code is CO_E_CLASSSTRING or REGDB_E_CLASSNOTREG;
+
+    /// <summary>Whether the refusal asserts a PROPERTY OF THE DOCUMENT — its kind, its file — rather than
+    /// the success of a call.</summary>
+    /// <remarks>INVARIANT: such a code is a measurement only while the COM object answers. MEASURED: a
+    /// dead instance makes a documented interface cast fail without any exception, so "the document did
+    /// not give the collection" (an honest read on a live part-fragment document) was also the answer on a
+    /// corpse, and the client was told it had asked the wrong document kind. The caller confirms the loss
+    /// against its own object before trusting such a refusal.
+    /// History: docs/decisions/adapter-core.md#document-state-refusal</remarks>
+    public static bool IsDocumentStateRefusal(string code) =>
+        code is ErrorCodes.WrongDocumentKind or ErrorCodes.DocumentNotFound;
 
     public static string Name(int code) => code switch
     {

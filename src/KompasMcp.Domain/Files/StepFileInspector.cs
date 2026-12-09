@@ -22,6 +22,10 @@ public static class StepFileInspector
     /// <summary>Assembly instance entity: one per placed occurrence of a component.</summary>
     private const string InstanceEntity = "NEXT_ASSEMBLY_USAGE_OCCURRENCE";
 
+    /// <summary>Curve entity: what the converter writes for auxiliary geometry (axes, sketches) that is
+    /// not a solid — the export asks for bodies only, so a non-zero count is named in the answer.</summary>
+    private const string CurveEntity = "GEOMETRIC_CURVE_SET";
+
     public sealed record StepFacts(
         long ByteLength,
         bool HeaderParsed,
@@ -29,6 +33,7 @@ public static class StepFileInspector
         string? Units,
         int? UniqueSolids,
         int? InstanceCount,
+        int CurveSets,
         IReadOnlyList<string> UnverifiedAspects);
 
     /// <param name="assembly">Whether the exported document is an assembly: the instance count then
@@ -44,6 +49,7 @@ public static class StepFileInspector
         var schema = HeaderString(text, "FILE_SCHEMA");
         var units = LengthUnit(text);
         var solids = CountEntityInstances(text, SolidEntities);
+        var curves = CountEntityInstances(text, new[] { CurveEntity });
         int? instances = solids;
         if (assembly)
         {
@@ -72,7 +78,13 @@ public static class StepFileInspector
             unverified.Add("instance_count_not_read — в файле сборки нет " + InstanceEntity);
         }
 
-        return new StepFacts(info.Length, headerParsed, schema, units, solids, instances, unverified);
+        if (curves > 0)
+        {
+            unverified.Add($"step_contains_curves — в файле {curves} {CurveEntity}: конвертер выгрузил "
+                + "кривые (эскизы или оси) рядом с телами, телом они не являются");
+        }
+
+        return new StepFacts(info.Length, headerParsed, schema, units, solids, instances, curves, unverified);
     }
 
     /// <summary>The string argument of a header entry, as written in the file: the value inside the first

@@ -1134,6 +1134,30 @@ public sealed partial class Api5Session : IDisposable
         if (!document.Open(command.Path, !application.DocumentsVisible))
         {
             ComApartment.Release(document);
+            // WHY THE VERSION IS ASKED BEFORE THE REFUSAL IS WORDED. MEASURED: v24 refuses a file written
+            // by v25 exactly as it refuses a damaged one, so the former message («Файла нет, он повреждён
+            // или занят») named three causes, none of which was the file's own version — a healthy v25 file
+            // was reported as damaged. The version comes from the file's marker, not from the core.
+            // History: docs/decisions/files.md#open-version-refusal
+            var writer = DocumentVersionRule.WriterVersion(command.Path);
+            if (DocumentVersionRule.IsWrittenByNewerApplication(
+                    writer, DocumentVersionRule.Parse(application.Version)))
+            {
+                throw new KompasContractException(
+                    ErrorCodes.DocumentVersionUnsupported,
+                    $"Файл '{command.Path}' записан КОМПАС {writer}, а подключён {application.Version}: эта "
+                    + "версия файлы более нового выпуска не открывает. Файл НЕ повреждён — его открыла бы "
+                    + "та версия, которая его записала. Откройте его той установкой либо подключитесь к "
+                    + "экземпляру (kompas_connect mode=attach); конвертировать вниз эта версия не умеет.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["path"] = command.Path,
+                        ["file_app_version"] = writer?.ToString(),
+                        ["application_version"] = application.Version,
+                    });
+            }
+
             throw new KompasContractException(
                 ErrorCodes.DocumentNotFound,
                 $"Открыть документ не удалось: {command.Path}. Файла нет, он повреждён или занят; " +
@@ -2727,7 +2751,18 @@ public sealed partial class Api5Session : IDisposable
             document.Revision,
             warnings,
             nestedWritten,
-            fileKind?.ToString());
+            fileKind?.ToString(),
+            // WHAT THIS ANSWER ACTUALLY PROVED. The file on disk was replaced BY THIS CALL and its own
+            // container was parsed (the kind marker), so the level is syntax_checked; the model's own
+            // entities inside the file were NOT re-read, and that gap is named instead of implied.
+            // A container whose marker could not be read is only file_created: parsing it failed.
+            // History: docs/decisions/files.md#save-verification-level
+            fileKind is null ? VerificationLevel.FileCreated : VerificationLevel.SyntaxChecked,
+            new[]
+            {
+                "saved_file_contents_not_reopened — записанный файл не переоткрыт КОМПАС: тела, признаки "
+                + "и объём из него не перечитаны, подтверждена структура контейнера и его метка вида",
+            });
     }
 
     /// <summary>What the file on disk holds, in words a client can act on: a size, or the reason it is not
@@ -3131,7 +3166,9 @@ public sealed record SaveDocumentResult(
     long Revision,
     IReadOnlyList<string>? Warnings = null,
     IReadOnlyList<string>? SavedSubassemblyFiles = null,
-    string? FileKind = null);
+    string? FileKind = null,
+    VerificationLevel ReachedLevel = VerificationLevel.FileCreated,
+    IReadOnlyList<string>? UnverifiedAspects = null);
 
 /// <summary>Struct-type selectors for <c>KompasObject.GetParamStruct(Int16)</c>, from
 /// <c>StructType2DEnum</c> (<c>Interop.Kompas6Constants.dll</c>). The member names are the vendor's;

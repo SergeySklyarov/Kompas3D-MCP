@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Kompas6API5;
 using Kompas6Constants;
+using Kompas6Constants3D;
 using KompasAPI7;
 using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
@@ -46,6 +47,14 @@ public sealed partial class Api5Session
         parameter.Init();
         parameter.format = FormatStep;
 
+        // INVARIANT: the export carries the BODY, not the auxiliary axes the product itself builds to
+        // define a rotation. DOC: ksadditionformatparam_setobjectsoptions.html — SetObjectsOptions(option,
+        // set) takes ksD3ConverterOptionsEnum; ksd3converteroptionsenum.html — ksD3COCurves «Разрешение на
+        // чтение\запись кривых». MEASURED: with the option on, `kompas_rotated` axes left the model as
+        // GEOMETRIC_CURVE_SET entries beside the preserved MANIFOLD_SOLID_BREP.
+        // History: docs/decisions/geometry.md#step-objects-options
+        var curvesOff = parameter.SetObjectsOptions((int)ksD3ConverterOptionsEnum.ksD3COCurves, 0);
+
         var destination = command.OutputPath;
         Directory.CreateDirectory(Path.GetDirectoryName(destination) ?? ".");
 
@@ -79,6 +88,15 @@ public sealed partial class Api5Session
         // it is never implied by this call.
         var structural = StepFileInspector.Inspect(destination, document.Kind is DocumentKind.Assembly);
 
+        var aspects = structural.UnverifiedAspects.ToList();
+        if (curvesOff == 0)
+        {
+            // The option is the documented route, but its answer is a return code, not a fact about the
+            // file: the file's own curve count is published below either way.
+            aspects.Add("objects_option_not_applied — SetObjectsOptions(ksD3COCurves, FALSE) вернул 0: "
+                + "набор объектов выгрузки остался прежним, и кривые в файле возможны");
+        }
+
         var level = structural.HeaderParsed ? VerificationLevel.SyntaxChecked : VerificationLevel.FileCreated;
         return new ExportResultDto
         {
@@ -93,7 +111,7 @@ public sealed partial class Api5Session
             UniqueSolids = structural.UniqueSolids,
             InstanceCount = structural.InstanceCount,
             ReachedLevel = level,
-            UnverifiedAspects = structural.UnverifiedAspects,
+            UnverifiedAspects = aspects.ToArray(),
             SourceRevision = document.Revision,
         };
     }

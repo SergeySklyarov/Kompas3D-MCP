@@ -112,6 +112,36 @@ public sealed class StepFileInspectorTests
         Assert.Equal("inch", facts.Units);
     }
 
+    /// <summary>A file that still carries curves names them: the export asks for bodies only, so a
+    /// non-zero count is the file's own evidence that auxiliary geometry reached it anyway.</summary>
+    /// <remarks>MEASURED: with the export's object options left alone, the axes a rotation built from two
+    /// points left the model as <c>GEOMETRIC_CURVE_SET</c> entries beside the solid.
+    /// History: docs/decisions/geometry.md#step-objects-options</remarks>
+    [Fact]
+    public void CurveSetsAreCountedAndNamedAsUnverified()
+    {
+        var path = Write(Header
+            + "#1=MANIFOLD_SOLID_BREP('',#2);\r\n"
+            + "#3=GEOMETRIC_CURVE_SET('',(#4));\r\n"
+            + "#5=GEOMETRIC_CURVE_SET('',(#6));\r\nENDSEC;\r\n");
+
+        var facts = StepFileInspector.Inspect(path, assembly: false);
+
+        Assert.Equal(2, facts.CurveSets);
+        Assert.Contains(facts.UnverifiedAspects, aspect => aspect.StartsWith("step_contains_curves"));
+    }
+
+    [Fact]
+    public void AFileWithoutCurvesNamesNone()
+    {
+        var path = Write(Header + "#1=MANIFOLD_SOLID_BREP('',#2);\r\nENDSEC;\r\n");
+
+        var facts = StepFileInspector.Inspect(path, assembly: false);
+
+        Assert.Equal(0, facts.CurveSets);
+        Assert.DoesNotContain(facts.UnverifiedAspects, aspect => aspect.StartsWith("step_contains_curves"));
+    }
+
     private static string Write(string content)
     {
         var path = Path.Combine(Path.GetTempPath(), $"step-{Guid.NewGuid():N}.step");

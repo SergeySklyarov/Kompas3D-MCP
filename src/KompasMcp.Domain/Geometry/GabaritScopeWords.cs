@@ -12,9 +12,15 @@ namespace KompasMcp.Domain.Geometry;
 /// History: docs/decisions/adapter-core.md#gabarit-scope</remarks>
 public static class GabaritScopeWords
 {
-    /// <summary>Whole document-model: bodies, sketches and auxiliary geometry.</summary>
+    /// <summary>Whole document-model: bodies, sketches and auxiliary geometry, axes included.</summary>
+    /// <remarks>INVARIANT: the words name AXES explicitly, not only "auxiliary geometry": a rotation built
+    /// from two points leaves an axis in the model, and a caller that reads this box as the part's extent
+    /// sees the axis's own span, not the material's. MEASURED: an axis running past the body widened this
+    /// box while gabarit.bodies kept the body's span.
+    /// History: docs/decisions/adapter-core.md#gabarit-scope</remarks>
     public const string Full =
-        "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия "
+        "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, "
+        + "созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками "
         + "(ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше "
         + "точной оболочки — это габарит метода, а не доказательство неизменности";
 

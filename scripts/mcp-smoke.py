@@ -43142,7 +43142,82 @@ def rotation_checks(client, rep, app_id, workdir):
                             f"семейство={gfr2.get('family')} угол_с_диска={angle2} ожидание=360.0 "
                             f"признак={json.dumps({k: v for k, v in gfr2.items() if k != 'feature_ref'}, ensure_ascii=False)[:200]} "
                             f"err={error_code(gf2_env)} msg={describe(gf2_env)[1]}")
+
+                # ── RO.19/RO.20: ФАЙЛ, А НЕ ОТВЕТ ВЫЗОВА ────────────────────────────────────────
+                # ЗАЧЕМ. RO.13 доказывает, что переоткрытая модель читается, но не смотрит, что
+                # ответ СОХРАНЕНИЯ говорит о файле: он отдавал `call_returned` и не называл ни вида
+                # записанного файла, ни достигнутого уровня, поэтому «сохранено» не отличалось от
+                # «вызов вернул true, а содержимое не подтверждено». Рядом — выгрузка STEP того же
+                # документа с осью: ось, созданная поворотом по двум точкам, больше не обязана
+                # попадать в файл кривых (набор объектов выгрузки задаётся документированным
+                # SetObjectsOptions(ksD3COCurves, FALSE)).
+                # History: docs/decisions/files.md#save-verification-level,
+                #          docs/decisions/geometry.md#step-objects-options
+                saved_axis = os.path.join(workdir, "SM03-axis-save.m3d")
+                clear_path(saved_axis)
+                rev_s2, _ctx_err2 = ctx(doc_s2)
+                _e, sa_env, _r = client.tool("kompas_save_document", {
+                    "document_id": doc_s2, "expected_revision": rev_s2, "target_path": saved_axis,
+                    "operation_id": str(uuid.uuid4())})
+                sa = (sa_env or {}).get("result") or {}
+                sa_level = ((sa_env or {}).get("verification") or {}).get("level")
+                sa_kind, sa_bytes = sa.get("file_kind"), sa.get("byte_length")
+
+                rev_s3, _ctx_err3 = ctx(doc_s2)
+                step_axis = os.path.join(workdir, "SM03-axis.step")
+                clear_path(step_axis)
+                _e, st_env, _r = client.tool("kompas_export_step", {
+                    "document_id": doc_s2, "expected_revision": rev_s3, "output_path": step_axis,
+                    "operation_id": str(uuid.uuid4())}, timeout=240)
+                step_text = ""
+                if os.path.exists(step_axis):
+                    with open(step_axis, encoding="utf-8", errors="replace") as handle:
+                        step_text = handle.read()
+                curve_sets = step_text.count("GEOMETRIC_CURVE_SET")
+                # B-rep тел ТРИ вида: плита с отверстием выгружается BREP_WITH_VOIDS, а не
+                # MANIFOLD_SOLID_BREP — считать только второй вид значит объявить тело
+                # отсутствующим там, где оно есть.
+                brep_solids = (step_text.count("MANIFOLD_SOLID_BREP")
+                               + step_text.count("BREP_WITH_VOIDS")
+                               + step_text.count("FACETED_BREP"))
+
+                ctx_before = (client.tool("kompas_get_context", {
+                    "document_id": doc_s2, "detail": "minimal"})[1] or {}).get("result") or {}
                 close(doc_s2)
+                _e, reop_env, _r = client.tool("kompas_open_document", {
+                    "application_id": app_id, "path": saved_axis, "access": "read_only",
+                    "operation_id": str(uuid.uuid4())})
+                doc_s3 = (((reop_env or {}).get("result") or {}).get("document_id")
+                          or (reop_env or {}).get("document_id"))
+                ctx_after = {}
+                if doc_s3:
+                    ctx_after = (client.tool("kompas_get_context", {
+                        "document_id": doc_s3, "detail": "minimal"})[1] or {}).get("result") or {}
+                    close(doc_s3)
+                same_model = (ctx_after.get("fingerprint") is not None
+                              and ctx_after.get("fingerprint") == ctx_before.get("fingerprint")
+                              and ctx_after.get("feature_count") == ctx_before.get("feature_count")
+                              and ctx_after.get("body_count") == ctx_before.get("body_count"))
+                rep.add("RO.19f",
+                        "ответ сохранения называет вид файла и уровень проверки, а записанный файл "
+                        "открывается и несёт ту же модель (счётчики и отпечаток)",
+                        "PASS" if error_code(sa_env) is None and sa_kind == "Part"
+                        and sa_level in ("syntax_checked", "structure_checked")
+                        and (sa_bytes or 0) > 0 and (error_code(reop_env) is None)
+                        and same_model else "FAIL",
+                        f"файл={os.path.basename(saved_axis)} вид={sa_kind} уровень={sa_level} "
+                        f"байт={sa_bytes} открыт={error_code(reop_env) or 'да'} "
+                        f"до={ctx_before.get('fingerprint')} после={ctx_after.get('fingerprint')} "
+                        f"признаков {ctx_before.get('feature_count')}/{ctx_after.get('feature_count')} "
+                        f"тел {ctx_before.get('body_count')}/{ctx_after.get('body_count')}")
+                rep.add("RO.20c",
+                        "выгрузка STEP после вращения несёт тело и ни одного GEOMETRIC_CURVE_SET: "
+                        "ось, созданная поворотом по двум точкам, в файл не пишется",
+                        "PASS" if error_code(st_env) is None and brep_solids >= 1
+                        and curve_sets == 0 else "FAIL",
+                        f"тел={brep_solids} кривых={curve_sets} "
+                        f"файл={'есть' if os.path.exists(step_axis) else 'нет'} "
+                        f"err={error_code(st_env)} msg={describe(st_env)[1]}")
 
     # ═════════════ RO.17…: жизненный цикл БОБЫШКИ на полном обороте ═════════════
     # Зачем отдельная группа. Режим SM-03.boss_rotated.full_turn объявляет действия read, edit,

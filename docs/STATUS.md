@@ -742,6 +742,30 @@ PASS: удаление по ссылке вернуло 68000); v25 (`25.0.5.0`)
 Решение - `docs/decisions/contracts.md#output-schema-depth`; отчёт -
 `OUTPUT_NUMBER_TYPES_0_19_REPORT_20261209.md`.
 
+**09.12.2026 - дефекты сквозной сборки «Корпуса»: уровень сохранения, оси в STEP, потеря связи** (наряд
+`SELFBUILD_DEFECTS_0_19`, `HEAD` `e8d4573b`). Файл-доказательство первого дефекта НЕ повреждён: он записан
+v25 (`AppFullVersion=25.0.5.2780`) и открывается v25 с тем же отпечатком, а «повреждён или занят» пришло от
+v24, подключённого в тот момент; 20 повторов сохранения с переоткрытием - 20/20. Поэтому правка назвала
+настоящую причину: `kompas_open_document` читает версию писателя из `FileInfo` и отвечает
+`DOCUMENT_VERSION_UNSUPPORTED` с обоими выпусками (новый код контракта - MINOR по `AGENTS.md`, `<Version>`
+не поднимался), а сохранение публикует `reached_level`/`unverified_aspects` из полезной нагрузки
+(`syntax_checked`, когда контейнер разобран и метка вида совпала; непереоткрытое содержимое названо
+аспектом `saved_file_contents_not_reopened`) вместо пола Хоста. Выгрузка STEP задаёт набор объектов
+документированным `SetObjectsOptions(ksD3COCurves, FALSE)`: корпус 10 `GEOMETRIC_CURVE_SET` до правки -> 0
+после, тело на месте; `gabarit.full` и описание `detail` называют оси прямо (состав не менялся). Отказ вида
+документа (`WRONG_DOCUMENT_KIND`/`DOCUMENT_NOT_FOUND`) больше не публикуется, когда защёлка сеанса видела
+потерю и она подтверждена на своём объекте: чтение отвечает `APPLICATION_DISCONNECTED`, мутация -
+`OUTCOME_UNKNOWN`, исходный код в `details` (общий путь, а не один инструмент). Тесты 2400/0 Debug и
+Release, `contract-diff` 0 ломок, стражи 0; строки приёмки `RO.19f`/`RO.20c`; повтор корпуса после правки
+(v24, Release `e8d4573b`): файл открывается с тем же отпечатком, STEP без кривых, `geom-verify` pass.
+Зачётные `--all` на Release чистого дерева: v24 - PASS 2434 / NAMED 9 / UNKNOWN 3 / **FAIL 1** (`CH30`,
+класс «отказ ядра»: снимок `chamfer_on_other_edge`, признак и сдвиг объёма названы), v25 - PASS 2434 /
+NAMED 10 / UNKNOWN 3 / **FAIL 0**; стенд возвращён на v24. Доказательства -
+`docs/acceptance/evidence/20261209-selfbuild-defects-e8d4573b/`. Строки долга нет. Решения -
+`docs/decisions/files.md#open-version-refusal`, `files.md#save-verification-level`,
+`geometry.md#step-objects-options`, `adapter-core.md#document-state-refusal`; отчёт -
+`SELFBUILD_DEFECTS_0_19_REPORT_20261209.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

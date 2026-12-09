@@ -1043,7 +1043,10 @@ def drawing_items(task, reading):
     text = " ".join(str(cell.get("read_back") or "") for cell in reading.get("cells") or [])
     demand = str((reading.get("technical_demand") or {}).get("text") or "")
     sections = [view for view in views if view.get("kind") in ("cut", "section")]
-    plain = [view for view in views if view.get("kind") not in ("cut", "section")]
+    # MEASURED: every drawing carries a `vt_System` view (number 0, no source); it is the sheet's own
+    # coordinate system, not an image of the part, so a base view must also have a model source.
+    plain = [view for view in views
+             if view.get("kind") not in ("cut", "section") and view.get("source_path")]
     scales = [view.get("scale") for view in views if isinstance(view.get("scale"), (int, float))]
     expected = [float(value) for value in verify["dimensions"]]
 
@@ -1110,7 +1113,7 @@ def verify_drawing(run_dir, task, host):
         app = application.get("application_id")
         opened = mcp_must("open", mcp_call(client, "kompas_open_document", {
             "application_id": app, "path": drawing, "access": "read_only"}, timeout=900))
-        document = opened.get("document_id")
+        document = opened.get("id")
         if not document:
             raise SystemExit("bench: the drawing was not opened")
         context = mcp_must("context", mcp_call(client, "kompas_get_context", {
@@ -1566,8 +1569,9 @@ def self_test():
                                "title": {"name": "Корпус", "material": "Алюминиевый сплав"},
                                "technical_demand": ["Неуказанные радиусы 2,54"]}}
     complete = {"sheet": {"format": "a2", "orientation": "landscape"},
-                "views": [{"kind": None, "scale": 1.0}, {"kind": "cut", "scale": 1.0},
-                          {"kind": "cut", "scale": 1.0}, {"kind": "section", "scale": 1.0}],
+                "views": [{"kind": None, "scale": 1.0, "source_path": "model.m3d"},
+                          {"kind": "cut", "scale": 1.0}, {"kind": "cut", "scale": 1.0},
+                          {"kind": "section", "scale": 1.0}],
                 "dimensions": [{"nominal_mm": 63.5}, {"nominal_mm": 76.24}],
                 "cells": [{"read_back": "Корпус"}, {"read_back": "Алюминиевый сплав"}],
                 "technical_demand": {"text": "2. Неуказанные радиусы 2,54 мм."}}

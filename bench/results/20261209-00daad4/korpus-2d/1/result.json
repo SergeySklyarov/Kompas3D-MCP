@@ -130,7 +130,7 @@
         "id": "dimensions",
         "passed": false,
         "expected": 24,
-        "matched": 17
+        "matched": 16
       },
       {
         "id": "title_name",
@@ -165,8 +165,9 @@
     ],
     "dimensions": {
       "expected": 24,
-      "matched": 17,
+      "matched": 16,
       "missing": [
+        41.91,
         13.97,
         25.24,
         12.54,
@@ -197,7 +198,7 @@
       "tolerance_mm": 0.05
     },
     "reading": {
-      "drawing": "out\\korpus.cdw",
+      "drawing": "korpus.cdw",
       "sheet": {
         "format": "a2",
         "orientation": "landscape",
@@ -488,5 +489,13 @@
       ]
     }
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-083531-korpus-2d\\1"
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-083531-korpus-2d\\1",
+  "rejudged": [
+    {
+      "from_verdict": "partial",
+      "from_reason": null,
+      "from_detail": null,
+      "utc": "2026-12-09T17:05:36Z"
+    }
+  ]
 }

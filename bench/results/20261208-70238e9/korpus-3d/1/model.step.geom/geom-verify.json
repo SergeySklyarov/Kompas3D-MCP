@@ -1,0 +1,184 @@
+{
+  "model": {
+    "path": "C:\\Projects\\KompasMCP\\bench\\results\\20261208-70238e9\\korpus-3d\\1\\model.step",
+    "bytes": 53240,
+    "sha256": "ef7aa7a5bbe7ed976cf632a3245bf013a12ae1ac9c675430e70409bbb38f35c1",
+    "declared_units": "mm",
+    "unit_factor_mm": 1.0,
+    "unit_source": "SI_UNIT",
+    "solids": 1,
+    "dropped_non_solids": 1
+  },
+  "reference": {
+    "path": "C:\\Users\\Administrator\\KompasMCP-bench\\refs\\korpus-3d\\korpus_meh.step",
+    "bytes": 1209694,
+    "sha256": "f19d286a2ded3285306614f51957727c4231be84df2d39082835374251e6c929",
+    "declared_units": "mm",
+    "unit_factor_mm": 1.0,
+    "unit_source": "SI_UNIT",
+    "solids": 1,
+    "dropped_non_solids": 0
+  },
+  "tolerance_mm": 1.1,
+  "align": "principal",
+  "samples": 600,
+  "kernel": {
+    "python": "3.12.15",
+    "cadquery": "2.8.0",
+    "cadquery-ocp": "7.9.3.1.1",
+    "numpy": "2.5.5",
+    "occt": "7.9.3"
+  },
+  "rows": [
+    {
+      "id": "units",
+      "status": "passed",
+      "model": "mm x1.0",
+      "reference": "mm x1.0",
+      "deviation": null,
+      "tolerance": null,
+      "note": "declared unit read from each file and applied to millimetres"
+    },
+    {
+      "id": "align",
+      "status": "passed",
+      "model": "principal",
+      "reference": "principal",
+      "deviation": null,
+      "tolerance": null,
+      "note": "principal frames: axes by eigenvalue, sign by the dominant component; the frames differ by a reflection, so mirror evidence is removed"
+    },
+    {
+      "id": "topology",
+      "status": "passed",
+      "model": {
+        "solids": 1,
+        "faces": 33,
+        "face_kinds": {
+          "plane": 11,
+          "cylinder": 20,
+          "cone": 2
+        },
+        "dropped_non_solids": 1
+      },
+      "reference": {
+        "solids": 1,
+        "faces": 152,
+        "face_kinds": {
+          "cone": 22,
+          "cylinder": 63,
+          "torus": 32,
+          "sphere": 7,
+          "plane": 17,
+          "bspline": 11
+        },
+        "dropped_non_solids": 0
+      },
+      "deviation": null,
+      "tolerance": null,
+      "note": "the solid count is judged; faces by surface type and dropped non-solid roots are reported, not judged"
+    },
+    {
+      "id": "volume",
+      "status": "passed",
+      "model": 58623.18670623986,
+      "reference": 80343.25127462819,
+      "deviation": 21720.064568388327,
+      "tolerance": 46818.49799139967,
+      "note": "tolerance is the tolerance of form times the reference surface area"
+    },
+    {
+      "id": "area",
+      "status": "passed",
+      "model": 39754.64228522329,
+      "reference": 42562.27090127242,
+      "deviation": 2807.628616049129,
+      "tolerance": 15336.902055116587,
+      "note": "tolerance is a boundary-sweep estimate, not a proof of form"
+    },
+    {
+      "id": "bbox",
+      "status": "failed",
+      "model": [
+        -48.287806320802055,
+        -50.53354315419854,
+        2.0808059674153494,
+        49.165239109824704,
+        51.06908012892467,
+        65.75939692845981
+      ],
+      "reference": [
+        -50.8000001,
+        -50.8,
+        -1.5543122344752192e-15,
+        50.8,
+        50.8,
+        63.5
+      ],
+      "deviation": 2.5121937791979434,
+      "tolerance": 1.1,
+      "note": "the largest absolute difference of the six bounding numbers"
+    },
+    {
+      "id": "centroid",
+      "status": "passed",
+      "model": [
+        0.4925052441396795,
+        0.2801588484812111,
+        24.504471987043523
+      ],
+      "reference": [
+        0.4925052441396926,
+        0.28015884848119993,
+        24.50447198704354
+      ],
+      "deviation": 2.4731884397951827e-14,
+      "tolerance": 1.1,
+      "note": "distance between centres of mass"
+    },
+    {
+      "id": "moments",
+      "status": "failed",
+      "model": [
+        80506420.49473035,
+        61134538.11259733,
+        60029360.54594428
+      ],
+      "reference": [
+        116924882.87543125,
+        97554875.84666128,
+        72172050.69825399
+      ],
+      "deviation": 0.37333180343861205,
+      "tolerance": 0.05196850393700788,
+      "note": "largest relative difference of the principal moments about the centroid"
+    },
+    {
+      "id": "hausdorff",
+      "status": "failed",
+      "model": 13.014960893985581,
+      "reference": null,
+      "deviation": 13.014960893985581,
+      "tolerance": 1.1,
+      "note": "two-sided distance between the surfaces, measured on surface samples"
+    },
+    {
+      "id": "symdiff",
+      "status": "failed",
+      "model": 58066.30248705759,
+      "reference": 0.0,
+      "deviation": 58066.30248705759,
+      "tolerance": 46818.49799139967,
+      "note": "volume of the symmetric difference, by a boolean operation"
+    }
+  ],
+  "limits": [
+    "a form difference confined to a region smaller than the sample spacing can be missed by the hausdorff row; the symdiff row does not depend on sampling"
+  ],
+  "sample_counts": {
+    "model": 534,
+    "reference": 580
+  },
+  "verdict": "failed",
+  "elapsed_s": 25.86
+}

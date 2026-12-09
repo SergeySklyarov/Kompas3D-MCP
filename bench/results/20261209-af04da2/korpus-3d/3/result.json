@@ -110,14 +110,15 @@
       },
       {
         "id": "topology",
-        "status": "failed",
+        "status": "passed",
         "model": {
           "solids": 1,
           "faces": 52,
           "face_kinds": {
             "plane": 30,
             "cylinder": 22
-          }
+          },
+          "dropped_non_solids": 0
         },
         "reference": {
           "solids": 1,
@@ -129,11 +130,12 @@
             "sphere": 7,
             "plane": 17,
             "bspline": 11
-          }
+          },
+          "dropped_non_solids": 0
         },
-        "deviation": "counts differ",
+        "deviation": null,
         "tolerance": null,
-        "note": "solid count and face count by surface type"
+        "note": "the solid count is judged; faces by surface type and dropped non-solid roots are reported, not judged"
       },
       {
         "id": "volume",
@@ -232,5 +234,13 @@
     "instrument_detail": null,
     "tolerance_mm": 1.1
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-074712-korpus-3d\\3"
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-074712-korpus-3d\\3",
+  "rejudged": [
+    {
+      "from_verdict": "fail",
+      "from_reason": null,
+      "from_detail": null,
+      "utc": "2026-12-09T17:04:56Z"
+    }
+  ]
 }

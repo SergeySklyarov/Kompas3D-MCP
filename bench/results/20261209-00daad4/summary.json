@@ -1,12 +1,12 @@
 {
-  "generated_utc": "2026-12-09T08:10:34Z",
+  "generated_utc": "2026-12-09T17:07:07Z",
   "runs": 3,
   "tasks": {
     "korpus-2d": {
       "runs": 3,
-      "pass": 0,
+      "pass": 1,
       "fail": 0,
-      "partial": 3,
+      "partial": 2,
       "error": 0,
       "timeout": 0,
       "limit": 0,
@@ -22,7 +22,7 @@
       "runs": 3
     }
   ],
-  "pass_rate": 0.0,
+  "pass_rate": 0.333,
   "total_tokens": 706823,
   "total_seconds": 2023.7,
   "audit": {

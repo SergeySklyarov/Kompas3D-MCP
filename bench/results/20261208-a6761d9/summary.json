@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-08T21:22:58Z",
+  "generated_utc": "2026-12-09T17:07:06Z",
   "runs": 1,
   "tasks": {
     "korpus-3d": {
@@ -15,7 +15,18 @@
       "seconds": 962.19
     }
   },
+  "agents": [
+    {
+      "provider": "unknown",
+      "model": "unknown",
+      "runs": 1
+    }
+  ],
   "pass_rate": 0.0,
   "total_tokens": 282591,
-  "total_seconds": 962.2
+  "total_seconds": 962.2,
+  "audit": {
+    "runs": 0,
+    "candidates": 0
+  }
 }

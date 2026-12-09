@@ -1,7 +1,7 @@
 {
   "task": "korpus-2d",
   "repeat": 1,
-  "verdict": "pass",
+  "verdict": "partial",
   "reason": null,
   "started_utc": "2026-12-09T07:10:25Z",
   "elapsed_s": 1323.06,
@@ -86,9 +86,9 @@
     "audit.json"
   ],
   "verify": {
-    "verdict": "pass",
-    "score": 1.0,
-    "items_passed": 11,
+    "verdict": "partial",
+    "score": 0.909,
+    "items_passed": 10,
     "items_total": 11,
     "items": [
       {
@@ -130,9 +130,9 @@
       },
       {
         "id": "dimensions",
-        "passed": true,
+        "passed": false,
         "expected": 24,
-        "matched": 24
+        "matched": 23
       },
       {
         "id": "title_name",
@@ -167,8 +167,10 @@
     ],
     "dimensions": {
       "expected": 24,
-      "matched": 24,
-      "missing": [],
+      "matched": 23,
+      "missing": [
+        41.91
+      ],
       "found": [
         1.52,
         4.19,
@@ -547,6 +549,12 @@
       "from_reason": "drawing_reader_failed",
       "from_detail": "drawing_reader_failed",
       "utc": "2026-12-09T08:15:32Z"
+    },
+    {
+      "from_verdict": "pass",
+      "from_reason": null,
+      "from_detail": null,
+      "utc": "2026-12-09T17:06:24Z"
     }
   ]
 }

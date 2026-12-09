@@ -88,8 +88,8 @@
   ],
   "verify": {
     "verdict": "partial",
-    "score": 0.727,
-    "items_passed": 8,
+    "score": 0.818,
+    "items_passed": 9,
     "items_total": 11,
     "items": [
       {
@@ -131,9 +131,9 @@
       },
       {
         "id": "dimensions",
-        "passed": false,
+        "passed": true,
         "expected": 24,
-        "matched": 23
+        "matched": 24
       },
       {
         "id": "title_name",
@@ -168,10 +168,8 @@
     ],
     "dimensions": {
       "expected": 24,
-      "matched": 23,
-      "missing": [
-        4.191
-      ],
+      "matched": 24,
+      "missing": [],
       "found": [
         1.52,
         4.76,
@@ -201,7 +199,7 @@
       "tolerance_mm": 0.05
     },
     "reading": {
-      "drawing": "out\\korpus.cdw",
+      "drawing": "korpus.cdw",
       "sheet": {
         "format": "a2",
         "orientation": "landscape",
@@ -539,5 +537,13 @@
       ]
     }
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3"
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3",
+  "rejudged": [
+    {
+      "from_verdict": "partial",
+      "from_reason": null,
+      "from_detail": null,
+      "utc": "2026-12-09T17:06:08Z"
+    }
+  ]
 }

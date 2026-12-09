@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-08T23:47:51Z",
+  "generated_utc": "2026-12-09T17:07:06Z",
   "runs": 12,
   "tasks": {
     "korpus-3d": {
@@ -51,6 +51,13 @@
       "seconds": 516.12
     }
   },
+  "agents": [
+    {
+      "provider": "deepseek-official",
+      "model": "deepseek-flash",
+      "runs": 12
+    }
+  ],
   "pass_rate": 0.75,
   "total_tokens": 1681318,
   "total_seconds": 4822.8,

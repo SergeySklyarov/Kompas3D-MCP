@@ -23,9 +23,11 @@ import sys
 
 import cadquery as cq
 
-from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
-from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+from OCP.BRep import BRep_Builder
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_Transform
 from OCP.gp import gp_Pnt, gp_Trsf
+from OCP.STEPControl import STEPControl_Writer, STEPControl_AsIs
+from OCP.TopoDS import TopoDS_Compound
 
 FAMILIES_DIR = "scripts/geom-ref-families"
 
@@ -64,7 +66,23 @@ def build_plate(params):
     return body.val().wrapped
 
 
-BUILDERS = {"plate": build_plate}
+def build_plate_axes(params):
+    """The plate plus one free edge far outside it as its own root.
+
+    MEASURED: the STEP writer exports a free edge as a geometric curve set, and the reader returns
+    it as a second, non-solid root - the shape a client export of construction axes produces.
+    """
+    body = build_plate(params)
+    edge = BRepBuilderAPI_MakeEdge(gp_Pnt(-200.0, 0.0, -50.0), gp_Pnt(200.0, 0.0, -50.0)).Edge()
+    builder = BRep_Builder()
+    compound = TopoDS_Compound()
+    builder.MakeCompound(compound)
+    builder.Add(compound, body)
+    builder.Add(compound, edge)
+    return compound
+
+
+BUILDERS = {"plate": build_plate, "plate_axes": build_plate_axes}
 
 
 def scaled(shape, factor):

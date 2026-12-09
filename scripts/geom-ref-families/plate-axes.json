@@ -1,0 +1,14 @@
+{
+  "family": "plate-axes",
+  "description": "The same plate written with one free construction edge far outside it. The reader returns that edge as a non-solid root, so measuring the whole file would inflate the bounding box; the instrument keeps the solids and names the dropped roots.",
+  "parts": [
+    {"name": "plate", "kind": "plate", "params": {"x": 100, "y": 60, "z": 10}},
+    {"name": "plate-with-axis", "kind": "plate_axes", "params": {"x": 100, "y": 60, "z": 10}}
+  ],
+  "pairs": [
+    {"id": "axis-outside", "model": "plate-with-axis", "reference": "plate", "expect": "passed",
+     "expect_rows_passed": ["topology", "bbox", "hausdorff", "symdiff"],
+     "expect_dropped_non_solids": {"model": 1, "reference": 0},
+     "why": "an edge 200 mm away from the plate: measured over it the bounding box would differ by about 150 mm and the pair would fail, while the solid alone matches"}
+  ]
+}

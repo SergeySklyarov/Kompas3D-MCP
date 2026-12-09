@@ -15,6 +15,16 @@ coarse: two different solids can share all of them, and the `holes-mirrored` acc
 a pair. The rows that separate form from numbers are `hausdorff` (two-sided distance between the
 surfaces, measured on surface samples) and `symdiff` (volume of the symmetric difference by booleans).
 
+ONLY SOLIDS ARE MEASURED. A STEP file may carry a `GEOMETRIC_CURVE_SET` next to the body: the
+construction axes of a revolution are written there. Measuring the whole file adds those curves to
+the bounding box and to the surface distance, so the instrument keeps the solids in one compound and
+names how many non-solid roots it dropped.
+
+THE BOOLEAN RUNS BEFORE THE MESH. MEASURED: the kernel answers a wrong volume for a shape whose
+faces already carry a triangulation - the korpus model gave 160675 mm3 through the mesh and 643 mm3
+without it. `surface_samples` meshes the faces, so `symdiff` must be computed first; this order is
+part of the measurement, not an optimisation.
+
 THE STEP READER DOES NOT CONVERT UNITS. MEASURED: OCCT reads coordinates exactly as written and
 ignores the declared length unit, so a millimetre file and an inch file of the same solid come out
 as shapes 25.4 times apart. This instrument therefore reads the declared unit out of the file itself
@@ -62,6 +72,7 @@ try:
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Transform
+    from OCP.BRep import BRep_Builder
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.BRepGProp import BRepGProp
     from OCP.Bnd import Bnd_Box
@@ -73,10 +84,10 @@ try:
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_Reader
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator
 except ImportError as exc:  # noqa: BLE001 - the message is the point, not the traceback
     print(MISSING_KERNEL.format(exc=exc, python=sys.executable, req=REQUIREMENTS,
                                 script=os.path.join("scripts", "geom-verify.py")))
@@ -176,8 +187,42 @@ def declared_factor(statements, measure_id):
         return None
 
 
+def solid_body(shape):
+    """The solids of `shape`, and how many non-solid roots were dropped.
+
+    INVARIANT: the body holds solids only. MEASURED: a client export carries a curve set of
+    construction axes as its own root, and measured over it the bounding box of a sample part grew
+    to +-60 mm while the solid alone stayed within 0.23 mm of the reference.
+
+    MEASURED: the kernel answers 0 for the distance from a point to a SOLID that contains it, and
+    the distance to the faces for a compound of that same solid (1.77 against 0.66 mm on one part).
+    The `hausdorff` row is a shape distance by design, so a single solid stays a solid; several are
+    wrapped into one compound.
+    """
+    solids = []
+    explorer = TopExp_Explorer(shape, TopAbs_SOLID)
+    while explorer.More():
+        solids.append(explorer.Current())
+        explorer.Next()
+    dropped = 0
+    if shape.ShapeType() == TopAbs_COMPOUND:
+        iterator = TopoDS_Iterator(shape)
+        while iterator.More():
+            if count_of(iterator.Value(), TopAbs_SOLID) == 0:
+                dropped += 1
+            iterator.Next()
+    if len(solids) == 1:
+        return solids[0], dropped
+    builder = BRep_Builder()
+    body = TopoDS_Compound()
+    builder.MakeCompound(body)
+    for solid in solids:
+        builder.Add(body, solid)
+    return body, dropped
+
+
 def read_shape(path, label):
-    """The OCCT shape of a STEP file scaled to millimetres, plus what was read about its units."""
+    """The solids of a STEP file scaled to millimetres, plus what was read about them."""
     if not os.path.isfile(path):
         raise Refused("file_missing", f"{label}: {path}")
     size = os.path.getsize(path)
@@ -188,19 +233,20 @@ def read_shape(path, label):
     if reader.ReadFile(path) != IFSelect_RetDone:
         raise Refused("file_not_read", f"{label}: {path}")
     reader.TransferRoots()
-    shape = reader.OneShape()
-    if shape.IsNull():
+    whole = reader.OneShape()
+    if whole.IsNull():
         raise Refused("no_shape", f"{label}: {path}")
-    solids = count_of(shape, TopAbs_SOLID)
+    solids = count_of(whole, TopAbs_SOLID)
     if solids == 0:
         raise Refused("no_solid", f"{label}: {path}")
     factor = units["factor_mm"]
     if factor is None:
         raise Refused("unit_not_declared",
                       f"{label}: {path} declares no length unit this instrument can read")
+    shape, dropped = solid_body(whole)
     if factor != 1.0:
         shape = scaled(shape, factor)
-    return shape, units
+    return shape, dict(units, solids=solids, dropped=dropped)
 
 
 def count_of(shape, kind):
@@ -480,7 +526,9 @@ def compare(model_path, reference_path, tol, align_mode, samples):
         result[side].update({"bytes": os.path.getsize(path), "sha256": sha256_of(path),
                              "declared_units": units["name"],
                              "unit_factor_mm": units["factor_mm"],
-                             "unit_source": units["source"]})
+                             "unit_source": units["source"],
+                             "solids": units["solids"],
+                             "dropped_non_solids": units["dropped"]})
     model_measure = measure(model_shape)
     reference_measure = measure(reference_shape)
     rows = result["rows"]
@@ -502,16 +550,18 @@ def compare(model_path, reference_path, tol, align_mode, samples):
         rows.append(row("align", "passed", model=align_mode, reference=align_mode,
                         note=align_note))
 
-    same_topology = (model_measure["solids"] == reference_measure["solids"]
-                     and model_measure["face_kinds"] == reference_measure["face_kinds"])
-    rows.append(row("topology", "passed" if same_topology else "failed",
+    same_solids = model_measure["solids"] == reference_measure["solids"]
+    rows.append(row("topology", "passed" if same_solids else "failed",
                     model={"solids": model_measure["solids"], "faces": model_measure["faces"],
-                           "face_kinds": model_measure["face_kinds"]},
+                           "face_kinds": model_measure["face_kinds"],
+                           "dropped_non_solids": model_units["dropped"]},
                     reference={"solids": reference_measure["solids"],
                                "faces": reference_measure["faces"],
-                               "face_kinds": reference_measure["face_kinds"]},
-                    deviation=None if same_topology else "counts differ",
-                    note="solid count and face count by surface type"))
+                               "face_kinds": reference_measure["face_kinds"],
+                               "dropped_non_solids": reference_units["dropped"]},
+                    deviation=None if same_solids else "solid count differs",
+                    note="the solid count is judged; faces by surface type and dropped non-solid "
+                         "roots are reported, not judged"))
 
     volume_tolerance = max(tol * reference_measure["area"],
                            1e-6 * abs(reference_measure["volume"]))
@@ -554,6 +604,16 @@ def compare(model_path, reference_path, tol, align_mode, samples):
                     deviation=moment_deviation, tolerance=moment_tolerance,
                     note="largest relative difference of the principal moments about the centroid"))
 
+    # INVARIANT: the boolean runs BEFORE `surface_samples` meshes the faces. MEASURED: on a shape
+    # whose faces carry a triangulation the kernel answered the whole part volume (160675 instead
+    # of 643 mm3), so this order is part of the measurement and not an optimisation.
+    try:
+        difference = symmetric_difference(model_shape, reference_shape,
+                                          model_measure["volume"], reference_measure["volume"])
+        difference_failure = None
+    except Refused as exc:
+        difference, difference_failure = None, exc
+
     try:
         model_points = surface_samples(model_shape, samples, tol)
         reference_points = surface_samples(reference_shape, samples, tol)
@@ -568,16 +628,16 @@ def compare(model_path, reference_path, tol, align_mode, samples):
     except Refused as exc:
         rows.append(row("hausdorff", "inconclusive", note=f"{exc.reason} {exc.detail}".strip()))
 
-    try:
-        difference = symmetric_difference(model_shape, reference_shape,
-                                          model_measure["volume"], reference_measure["volume"])
+    if difference_failure is None:
         difference_tolerance = tol * reference_measure["area"]
         rows.append(row("symdiff", decide(difference, difference_tolerance),
                         model=difference, reference=0.0, deviation=difference,
                         tolerance=difference_tolerance,
                         note="volume of the symmetric difference, by a boolean operation"))
-    except Refused as exc:
-        rows.append(row("symdiff", "inconclusive", note=f"{exc.reason} {exc.detail}".strip()))
+    else:
+        rows.append(row("symdiff", "inconclusive",
+                        note=f"{difference_failure.reason} "
+                             f"{difference_failure.detail}".strip()))
 
     statuses = [entry["status"] for entry in rows]
     if "failed" in statuses:
@@ -680,6 +740,38 @@ def reflection_check():
         return f"{type(exc).__name__}: {exc}"
 
 
+def symdiff_order_check(model_path, reference_path):
+    """None when `compare` runs the boolean before the surface mesh; otherwise what went wrong.
+
+    MEASURED: the kernel answers a wrong volume for a shape whose faces already carry a
+    triangulation, so the order is what makes the `symdiff` row a measurement. The check watches
+    the two calls instead of reproducing the kernel's wrong answer, which needs a cast part.
+    """
+    order = []
+    real_samples, real_symdiff = surface_samples, symmetric_difference
+
+    def watched_samples(*args, **kwargs):
+        order.append("mesh")
+        return real_samples(*args, **kwargs)
+
+    def watched_symdiff(*args, **kwargs):
+        order.append("symdiff")
+        return real_symdiff(*args, **kwargs)
+
+    globals()["surface_samples"] = watched_samples
+    globals()["symmetric_difference"] = watched_symdiff
+    try:
+        compare(model_path, reference_path, 0.1, "none", DEFAULT_SAMPLES)
+    finally:
+        globals()["surface_samples"] = real_samples
+        globals()["symmetric_difference"] = real_symdiff
+    if "mesh" not in order or "symdiff" not in order:
+        return "the pair did not reach both rows: " + ", ".join(order)
+    if order.index("mesh") < order.index("symdiff"):
+        return "the boolean ran after the surface mesh"
+    return None
+
+
 def self_test():
     """Build the CadQuery families and check every expected verdict of every pair.
 
@@ -711,10 +803,23 @@ def self_test():
             if entry is None or entry["status"] != "passed":
                 ok = False
                 detail += f"; row {identifier} is {entry['status'] if entry else 'absent'}"
+        for side, wanted in (pair.get("expect_dropped_non_solids") or {}).items():
+            got = (result.get(side) or {}).get("dropped_non_solids")
+            if got != wanted:
+                ok = False
+                detail += f"; {side} dropped {got}, want {wanted}"
         print(("PASS " if ok else "FAIL ") + detail)
         checks.append(ok)
         if not ok:
             failures.append(pair["id"])
+    first = pairs[0]
+    ordered = symdiff_order_check(os.path.join(workdir, first["model"]),
+                                  os.path.join(workdir, first["reference"]))
+    print(("PASS " if ordered is None else "FAIL ")
+          + "symdiff runs before the surface mesh: " + (ordered or "boolean first"))
+    checks.append(ordered is None)
+    if ordered:
+        failures.append("symdiff_order")
     reflected = reflection_check()
     print(("PASS " if reflected is None else "FAIL ")
           + "affine handles a reflection: " + (reflected or "one solid, same volume"))

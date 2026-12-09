@@ -1036,8 +1036,8 @@ def drawing_items(task, reading):
 
     INVARIANT: the score counts ITEMS and the dimension item is the WHOLE reference list; a drawing that
     carries most numbers is reported as coverage, not as a passed item. The tolerance covers the
-    rounding of the reference sheet (0,05 mm is below every printed place of 4,191 and above a read
-    4,1907).
+    rounding of the reference sheet (0,05 mm is below every printed place of 41,91 and above a read
+    41,9107).
     """
     verify = task["verify"]
     sheet = reading.get("sheet") or {}

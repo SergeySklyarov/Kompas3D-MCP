@@ -1,0 +1,543 @@
+{
+  "task": "korpus-2d",
+  "repeat": 3,
+  "verdict": "partial",
+  "reason": null,
+  "started_utc": "2026-12-09T07:57:48Z",
+  "elapsed_s": 735.59,
+  "commit": "00daad4b468bcc1b59c8e041b428830e75fe7537",
+  "version": "0.18.0",
+  "tree_dirty": false,
+  "build_stamp": "0.18.0+00daad4b468bcc1b59c8e041b428830e75fe7537",
+  "host_sha256": "f2001356734c5a8ce1531b0293e2652fcd3e91d3ad5908cd1cabf35b847e5d3d",
+  "dsh_pkg": "@deepseek-ai/dsh@0.2.2-rc.1",
+  "agent": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "source": "dsh_session_transcript"
+  },
+  "profile": "benchmark",
+  "permission_mode": "workspace-write",
+  "limits": {
+    "max_calls": 300,
+    "max_seconds": 2400
+  },
+  "calls": {
+    "mcp_calls": 92,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_health": 1,
+      "mcp__kompas__kompas_find_operations": 2,
+      "mcp__kompas__kompas_describe_operation": 14,
+      "mcp__kompas__kompas_capabilities": 1,
+      "mcp__kompas__kompas_connect": 1,
+      "mcp__kompas__kompas_create_document": 2,
+      "mcp__kompas__kompas_open_document": 3,
+      "mcp__kompas__kompas_get_context": 1,
+      "mcp__kompas__kompas_run": 65,
+      "mcp__kompas__kompas_close_document": 2
+    },
+    "tool_calls": 119,
+    "refused": 4,
+    "errors": 0,
+    "texts": 5
+  },
+  "tokens": {
+    "input": 160695,
+    "output": 94987,
+    "cache_read": 15276032,
+    "cache_write": 0,
+    "total": 255682
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 186991,
+    "sha256": "1410713176ced32aaa1ca6e09d7d3345049d40ccae5492ee5c3005fbe8e72c16"
+  },
+  "journal": {
+    "bytes": 721142,
+    "sha256": "1d543b0979eac63d64e1c31a7aa6e6136d6c483e3e4b52e5cf51064397219d5a"
+  },
+  "calls_journal": {
+    "source": "dsh_session_transcript",
+    "transcript": "..\\.dsh\\sessions\\--C-Users-Administrator-KompasMCP-bench-runs-20261209-085746-korpus-2d-3--\\session-e71499fb-ece9-4b96-9641-f09ac4f49e57\\session.v4.jsonl.zstd",
+    "calls": 92,
+    "timed": true,
+    "secret_redacted": false,
+    "bytes": 1019996,
+    "sha256": "d1d4d25e368af157b455f81d4a3dc53bfcebf038031420a360e94aaf63a59145"
+  },
+  "audit": {
+    "candidates": 0,
+    "calls": 92,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    }
+  },
+  "artifacts_copied": [
+    "korpus.cdw",
+    "journal.ndjson",
+    "calls.jsonl",
+    "audit.json"
+  ],
+  "verify": {
+    "verdict": "partial",
+    "score": 0.727,
+    "items_passed": 8,
+    "items_total": 11,
+    "items": [
+      {
+        "id": "sheet_format",
+        "passed": true,
+        "expected": "a2",
+        "read": "a2"
+      },
+      {
+        "id": "sheet_orientation",
+        "passed": true,
+        "expected": "landscape",
+        "read": "landscape"
+      },
+      {
+        "id": "scale",
+        "passed": false,
+        "expected": 1.0,
+        "read": [
+          1,
+          1,
+          0.35,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "id": "views_base",
+        "passed": true,
+        "expected": 1,
+        "read": 2
+      },
+      {
+        "id": "views_sections",
+        "passed": true,
+        "expected": 3,
+        "read": 3
+      },
+      {
+        "id": "dimensions",
+        "passed": false,
+        "expected": 24,
+        "matched": 23
+      },
+      {
+        "id": "title_name",
+        "passed": true,
+        "expected": "Корпус",
+        "read": "Корпус  Алюминиевый сплав   1:1  1 1"
+      },
+      {
+        "id": "title_material",
+        "passed": true,
+        "expected": "Алюминиевый сплав",
+        "read": "Корпус  Алюминиевый сплав   1:1  1 1"
+      },
+      {
+        "id": "technical_demand_1",
+        "passed": true,
+        "expected": "предельные отклонения размеров",
+        "read": "1. Неуказанные предельные отклонения размеров:\nH14, h14, ±IT14/2.\n2. Неуказанные радиусы 2.54 мм.\n3. Острые кромки притупить."
+      },
+      {
+        "id": "technical_demand_2",
+        "passed": false,
+        "expected": "Неуказанные радиусы 2,54",
+        "read": "1. Неуказанные предельные отклонения размеров:\nH14, h14, ±IT14/2.\n2. Неуказанные радиусы 2.54 мм.\n3. Острые кромки притупить."
+      },
+      {
+        "id": "technical_demand_3",
+        "passed": true,
+        "expected": "Острые кромки притупить",
+        "read": "1. Неуказанные предельные отклонения размеров:\nH14, h14, ±IT14/2.\n2. Неуказанные радиусы 2.54 мм.\n3. Острые кромки притупить."
+      }
+    ],
+    "dimensions": {
+      "expected": 24,
+      "matched": 23,
+      "missing": [
+        4.191
+      ],
+      "found": [
+        1.52,
+        4.76,
+        6.35,
+        12.51,
+        12.54,
+        13.97,
+        19.05,
+        25.24,
+        27.43,
+        31.67,
+        33.02,
+        38.1,
+        41.91,
+        43.18,
+        44.45,
+        54.61,
+        57.15,
+        60.96,
+        63.5,
+        71.12,
+        76.2,
+        88.9,
+        96.52,
+        101.6
+      ],
+      "tolerance_mm": 0.05
+    },
+    "reading": {
+      "drawing": "out\\korpus.cdw",
+      "sheet": {
+        "format": "a2",
+        "orientation": "landscape",
+        "multiplicity": 1,
+        "width_mm": 594,
+        "height_mm": 420,
+        "frame_left_mm": 20,
+        "frame_top_mm": 401,
+        "frame_right_mm": 589,
+        "frame_bottom_mm": 60
+      },
+      "views": [
+        {
+          "number": 0,
+          "name": "Системный вид",
+          "view_type": "vt_System",
+          "kind": null,
+          "scale": 1,
+          "source_path": null,
+          "projection_name": null,
+          "object_count": 1
+        },
+        {
+          "number": 1,
+          "name": "Спереди 1",
+          "view_type": "vt_Arbitrary",
+          "kind": null,
+          "scale": 1,
+          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3\\korpus_meh.m3d",
+          "projection_name": "#Спереди",
+          "object_count": 69
+        },
+        {
+          "number": 2,
+          "name": "Проекционный вид 2",
+          "view_type": "vt_Standart",
+          "kind": null,
+          "scale": 0.35,
+          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 55
+        },
+        {
+          "number": 3,
+          "name": "Разрез А-А",
+          "view_type": "vt_Section",
+          "kind": "cut",
+          "scale": 1,
+          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 115
+        },
+        {
+          "number": 4,
+          "name": "Разрез Б-Б",
+          "view_type": "vt_Section",
+          "kind": "cut",
+          "scale": 1,
+          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 121
+        },
+        {
+          "number": 5,
+          "name": "Разрез В-В",
+          "view_type": "vt_Section",
+          "kind": "cut",
+          "scale": 1,
+          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 96
+        }
+      ],
+      "dimensions": [
+        {
+          "view": 1,
+          "kind": "linear",
+          "nominal_mm": 101.6,
+          "value_mm": 101.6,
+          "caption": "101,6"
+        },
+        {
+          "view": 1,
+          "kind": "linear",
+          "nominal_mm": 88.9,
+          "value_mm": 88.9,
+          "caption": "88,9"
+        },
+        {
+          "view": 1,
+          "kind": "linear",
+          "nominal_mm": 57.15,
+          "value_mm": 57.15,
+          "caption": "57,15"
+        },
+        {
+          "view": 1,
+          "kind": "linear",
+          "nominal_mm": 6.35,
+          "value_mm": 6.35,
+          "caption": "6,35"
+        },
+        {
+          "view": 1,
+          "kind": "linear",
+          "nominal_mm": 4.76,
+          "value_mm": 4.762500000000003,
+          "caption": "4,76"
+        },
+        {
+          "view": 1,
+          "kind": "radial",
+          "nominal_mm": 1.52,
+          "value_mm": 1.524,
+          "caption": "1,52"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 63.5,
+          "value_mm": 63.5,
+          "caption": "63,5"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 57.15,
+          "value_mm": 57.15,
+          "caption": "57,15"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 44.45,
+          "value_mm": 44.45,
+          "caption": "44,45"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 6.35,
+          "value_mm": 6.35,
+          "caption": "6,35"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 41.91,
+          "value_mm": 41.91,
+          "caption": "41,91"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 54.61,
+          "value_mm": 54.61,
+          "caption": "54,61"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 60.96,
+          "value_mm": 60.96,
+          "caption": "60,96"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 76.2,
+          "value_mm": 76.2,
+          "caption": "76,2"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 38.1,
+          "value_mm": 38.1,
+          "caption": "38,1"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 19.05,
+          "value_mm": 19.05,
+          "caption": "19,05"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 96.52,
+          "value_mm": 96.52,
+          "caption": "96,52"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 71.12,
+          "value_mm": 71.12,
+          "caption": "71,12"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 33.02,
+          "value_mm": 33.02,
+          "caption": "33,02"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 25.24,
+          "value_mm": 25.24,
+          "caption": "25,24"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 12.54,
+          "value_mm": 12.54,
+          "caption": "12,54"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 13.97,
+          "value_mm": 13.97,
+          "caption": "13,97"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 6.35,
+          "value_mm": 6.35,
+          "caption": "6,35"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 63.5,
+          "value_mm": 63.5,
+          "caption": "63,5"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 31.67,
+          "value_mm": 31.67,
+          "caption": "31,67"
+        },
+        {
+          "view": 5,
+          "kind": "linear",
+          "nominal_mm": 43.18,
+          "value_mm": 43.18,
+          "caption": "43,18"
+        },
+        {
+          "view": 5,
+          "kind": "linear",
+          "nominal_mm": 27.43,
+          "value_mm": 27.43,
+          "caption": "27,43"
+        },
+        {
+          "view": 5,
+          "kind": "linear",
+          "nominal_mm": 12.51,
+          "value_mm": 12.51,
+          "caption": "12,51"
+        }
+      ],
+      "cells": [
+        {
+          "cell_id": "1",
+          "read_back": "Корпус",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "2",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "3",
+          "read_back": "Алюминиевый сплав",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "4",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "5",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "6",
+          "read_back": "1:1",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "7",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "8",
+          "read_back": "1",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "9",
+          "read_back": "1",
+          "exists": true,
+          "linked": false
+        }
+      ],
+      "technical_demand": {
+        "text": "1. Неуказанные предельные отклонения размеров:\nH14, h14, ±IT14/2.\n2. Неуказанные радиусы 2.54 мм.\n3. Острые кромки притупить.",
+        "is_created": true
+      },
+      "notes": [
+        "dimensions_empty — в виде нет ни одного размера (пустая коллекция)",
+        "dimensions_empty — в виде нет ни одного размера (пустая коллекция)"
+      ]
+    }
+  },
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-085746-korpus-2d\\3"
+}

@@ -1,0 +1,18 @@
+# bench summary 20261209-af04da2
+
+runs: 4; pass rate: 0.250; tokens: 1409576; seconds: 5656.2
+agent: deepseek-official/deepseek-flash (4)
+
+audit: runs audited 4, defect candidates 1
+
+| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| korpus-2d | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 139 | 360268 | 1323.1 |
+| korpus-3d | 3 | 0 | 3 | 0 | 0 | 0 | 0 | 227 | 1049308 | 4333.1 |
+
+| task | repeat | verdict | calls | tokens | s | agent |
+|---|---|---|---|---|---|---|
+| korpus-2d | 1 | pass | 139 | 360268 | 1323.1 | deepseek-official/deepseek-flash |
+| korpus-3d | 1 | fail | 81 | 336288 | 1468.9 | deepseek-official/deepseek-flash |
+| korpus-3d | 2 | fail | 64 | 368249 | 1527.3 | deepseek-official/deepseek-flash |
+| korpus-3d | 3 | fail | 82 | 344771 | 1336.9 | deepseek-official/deepseek-flash |

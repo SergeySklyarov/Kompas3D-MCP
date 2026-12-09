@@ -1,0 +1,32 @@
+{
+  "generated_utc": "2026-12-09T05:48:47Z",
+  "runs": 2,
+  "tasks": {
+    "korpus-3d": {
+      "runs": 2,
+      "pass": 0,
+      "fail": 1,
+      "partial": 0,
+      "error": 1,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 125,
+      "tokens": 617884,
+      "seconds": 2385.8199999999997
+    }
+  },
+  "agents": [
+    {
+      "provider": "deepseek-official",
+      "model": "deepseek-flash",
+      "runs": 2
+    }
+  ],
+  "pass_rate": 0.0,
+  "total_tokens": 617884,
+  "total_seconds": 2385.8,
+  "audit": {
+    "runs": 2,
+    "candidates": 1
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "read_only_roots": [],
+  "writable_roots": [
+    "C:\\Projects\\KompasMCP\\bench\\results\\20261209-af04da2\\korpus-2d\\1"
+  ],
+  "export_roots": [
+    "C:\\Projects\\KompasMCP\\bench\\results\\20261209-af04da2\\korpus-2d\\1"
+  ],
+  "allow_unc_paths": false,
+  "worker_log_path": "C:\\Projects\\KompasMCP\\bench\\results\\20261209-af04da2\\korpus-2d\\1\\journal\\worker.jsonl",
+  "log_path": "C:\\Projects\\KompasMCP\\bench\\results\\20261209-af04da2\\korpus-2d\\1\\journal\\host.jsonl",
+  "journal_path": "C:\\Projects\\KompasMCP\\bench\\results\\20261209-af04da2\\korpus-2d\\1\\journal\\operations.jsonl",
+  "queue_capacity": 64,
+  "sync_budget_ms": 40000,
+  "operation_budget_ms": 240000,
+  "control_copy_directory": "C:\\Projects\\KompasMCP\\bench\\results\\20261209-af04da2\\korpus-2d\\1",
+  "update_check": false
+}

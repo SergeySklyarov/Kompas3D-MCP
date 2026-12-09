@@ -1,0 +1,7 @@
+{"pipe":"kompas-mcp-administrator-25e959d4fb3c47ec86a2a0769bf8094e","pid":856,"runtime":".NET 10.0.12","ts_utc":"2026-12-09T07:33:34.2893468\u002B00:00","level":"info","message":"worker starting","worker_pid":856}
+{"pipe":"kompas-mcp-administrator-25e959d4fb3c47ec86a2a0769bf8094e","ts_utc":"2026-12-09T07:33:34.3302433\u002B00:00","level":"info","message":"waiting for host connection","worker_pid":856}
+{"ts_utc":"2026-12-09T07:33:34.3381980\u002B00:00","level":"info","message":"host connected","worker_pid":856}
+{"applications":1,"ts_utc":"2026-12-09T07:33:45.2107143\u002B00:00","level":"info","message":"shutdown command received","worker_pid":856}
+{"application":"6ecab78e2b2c4863bcaefd96b5822a07","applications_ended":["6ecab78e2b2c4863bcaefd96b5822a07"],"process_id":9636,"quit_issued":true,"process_exited":true,"killed_by_pid":false,"rescue_copies":[],"problems":[],"session_end_budget_ms":15000,"rescue_skipped_by_budget":0,"close_skipped_by_budget":0,"rescue_ms":0,"close_ms":0,"quit_ms":1045,"ts_utc":"2026-12-09T07:33:46.2920573\u002B00:00","level":"info","message":"owned instance shutdown","worker_pid":856}
+{"ts_utc":"2026-12-09T07:33:46.3068377\u002B00:00","level":"info","message":"host closed the pipe","worker_pid":856}
+{"end_reason":"by_command","ts_utc":"2026-12-09T07:33:46.3086435\u002B00:00","level":"info","message":"host disconnected; worker exiting","worker_pid":856}

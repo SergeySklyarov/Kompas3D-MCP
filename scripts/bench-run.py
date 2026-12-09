@@ -194,8 +194,14 @@ def task_problems(task_id, task):
     if not os.path.isfile(prompt):
         problems.append("no prompt file %s" % task["prompt"])
     generated = (task.get("drawing") or {}).get("png")
+    # MEASURED: a model the preparation IMPORTS cannot be a file in `bench/tasks/`: it is written under the
+    # bench base, outside the repository, and copied into the run. `prepared` names such inputs.
+    prepared = set(task.get("prepared") or [])
+    for item in prepared:
+        if item not in task["inputs"]:
+            problems.append("prepared input %s is not listed in inputs" % item)
     for item in task["inputs"]:
-        if item == generated:
+        if item == generated or item in prepared:
             continue
         if not os.path.isfile(resolve(task_id, item)):
             problems.append("no input %s" % item)
@@ -227,9 +233,22 @@ def task_problems(task_id, task):
         if verify.get("align", "none") not in ("none", "bbox", "principal"):
             problems.append("unknown align %r" % verify.get("align"))
     elif verify.get("kind") == "drawing":
-        for key in ("sheet", "scale", "items"):
+        for key in ("sheet", "orientation", "scale", "views", "dimensions", "title",
+                    "technical_demand"):
             if key not in verify:
                 problems.append("drawing verify needs %s" % key)
+        if not isinstance(verify.get("scale"), (int, float)) or verify.get("scale") <= 0:
+            problems.append("drawing verify needs a positive scale")
+        if not isinstance(verify.get("dimensions"), list) or not verify["dimensions"]:
+            problems.append("drawing verify needs a non-empty dimensions list")
+        for key in ("base", "sections"):
+            if not isinstance((verify.get("views") or {}).get(key), int):
+                problems.append("drawing verify needs views.%s" % key)
+        for key in ("name", "material"):
+            if not (verify.get("title") or {}).get(key):
+                problems.append("drawing verify needs title.%s" % key)
+        if not isinstance(verify.get("technical_demand"), list):
+            problems.append("drawing verify needs a technical_demand list")
     else:
         problems.append("unknown verify kind %r" % verify.get("kind"))
     limits = task["limits"]
@@ -384,13 +403,6 @@ def prepare_loop_drawing(task_id, task, base, occt, host, profile):
     dimensions are lines attached to VIEW POINTS, not to model topology: the drawing is a picture of
     the part for a reader, and `kompas_add_dimension` documents exactly that.
     """
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("mcp_smoke", os.path.join(ROOT, "scripts",
-                                                                           "mcp-smoke.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    client_class = module.Client
-
     reference = build_reference_family(task, occt)
     work = os.path.join(base, "prep", task_id)
     os.makedirs(os.path.join(work, "out"), exist_ok=True)
@@ -398,7 +410,7 @@ def prepare_loop_drawing(task_id, task, base, occt, host, profile):
     shutil.copy2(reference, model)
     config = os.path.join(work, "kompas-mcp.json")
     write_config(work, config)
-    client = client_class(os.path.join(host, "KompasMcp.Host.exe"), config)
+    client = smoke_client(host, config)
     facts = {}
     try:
         def call(tool, payload, timeout=600):
@@ -491,6 +503,43 @@ def prepare_loop_drawing(task_id, task, base, occt, host, profile):
     return facts
 
 
+def prepare_imported_model(task_id, task, base, occt, host, item):
+    """Import the STEP reference into a `.m3d` the agent gets as its model: the import is NOT the task.
+
+    The reference is the millimetre re-export (see `reference_path`), so the imported body carries the
+    same numbers the sheet states. DOC: `kompas_import_step` is the documented import route.
+    """
+    reference = reference_path(task_id, task, base, occt)
+    work = os.path.join(base, "prep", task_id)
+    os.makedirs(work, exist_ok=True)
+    model = os.path.join(work, os.path.basename(reference))
+    shutil.copy2(reference, model)
+    config = os.path.join(work, "kompas-mcp.json")
+    write_config(work, config)
+    client = smoke_client(host, config)
+    facts = {}
+    try:
+        mcp_call(client, "kompas_acquire_session", {})
+        application = mcp_must("connect", mcp_call(client, "kompas_connect", {
+            "mode": "launch", "make_visible": False}))
+        app = application.get("application_id")
+        imported = mcp_must("import", mcp_call(client, "kompas_import_step", {
+            "application_id": app, "input_path": model, "desired_kind": "part",
+            "target_path": prepared_path(base, task_id, item)}))
+        facts["imported"] = imported.get("created_document_ids") or []
+        if not facts["imported"]:
+            raise SystemExit("bench: prep %s imported no document" % task_id)
+        for document in facts["imported"]:
+            mcp_call(client, "kompas_close_document", {"document_id": document,
+                                                       "dirty_policy": "discard"})
+        mcp_call(client, "kompas_release_session", {})
+    finally:
+        client.close()
+    facts["model"] = prepared_path(base, task_id, item)
+    facts["model_bytes"] = os.path.getsize(facts["model"])
+    return facts
+
+
 def prepare(task_id, base, occt):
     global BASE_ACTIVE
     BASE_ACTIVE = base
@@ -503,7 +552,16 @@ def prepare(task_id, base, occt):
             if pdf and not os.path.isfile(resolve(task_id, item)):
                 render_pdf(resolve(task_id, pdf[0]), resolve(task_id, item))
                 done.append("%s rendered (%d bytes)" % (item, os.path.getsize(resolve(task_id, item))))
-    if task["reference"].get("kind") == "geom_family":
+    if task["kind"] == "2d":
+        stamp = build_stamp()
+        state = git_state()
+        if not stamp or stamp.split("+", 1)[1] != state["commit"]:
+            raise SystemExit("bench: --prepare of a 2d task needs the Release build of HEAD")
+        facts = prepare_imported_model(task_id, task, base, occt, ensure_host(base, stamp),
+                                       (task.get("prepared") or [""])[0])
+        done.append("imported model %s (%d bytes)"
+                    % (os.path.relpath(facts["model"], base), facts["model_bytes"]))
+    elif task["reference"].get("kind") == "geom_family":
         if not occt:
             raise SystemExit("bench: --occt-python (or KOMPAS_MCP_OCCT_PYTHON) is required for "
                              "the reference family of %s" % task_id)
@@ -611,6 +669,36 @@ def write_config(run_dir, config_path):
         handle.write("\n")
 
 
+def smoke_client(host, config):
+    """The MCP client of the acceptance instrument, so preparation and the 2D reader talk the same way."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mcp_smoke",
+                                                  os.path.join(ROOT, "scripts", "mcp-smoke.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Client(os.path.join(host, "KompasMcp.Host.exe"), config)
+
+
+def mcp_call(client, tool, payload, timeout=600):
+    body = dict(payload)
+    if client.declares_operation_id(tool):
+        body.setdefault("operation_id", str(uuid.uuid4()))
+    _error, envelope, _raw = client.tool(tool, body, timeout=timeout)
+    return envelope or {}
+
+
+def mcp_must(step, envelope):
+    failure = (envelope.get("error") or {})
+    if failure.get("code"):
+        raise SystemExit("bench: %s refused: %s" % (step, failure.get("code")))
+    return envelope.get("result") or {}
+
+
+def prepared_path(base, task_id, item):
+    """Where the preparation writes an imported input: under the bench base, never in the repository."""
+    return os.path.join(base, "prep", task_id, os.path.basename(item))
+
+
 def fresh_kompas():
     """Close every KOMPAS and every product process of THIS bench base: a run starts from a cold CAD.
 
@@ -698,6 +786,41 @@ def parse_journal(path):
     tokens["total"] = tokens["input"] + tokens["output"]
     return {"counts": counts, "tokens": tokens, "final": final, "events": events,
             "session": session}
+
+
+def agent_identity(transcript):
+    """Provider and model of a run, READ from the dsh session transcript.
+
+    INVARIANT: the identity names the route that answered, not the profile default. dsh writes the
+    resolved route into the session (`request/header` -> `header.config`, `request/context`); a session
+    without either gives `unknown`, and the run records that as a finding instead of a guess.
+    """
+    identity = {"provider": None, "model": None}
+    if transcript and os.path.isfile(transcript):
+        with open(transcript, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                kind = event.get("type")
+                data = event.get("data") or {}
+                if kind == "request/header":
+                    config = ((data.get("header") or {}).get("config") or {})
+                    identity["provider"] = identity["provider"] or config.get("provider")
+                    identity["model"] = identity["model"] or config.get("model")
+                elif kind == "request/context":
+                    identity["provider"] = identity["provider"] or data.get("provider")
+                    identity["model"] = identity["model"] or data.get("model")
+                if identity["provider"] and identity["model"]:
+                    break
+    if not (identity["provider"] and identity["model"]):
+        return {"provider": "unknown", "model": "unknown", "source": "unavailable"}
+    return {"provider": str(identity["provider"]), "model": str(identity["model"]),
+            "source": "dsh_session_transcript"}
 
 
 def transcript_path(session_id):
@@ -900,16 +1023,140 @@ def verify_geometry(model, reference, verify, occt):
     return data
 
 
-def verify_drawing(run_dir, task):
-    """Read the produced drawing document through the product and score the declared items.
+DIMENSION_TOL_MM = 0.05
 
-    LIMIT: the reader needs a running KOMPAS; it runs after the agent's own MCP session is gone, so
-    the same Host is started again with a config whose only document is the produced file.
+
+def drawing_items(task, reading):
+    """Score the declared 2D criteria against the reader's rows; every item names its evidence.
+
+    INVARIANT: the score counts ITEMS and the dimension item is the WHOLE reference list; a drawing that
+    carries most numbers is reported as coverage, not as a passed item. The tolerance covers the
+    rounding of the reference sheet (0,05 mm is below every printed place of 4,191 and above a read
+    4,1907).
     """
-    return {"verdict": "inconclusive", "reason": "drawing_reader_not_implemented"}
+    verify = task["verify"]
+    sheet = reading.get("sheet") or {}
+    views = reading.get("views") or []
+    numbers = [row.get("nominal_mm") if row.get("nominal_mm") is not None else row.get("value_mm")
+               for row in reading.get("dimensions") or []]
+    numbers = [float(value) for value in numbers if isinstance(value, (int, float))]
+    text = " ".join(str(cell.get("read_back") or "") for cell in reading.get("cells") or [])
+    demand = str((reading.get("technical_demand") or {}).get("text") or "")
+    sections = [view for view in views if view.get("kind") in ("cut", "section")]
+    plain = [view for view in views if view.get("kind") not in ("cut", "section")]
+    scales = [view.get("scale") for view in views if isinstance(view.get("scale"), (int, float))]
+    expected = [float(value) for value in verify["dimensions"]]
+
+    def found(value):
+        return any(abs(value - number) <= DIMENSION_TOL_MM for number in numbers)
+
+    matched = [value for value in expected if found(value)]
+    items = [
+        {"id": "sheet_format", "passed": sheet.get("format") == verify["sheet"],
+         "expected": verify["sheet"], "read": sheet.get("format")},
+        {"id": "sheet_orientation", "passed": sheet.get("orientation") == verify["orientation"],
+         "expected": verify["orientation"], "read": sheet.get("orientation")},
+        {"id": "scale", "passed": bool(scales) and all(
+            abs(value - verify["scale"]) <= 1e-9 for value in scales),
+         "expected": verify["scale"], "read": scales},
+        {"id": "views_base", "passed": len(plain) >= int(verify["views"]["base"]),
+         "expected": verify["views"]["base"], "read": len(plain)},
+        {"id": "views_sections", "passed": len(sections) >= int(verify["views"]["sections"]),
+         "expected": verify["views"]["sections"], "read": len(sections)},
+        {"id": "dimensions", "passed": bool(expected) and len(matched) == len(expected),
+         "expected": len(expected), "matched": len(matched)},
+        {"id": "title_name", "passed": verify["title"]["name"].lower() in text.lower(),
+         "expected": verify["title"]["name"], "read": text[:200]},
+        {"id": "title_material", "passed": verify["title"]["material"].lower() in text.lower(),
+         "expected": verify["title"]["material"], "read": text[:200]},
+    ]
+    for index, fragment in enumerate(verify["technical_demand"], 1):
+        items.append({"id": "technical_demand_%d" % index,
+                      "passed": fragment.lower() in demand.lower(),
+                      "expected": fragment, "read": demand[:160]})
+    coverage = {"expected": len(expected), "matched": len(matched),
+                "missing": [value for value in expected if not found(value)],
+                "found": sorted(set(numbers)), "tolerance_mm": DIMENSION_TOL_MM}
+    return items, coverage
 
 
-def judge(export, task, occt):
+def verify_drawing(run_dir, task, host):
+    """Read the produced drawing through the product and score the declared items.
+
+    INVARIANT: the verdict comes from the DOCUMENT, never from the agent's word: a fresh Host copy opens
+    the saved `.cdw` and the items are read with the documented readers - `kompas_get_context` (sheet),
+    `kompas_list_drawing_views`, `kompas_list_dimensions`, `kompas_get_title_block`,
+    `kompas_get_technical_demand`.
+    LIMIT: the letters of the cut lines (А-А, Б-Б, В-В) are not readable through a documented route of
+    this build - `ICutLine.Text` is read-only and no instrument exposes it - so sections are COUNTED,
+    not named, and the result says so.
+    """
+    drawing = find_export(run_dir, task["export"])
+    if drawing is None:
+        return {"verdict": "fail", "reason": "no_export"}
+    if not host:
+        return {"verdict": "inconclusive", "reason": "no_host"}
+    work = os.path.join(run_dir, "verify")
+    os.makedirs(work, exist_ok=True)
+    config = os.path.join(work, "kompas-mcp.json")
+    write_config(run_dir, config)
+    reading = {"drawing": os.path.relpath(drawing, run_dir)}
+    client = None
+    try:
+        client = smoke_client(host, config)
+        mcp_call(client, "kompas_acquire_session", {})
+        application = mcp_must("connect", mcp_call(client, "kompas_connect", {
+            "mode": "launch", "make_visible": False}))
+        app = application.get("application_id")
+        opened = mcp_must("open", mcp_call(client, "kompas_open_document", {
+            "application_id": app, "path": drawing, "access": "read_only"}, timeout=900))
+        document = opened.get("document_id")
+        if not document:
+            raise SystemExit("bench: the drawing was not opened")
+        context = mcp_must("context", mcp_call(client, "kompas_get_context", {
+            "document_id": document, "detail": "minimal"}))
+        reading["sheet"] = context.get("sheet")
+        views = mcp_must("views", mcp_call(client, "kompas_list_drawing_views", {
+            "document_id": document}))
+        reading["views"] = [{key: view.get(key) for key in
+                             ("number", "name", "view_type", "kind", "scale", "source_path",
+                              "projection_name", "object_count")}
+                            for view in views.get("views") or []]
+        dimensions, unread = [], []
+        for view in views.get("views") or []:
+            rows = mcp_must("dimensions", mcp_call(client, "kompas_list_dimensions", {
+                "document_id": document, "view_ref": view.get("view_ref")}))
+            dimensions.extend({"view": view.get("number"), "kind": row.get("kind"),
+                               "nominal_mm": row.get("nominal_mm"), "value_mm": row.get("value_mm"),
+                               "caption": row.get("caption")} for row in rows.get("dimensions") or [])
+            unread.extend(rows.get("notes") or [])
+        reading["dimensions"] = dimensions
+        title = mcp_must("title_block", mcp_call(client, "kompas_get_title_block", {
+            "document_id": document, "cell_ids": [str(cell) for cell in range(1, 10)]}))
+        reading["cells"] = title.get("cells") or []
+        demand = mcp_must("technical_demand", mcp_call(client, "kompas_get_technical_demand", {
+            "document_id": document}))
+        reading["technical_demand"] = {"text": demand.get("text"),
+                                       "is_created": demand.get("is_created")}
+        mcp_call(client, "kompas_close_document", {"document_id": document,
+                                                   "dirty_policy": "discard"})
+        mcp_call(client, "kompas_release_session", {})
+        reading["notes"] = unread[:20]
+    except (SystemExit, Exception) as failure:  # the reader is an instrument: its failure is `error`
+        return {"verdict": "error", "reason": "drawing_reader_failed",
+                "detail": str(failure)[-400:], "reading": reading}
+    finally:
+        if client is not None:
+            client.close()
+    items, coverage = drawing_items(task, reading)
+    passed = sum(1 for item in items if item["passed"])
+    verdict = "pass" if passed == len(items) else ("fail" if passed == 0 else "partial")
+    return {"verdict": verdict, "score": round(passed / len(items), 3),
+            "items_passed": passed, "items_total": len(items), "items": items,
+            "dimensions": coverage, "reading": reading}
+
+
+def judge(export, task, occt, host=None):
     if export is None:
         return {"verdict": "fail", "reason": "no_export"}
     verify = task["verify"]
@@ -923,8 +1170,7 @@ def judge(export, task, occt):
         return {"verdict": verdict, "detail": result.get("verdict"),
                 "reason": result.get("reason"), "rows": result.get("rows"),
                 "tolerance_mm": result.get("tolerance_mm")}
-    data = verify_drawing(os.path.dirname(export), task)
-    return data
+    return verify_drawing(os.path.dirname(export), task, host)
 
 
 def result_paths(base, commit, task_id, repeat):
@@ -991,19 +1237,22 @@ def execute(task_id, repeat, base, occt, again=False):
         return 0
     if not fresh_kompas():
         raise SystemExit("bench: KOMPAS or a product process survived the pre-run close")
-    reference = task["reference"]
-    if reference["kind"] == "step":
-        task["_reference_path"] = reference_path(task_id, task, base, occt)
-    else:
-        task["_reference_path"] = build_reference_family(task, occt)
+    if task["verify"]["kind"] == "geom":
+        reference = task["reference"]
+        if reference["kind"] == "step":
+            task["_reference_path"] = reference_path(task_id, task, base, occt)
+        else:
+            task["_reference_path"] = build_reference_family(task, occt)
     host = ensure_host(base, stamp)
     profile = ensure_profile()
     os.makedirs(run_dir, exist_ok=True)
     config_path = os.path.join(run_dir, "kompas-mcp.json")
     write_config(run_dir, config_path)
     write_profile_patch(profile, os.path.join(host, "KompasMcp.Host.exe"), config_path, run_dir)
+    prepared = set(task.get("prepared") or [])
     for item in task["inputs"]:
-        shutil.copy2(resolve(task_id, item), os.path.join(run_dir, os.path.basename(item)))
+        source = prepared_path(base, task_id, item) if item in prepared else resolve(task_id, item)
+        shutil.copy2(source, os.path.join(run_dir, os.path.basename(item)))
     journal = os.path.join(run_dir, "journal.ndjson")
     started_utc = utc_now()
     say("RUN %s repeat %d stamp %s dir %s" % (task_id, repeat, stamp, run_dir))
@@ -1018,9 +1267,11 @@ def execute(task_id, repeat, base, occt, again=False):
     if transcript and decompress_zstd(transcript, unpacked):
         written, timed, redacted = write_calls_jsonl(unpacked, calls_path, api_key())
         transcript_source = os.path.relpath(transcript, base)
+        agent = agent_identity(unpacked)
     else:
         written, timed, redacted = 0, False, False
         transcript_source = None
+        agent = agent_identity(None)
     # LIMIT: without the session transcript the audit gets the `--json` journal, which truncates an
     # answer longer than the stream's limit and carries no per-call time; the result names that.
     calls_journal = {
@@ -1039,7 +1290,7 @@ def execute(task_id, repeat, base, occt, again=False):
     elif counts["mcp_calls"] > task["limits"]["max_calls"]:
         verdict, reason = "limit", "max_calls"
     else:
-        verify = judge(export, task, occt)
+        verify = judge(export, task, occt, host)
         verdict, reason = verify.get("verdict"), verify.get("reason")
         if verdict == "error":
             verdict = "fail" if reason == "no_export" else "error"
@@ -1064,6 +1315,7 @@ def execute(task_id, repeat, base, occt, again=False):
         "build_stamp": stamp,
         "host_sha256": sha256_of(os.path.join(host, "KompasMcp.Host.exe")),
         "dsh_pkg": dsh_pkg(),
+        "agent": agent,
         "profile": PROFILE,
         "permission_mode": "workspace-write",
         "limits": task["limits"],
@@ -1109,6 +1361,7 @@ def backfill(result_dir):
     if not transcript or not decompress_zstd(transcript, unpacked):
         raise SystemExit("bench: no session transcript for %s" % result_dir)
     written, timed, redacted = write_calls_jsonl(unpacked, calls_path, api_key())
+    agent = agent_identity(unpacked)
     audit = audit_run(calls_path)
     shutil.copy2(calls_path, os.path.join(result_dir, "calls.jsonl"))
     audit_source = os.path.join(run_dir, "audit.json")
@@ -1120,11 +1373,12 @@ def backfill(result_dir):
                                "bytes": os.path.getsize(calls_path),
                                "sha256": sha256_of(calls_path)}
     result["audit"] = audit
+    result["agent"] = agent
     with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
-    say("BACKFILL %s calls=%d audit=%s" % (result_dir, written,
-                                           (audit or {}).get("candidates")))
+    say("BACKFILL %s calls=%d audit=%s agent=%s/%s" % (
+        result_dir, written, (audit or {}).get("candidates"), agent["provider"], agent["model"]))
     return 0
 
 
@@ -1159,7 +1413,14 @@ def summarize(day_dir):
         group["calls"] += row["calls"]["mcp_calls"]
         group["tokens"] += row["tokens"]["total"]
         group["seconds"] += row["elapsed_s"]
+    agents = {}
+    for row in rows:
+        agent = row.get("agent") or {}
+        key = (agent.get("provider") or "unknown", agent.get("model") or "unknown")
+        entry = agents.setdefault(key, {"provider": key[0], "model": key[1], "runs": 0})
+        entry["runs"] += 1
     summary = {"generated_utc": utc_now(), "runs": len(rows), "tasks": tasks,
+               "agents": [agents[key] for key in sorted(agents)],
                "pass_rate": round(sum(1 for row in rows if row["verdict"] == "pass") / len(rows), 3),
                "total_tokens": sum(row["tokens"]["total"] for row in rows),
                "total_seconds": round(sum(row["elapsed_s"] for row in rows), 1),
@@ -1175,7 +1436,9 @@ def summarize(day_dir):
     lines = ["# bench summary " + os.path.basename(day_dir), "",
              "runs: %d; pass rate: %.3f; tokens: %d; seconds: %.1f"
              % (summary["runs"], summary["pass_rate"], summary["total_tokens"],
-                summary["total_seconds"]), "",
+                summary["total_seconds"]),
+             "agent: " + ", ".join("%s/%s (%d)" % (item["provider"], item["model"], item["runs"])
+                                   for item in summary["agents"]), "",
              "audit: runs audited %d, defect candidates %d"
              % (summary["audit"]["runs"], summary["audit"]["candidates"]), "",
              "| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |",
@@ -1186,6 +1449,14 @@ def summarize(day_dir):
             name, group["runs"], group.get("pass", 0), group.get("fail", 0),
             group.get("partial", 0), group.get("error", 0), group.get("timeout", 0),
             group.get("limit", 0), group["calls"], group["tokens"], group["seconds"]))
+    lines += ["", "| task | repeat | verdict | calls | tokens | s | agent |",
+              "|---|---|---|---|---|---|---|"]
+    for row in sorted(rows, key=lambda item: (item["task"], item["repeat"])):
+        agent = row.get("agent") or {}
+        lines.append("| %s | %s | %s | %d | %d | %.1f | %s/%s |" % (
+            row["task"], row["repeat"], row["verdict"], row["calls"]["mcp_calls"],
+            row["tokens"]["total"], row["elapsed_s"],
+            agent.get("provider") or "unknown", agent.get("model") or "unknown"))
     with open(os.path.join(day_dir, "summary.md"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
     return summary
@@ -1270,6 +1541,47 @@ def self_test():
     check((rows[0]["structured"] or {}).get("status") == "succeeded",
           "calls journal carries the response envelope")
     check(not redacted, "calls journal does not redact when the key is absent")
+
+    identity_events = [
+        {"type": "request/header",
+         "data": {"header": {"config": {"provider": "deepseek-official",
+                                        "model": "deepseek-flash"}}}},
+        {"type": "request/context", "data": {"provider": "other", "model": "other"}},
+    ]
+    with tempfile.TemporaryDirectory(prefix="bench-agent-") as temp:
+        path = os.path.join(temp, "session.jsonl")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            for event in identity_events:
+                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        identity = agent_identity(path)
+        missing = agent_identity(os.path.join(temp, "absent.jsonl"))
+    check(identity["provider"] == "deepseek-official" and identity["model"] == "deepseek-flash",
+          "agent identity is read from the session header")
+    check(missing["provider"] == "unknown" and missing["source"] == "unavailable",
+          "agent identity is unknown without a session")
+
+    drawing_task = {"verify": {"sheet": "a2", "orientation": "landscape", "scale": 1,
+                               "views": {"base": 1, "sections": 3},
+                               "dimensions": [63.5, 76.2],
+                               "title": {"name": "Корпус", "material": "Алюминиевый сплав"},
+                               "technical_demand": ["Неуказанные радиусы 2,54"]}}
+    complete = {"sheet": {"format": "a2", "orientation": "landscape"},
+                "views": [{"kind": None, "scale": 1.0}, {"kind": "cut", "scale": 1.0},
+                          {"kind": "cut", "scale": 1.0}, {"kind": "section", "scale": 1.0}],
+                "dimensions": [{"nominal_mm": 63.5}, {"nominal_mm": 76.24}],
+                "cells": [{"read_back": "Корпус"}, {"read_back": "Алюминиевый сплав"}],
+                "technical_demand": {"text": "2. Неуказанные радиусы 2,54 мм."}}
+    items, coverage = drawing_items(drawing_task, complete)
+    check(all(item["passed"] for item in items) and coverage["matched"] == 2,
+          "2D scoring passes a complete reading")
+    partial_reading = json.loads(json.dumps(complete))
+    partial_reading["sheet"]["format"] = "a3"
+    partial_reading["dimensions"] = [{"nominal_mm": 63.5}]
+    partial_reading["views"] = partial_reading["views"][:2]
+    items, coverage = drawing_items(drawing_task, partial_reading)
+    check([item["id"] for item in items if not item["passed"]]
+          == ["sheet_format", "views_sections", "dimensions"] and coverage["missing"] == [76.2],
+          "2D scoring names every failed item")
 
     def verdict(timed_out, final, calls, limit):
         if timed_out:

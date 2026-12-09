@@ -33,7 +33,7 @@ public sealed class ToolInvoker : IAsyncDisposable
     // policy judges a field by its NAME. History: docs/decisions/host.md#path-fields
     // internal, not private: the catalog guard test (ToolPathFieldGuardTests) checks every published
     // field against THIS list, so it cannot drift from the policy.
-    internal static readonly string[] PathFields = { "path", "output_path", "target_path", "input_path", "save_path", "source_path" };
+    internal static readonly string[] PathFields = { "path", "output_path", "target_path", "input_path", "save_path", "source_path", "specification_path" };
 
     /// <summary>Result size a status answer carries whole. Beyond it the answer holds a bounded excerpt
     /// and says so: <c>result_truncated</c> plus the original <c>result_size_bytes</c>.

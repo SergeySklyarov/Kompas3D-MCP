@@ -253,6 +253,9 @@ public static class WorkerCommandTable
         // Deleting a row is one COM call on the object, then a re-read of the whole list through both roads:
         // four column reads per surviving row plus one pointer read each. History: docs/decisions/bom.md#spec-delete-row
         Cad(WorkerCommands.DeleteSpecificationRow, WorkerAction.ModelMutation, 240_000);
+        // The link writes two documented members and calls Update(), then re-reads them: a handful of COM
+        // calls, no rebuild. History: docs/decisions/bom.md#spec-link
+        Cad(WorkerCommands.LinkSpecification, WorkerAction.ModelMutation, 120_000);
 
         // ---- assembly ----
         // Inserting a component reads a file from disk and rebuilds the document; the structure

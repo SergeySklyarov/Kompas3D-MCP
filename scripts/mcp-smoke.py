@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 138
+EXPECTED_TOOL_COUNT = 139
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -6054,6 +6054,115 @@ def sketch_constraints_checks(client, rep, app_id, workdir):
             {"length_after_dimension": var_len_dim, "create_variable": code_cv,
              "feature_parameters": param_names, "bind": code_bind, "set_variable": code_sv,
              "length_after_variable": var_len_after, "length_after_reopen": var_len_reopen})
+
+    # ── SKC.48.dimension_variable_binding (наряд KIT_DOC_GAPS_0_19, пункт 5) ─────────────────────
+    # НАРЯД: имя переменной (IParametriticConstraint.Variable) и выражение задаются ДО Create();
+    # приёмка - правка переменной ДЕТАЛИ двигает геометрию, связь переживает сохранение и
+    # переоткрытие. Размер управляется ВЫРАЖЕНИЕМ 'L', а не значением: value_mm не передаётся,
+    # поэтому строка доказывает именно переменную дорогу, а не прежнюю.
+    doc_dv, _ = new_part("skc-dim-variable-binding")
+    sk_dv, rev_dv = fresh(doc_dv)
+    call("kompas_create_sketch", {"document_id": doc_dv, "expected_revision": rev_dv,
+                                  "plane": {"base": "xy", "offset_mm": 0}, "name": "skc-dv-profile"})
+    sk_dv, rev_dv = fresh(doc_dv)
+    call("kompas_edit_sketch", {"sketch_ref": sk_dv, "expected_revision": rev_dv,
+                                "mode": "replace", "entities": rectangle()})
+    sk_dv, rev_dv = fresh(doc_dv)
+
+    env_dvcv, code_dvcv = call("kompas_create_variable", {
+        "document_id": doc_dv, "expected_revision": rev_dv, "name": "L", "value": 50.0,
+        "note": "приёмка SKC.48: переменная детали"})
+    sk_dv, rev_dv = fresh(doc_dv)
+
+    dv_addrs, _dva = addresses(sk_dv)
+    dv_segment = dv_addrs[0] if dv_addrs else None
+    env_dvd, code_dvd = call("kompas_create_sketch_dimension", {
+        "sketch_ref": sk_dv, "expected_revision": rev_dv, "object_ref": dv_segment,
+        "variable_name": "d1", "expression": "L"})
+    dv_res = result(env_dvd) or {}
+    sk_dv, rev_dv = fresh(doc_dv)
+
+    # Размер - ОТДЕЛЬНЫЙ объект эскиза; его ограничения читаются по ЕГО адресу, а не по отрезку:
+    # на отрезке лежит одноимённая запись ассоциации с пустой переменной (измерено SKC.11).
+    env_dve, code_dve = call("kompas_list_sketch_entities", {"sketch_ref": sk_dv, "limit": 500})
+    dv_rows = (result(env_dve) or {}).get("rows") or []
+    dv_dim = next((r for r in dv_rows
+                   if isinstance(r, dict) and isinstance(r.get("kind"), str)
+                   and "Dimension" in r["kind"]), None)
+    dv_dim_addr = dv_dim.get("address") if dv_dim else None
+
+    dv_bound = None
+    if dv_dim_addr:
+        env_dvc, code_dvc = constraints_of(sk_dv, dv_dim_addr)
+        for row in rows_for(result(env_dvc), dv_dim_addr):
+            if isinstance(row, dict) and row.get("type") == "ksCDimWithVariable":
+                dv_bound = row
+                break
+    else:
+        code_dvc = "адрес объекта-размера не найден"
+
+    env_dvsv, code_dvsv = call("kompas_set_variable", {
+        "document_id": doc_dv, "name": "L", "value": 60.0, "expected_revision": rev_dv})
+    sk_dv, rev_dv = fresh(doc_dv)
+    call("kompas_rebuild", {"document_id": doc_dv})
+    sk_dv, rev_dv = fresh(doc_dv)
+    env_dvr, _dvr = call("kompas_list_sketch_entities",
+                         {"sketch_ref": sk_dv, "limit": 500, "address": dv_segment})
+    dv_len = ((result(env_dvr) or {}).get("rows") or [{}])[0].get("length_mm")
+
+    dv_path = _os.path.join(workdir, "skc-dimension-variable-binding.m3d")
+    clear_path(dv_path)
+    call("kompas_save_document", {"document_id": doc_dv, "target_path": dv_path,
+                                  "expected_revision": rev_dv})
+    call("kompas_close_document", {"document_id": doc_dv, "dirty_policy": "discard"})
+    env_dvo, code_dvo = call("kompas_open_document", {
+        "application_id": app_id, "path": dv_path, "access": "edit"})
+    doc_dv2 = doc_of(env_dvo)
+    sk_dv2, _rdv2 = fresh(doc_dv2) if doc_dv2 else (None, None)
+    dv2_addrs, _dv2a = addresses(sk_dv2) if sk_dv2 else ([], "нет эскиза")
+    dv2_segment = dv2_addrs[0] if dv2_addrs else None
+    env_dvrr, _dvrr = call("kompas_list_sketch_entities",
+                           {"sketch_ref": sk_dv2, "limit": 500, "address": dv2_segment})
+    dv_len_reopen = ((result(env_dvrr) or {}).get("rows") or [{}])[0].get("length_mm")
+    dv2_bound = None
+    if sk_dv2:
+        env_dv2e, _c2e = call("kompas_list_sketch_entities", {"sketch_ref": sk_dv2, "limit": 500})
+        dv2_dim = next((r for r in (result(env_dv2e) or {}).get("rows") or []
+                        if isinstance(r, dict) and isinstance(r.get("kind"), str)
+                        and "Dimension" in r["kind"]), None)
+        if dv2_dim and dv2_dim.get("address"):
+            env_dv2c, _c2c = constraints_of(sk_dv2, dv2_dim["address"])
+            for row in rows_for(result(env_dv2c), dv2_dim["address"]):
+                if isinstance(row, dict) and row.get("type") == "ksCDimWithVariable":
+                    dv2_bound = row
+                    break
+    close(doc_dv2)
+
+    dv_name = (dv_bound or {}).get("variable")
+    dv_expr = (dv_bound or {}).get("expression")
+    dv2_name = (dv2_bound or {}).get("variable")
+    dv2_expr = (dv2_bound or {}).get("expression")
+    dv_detail = (f"размер: applied={dv_res.get('applied')}, длина "
+                 f"{dv_res.get('length_before_mm')} → {dv_res.get('length_after_mm')}; "
+                 f"variable_name/expression в ответе: {dv_res.get('dimension_variable')!r}/"
+                 f"{dv_res.get('expression')!r}; перечитано у размера {dv_name!r}/{dv_expr!r}; "
+                 f"L=60 → длина {dv_len}; после переоткрытия длина {dv_len_reopen}, у размера "
+                 f"{dv2_name!r}/{dv2_expr!r}; коды create={code_dvd} constraints={code_dvc} "
+                 f"set_variable={code_dvsv} save={code_dvo}")
+    dv_ok = (code_dvd is None and dv_res.get("applied") is True
+             and dv_res.get("dimension_variable") == "d1" and dv_res.get("expression") == "L"
+             and dv_name == "d1" and dv_expr == "L"
+             and near(dv_len, 60.0, 1e-6) and near(dv_len_reopen, 60.0, 1e-6)
+             and dv2_name == "d1" and dv2_expr == "L")
+    rep.add("SKC.48.dimension_variable_binding",
+            "размер, заданный variable_name=d1 и expression=L, управляется переменной ДЕТАЛИ: "
+            "L=50 даёт длину 50 при создании, L=60 — 60, и связь переживает save → close → reopen",
+            "PASS" if dv_ok else "FAIL",
+            dv_detail,
+            {"dimension": dv_res, "constraint_read": dv_bound, "constraint_reopen": dv2_bound,
+             "length_after_variable": dv_len, "length_after_reopen": dv_len_reopen,
+             "create_codes": {"dimension": code_dvd, "constraints": code_dvc,
+                              "variable": code_dvcv, "set_variable": code_dvsv}})
 
     # ── SKC.12.state_read (правильная постановка) ───────────────────────────────────────────────
     # ПЕРЕПИСАНА. Прежняя редакция строила контур С ВЫДАВЛИВАНИЕМ и получала состояние 2; измерено,
@@ -64355,6 +64464,140 @@ def specification_checks(client, rep, app_id, workdir):
             f"колонки={reopened_columns} признак_зоны={reopened_flag.get('zone')}")
     close(model_reopened)
 
+    # ===== SPEC-10: .spw с нуля и переоткрытие (наряд KIT_DOC_GAPS_0_19, пункт 2) =====
+    # НАРЯД: вид specification у kompas_create_document; строки .spw после сохранения и переоткрытия.
+    # Новая дорога создания — IDocuments.Add(ksDocumentSpecification): она и проверяется здесь, а не
+    # открытие готового файла прибора (это делает SPEC-01 выше).
+    env_new_spw, code_new_spw = call("kompas_create_document", {
+        "application_id": app_id, "kind": "specification"})
+    new_spw = doc_id(env_new_spw)
+    new_spw_state = context_of(new_spw)[0] if new_spw else {}
+    env_new_row, code_new_row = call("kompas_specification_add_row", {
+        "document_id": new_spw, "expected_revision": new_spw_state.get("revision"),
+        "section_number": 20, "marking": "SPC.910.001", "name": "Строка новой спецификации",
+        "quantity": "3"}) if new_spw else ({}, "no_document")
+    new_spw_path = os.path.join(workdir, "spec-created-from-scratch.spw")
+    clear_path(new_spw_path)
+    new_spw_state = context_of(new_spw)[0] if new_spw else {}
+    env_new_save, code_new_save = call("kompas_save_document", {
+        "document_id": new_spw, "target_path": new_spw_path,
+        "expected_revision": new_spw_state.get("revision")}) if new_spw else ({}, "no_document")
+    close(new_spw)
+    env_new_open, code_new_open = call("kompas_open_document", {
+        "application_id": app_id, "path": new_spw_path, "access": "read_only"})
+    new_spw_reopened = doc_id(env_new_open)
+    new_spw_doc_answer, code_new_read = (
+        read(document_id=new_spw_reopened) if new_spw_reopened else ({}, "no_document"))
+    new_spw_rows = rows(new_spw_doc_answer)
+    new_row_found = [r for r in new_spw_rows
+                     if str(r.get("marking") or "") == "SPC.910.001"
+                     and str(r.get("name") or "") == "Строка новой спецификации"
+                     and str(r.get("quantity") or "") == "3"]
+    close(new_spw_reopened)
+    rep.add("SPEC-10.spw_create_save_reopen",
+            "документ-спецификация создаётся С НУЛЯ (IDocuments.Add, ksDocumentSpecification), получает "
+            "строку, и строка читается после сохранения и переоткрытия файла .spw",
+            "PASS" if (code_new_spw is None and new_spw_state.get("kind") == "specification"
+                       and code_new_row is None and code_new_save is None and code_new_open is None
+                       and not code_new_read and len(new_row_found) == 1) else "FAIL",
+            f"создание={code_new_spw} вид={new_spw_state.get('kind')} строка={code_new_row} "
+            f"сохранение={code_new_save} открытие={code_new_open} чтение={code_new_read} "
+            f"строк после переоткрытия={len(new_spw_rows)} найдено={len(new_row_found)}")
+
+    # ===== SPEC-11: связь модели с .spw (наряд KIT_DOC_GAPS_0_19, пункт 2) =====
+    # НАРЯД: SpecificationDocumentName + LinkType и чтение связи. Связь пишется у СБОРКИ, читается
+    # полем link у kompas_get_specification, и переживает сохранение/переоткрытие сборки.
+    # РЕЖИМ ПРОВЕРЯЕТСЯ ТРЕМЯ ЗАПИСЯМИ: only_objects, none и with_position_calculate. Первая показывает
+    # измеренную НОРМАЛИЗАЦИЮ (ядро ведёт связь в режиме пересчёта позиций, когда PutPosition = TRUE),
+    # две другие — что сеттер режима вообще действует, а не игнорируется.
+    env_link_asm, _code_link_asm = call("kompas_create_document", {
+        "application_id": app_id, "kind": "assembly", "name": "spec-link-assembly"})
+    link_asm = doc_id(env_link_asm)
+
+    def link_with(mode):
+        state = context_of(link_asm)[0] if link_asm else {}
+        return call("kompas_link_specification", {
+            "document_id": link_asm, "expected_revision": state.get("revision"),
+            "specification_path": new_spw_path, "link_type": mode}) if link_asm else ({}, "no_document")
+
+    env_link_only, code_link_only = link_with("only_objects")
+    only_answer = result(env_link_only)
+    env_link_none, code_link_none = link_with("none")
+    none_answer = result(env_link_none)
+    env_link_pos, code_link_pos = link_with("with_position_calculate")
+    pos_answer = result(env_link_pos)
+    link_answer = only_answer
+
+    link_model, code_link_read = (
+        specification_of(link_asm) if link_asm else ({}, "no_document"))
+    model_link = (link_model or {}).get("link") or {}
+
+    # Отказы ДО записи: неизвестный режим и отсутствующий файл — на ЖИВОЙ сборке, иначе отказ пришёл
+    # бы про документ, а не про поле.
+    link_asm_state = context_of(link_asm)[0] if link_asm else {}
+    env_link_bad, code_link_bad = call("kompas_link_specification", {
+        "document_id": link_asm, "expected_revision": link_asm_state.get("revision"),
+        "specification_path": new_spw_path, "link_type": "always"}) if link_asm else ({}, "no_document")
+    env_link_missing, code_link_missing = call("kompas_link_specification", {
+        "document_id": link_asm, "expected_revision": link_asm_state.get("revision"),
+        "specification_path": os.path.join(workdir, "no-such-spec.spw"),
+        "link_type": "only_objects"}) if link_asm else ({}, "no_document")
+
+    link_asm_path = os.path.join(workdir, "spec-link-assembly.a3d")
+    clear_path(link_asm_path)
+    link_asm_state = context_of(link_asm)[0] if link_asm else {}
+    _env_link_save, code_link_save = call("kompas_save_document", {
+        "document_id": link_asm, "target_path": link_asm_path,
+        "expected_revision": link_asm_state.get("revision")}) if link_asm else ({}, "no_document")
+    close(link_asm)
+    env_link_open, code_link_open = call("kompas_open_document", {
+        "application_id": app_id, "path": link_asm_path, "access": "edit"})
+    link_asm_reopened = doc_id(env_link_open)
+    link_model_reopen, code_link_reopen = (
+        specification_of(link_asm_reopened) if link_asm_reopened else ({}, "no_document"))
+    link_reopen = (link_model_reopen or {}).get("link") or {}
+    close(link_asm_reopened)
+
+    def same_path(value):
+        return (os.path.normcase(os.path.abspath(str(value or "")))
+                == os.path.normcase(os.path.abspath(new_spw_path)))
+
+    link_name_ok = same_path(model_link.get("specification_document_name"))
+    link_reopen_ok = same_path(link_reopen.get("specification_document_name"))
+    only_normalised = (only_answer.get("link_type_requested") == "only_objects"
+                       and any(str(note).startswith("link_type_normalised")
+                               for note in (only_answer.get("notes") or [])))
+    rep.add("SPEC-11.link_model_to_spw",
+            "сборка подключается к .spw (SpecificationDocumentName + LinkType): связь читается полем "
+            "link, переживает сохранение и переоткрытие сборки; измеренная НОРМАЛИЗАЦИЯ only_objects → "
+            "with_position_calculate названа, а режимы none и with_position_calculate записываются как "
+            "запрошены; неизвестный режим и отсутствующий файл отвергаются до записи",
+            "PASS" if (code_link_only is None and only_answer.get("applied") is True
+                       and only_normalised
+                       and only_answer.get("link_type") == "with_position_calculate"
+                       and code_link_none is None and none_answer.get("link_type") == "none"
+                       and none_answer.get("link_type_code") == 0
+                       and code_link_pos is None
+                       and pos_answer.get("link_type") == "with_position_calculate"
+                       and link_name_ok and model_link.get("link_type") == "with_position_calculate"
+                       and code_link_save is None and code_link_open is None
+                       and not code_link_read and not code_link_reopen and link_reopen_ok
+                       and link_reopen.get("link_type") == "with_position_calculate"
+                       and code_link_bad == "INVALID_ARGUMENT"
+                       and code_link_missing == "DOCUMENT_NOT_FOUND") else "FAIL",
+            f"only_objects: код={code_link_only} прочитано={only_answer.get('link_type')!r} "
+            f"нормализация_названа={only_normalised} notes={only_answer.get('notes')}; "
+            f"none: код={code_link_none} прочитано={none_answer.get('link_type')!r}/"
+            f"{none_answer.get('link_type_code')}; with_position_calculate: код={code_link_pos} "
+            f"прочитано={pos_answer.get('link_type')!r}; связь модели="
+            f"{model_link.get('specification_document_name')!r}/{model_link.get('link_type')!r}; "
+            f"сохранение={code_link_save} открытие={code_link_open} переоткрыто="
+            f"{link_reopen.get('specification_document_name')!r}/{link_reopen.get('link_type')!r}; "
+            f"отказ_режима={code_link_bad} отказ_файла={code_link_missing}",
+            {"only_objects": only_answer, "none": none_answer,
+             "with_position_calculate": pos_answer, "model_link": model_link,
+             "reopen_link": link_reopen})
+
 
 def dismantle_checks(client, rep, app_id, workdir):
     """DSM-01…DSM-13 - разнесённый вид сборки (наряд G9, профиль `dismantle-minimal-v1`).
@@ -70810,6 +71053,38 @@ def assembly_nested_checks(client, rep, app_id, workdir):
             f"сообщение={emsg(env)}")
     if fixed_top_doc:
         call("kompas_close_document", {"document_id": fixed_top_doc, "dirty_policy": "discard"})
+
+    # ── ASM.11.nested_mate_measurement: замер пункта 6 наряда KIT_DOC_GAPS_0_19 ──────────────
+    # НАРЯД: сопряжение с гранью компонента ПОДСБОРКИ, чтение обратно (kompas_list_mates). Замер
+    # показывает границу АДРЕСА: грань берётся из ksPart.BodyCollection() по порядковому номеру
+    # плоского PartCollection, а у вложенного компонента такого номера нет (NestedComponentOrdinal).
+    # Поэтому вызов обязан отказать ДО записи и назвать причину, а число сопряжений - не измениться.
+    nested_mate, _mrows, _mc, _mn = nested_row(reopened2)
+    nested_mate_ref = ref_of(nested_mate)
+    top_level_rows = [r for r in listing(reopened2)[0] if (r.get("depth") or 0) == 0]
+    free_part_ref = next((ref_of(r) for r in top_level_rows
+                          if str(r.get("name") or "") == "NST-B"), None)
+    mates_before = (result(call("kompas_list_mates", {"document_id": reopened2})[0]) or {}).get(
+        "mate_count")
+    env_mate, code_mate = call("kompas_create_mate", {
+        "document_id": reopened2, "expected_revision": current_rev(reopened2),
+        "constraint_type": "coincidence", "first_component_ref": nested_mate_ref,
+        "first_face_index": 0, "second_component_ref": free_part_ref,
+        "second_face_index": 0}) if (nested_mate_ref and free_part_ref) else ({}, "no_reference")
+    mates_after = (result(call("kompas_list_mates", {"document_id": reopened2})[0]) or {}).get(
+        "mate_count")
+    mate_details = ((env_mate or {}).get("error") or {}).get("details") or {}
+    mate_details = mate_details if isinstance(mate_details, dict) else {}
+    rep.add("ASM.11.nested_mate_measurement",
+            "сопряжение с гранью ВЛОЖЕННОГО компонента отвергается ДО записи: адрес грани берётся из "
+            "ksPart.BodyCollection() плоского PartCollection, а вложенный компонент там не адресуется; "
+            "число сопряжений не меняется — граница названа, а не обойдена",
+            "PASS" if (nested_mate_ref and free_part_ref and code_mate == "CAPABILITY_UNAVAILABLE"
+                       and mates_before == mates_after) else "FAIL",
+            f"вложенный={nested_mate_ref} свободный={free_part_ref} код={code_mate} "
+            f"details={mate_details} сообщение={emsg(env_mate)} "
+            f"сопряжений {mates_before} → {mates_after}")
+
     call("kompas_close_document", {"document_id": reopened2, "dirty_policy": "discard"})
 
 

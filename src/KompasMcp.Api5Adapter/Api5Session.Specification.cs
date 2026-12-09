@@ -39,8 +39,12 @@ public partial class Api5Session
             return new GetSpecificationResult(rows, 0, SpecificationRoute, notes)
             {
                 Verification = SpecificationVerification(rows.Count, notes),
+                Link = new SpecificationLinkDto(null, null, null,
+                    new[] { "specification_link_absent — у документа нет описания спецификации" }),
             };
         }
+
+        var link = ReadSpecificationLink(document, notes);
 
         var objects = SpecificationObjects(description, notes);
         if (objects.Count == 0)
@@ -49,6 +53,7 @@ public partial class Api5Session
             return new GetSpecificationResult(rows, 0, SpecificationRoute, notes)
             {
                 Verification = SpecificationVerification(rows.Count, notes),
+                Link = link,
             };
         }
 
@@ -80,6 +85,7 @@ public partial class Api5Session
         return new GetSpecificationResult(rows, rows.Count, SpecificationRoute, publishedNotes)
         {
             Verification = SpecificationVerification(rows.Count, publishedNotes),
+            Link = link,
         };
     }
 

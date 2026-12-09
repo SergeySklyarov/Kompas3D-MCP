@@ -176,4 +176,49 @@ public class SketchDimensionRuleTests
             Assert.Equal(kind, back);
         }
     }
+
+    [Fact]
+    public void TheVariableRouteIsTakenWhenEitherTextFieldIsSupplied()
+    {
+        Assert.False(SketchDimensionRule.TakesVariableRoute(null, null));
+        Assert.True(SketchDimensionRule.TakesVariableRoute("d1", null));
+        Assert.True(SketchDimensionRule.TakesVariableRoute(null, "L"));
+        Assert.True(SketchDimensionRule.TakesVariableRoute("d1", "L"));
+    }
+
+    [Fact]
+    public void TheValueRouteAndTheVariableRouteCannotStandTogether()
+    {
+        Assert.Empty(SketchDimensionRule.RouteConflicts(
+            valueMm: true, valueDeg: false, variableName: false, expression: false));
+        Assert.Empty(SketchDimensionRule.RouteConflicts(
+            valueMm: false, valueDeg: true, variableName: false, expression: false));
+        Assert.Empty(SketchDimensionRule.RouteConflicts(
+            valueMm: false, valueDeg: false, variableName: true, expression: true));
+
+        var conflicts = SketchDimensionRule.RouteConflicts(
+            valueMm: true, valueDeg: false, variableName: true, expression: true);
+        Assert.Contains("value_mm", conflicts);
+        Assert.Contains("variable_name", conflicts);
+        Assert.Contains("expression", conflicts);
+    }
+
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("d1", null, true)]
+    [InlineData(null, "L", true)]
+    [InlineData("   ", null, false)]
+    [InlineData(null, "   ", false)]
+    public void TheVariableTextIsCheckedBeforeCom(string? variable, string? expression, bool accepted) =>
+        Assert.Equal(accepted, SketchDimensionRule.VariableRouteProblem(variable, expression) is null);
+
+    [Fact]
+    public void AnOverlongVariableNameOrExpressionIsRefused()
+    {
+        var longText = new string('x', SketchDimensionRule.VariableTextLimit + 1);
+        Assert.NotNull(SketchDimensionRule.VariableRouteProblem(longText, null));
+        Assert.NotNull(SketchDimensionRule.VariableRouteProblem(null, longText));
+        Assert.Null(SketchDimensionRule.VariableRouteProblem(
+            new string('x', SketchDimensionRule.VariableTextLimit), null));
+    }
 }

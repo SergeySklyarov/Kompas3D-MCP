@@ -130,9 +130,9 @@ public static class SketchDimensionRule
 
     /// <summary>The fields a kind does NOT take, each named. Empty means every supplied field belongs to
     /// the kind.</summary>
-    /// <remarks>The three fields are passed as "was it supplied" flags, not as values, because the
-    /// decision is about the CALL and not about the numbers: <c>value_deg = 0</c> is still a field of a
-    /// foreign kind.</remarks>
+    /// <remarks>The fields are passed as "was it supplied" flags, not as values, because the decision is
+    /// about the CALL and not about the numbers: <c>value_deg = 0</c> is still a field of a foreign
+    /// kind.</remarks>
     public static IReadOnlyList<string> ForeignFields(
         SketchDimensionKind kind,
         bool secondObjectRef,
@@ -175,5 +175,84 @@ public static class SketchDimensionRule
         }
 
         return foreign;
+    }
+
+    /// <summary>Whether the call drives the dimension by a NAME and an EXPRESSION instead of a value.</summary>
+    public static bool TakesVariableRoute(string? variableName, string? expression) =>
+        variableName is not null || expression is not null;
+
+    /// <summary>The field pairs that cannot stand together, each named — the value route and the
+    /// variable route are two ways to say what the dimension must be, and both at once is ambiguous.</summary>
+    /// <remarks>DOC: the name and the expression are written before <c>Create()</c>, and before that
+    /// moment the value is not yet known: the help allows a constraint's parameters to be changed only at
+    /// creation (<c>iparametriticconstraint.html</c>).
+    /// History: docs/decisions/adapter-sketch.md#sketch-dimension-variable</remarks>
+    public static IReadOnlyList<string> RouteConflicts(
+        bool valueMm, bool valueDeg, bool variableName, bool expression)
+    {
+        var conflicts = new List<string>();
+        if (!(variableName || expression) || !(valueMm || valueDeg))
+        {
+            return conflicts;
+        }
+
+        if (valueMm)
+        {
+            conflicts.Add("value_mm");
+        }
+
+        if (valueDeg)
+        {
+            conflicts.Add("value_deg");
+        }
+
+        if (variableName)
+        {
+            conflicts.Add("variable_name");
+        }
+
+        if (expression)
+        {
+            conflicts.Add("expression");
+        }
+
+        return conflicts;
+    }
+
+    /// <summary>The longest variable name or expression this tool accepts, characters.</summary>
+    /// <remarks>ASSUMPTION: the help names no length; the published schema caps the field at the same
+    /// number, so the refusal and the schema cannot disagree.
+    /// History: docs/decisions/adapter-sketch.md#sketch-dimension-variable</remarks>
+    public const int VariableTextLimit = 256;
+
+    /// <summary>What is wrong with the variable route's text, or <c>null</c> when it is usable.</summary>
+    public static string? VariableRouteProblem(string? variableName, string? expression)
+    {
+        if (variableName is not null)
+        {
+            var name = variableName.Trim();
+            if (name.Length == 0)
+            {
+                return "variable_name обязано быть непустым именем переменной.";
+            }
+
+            if (name.Length > VariableTextLimit)
+            {
+                return $"variable_name длиннее {VariableTextLimit} символов: имя переменной размера "
+                       + "короче.";
+            }
+        }
+
+        if (expression is not null && expression.Trim().Length == 0)
+        {
+            return "expression обязано быть непустым: пустое выражение не задаёт размер.";
+        }
+
+        if (expression is not null && expression.Length > VariableTextLimit)
+        {
+            return $"expression длиннее {VariableTextLimit} символов: выражение размера короче.";
+        }
+
+        return null;
     }
 }

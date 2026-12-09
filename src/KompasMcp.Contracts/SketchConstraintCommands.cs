@@ -215,6 +215,23 @@ public sealed record CreateSketchDimensionCommand
     /// kinds place themselves from their base object and take their own position members
     /// (<c>Angle</c>, <c>Radius</c>, <c>Xc</c>/<c>Yc</c>), which this tool does not set.</summary>
     public double? OffsetMm { get; init; }
+
+    /// <summary>Name the dimension's variable must carry (<c>IParametriticConstraint.Variable</c>).
+    /// <c>ksCDimWithVariable</c> ONLY, and mutually exclusive with the value fields: the name and the
+    /// expression are written BEFORE <c>Create()</c>, which is the only moment the help allows.</summary>
+    /// <remarks>DOC: <c>iparametriticconstraint_variable.html</c> — «При создании ограничения
+    /// ksCDimWithVariable автоматически присваивается уникальное имя переменной. При установке своего
+    /// имени нужно следить за уникальностью имени самостоятельно».
+    /// History: docs/decisions/adapter-sketch.md#sketch-dimension-variable</remarks>
+    public string? VariableName { get; init; }
+
+    /// <summary>Expression the dimension's variable gets (<c>IParametriticConstraint.Expression</c>) — a
+    /// number or the name of a document variable. <c>ksCDimWithVariable</c> ONLY and mutually exclusive
+    /// with the value fields.</summary>
+    /// <remarks>DOC: <c>iparametriticconstraint_expression.html</c> — «Свойство позволяет установить и
+    /// получить выражение. Используется только для ограничения "Размер с переменной"».
+    /// History: docs/decisions/adapter-sketch.md#sketch-dimension-variable</remarks>
+    public string? Expression { get; init; }
 }
 
 /// <summary>Answer of <c>kompas_create_sketch_dimension</c>.</summary>
@@ -258,4 +275,8 @@ public sealed record SketchDimensionCreateResult(
     /// <summary>The sketch-feature variable the kernel gave the dimension (<c>v9</c> in the measured
     /// runs), so the client can bind it to a part variable with <c>kompas_bind_parameter</c> right away.
     /// <c>null</c> means it was not read, and the reason is in <see cref="Notes"/>.</summary>
-    string? DimensionVariable = null);
+    string? DimensionVariable = null,
+    /// <summary>Expression re-read from the dimension's <c>ksCDimWithVariable</c> record: the requested
+    /// one on the variable route, the value as text on the value route. <c>null</c> means it was not
+    /// read, and the reason is in <see cref="Notes"/>.</summary>
+    string? Expression = null);

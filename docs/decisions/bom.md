@@ -971,3 +971,57 @@ v24 24.0.7.0 и v25 25.0.5.0.
 - **Тест.** `SpecificationExtraColumnTests` требует `«zone»` и ЗАПРЕЩАЕТ `{key}` в тексте. Строки
   приёмки `SPEC-09.zone_over_cell_refused` (`.spw`) и `SPEC-09.model_zone_refused` (модель) названы так
   же - отказ без имени колонки ловится и прибором.
+
+## #spec-create - создание документа-спецификации `.spw` с нуля (наряд `KIT_DOC_GAPS_0_19`, 09.12.2026)
+
+**Что решено.** `kompas_create_document` принимает `kind=specification` и создаёт документ-спецификацию
+документированным `IDocuments.Add(long Type, BOOL Visible)` с типом `ksDocumentSpecification` = 3
+(`idocuments_add.html`, `documenttypeenum.html`). Поля `name` и `marking` у этого вида ОТВЕРГАЮТСЯ: у
+документа-спецификации нет ни имени объекта (`ksPart.name`), ни обозначения детали, и молчаливое
+игнорирование выглядело бы применённым.
+
+**Почему это отдельная ветка, а не `Document3D.Create`.** `ksDocument3D.Create` создаёт только деталь
+или сборку; спецификация - 2D-документ, и её создаёт коллекция документов API7. Вид подтверждается
+собственным `DocumentType` созданного документа, а документ другого вида закрывается обратно и
+называется отказом, а не выдаётся за спецификацию.
+
+**Предел, названный прямо.** `IDocuments.Add` называет только тип и видимость; стиль и оформление
+созданного документа - умолчание ядра, выбора стиля у инструмента нет (`ASSUMPTION:` наряда реализации).
+
+**Чем подтверждено.** Строка `SPEC-10.spw_create_save_reopen`: документ создан с нуля, получил строку
+через `kompas_specification_add_row`, сохранён `kompas_save_document`, закрыт и открыт заново
+`kompas_open_document` по `.spw`; после переоткрытия строка `SPC.910.001` / «Строка новой спецификации» /
+3 прочитана `kompas_get_specification_document`.
+
+## #spec-link - подключение сборки или чертежа к спецификации (наряд `KIT_DOC_GAPS_0_19`, 09.12.2026)
+
+**Что решено.** `kompas_link_specification` записывает `ISpecificationDescription.SpecificationDocumentName`
+(полное имя файла `.spw`) и `ISpecificationTuning.LinkType` (режим связи), затем вызывает
+`ISpecificationDescription.Update()` и ПЕРЕЧИТЫВАЕТ оба значения. Успех - прочитанное, а не возврат
+сеттера: измерено, что `Update()` отвечает FALSE на применённой записи (`LinkType = ksLinkNone` и
+`ksLinkWithPositionCalculate` записались, а вернули FALSE).
+
+**Документированная граница.** `SpecificationDocumentName` доступно «только для чертежа или сборки»
+(`ispecificationdescription_specificationdocumentname.html`); деталь, документ-спецификация и фрагмент
+отвергаются `WRONG_DOCUMENT_KIND`. Режимы - `slNone` / `slOnlyObjects` / `slWithPositionCalculate`
+(`ispecificationtuning_linktype.html`); имена клиента `none` / `only_objects` /
+`with_position_calculate`, умолчание - `only_objects`. Файл обязан существовать: связь с отсутствующим
+файлом читалась бы именем, но ничего не передавала.
+
+**ИЗМЕРЕННАЯ НОРМАЛИЗАЦИЯ РЕЖИМА.** Запрос `only_objects` перечитывается как `with_position_calculate`:
+у раздела 20 стиля включён пересчёт позиций (`ISpecificationTuningSection.PutPosition = TRUE`), и
+КОМПАС ведёт связь в режиме пересчёта. Связь при этом УСТАНОВЛЕНА, поэтому ответ несёт прочитанный
+`link_type` рядом с `link_type_requested`, а разница названа в `notes` (`link_type_normalised`), а не
+превращена в отказ уже установленной связи. Режимы `none` и `with_position_calculate` записываются как
+запрошены - то есть сеттер действует, и нормализация относится именно к `only_objects`.
+
+**Где читается связь.** Полем `link` ответа `kompas_get_specification`: `specification_document_name`,
+`link_type`, `link_type_code`, `notes`. Связь переживает сохранение и переоткрытие модели. Синхронизация
+документов (`IDocuments.DocumentSynchronize`) этим вызовом НЕ выполняется: передача идёт сохранением
+модели, и поле признака синхронизации не входит в контракт.
+
+**Чем подтверждено.** Строка `SPEC-11.link_model_to_spw`: три записи режима (`only_objects`, `none`,
+`with_position_calculate`) с перечитыванием каждого, связь в `kompas_get_specification`, сохранение и
+переоткрытие сборки, отказы `INVALID_ARGUMENT` (неизвестный режим) и `DOCUMENT_NOT_FOUND`
+(отсутствующий файл) до записи. `specification_path` входит в список полей политики путей
+(`ToolInvoker.PathFields`) как путь ЧТЕНИЯ.

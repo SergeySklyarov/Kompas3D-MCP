@@ -6,6 +6,7 @@ using Kompas6API5;
 using Kompas6Constants;
 using KompasAPI7;
 using KompasMcp.Contracts;
+using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Bom;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Documents;
@@ -38,6 +39,88 @@ public partial class Api5Session
 
     private static bool IsSpecificationPath(string path) =>
         string.Equals(Path.GetExtension(path), ".spw", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Creates a <c>.spw</c> document by the documented <c>IDocuments.Add</c> route.</summary>
+    /// <remarks>DOC: <c>idocuments_add.html</c> — <c>Add(long Type, BOOL Visible)</c>, «Создать новый
+    /// документ и добавить его в коллекцию»; <c>documenttypeenum.html</c> — <c>ksDocumentSpecification</c>
+    /// = 3. INVARIANT: the kind is confirmed by the document's own <c>DocumentType</c>, and a document of
+    /// another type is closed again and refused. LIMIT: the help names only type and visibility, so no
+    /// style or layout is chosen here; the design is the default one the kernel applies.
+    /// History: docs/decisions/bom.md#spec-create</remarks>
+    private DocumentEntry CreateSpecificationDocument(
+        ApplicationEntry application, CreateDocumentCommand command)
+    {
+        if (command.Name is not null || command.Marking is not null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "У документа-спецификации нет имени объекта и обозначения детали: поля name и marking "
+                + "применимы к детали и сборке. Уберите их.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["kind"] = command.Kind.ToString(),
+                    ["foreign_fields"] = new[] { "name", "marking" },
+                });
+        }
+
+        var bridge = BridgeForApplication(application);
+        if (bridge.Application() is not { Documents: { } documents })
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "API7 недоступен: " + (bridge.BridgeFailure ?? "причина не названа")
+                + ". Документ-спецификация создаётся только документированным IDocuments.Add.",
+                RetryPolicy.Never);
+        }
+
+        IKompasDocument? added = null;
+        try
+        {
+            added = documents.Add(DocumentTypeEnum.ksDocumentSpecification, application.DocumentsVisible);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "IDocuments.Add(ksDocumentSpecification) прервался: " + ex.Message,
+                RetryPolicy.SameOperationId,
+                hresult: ex.HResult);
+        }
+
+        if (added is null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "IDocuments.Add(ksDocumentSpecification) вернул null: документ-спецификация не создан.",
+                RetryPolicy.SameOperationId);
+        }
+
+        var type = Int(() => (int)added.DocumentType);
+        if (type != SpecificationDocumentType)
+        {
+            var closed = Bool(() => added.Close(DocumentCloseOptions.kdDoNotSaveChanges));
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                $"IDocuments.Add вернул документ типа {type?.ToString() ?? "не прочитан"} вместо "
+                + $"спецификации (ksDocumentSpecification = {SpecificationDocumentType}); документ закрыт "
+                + $"обратно: {closed switch { true => "да", false => "НЕТ", null => "результат не прочитан" }}.",
+                RetryPolicy.Never,
+                partialEffects: true,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_type"] = type,
+                    ["expected_type"] = SpecificationDocumentType,
+                    ["closed_by_tool"] = closed,
+                });
+        }
+
+        var entry = RegisterDocument(
+            document: null, part: null, application, DocumentKind.Specification, path: null,
+            kindVerified: true, specification: added);
+        entry.LastRevisionReason = "create:specification";
+        return entry;
+    }
 
     /// <summary>Open a <c>.spw</c> through <c>IDocuments.Open</c> and confirm the type the document reports.</summary>
     /// <remarks>INVARIANT: the extension only ROUTES the call — the kind is the document's own answer, and a

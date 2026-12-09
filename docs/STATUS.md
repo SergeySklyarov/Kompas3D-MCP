@@ -14,6 +14,15 @@
 
 ## Текущее состояние
 
+- **Наряд `KIT_DOC_GAPS_0_19` (09.12.2026), сданы пункты 5 и 2 карты.** Размер эскиза с переменной:
+  `variable_name`/`expression` у `kompas_create_sketch_dimension`, строка `SKC.48` (L=50 → длина 50,
+  L=60 → 60, связь переживает переоткрытие). Документ-спецификация: `kind=specification` у
+  `kompas_create_document` и `kompas_link_specification`, строки `SPEC-10`/`SPEC-11`; измеренная
+  нормализация `only_objects` → `with_position_calculate` названа в ответе. Пункт 6 (сопряжения через
+  уровни) снят измерением: документированного маршрута к грани вложенного компонента нет (строка
+  `ASM.11.nested_mate_measurement`, `docs/decisions/roadmap.md#nested-assembly`). Пункт 1 (сборочный
+  чертёж) не начат - остаток следующего наряда. Решения - `docs/decisions/adapter-sketch.md#sketch-dimension-variable`,
+  `docs/decisions/bom.md#spec-create`, `#spec-link`. Полный прогон на обеих версиях - в отчёте наряда.
 - **Версия:** `<Version>0.18.0</Version>` в `Directory.Build.props`; номер нигде больше не пишется.
 - **Последний выпуск:** `v0.18.0` -
   <https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.18.0>, тег на `78e79d5` (коммит
@@ -43,8 +52,8 @@
   FAIL 0** (18 PASS и 6 PASS_WITH_FINDINGS; часть 1 на v25, части 2-4 на v24), `R3.session_end` -
   PASS техлида, вердикт `ACCEPTED`; находок 6, дефектов продукта нет. Свод -
   `docs/acceptance/evidence/delivery-v0.17.0-098eb6a/client-acceptance.json`.
-- **Инструментов:** 14, операций **138** (каждая достижима опубликованным инструментом или через
-  `kompas_run`), схем **138** входных и **141** ответных, профилей **24** (**150/150** режимов,
+- **Инструментов:** 14, операций **139** (каждая достижима опубликованным инструментом или через
+  `kompas_run`), схем **139** входных и **142** ответных, профилей **24** (**150/150** режимов,
   **82/82** зависимостей, `problems []`).
 - **Последний полный прогон:** `--all` на чистом дереве `683b8f9f`, Release - **v24 (`24.0.7.0`):
   PASS 2428 / NAMED 9 / UNKNOWN 3 / FAIL 2** (`scratch/mcp-smoke/runs/20261209-101404-all-683b8f9f`,

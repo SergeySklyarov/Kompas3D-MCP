@@ -360,12 +360,15 @@ public static class ToolCatalog
 
             Mutation("kompas_create_document", "Создать документ",
                 "Новый несохранённый документ с UUID. Возвращает контекст с revision=1. Создаются "
-                + "деталь, сборка и чертёж; фрагмент не создаётся. ГРАНИЦА ПОЛЯ name: у детали и сборки это "
-                + "имя объекта (ksPart.name), а у ЧЕРТЕЖА имя маршрутом создания не задаётся — справка v24 "
+                + "деталь, сборка, чертёж и документ-спецификация; фрагмент не создаётся. ГРАНИЦА ПОЛЯ name: у "
+                + "детали и сборки это имя объекта (ksPart.name), а у ЧЕРТЕЖА имя маршрутом создания не "
+                + "задаётся — справка v24 "
                 + "не документирует записываемого имени 2D-документа (idocuments_add.html принимает только тип "
                 + "и видимость), поэтому поле у kind=drawing НЕ применяется, и наименование в основной "
                 + "надписи задаётся kompas_set_title_block; значение по умолчанию («Деталь») кладёт туда само "
-                + "ядро, и это не следствие записи. "
+                + "ядро, и это не следствие записи. У kind=specification поля name и marking ОТВЕРГАЮТСЯ: у "
+                + "документа-спецификации нет ни имени объекта, ни обозначения детали; стиль — умолчание "
+                + "ядра (IDocuments.Add называет только тип и видимость). "
                 + "ФОРМАТ ЛИСТА (только kind=drawing): sheet_format = a0…a5 или user, sheet_orientation = "
                 + "portrait (книжная) или landscape (альбомная), sheet_multiplicity — кратность стандартного "
                 + "формата; у user стороны задаются sheet_width_mm и sheet_height_mm "
@@ -377,8 +380,8 @@ public static class ToolCatalog
                 + "расхождение запроса и прочитанного — отказ, не успех.",
                 Sch.Props(
                     ("application_id", Sch.Ref("#/$defs/application_id")),
-                    ("kind", Sch.Enum("Тип документа: деталь, сборка или чертёж.",
-                        "part", "assembly", "drawing")),
+                    ("kind", Sch.Enum("Тип документа: деталь, сборка, чертёж или документ-спецификация.",
+                        "part", "assembly", "drawing", "specification")),
                     ("name", Sch.Nullable(Sch.Str(
                         "Имя объекта (ksPart.name) для детали и сборки. У kind=drawing не применяется: "
                         + "наименование в штампе задаёт kompas_set_title_block.",
@@ -830,6 +833,41 @@ public static class ToolCatalog
                         + "одно из path и document_id."))),
                 WorkerCommands.GetSpecificationDocument,
                 requiresOperationId: false),
+
+            // SPEC-LINK: the model side of the connection — the .spw name and the link mode, both
+            // documented on ISpecificationDescription/ISpecificationTuning. The read travels with
+            // kompas_get_specification (field `link`), so the write and the read use one wording.
+            // History: docs/decisions/bom.md#spec-link
+            Mutation("kompas_link_specification", "Подключить спецификацию к сборке или чертежу",
+                "Подключает СБОРКУ или ЧЕРТЁЖ к документу-спецификации .spw и перечитывает связь. "
+                + "specification_path — абсолютный путь к существующему файлу .spw. link_type: only_objects "
+                + "(по умолчанию) — при сохранении модели правки объектов спецификации передаются в .spw; "
+                + "with_position_calculate — после передачи в спецификации пересчитываются номера позиций и "
+                + "передаются обратно; none — связь подключена, передача выключена. Маршрут: "
+                + "SpecificationDescriptions.Active (если описания нет — создаётся по умолчанию, это названо "
+                + "в notes) → SpecificationDocumentName = путь → SpecificationTuning.LinkType = режим → "
+                + "Update(). Успех — ПЕРЕЧИТАННЫЕ имя и режим, а не возврат сеттера: расхождение имени или "
+                + "нечитаемый режим — VERIFICATION_FAILED. ИЗМЕРЕНО: ядро может НОРМАЛИЗОВАТЬ режим — "
+                + "запрос only_objects перечитывается как with_position_calculate, когда у раздела стиля "
+                + "включён пересчёт позиций (PutPosition = TRUE); связь при этом установлена, поэтому ответ "
+                + "несёт link_type (прочитанный) рядом с link_type_requested, а разница названа в notes. "
+                + "Связь модели читается полем link у kompas_get_specification. "
+                + "Синхронизация документов этим вызовом НЕ выполняется (IDocuments.DocumentSynchronize не "
+                + "трогается): передача идёт сохранением модели.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("specification_path", Sch.Str(
+                        "Абсолютный путь к файлу .spw, к которому подключается модель. Файл обязан "
+                        + "существовать: связь с отсутствующим файлом ничего не передаёт.", maxLength: 512)),
+                    ("link_type", Sch.Nullable(Sch.Enum(
+                        "Что передаётся при сохранении: only_objects — правки объектов спецификации "
+                        + "(по умолчанию); with_position_calculate — ещё и пересчёт номеров позиций с "
+                        + "передачей обратно; none — связь есть, передача выключена.",
+                        "none", "only_objects", "with_position_calculate")))) ,
+                WorkerCommands.LinkSpecification,
+                requiresDocument: true,
+                requiresRevision: true),
 
             // SPEC-02: the first WRITE of the block — a MODEL row through API5 (ksSpcObjectCreate … End), a
             // .spw row through API7 (BaseObjects.Add + Update). The answer is decided by reading the row back
@@ -5305,9 +5343,13 @@ public static class ToolCatalog
                 "ОБЪЕКТА ПРОВЕРЯЕТСЯ ДО СОЗДАНИЯ: несоответствие - INVALID_ARGUMENT с названным видом. ПОЛЕ ЧУЖОГО " +
                 "ВИДА ОТВЕРГАЕТСЯ (second_object_ref и value_deg - только angular, value_mm - не для angular, " +
                 "offset_mm - только linear). ЗНАЧЕНИЕ ОБЯЗАТЕЛЬНО И ПОЛОЖИТЕЛЬНО: размер нулевой длины измерения не " +
-                "выражает. ПЕРЕМЕННАЯ ДЕТАЛИ этим инструментом НЕ привязывается: переменную размера ядро назначает " +
-                "само, она живёт у ПРИЗНАКА ЭСКИЗА и публикуется полем dimension_variable; привязка - " +
-                "kompas_create_variable и kompas_bind_parameter.",
+                "выражает. ИМЯ И ВЫРАЖЕНИЕ (variable_name, expression) - второй способ задать размер: они " +
+                "записываются в ограничение ksCDimWithVariable ДО Create(), потому что после создания справка " +
+                "править его не разрешает, и взаимоисключимы с value_mm/value_deg. Тогда подтверждение - " +
+                "перечитанные имя и выражение плюс геометрия, равная значению самого размера; правка переменной " +
+                "документа, на которую ссылается выражение, двигает геометрию (kompas_bind_parameter для этого не " +
+                "нужен). Чтобы связать размер с переменной детали ПОСЛЕ создания, возьмите dimension_variable и " +
+                "kompas_bind_parameter.",
                 Sch.Props(
                     ("sketch_ref", Sch.Ref("#/$defs/reference")),
                     ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
@@ -5331,7 +5373,17 @@ public static class ToolCatalog
                         "На сколько отвести линию размера от отрезка, мм. ТОЛЬКО для linear; не задано — "
                         + "10. Знак относится к стороне от начала координат эскиза. У прочих видов "
                         + "положение линии задаётся их собственными членами (Angle, Radius, Xc/Yc), "
-                        + "которые этот инструмент не трогает.", -1_000d, 1_000d)))),
+                        + "которые этот инструмент не трогает.", -1_000d, 1_000d))),
+                    ("variable_name", Sch.Nullable(Sch.Str(
+                        "Имя переменной размера (IParametriticConstraint.Variable) — вместо значения. "
+                        + "Взаимоисключимо с value_mm и value_deg: имя и выражение пишутся ДО Create(), и "
+                        + "ядро не требует уникальности за клиента — имя выбирайте так, чтобы оно не "
+                        + "совпало с чужим.", maxLength: 256))),
+                    ("expression", Sch.Nullable(Sch.Str(
+                        "Выражение переменной размера (IParametriticConstraint.Expression): число или имя "
+                        + "переменной документа. Взаимоисключимо с value_mm и value_deg. Ядро вычисляет "
+                        + "по нему значение размера; подтверждение перечитывает выражение и геометрию.",
+                        maxLength: 256)))),
                 WorkerCommands.CreateSketchDimension,
                 requiresDocument: false,
                 requiresRevision: true),

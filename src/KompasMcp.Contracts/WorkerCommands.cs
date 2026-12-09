@@ -348,6 +348,14 @@ public static class WorkerCommands
     /// History: docs/decisions/bom.md#spec-delete-row</remarks>
     public const string DeleteSpecificationRow = "bom.specification_delete_row";
 
+    /// <summary>Connection of a model (assembly or drawing) to a <c>.spw</c> document.</summary>
+    /// <remarks>DOC: <c>ispecificationdescription_specificationdocumentname.html</c> («полное имя файла
+    /// документа спецификации подключенного к данному чертежу или сборке») and
+    /// <c>ispecificationtuning_linktype.html</c> (<c>slNone</c>/<c>slOnlyObjects</c>/
+    /// <c>slWithPositionCalculate</c>); both are changed by the description's <c>Update()</c>.
+    /// History: docs/decisions/bom.md#spec-link</remarks>
+    public const string LinkSpecification = "bom.specification_link";
+
     // Assembly domain (order C1). Commands are named after the modes of profile assemblies-minimal-v1:
     // asm.list_components → ASM-03, asm.insert_component → ASM-02, asm.set_placement → ASM-04,
     // asm.replace_component → ASM-05, asm.check_links → ASM-06. ASM-01/ASM-07 reuse the common

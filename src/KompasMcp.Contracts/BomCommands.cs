@@ -130,7 +130,60 @@ public sealed record GetSpecificationResult(
     /// <summary>What the answer read: the named rows check, its level, and every row the read could not
     /// publish. History: docs/decisions/contracts.md#read-verification</summary>
     public VerificationDto? Verification { get; init; }
+
+    /// <summary>The model's connection to a <c>.spw</c> document, read next to the rows. <c>null</c> when
+    /// the document has no specification description at all — an empty model is not a broken link.
+    /// History: docs/decisions/bom.md#spec-link</summary>
+    public SpecificationLinkDto? Link { get; init; }
 }
+
+/// <summary>The connection between a model (assembly or drawing) and a <c>.spw</c> document, as the
+/// MODEL reads it back.</summary>
+/// <remarks>DOC: <c>ispecificationdescription_specificationdocumentname.html</c> —
+/// «полное имя файла документа спецификации подключенного к данному чертежу или сборке»;
+/// <c>ispecificationtuning_linktype.html</c> — the three modes and what each transmits on save.
+/// INVARIANT: an unread member is <c>null</c> with the reason in <see cref="Notes"/>, never <c>""</c>.
+/// History: docs/decisions/bom.md#spec-link</remarks>
+public sealed record SpecificationLinkDto(
+    string? SpecificationDocumentName,
+    string? LinkType,
+    int? LinkTypeCode,
+    IReadOnlyList<string> Notes);
+
+/// <summary>Connect an assembly or a drawing to a <c>.spw</c> document
+/// (<c>kompas_link_specification</c>).</summary>
+/// <remarks>DOC: <c>ispecificationdescription_specificationdocumentname.html</c> (the full file name is
+/// settable on a drawing or an assembly only) and <c>ispecificationtuning_linktype.html</c>; the change
+/// takes effect after the description's <c>Update()</c>.
+/// History: docs/decisions/bom.md#spec-link</remarks>
+public sealed record LinkSpecificationCommand
+{
+    public required string DocumentId { get; init; }
+
+    /// <summary>Absolute path to the <c>.spw</c> file the model is connected to. The file must exist: a
+    /// link to a missing file reads back as a name and transmits nothing.</summary>
+    public required string SpecificationPath { get; init; }
+
+    /// <summary>What the link transmits on save: <c>none</c> (connected, transmission off),
+    /// <c>only_objects</c> (the default) or <c>with_position_calculate</c>.</summary>
+    public string? LinkType { get; init; }
+}
+
+/// <summary>Answer of <c>kompas_link_specification</c>: the link READ BACK from the model.</summary>
+/// <remarks>MEASURED: the kernel may normalize the mode — a request for <c>only_objects</c> read back as
+/// <c>with_position_calculate</c> when the specification style recalculates positions (section 20 has
+/// <c>PutPosition = TRUE</c>). The read mode is therefore published next to the requested one, and the
+/// difference is named in <see cref="Notes"/> rather than hidden behind a refusal of a link that IS set.
+/// History: docs/decisions/bom.md#spec-link</remarks>
+public sealed record LinkSpecificationResult(
+    string DocumentId,
+    string SpecificationDocumentNameReadBack,
+    string LinkType,
+    int LinkTypeCode,
+    string LinkTypeRequested,
+    bool Applied,
+    string Route,
+    IReadOnlyList<string> Notes);
 
 /// <summary>The document the rows came from, its server identifier and who opened it.</summary>
 /// <param name="DocumentId">Identifier of the document the rows were read from: it addresses the same

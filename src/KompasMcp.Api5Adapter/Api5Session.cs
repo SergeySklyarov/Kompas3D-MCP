@@ -1035,8 +1035,15 @@ public sealed partial class Api5Session : IDisposable
                 details: new Dictionary<string, object?>
                 {
                     ["kind"] = command.Kind.ToString(),
-                    ["supported_kinds"] = new[] { "part", "assembly", "drawing" },
+                    ["supported_kinds"] = new[] { "part", "assembly", "drawing", "specification" },
                 });
+        }
+
+        // A specification document (.spw) is created by its own documented route: IDocuments.Add with
+        // ksDocumentSpecification, not Document3D.Create. History: docs/decisions/bom.md#spec-create
+        if (command.Kind == DocumentKind.Specification)
+        {
+            return CreateSpecificationDocument(application, command);
         }
 
         // INVARIANT: the sheet fields belong to a 2D document. Accepting them for a part and ignoring them

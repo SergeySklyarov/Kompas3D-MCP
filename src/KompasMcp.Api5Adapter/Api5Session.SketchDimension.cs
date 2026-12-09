@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Kompas6Constants;
 using KompasMcp.Api5Adapter.Api7;
@@ -60,15 +61,52 @@ public sealed partial class Api5Session
                 });
         }
 
+        // The value route and the variable route are two ways to say what the dimension must be; a call
+        // that says both is ambiguous, and a call that says neither does not say what to build.
+        var conflicts = SketchDimensionRule.RouteConflicts(
+            command.ValueMm is not null, command.ValueDeg is not null,
+            command.VariableName is not null, command.Expression is not null);
+        if (conflicts.Count > 0)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                $"Поля {string.Join(", ", conflicts)} не принимаются вместе: значение (value_mm/"
+                + "value_deg) и переменная размера (variable_name/expression) - два разных способа "
+                + "задать размер, и одновременно они не задаются.",
+                details: new Dictionary<string, object?>
+                {
+                    ["kind"] = SketchDimensionRule.Name(kind),
+                    ["conflicting_fields"] = conflicts,
+                });
+        }
+
+        var byVariable = SketchDimensionRule.TakesVariableRoute(command.VariableName, command.Expression);
+        if (byVariable && SketchDimensionRule.VariableRouteProblem(command.VariableName, command.Expression)
+            is { } textProblem)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                textProblem,
+                details: new Dictionary<string, object?>
+                {
+                    ["variable_name"] = command.VariableName,
+                    ["expression"] = command.Expression,
+                });
+        }
+
         return kind == SketchDimensionKind.Linear
-            ? CreateLinearDimension(command)
-            : CreateKindDimension(command, kind);
+            ? CreateLinearDimension(command, byVariable)
+            : CreateKindDimension(command, kind, byVariable);
     }
 
     // ═══════════════════════════════════════════════════════ linear (the previous behaviour) ══
 
     /// <summary>Creates a driving linear dimension on one segment of an existing sketch.</summary>
-    private SketchDimensionCreateResult CreateLinearDimension(CreateSketchDimensionCommand command)
+    /// <param name="byVariable">Whether the dimension is driven by <c>variable_name</c>/<c>expression</c>
+    /// instead of a value; the variable route writes them BEFORE <c>Create()</c> and takes the geometry the
+    /// kernel computes from the expression.</param>
+    private SketchDimensionCreateResult CreateLinearDimension(
+        CreateSketchDimensionCommand command, bool byVariable)
     {
         var target = RequireSketch(command.SketchRef);
         var bridge = BridgeFor(target.Document);
@@ -82,13 +120,14 @@ public sealed partial class Api5Session
                 details: new Dictionary<string, object?> { ["missing_field"] = "object_ref" });
         }
 
-        var valueMm = command.ValueMm ?? double.NaN;
-        if (!double.IsFinite(valueMm) || valueMm <= 0d)
+        var valueMm = byVariable ? (double?)null : command.ValueMm;
+        if (!byVariable && (valueMm is not { } requested || !double.IsFinite(requested) || requested <= 0d))
         {
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"value_mm обязано быть положительным конечным числом, получено " +
-                $"{Api5Number(command.ValueMm)}. Размер нулевой длины не выражает измерения.",
+                $"{Api5Number(command.ValueMm)}. Размер нулевой длины не выражает измерения. Размер, "
+                + "управляемый переменной, задаётся variable_name и expression вместо value_mm.",
                 details: new Dictionary<string, object?> { ["value_mm"] = command.ValueMm });
         }
 
@@ -208,22 +247,37 @@ public sealed partial class Api5Session
 
         BumpRevision(target.Document, "sketch.dimension.create");
 
-        // The length is read AFTER the rebuild, through a fresh enumeration: the value is expected to
+        // The length is read AFTER the rebuild, through a fresh enumeration: the dimension is expected to
         // have moved the geometry, and that is the fact the caller is buying.
         var lengthAfter = ReadSegmentLength(sketch7, command.ObjectRef, notes);
-        var applied = outcome.PointsMatchSegment == true
-                      && outcome.ValueRead is { } read && Math.Abs(read - valueMm) < 1e-6
-                      && lengthAfter is { } after && Math.Abs(after - valueMm) < 1e-6;
+        var applied = byVariable
+            ? outcome.PointsMatchSegment == true && BindingsMatch(command, outcome.DimensionVariable,
+                  outcome.Expression) && outcome.ValueRead is > 0d
+              && lengthAfter is { } afterByVariable
+              && Math.Abs(afterByVariable - outcome.ValueRead.Value) < 1e-6
+            : outcome.PointsMatchSegment == true
+              && outcome.ValueRead is { } read && Math.Abs(read - valueMm!.Value) < 1e-6
+              && lengthAfter is { } after && Math.Abs(after - valueMm.Value) < 1e-6;
 
         if (!applied)
         {
             throw new KompasContractException(
                 ErrorCodes.VerificationFailed,
-                $"Размер создан, но ТРИ ФАКТА не совпали: точки размера на концах отрезка = " +
-                $"{outcome.PointsMatchSegment}, значение размера перечитано как " +
-                $"{Api5Number(outcome.ValueRead)} (запрошено {Api5Number(valueMm)}), длина " +
-                $"отрезка после перестроения = {Api5Number(lengthAfter)}. Применением объявляется " +
-                "только совпадение всех трёх.",
+                byVariable
+                    ? "Размер создан, но ФАКТЫ переменной не совпали: точки размера на концах отрезка = "
+                      + $"{outcome.PointsMatchSegment}, имя переменной перечитано как "
+                      + $"{outcome.DimensionVariable ?? "не прочитано"} (запрошено "
+                      + $"{command.VariableName ?? "любое"}), выражение перечитано как "
+                      + $"{outcome.Expression ?? "не прочитано"} (запрошено "
+                      + $"{command.Expression ?? "не задано"}), значение размера "
+                      + $"{Api5Number(outcome.ValueRead)}, длина отрезка после перестроения "
+                      + $"{Api5Number(lengthAfter)}. Применением объявляется только совпадение имени, "
+                      + "выражения и геометрии со значением размера."
+                    : "Размер создан, но ТРИ ФАКТА не совпали: точки размера на концах отрезка = "
+                      + $"{outcome.PointsMatchSegment}, значение размера перечитано как "
+                      + $"{Api5Number(outcome.ValueRead)} (запрошено {Api5Number(valueMm)}), длина "
+                      + $"отрезка после перестроения = {Api5Number(lengthAfter)}. Применением "
+                      + "объявляется только совпадение всех трёх.",
                 RetryPolicy.AfterReconciliation,
                 partialEffects: true,
                 details: new Dictionary<string, object?>
@@ -231,6 +285,10 @@ public sealed partial class Api5Session
                     ["points_match_segment"] = outcome.PointsMatchSegment,
                     ["value_read"] = outcome.ValueRead,
                     ["value_requested"] = valueMm,
+                    ["variable_name_requested"] = command.VariableName,
+                    ["variable_read"] = outcome.DimensionVariable,
+                    ["expression_requested"] = command.Expression,
+                    ["expression_read"] = outcome.Expression,
                     ["length_after"] = lengthAfter,
                     ["notes"] = notes.ToArray(),
                 });
@@ -257,7 +315,8 @@ public sealed partial class Api5Session
             GeometryBefore: outcome.LengthBefore,
             GeometryAfter: lengthAfter,
             ValueRead: outcome.ValueRead,
-            DimensionVariable: outcome.DimensionVariable);
+            DimensionVariable: outcome.DimensionVariable,
+            Expression: outcome.Expression);
     }
 
     // ══════════════════════════════════════ diametral / radial / angular (the three new kinds) ══
@@ -267,12 +326,15 @@ public sealed partial class Api5Session
     /// <c>ksCAssociation</c> is refused for these kinds, so it is not asked for.</summary>
     private SketchDimensionCreateResult CreateKindDimension(
         CreateSketchDimensionCommand command,
-        SketchDimensionKind kind)
+        SketchDimensionKind kind,
+        bool byVariable)
     {
         var target = RequireSketch(command.SketchRef);
         var bridge = BridgeFor(target.Document);
         var kindName = SketchDimensionRule.Name(kind);
-        var value = kind == SketchDimensionKind.Angular ? command.ValueDeg : command.ValueMm;
+        var value = byVariable
+            ? (double?)null
+            : kind == SketchDimensionKind.Angular ? command.ValueDeg : command.ValueMm;
 
         if (command.ObjectRef is not { Length: > 0 })
         {
@@ -292,15 +354,17 @@ public sealed partial class Api5Session
                 details: new Dictionary<string, object?> { ["missing_field"] = "second_object_ref" });
         }
 
-        if (value is not { } wanted || !double.IsFinite(wanted) || wanted <= 0d
-            || (kind == SketchDimensionKind.Angular && wanted >= 360d))
+        if (!byVariable && (value is not { } wanted
+            || !double.IsFinite(wanted) || wanted <= 0d
+            || (kind == SketchDimensionKind.Angular && wanted >= 360d)))
         {
             var field = kind == SketchDimensionKind.Angular ? "value_deg" : "value_mm";
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"{field} обязано быть положительным конечным числом"
                 + (kind == SketchDimensionKind.Angular ? " меньше 360" : string.Empty)
-                + $", получено {Api5Number(value)}. {SketchDimensionRule.ValueMeaning(kind)}.",
+                + $", получено {Api5Number(value)}. {SketchDimensionRule.ValueMeaning(kind)}. Размер, "
+                + "управляемый переменной, задаётся variable_name и expression вместо значения.",
                 details: new Dictionary<string, object?> { [field] = value });
         }
 
@@ -339,7 +403,7 @@ public sealed partial class Api5Session
                 }
                 else
                 {
-                    outcome = PlaceKindDimension(kind, fragment, objects, command, wanted, notes);
+                    outcome = PlaceKindDimension(kind, fragment, objects, command, value, byVariable, notes);
                     placed = outcome.Failure is null;
                 }
             }
@@ -376,30 +440,49 @@ public sealed partial class Api5Session
         BumpRevision(target.Document, "sketch.dimension.create");
 
         var geometryAfter = ReadKindGeometry(sketch7, kind, command, notes);
-        var applied = outcome!.ValueRead is { } read && Math.Abs(read - wanted) < 1e-6
-                      && geometryAfter is { } after && Math.Abs(after - wanted) < 1e-6;
+        var applied = byVariable
+            ? BindingsMatch(command, outcome!.DimensionVariable, outcome.Expression)
+              && outcome.ValueRead is > 0d
+              && geometryAfter is { } afterByVariable
+              && Math.Abs(afterByVariable - outcome.ValueRead.Value) < 1e-6
+            : outcome!.ValueRead is { } read && Math.Abs(read - value!.Value) < 1e-6
+              && geometryAfter is { } after && Math.Abs(after - value.Value) < 1e-6;
 
         if (!applied)
         {
             throw new KompasContractException(
                 ErrorCodes.VerificationFailed,
-                $"Размер вида '{kindName}' создан, но ДВА ФАКТА не совпали: значение размера " +
-                $"перечитано как {Api5Number(outcome.ValueRead)} (запрошено {Api5Number(wanted)}), " +
-                $"{SketchDimensionRule.GeometryName(kind)} после перестроения = " +
-                $"{Api5Number(geometryAfter)}. Применением объявляется только совпадение обоих.",
+                byVariable
+                    ? $"Размер вида '{kindName}' создан, но ФАКТЫ переменной не совпали: имя перечитано "
+                      + $"как {outcome.DimensionVariable ?? "не прочитано"} (запрошено "
+                      + $"{command.VariableName ?? "любое"}), выражение перечитано как "
+                      + $"{outcome.Expression ?? "не прочитано"} (запрошено "
+                      + $"{command.Expression ?? "не задано"}), значение размера "
+                      + $"{Api5Number(outcome.ValueRead)}, {SketchDimensionRule.GeometryName(kind)} "
+                      + $"после перестроения = {Api5Number(geometryAfter)}. Применением объявляется "
+                      + "только совпадение имени, выражения и геометрии со значением размера."
+                    : $"Размер вида '{kindName}' создан, но ДВА ФАКТА не совпали: значение размера "
+                      + $"перечитано как {Api5Number(outcome.ValueRead)} (запрошено "
+                      + $"{Api5Number(value)}), {SketchDimensionRule.GeometryName(kind)} после "
+                      + $"перестроения = {Api5Number(geometryAfter)}. Применением объявляется только "
+                      + "совпадение обоих.",
                 RetryPolicy.AfterReconciliation,
                 partialEffects: true,
                 details: new Dictionary<string, object?>
                 {
                     ["kind"] = kindName,
                     ["value_read"] = outcome.ValueRead,
-                    ["value_requested"] = wanted,
+                    ["value_requested"] = value,
+                    ["variable_name_requested"] = command.VariableName,
+                    ["variable_read"] = outcome.DimensionVariable,
+                    ["expression_requested"] = command.Expression,
+                    ["expression_read"] = outcome.Expression,
                     ["geometry_after"] = geometryAfter,
                     ["notes"] = notes.ToArray(),
                 });
         }
 
-        var mm = kind == SketchDimensionKind.Angular ? (double?)null : wanted;
+        var mm = kind == SketchDimensionKind.Angular ? (double?)null : value;
         return new SketchDimensionCreateResult(
             ObjectRef: command.ObjectRef,
             DimensionRef: outcome.DimensionRef ?? string.Empty,
@@ -417,13 +500,14 @@ public sealed partial class Api5Session
             Route: KindRoute(kind),
             Kind: kindName,
             SecondObjectRef: command.SecondObjectRef,
-            ValueDeg: kind == SketchDimensionKind.Angular ? wanted : null,
+            ValueDeg: kind == SketchDimensionKind.Angular ? value : null,
             ValueUnit: SketchDimensionKinds.ValueUnit(kindName),
             GeometryName: SketchDimensionRule.GeometryName(kind),
             GeometryBefore: outcome.GeometryBefore,
             GeometryAfter: geometryAfter,
             ValueRead: outcome.ValueRead,
-            DimensionVariable: outcome.DimensionVariable);
+            DimensionVariable: outcome.DimensionVariable,
+            Expression: outcome.Expression);
     }
 
     private static string KindRoute(SketchDimensionKind kind) => kind switch
@@ -452,14 +536,16 @@ public sealed partial class Api5Session
         bool ValueDimCreated,
         int ConstraintRows,
         string? DimensionVariable,
-        string? Failure);
+        string? Failure,
+        string? Expression = null);
 
     private KindOutcome PlaceKindDimension(
         SketchDimensionKind kind,
         KompasAPI7.IFragmentDocument fragment,
         IReadOnlyList<SketchConstraintObject> objects,
         CreateSketchDimensionCommand command,
-        double value,
+        double? value,
+        bool byVariable,
         List<string> notes)
     {
         var failed = new KindOutcome(null, null, null, false, false, 0, null, null);
@@ -595,8 +681,12 @@ public sealed partial class Api5Session
             notes.Add($"ksCFixedDim: {Describe(fixedDim)}");
 
             var valueDim = Api7SketchConstraints.Create(
-                host, ksConstraintTypeEnum.ksCDimWithVariable, null, null, null, null, value,
-                value.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+                host, ksConstraintTypeEnum.ksCDimWithVariable, null, null, null, null,
+                byVariable ? null : value,
+                byVariable
+                    ? command.Expression
+                    : value?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                byVariable ? command.VariableName : null);
             notes.Add($"ksCDimWithVariable: {Describe(valueDim)}");
 
             // MEASURED and named rather than left unsaid: the association is REFUSED for these kinds,
@@ -606,10 +696,12 @@ public sealed partial class Api5Session
                       + "опорный объект, названный справкой.");
 
             var rows = Api7SketchConstraints.ReadRows(host, notes);
-            var variable = rows.LastOrDefault(r =>
-                r.TypeCode == (int)ksConstraintTypeEnum.ksCDimWithVariable)?.Variable;
+            var valueRow = rows.LastOrDefault(r =>
+                r.TypeCode == (int)ksConstraintTypeEnum.ksCDimWithVariable);
+            var variable = valueRow?.Variable;
             notes.Add($"записей у размера: {rows.Count}; переменная размера: " +
-                      (variable ?? "не прочитана"));
+                      (variable ?? "не прочитана") + "; выражение: " +
+                      (valueRow?.Expression ?? "не прочитано"));
 
             double? valueRead = null;
             if (dimension is KompasAPI7.IDimensionText text)
@@ -625,7 +717,7 @@ public sealed partial class Api5Session
             var geometryBefore = ReadKindGeometryInSession(kind, objects, command, notes);
 
             return new KindOutcome(dimensionRef, valueRead, geometryBefore, fixedDim.Created == true,
-                valueDim.Created == true, rows.Count, variable, null);
+                valueDim.Created == true, rows.Count, variable, null, valueRow?.Expression);
         }
         catch (KompasContractException)
         {
@@ -791,7 +883,8 @@ public sealed partial class Api5Session
         bool ValueDimCreated,
         int AssociationAsMergePoints,
         string? Failure,
-        string? DimensionVariable = null);
+        string? DimensionVariable = null,
+        string? Expression = null);
 
     private DimensionOutcome PlaceDimension(
         KompasAPI7.IFragmentDocument fragment,
@@ -812,7 +905,7 @@ public sealed partial class Api5Session
                     + "создания размера нет, и соседний маршрут не подставляется");
             }
 
-            var valueMm = command.ValueMm ?? double.NaN;
+            var valueMm = command.ValueMm;
 
             var dimensions = symbols.LineDimensions;
             var before = SafeInt(() => dimensions.Count);
@@ -877,11 +970,16 @@ public sealed partial class Api5Session
             var fixedDimCreated = fixedDim.Created == true;
             notes.Add($"ksCFixedDim: {Describe(fixedDim)}");
 
-            // 3. The value.
+            // 3. The value, or the variable route: the name and the expression are written BEFORE
+            //    Create() because that is the only moment the help allows them to be set.
+            var byVariable = SketchDimensionRule.TakesVariableRoute(command.VariableName, command.Expression);
             var valueDim = Api7SketchConstraints.Create(
                 dimensionHost, ksConstraintTypeEnum.ksCDimWithVariable, null, null, null, null,
-                valueMm, valueMm.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                null);
+                byVariable ? null : valueMm,
+                byVariable
+                    ? command.Expression
+                    : valueMm?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                byVariable ? command.VariableName : null);
             var valueDimCreated = valueDim.Created == true;
             notes.Add($"ksCDimWithVariable: {Describe(valueDim)}");
 
@@ -891,11 +989,13 @@ public sealed partial class Api5Session
                       "(ассоциация читается как ДВЕ такие записи с Valid = true, тогда как запись " +
                       "ksCAssociation несёт Valid = false)");
 
-            // The kernel names the dimension's variable itself (v9 in the measured runs); it is
-            // published so the client can bind it to a part variable with kompas_bind_parameter.
-            var dimensionVariable = rows.LastOrDefault(r =>
-                r.TypeCode == (int)ksConstraintTypeEnum.ksCDimWithVariable)?.Variable;
-            notes.Add("переменная размера: " + (dimensionVariable ?? "не прочитана"));
+            // The kernel names the dimension's variable itself (v9 in the measured runs) unless the
+            // client named it; it is published so the client can bind it with kompas_bind_parameter.
+            var valueRow = rows.LastOrDefault(r =>
+                r.TypeCode == (int)ksConstraintTypeEnum.ksCDimWithVariable);
+            var dimensionVariable = valueRow?.Variable;
+            notes.Add("переменная размера: " + (dimensionVariable ?? "не прочитана")
+                + "; выражение: " + (valueRow?.Expression ?? "не прочитано"));
 
             // CONFIRMATION BY FACT, part 1: the dimension's points sit on the segment's ends — and BOTH
             // are read AFTER the value was written, because the value MOVES the segment: comparing the
@@ -944,7 +1044,8 @@ public sealed partial class Api5Session
             }
 
             return new(dimensionRef.ToString(), lengthBefore, valueRead, pointsMatch, rows.Count,
-                associationCreated, fixedDimCreated, valueDimCreated, mergePoints, null, dimensionVariable);
+                associationCreated, fixedDimCreated, valueDimCreated, mergePoints, null, dimensionVariable,
+                valueRow?.Expression);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
@@ -971,6 +1072,43 @@ public sealed partial class Api5Session
         }
 
         return length;
+    }
+
+    /// <summary>Whether the dimension's read-back binding carries the name and the expression the caller
+    /// asked for. An omitted field is not compared: a client that did not ask for it lost nothing.</summary>
+    /// <remarks>MEASURED: the kernel may normalize the text of an expression (the numeric form especially),
+    /// so a numeric expression is compared by value and a name ignoring case; comparing strings alone
+    /// would report a correct binding as failed.
+    /// History: docs/decisions/adapter-sketch.md#sketch-dimension-variable</remarks>
+    private static bool BindingsMatch(
+        CreateSketchDimensionCommand command, string? variable, string? expression)
+    {
+        if (command.VariableName is { } wanted
+            && !string.Equals(variable?.Trim(), wanted.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (command.Expression is not { } wantedExpression)
+        {
+            return true;
+        }
+
+        var read = expression?.Trim();
+        if (read is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(read, wantedExpression.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return double.TryParse(wantedExpression, NumberStyles.Float, CultureInfo.InvariantCulture,
+                   out var requested)
+               && double.TryParse(read, NumberStyles.Float, CultureInfo.InvariantCulture, out var actual)
+               && Math.Abs(requested - actual) < 1e-9;
     }
 
     private static string Describe(Api7SketchConstraints.CreateOutcome outcome) =>

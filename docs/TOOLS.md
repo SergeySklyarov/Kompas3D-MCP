@@ -8,7 +8,7 @@
      Источник - src/KompasMcp.Host/Catalog/ToolCatalog.cs. -->
 
 <!-- BEGIN TOOL LISTING -->
-Всего инструментов: 138.
+Всего инструментов: 139.
 
 | Инструмент | Путь вызова | Назначение | Что делает |
 |---|---|---|---|
@@ -40,6 +40,7 @@
 | `kompas_get_component_properties` | run | Свойства компонента | Свойства одного экземпляра сборки: {file, name, marking, material, hidden, excluded, standard, multi_body}. |
 | `kompas_get_specification` | run | Спецификация модели | Объекты родной спецификации КОМПАС в открытой модели: {section, section_number, position, marking, name, quantity, unique_number, columns, column_types, column_editable} - то, что занёс конструктор. columns - значения КОЛОНОК по ключу ТИПА… |
 | `kompas_get_specification_document` | run | Строки документа-спецификации (.spw) | Объекты родной спецификации ДОКУМЕНТА .spw: {section, section_number, position, marking, name, quantity, unique_number, columns, column_types} - тот же вид строк, что у kompas_get_specification, но прочитанный у самого… |
+| `kompas_link_specification` | run | Подключить спецификацию к сборке или чертежу | Подключает СБОРКУ или ЧЕРТЁЖ к документу-спецификации .spw и перечитывает связь. specification_path - абсолютный путь к существующему файлу .spw. link_type: only_objects (по умолчанию) - при сохранении модели правки объектов спецификации… |
 | `kompas_specification_add_row` | run | Создать строку спецификации (модель или .spw) | Создаёт СТРОКУ спецификации - в модели (детали или сборки) либо в ДОКУМЕНТЕ-спецификации .spw - и подтверждает её обратным чтением. |
 | `kompas_specification_edit_row` | run | Изменить строку спецификации (модель или .spw) | Правит УЖЕ СУЩЕСТВУЮЩУЮ строку спецификации - в модели (детали или сборки) либо в ДОКУМЕНТЕ-спецификации .spw - и подтверждает правку перечитыванием. |
 | `kompas_specification_delete_row` | run | Удалить строку спецификации (модель или .spw) | Удаляет СУЩЕСТВУЮЩУЮ строку спецификации - в модели (детали или сборки) либо в ДОКУМЕНТЕ-спецификации .spw - и подтверждает удаление перечитыванием. |

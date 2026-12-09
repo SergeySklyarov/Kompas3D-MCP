@@ -429,7 +429,7 @@ public class ToolCatalogTests
         var kind = (JsonObject)((JsonObject)schema["properties"]!)["kind"]!;
         var values = ((JsonArray)kind["enum"]!).Select(n => n!.GetValue<string>()).ToArray();
 
-        Assert.Equal(new[] { "part", "assembly", "drawing" }, values);
+        Assert.Equal(new[] { "part", "assembly", "drawing", "specification" }, values);
 
         var payload = JsonNode.Parse("""
             {"application_id":"0123456789abcdef0123456789abcdef","kind":"fragment",

@@ -119,7 +119,7 @@
         },
         "thickness_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

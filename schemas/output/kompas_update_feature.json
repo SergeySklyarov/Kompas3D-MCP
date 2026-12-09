@@ -58,7 +58,7 @@
       "properties": {
         "angle_read_back_deg": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -88,7 +88,7 @@
         },
         "depth_read_back_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -130,7 +130,7 @@
         },
         "radius_read_back_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

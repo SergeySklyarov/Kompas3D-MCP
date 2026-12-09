@@ -130,7 +130,7 @@
         },
         "relation_expected": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

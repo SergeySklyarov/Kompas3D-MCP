@@ -64,13 +64,13 @@
         },
         "known_length_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "known_radius_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

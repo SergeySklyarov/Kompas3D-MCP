@@ -58,7 +58,7 @@
       "properties": {
         "angle_read_back_deg": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

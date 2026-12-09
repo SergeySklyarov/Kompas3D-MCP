@@ -131,7 +131,7 @@
         },
         "requested_density_kg_per_m3": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

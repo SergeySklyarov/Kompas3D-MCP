@@ -148,13 +148,13 @@
         },
         "value_after": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "value_before": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         }

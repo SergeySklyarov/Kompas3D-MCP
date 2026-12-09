@@ -113,13 +113,13 @@
         },
         "faces_after": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "faces_before": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

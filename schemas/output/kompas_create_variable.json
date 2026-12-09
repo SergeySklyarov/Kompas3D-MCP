@@ -142,7 +142,7 @@
         },
         "requested_value": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -166,7 +166,7 @@
         },
         "value": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

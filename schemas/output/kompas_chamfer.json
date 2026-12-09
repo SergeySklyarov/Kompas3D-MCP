@@ -83,13 +83,13 @@
         "control_copy_path": {},
         "distance1_read_back_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "distance2_read_back_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

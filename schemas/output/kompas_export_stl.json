@@ -58,7 +58,7 @@
       "properties": {
         "applied_angle_deg": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

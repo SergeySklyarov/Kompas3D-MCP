@@ -58,7 +58,7 @@
       "properties": {
         "angle_deg": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -148,7 +148,7 @@
         },
         "offset_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

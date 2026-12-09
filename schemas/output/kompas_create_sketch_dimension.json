@@ -149,13 +149,13 @@
         },
         "length_after_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "length_before_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -197,7 +197,7 @@
         },
         "value_deg": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -209,7 +209,7 @@
         },
         "value_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

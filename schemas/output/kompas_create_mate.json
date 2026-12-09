@@ -106,7 +106,7 @@
         },
         "face_normals_dot": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

@@ -106,7 +106,7 @@
         },
         "flat_height_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

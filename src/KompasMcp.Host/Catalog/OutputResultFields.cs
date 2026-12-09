@@ -1,10 +1,11 @@
 namespace KompasMcp.Host.Catalog;
 
 /// <summary>Field names of an operation's <c>result</c>, measured in an acceptance run.</summary>
-/// <remarks>MEASURED: the answer of each operation was read from the operation journal of a full
-/// run, and the union of its keys is published so a client can read a field it sees. The set is NOT
-/// claimed complete: a branch the run did not take returns a field this table lacks, which is why
-/// the payload schema stays open (<c>additionalProperties: true</c>) and no field is required.
+/// <remarks>MEASURED: the union of the keys each operation answered with in that run; NOT claimed
+/// complete, which is why the payload stays open (<c>additionalProperties: true</c>) with no required
+/// field. INVARIANT: a field read from a real value (<c>double</c>/<c>float</c>/<c>decimal</c> in code,
+/// from COM or computed) is <c>number</c>, even when the measured value was whole; <c>integer</c> is for
+/// counters, indexes, revisions, codes and identifiers only.
 /// History: docs/decisions/contracts.md#output-schema-depth</remarks>
 public static class OutputResultFields
 {
@@ -30,7 +31,7 @@ public static class OutputResultFields
                 ("expression_read_back", "string"), ("feature_ref", "string"), ("parameter_name", "string"),
                 ("parameter_note", "string"), ("rebuild_succeeded", "boolean"),
                 ("requested_expression", "string"), ("revision", "integer"), ("revision_after", "integer"),
-                ("revision_before", "integer"), ("value_after", "integer"), ("verification", "object"),
+                ("revision_before", "integer"), ("value_after", "number"), ("verification", "object"),
                 ("volume_after_mm3", "number"), ("volume_before_mm3", "number"),
                 ("volume_delta_mm3", "number"), ("warnings", "")
             },
@@ -47,8 +48,8 @@ public static class OutputResultFields
             {
             ("body_count", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
-                ("control_copy_path", ""), ("distance1_read_back_mm", "integer"),
-                ("distance2_read_back_mm", "integer"), ("document_id", "string"), ("edge_count", "integer"),
+                ("control_copy_path", ""), ("distance1_read_back_mm", "number"),
+                ("distance2_read_back_mm", "number"), ("document_id", "string"), ("edge_count", "integer"),
                 ("edge_unwrap_route", "string"), ("feature_ref", "object"), ("revision", "integer"),
                 ("transfer_read_back", "boolean"), ("verification", "object"), ("volume_mm3", "number"),
                 ("warnings", "array")
@@ -74,12 +75,12 @@ public static class OutputResultFields
             },
             ["kompas_create_aux_geometry"] = new[]
             {
-            ("angle_deg", "integer"), ("axis_count", "integer"), ("base_name", "string"),
+            ("angle_deg", "number"), ("axis_count", "integer"), ("base_name", "string"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("diagnostics", "array"),
                 ("direction", "boolean"), ("direction_mm", "array"), ("document_id", "string"),
                 ("kind", "string"), ("line_name", "string"), ("mode", "string"), ("name", "string"),
-                ("offset_mm", "integer"), ("plane_count", "integer"), ("point_count", "integer"),
+                ("offset_mm", "number"), ("plane_count", "integer"), ("point_count", "integer"),
                 ("point_mm", "array"), ("reference_id", "string"), ("revision", "integer"),
                 ("sub_kind", "string"), ("verification", "object")
             },
@@ -104,7 +105,7 @@ public static class OutputResultFields
             ("alignment_read", "string"), ("alignment_requested", "string"), ("by_sample", "boolean"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("face_normals_dot", "integer"), ("mate", "object"), ("mate_count", "integer"),
+                ("face_normals_dot", "number"), ("mate", "object"), ("mate_count", "integer"),
                 ("mate_ref", "object"), ("origins_after_mm", "array"), ("origins_before_mm", "array"),
                 ("plane_read", "boolean"), ("revision", "integer"), ("sample1", "string"),
                 ("sample2", "string"), ("valid", "boolean"), ("verification", "object")
@@ -144,7 +145,7 @@ public static class OutputResultFields
             ("body", "object"), ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("cut", "object"),
                 ("cut_ref", "object"), ("cuts_after", "integer"), ("cuts_before", "integer"),
-                ("document_id", "string"), ("faces_after", "integer"), ("faces_before", "integer"),
+                ("document_id", "string"), ("faces_after", "number"), ("faces_before", "number"),
                 ("gabarit_after", "string"), ("gabarit_before", "string"), ("revision", "integer"),
                 ("verification", "object")
             },
@@ -169,7 +170,7 @@ public static class OutputResultFields
                 ("constraints", "array"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("notes", "array"),
-                ("object_ref", "string"), ("relation_expected", "integer"), ("relation_measured", "number"),
+                ("object_ref", "string"), ("relation_expected", "number"), ("relation_measured", "number"),
                 ("relation_tolerance", "number"), ("revision", "integer"), ("route", "string"),
                 ("state_name", "string"), ("state_raw", "integer"), ("type_code", "integer"),
                 ("unverified_aspects", "array"), ("verified_relation", "string")
@@ -182,10 +183,10 @@ public static class OutputResultFields
                 ("control_copy_path", ""), ("dimension_points_count", "integer"), ("dimension_ref", "string"),
                 ("dimension_variable", "string"), ("document_id", "string"), ("fixed_dim_created", "boolean"),
                 ("geometry_after", "number"), ("geometry_before", "number"), ("geometry_name", "string"),
-                ("kind", "string"), ("length_after_mm", "integer"), ("length_before_mm", "integer"),
+                ("kind", "string"), ("length_after_mm", "number"), ("length_before_mm", "number"),
                 ("notes", "array"), ("object_ref", "string"), ("points_match_segment", "boolean"),
                 ("revision", "integer"), ("route", "string"), ("second_object_ref", "string"),
-                ("value_deg", "integer"), ("value_dim_created", "boolean"), ("value_mm", "integer"),
+                ("value_deg", "number"), ("value_dim_created", "boolean"), ("value_mm", "number"),
                 ("value_read", "number"), ("value_unit", "string")
             },
             ["kompas_create_thread"] = new[]
@@ -194,11 +195,11 @@ public static class OutputResultFields
                 ("base_ref", ""), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("designation", "string"), ("document_id", "string"),
-                ("faces_after", "integer"),
-                ("faces_before", "integer"), ("family", "string"), ("feature_ref", "object"),
+                ("faces_after", "number"),
+                ("faces_before", "number"), ("family", "string"), ("feature_ref", "object"),
                 ("final_border_ref", ""), ("initial_border_ref", ""), ("internal", "boolean"),
-                ("left_hand", "boolean"), ("length_mm", "integer"), ("limit_points", "array"),
-                ("nominal_diameter_mm", "integer"),
+                ("left_hand", "boolean"), ("length_mm", "number"), ("limit_points", "array"),
+                ("nominal_diameter_mm", "number"),
                 ("pitch_mm", "number"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("standard", "string"), ("verification", "object"),
                 ("volume_after_mm3", "number"),
@@ -211,8 +212,8 @@ public static class OutputResultFields
                 ("document_id", "string"), ("expression", "string"), ("external", "boolean"),
                 ("name", "string"), ("note", "string"), ("read_back_verified", "boolean"),
                 ("requested_expression", "string"), ("requested_external", "boolean"),
-                ("requested_name", "string"), ("requested_value", "integer"), ("revision", "integer"),
-                ("revision_after", "integer"), ("revision_before", "integer"), ("value", "integer"),
+                ("requested_name", "string"), ("requested_value", "number"), ("revision", "integer"),
+                ("revision_after", "integer"), ("revision_before", "integer"), ("value", "number"),
                 ("verification", "object")
             },
             ["kompas_cut_by_plane"] = new[]
@@ -281,7 +282,7 @@ public static class OutputResultFields
             },
             ["kompas_draft"] = new[]
             {
-            ("angle_read_back_deg", "integer"), ("base_kind", "string"), ("bodies_after", "integer"),
+            ("angle_read_back_deg", "number"), ("base_kind", "string"), ("bodies_after", "integer"),
                 ("bodies_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("direction_read_back", "string"), ("document_id", "string"),
@@ -292,7 +293,7 @@ public static class OutputResultFields
             },
             ["kompas_draft_from_edges"] = new[]
             {
-            ("angle_read_back_deg", "integer"), ("base_kind", ""), ("bodies_after", "integer"),
+            ("angle_read_back_deg", "number"), ("base_kind", ""), ("bodies_after", "integer"),
                 ("bodies_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("direction_read_back", ""), ("document_id", "string"),
@@ -386,7 +387,7 @@ public static class OutputResultFields
             ("body_unfolded", "boolean"), ("byte_length", "integer"), ("contour", "object"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("flat_height_mm", "integer"), ("flat_width_mm", "number"), ("output_path", "string"),
+                ("flat_height_mm", "number"), ("flat_width_mm", "number"), ("output_path", "string"),
                 ("reached_level", "string"), ("revision", "integer"), ("unfold_kind", "string"),
                 ("verification", "object")
             },
@@ -399,7 +400,7 @@ public static class OutputResultFields
             },
             ["kompas_export_stl"] = new[]
             {
-            ("applied_angle_deg", "integer"), ("applied_length_mm", "number"), ("binary_requested", "boolean"),
+            ("applied_angle_deg", "number"), ("applied_length_mm", "number"), ("binary_requested", "boolean"),
                 ("body_box", "object"), ("box_deviation_mm", "number"), ("box_tolerance_mm", "number"),
                 ("bytes", "integer"), ("document_id", "string"), ("file_kind_detected", "string"),
                 ("format", "string"), ("format_binary_setting_read_back", "boolean"),
@@ -427,7 +428,7 @@ public static class OutputResultFields
             ("body_count", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("edge_count", "integer"),
-                ("edge_unwrap_route", "string"), ("feature_ref", "object"), ("radius_read_back_mm", "integer"),
+                ("edge_unwrap_route", "string"), ("feature_ref", "object"), ("radius_read_back_mm", "number"),
                 ("revision", "integer"), ("verification", "object"), ("volume_mm3", "number"),
                 ("warnings", "")
             },
@@ -454,7 +455,7 @@ public static class OutputResultFields
             ("body_count", "integer"), ("center_mm", "array"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("countersink_depth_read_back_mm", "number"),
-                ("depth_read_back_mm", "integer"), ("diameter_read_back_mm", "number"),
+                ("depth_read_back_mm", "number"), ("diameter_read_back_mm", "number"),
                 ("document_id", "string"), ("feature_ref", "object"), ("mode", "string"),
                 ("placement_route", "string"), ("revision", "integer"), ("verification", "object"),
                 ("volume_mm3", "number"), ("warnings", "")
@@ -486,9 +487,9 @@ public static class OutputResultFields
             ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count", "integer"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("expected_area_mm2", "integer"), ("expected_volume_mm3", "integer"),
+                ("expected_area_mm2", "number"), ("expected_volume_mm3", "number"),
                 ("face_area_mm2", "number"), ("face_count", "integer"), ("notes", "array"),
-                ("observed_offset_mm", "number"), ("offset_mm", "integer"), ("perimeter_mm", "number"),
+                ("observed_offset_mm", "number"), ("offset_mm", "number"), ("perimeter_mm", "number"),
                 ("reverse", "boolean"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("tangent_faces_moved", "integer"), ("verification", "object"),
                 ("volume_after_mm3", "number"), ("volume_before_mm3", "number"), ("warnings", "array")
@@ -552,7 +553,7 @@ public static class OutputResultFields
             },
             ["kompas_probe_units"] = new[]
             {
-            ("confirmed_scales", "array"), ("known_length_mm", "integer"), ("known_radius_mm", "integer"),
+            ("confirmed_scales", "array"), ("known_length_mm", "number"), ("known_radius_mm", "number"),
                 ("observations", "object"), ("raw_readings", "object"), ("unverified_aspects", "array")
             },
             ["kompas_rebuild"] = new[]
@@ -590,28 +591,28 @@ public static class OutputResultFields
             },
             ["kompas_restore_faces"] = new[]
             {
-            ("area_after_mm2", "integer"), ("area_before_mm2", "integer"), ("body_count_after", "integer"),
+            ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count_after", "integer"),
                 ("body_count_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("face_ref", "string"),
                 ("mode", "string"), ("notes", "array"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("update_accepted", "boolean"), ("verification", "object"),
-                ("volume_after_mm3", "integer"), ("volume_before_mm3", "integer"), ("warnings", "")
+                ("volume_after_mm3", "number"), ("volume_before_mm3", "number"), ("warnings", "")
             },
             ["kompas_rib"] = new[]
             {
-            ("body_count", "integer"), ("bounds_mm", "object"), ("contour_area_mm2", "integer"),
+            ("body_count", "integer"), ("bounds_mm", "object"), ("contour_area_mm2", "number"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
-                ("draft_angle_deg", "integer"), ("expected_volume_mm3", "integer"), ("feature_ref", "object"),
+                ("draft_angle_deg", "number"), ("expected_volume_mm3", "number"), ("feature_ref", "object"),
                 ("notes", "array"), ("parameters", "object"), ("revision", "integer"),
-                ("segment_index", "integer"), ("side", "integer"), ("thickness_mm", "integer"),
+                ("segment_index", "integer"), ("side", "integer"), ("thickness_mm", "number"),
                 ("verification", "object"), ("volume_added_mm3", "number"), ("volume_mm3", "number"),
                 ("warnings", "")
             },
             ["kompas_rotated"] = new[]
             {
-            ("angle_read_back_deg", "integer"), ("axis_notes", "array"), ("axis_state", "string"),
+            ("angle_read_back_deg", "number"), ("axis_notes", "array"), ("axis_state", "string"),
                 ("body_count", "integer"), ("bounds_mm", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("direction_read_back", "string"), ("document_id", "string"),
@@ -667,7 +668,7 @@ public static class OutputResultFields
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("mate_ref", "object"), ("param_value_after", "integer"), ("param_value_before", "integer"),
+                ("mate_ref", "object"), ("param_value_after", "number"), ("param_value_before", "number"),
                 ("revision", "integer"), ("transmission_after", "object"), ("transmission_before", "object"),
                 ("verification", "object")
             },
@@ -678,7 +679,7 @@ public static class OutputResultFields
                 ("density_route", "string"), ("density_tolerance_kg_per_m3", "number"),
                 ("density_unit", "string"), ("diagnostics", "array"), ("document_id", "string"),
                 ("name_matches", "boolean"), ("read_density_kg_per_m3_after", "number"),
-                ("read_name_after", "string"), ("requested_density_kg_per_m3", "integer"),
+                ("read_name_after", "string"), ("requested_density_kg_per_m3", "number"),
                 ("requested_name", "string"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("set_material_returned", "boolean"),
                 ("update_returned", "boolean"), ("written_density_g_per_cm3", "number")
@@ -729,7 +730,7 @@ public static class OutputResultFields
                 ("document_id", "string"), ("expression_after", "string"), ("expression_before", "string"),
                 ("mode", "string"), ("name", "string"), ("read_back_verified", "boolean"),
                 ("rebuild_result", "boolean"), ("revision", "integer"), ("revision_after", "integer"),
-                ("revision_before", "integer"), ("value_after", "integer"), ("value_before", "integer")
+                ("revision_before", "integer"), ("value_after", "number"), ("value_before", "number")
             },
             ["kompas_set_visibility"] = new[]
             {
@@ -745,7 +746,7 @@ public static class OutputResultFields
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("feature_ref", "object"),
                 ("notes", "array"), ("removed_face_count", "integer"), ("revision", "integer"),
-                ("thickness_mm", "integer"), ("thin_direction", "string"), ("verification", "object"),
+                ("thickness_mm", "number"), ("thin_direction", "string"), ("verification", "object"),
                 ("volume_mm3", "number"), ("warnings", "")
             },
             ["kompas_specification_add_row"] = new[]
@@ -796,23 +797,23 @@ public static class OutputResultFields
             },
             ["kompas_update_feature"] = new[]
             {
-            ("angle_read_back_deg", "integer"), ("control_copy", "string"),
+            ("angle_read_back_deg", "number"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
-                ("control_copy_path", "string"), ("depth_read_back_mm", "integer"), ("document_id", "string"),
+                ("control_copy_path", "string"), ("depth_read_back_mm", "number"), ("document_id", "string"),
                 ("edges_read_back", "integer"), ("end_condition_read_back", "integer"), ("family", "string"),
-                ("feature_count", "integer"), ("feature_ref", "object"), ("radius_read_back_mm", "integer"),
+                ("feature_count", "integer"), ("feature_ref", "object"), ("radius_read_back_mm", "number"),
                 ("reverse_read_back", "boolean"), ("revision", "integer"), ("same_feature", "boolean"),
                 ("thread_read_back", "object"), ("verification", "object"), ("volume_after_mm3", "number"),
                 ("volume_before_mm3", "number"), ("warnings", "array")
             },
             ["kompas_update_plane"] = new[]
             {
-            ("angle_deg", "integer"), ("applied", "boolean"), ("applied_evidence", "string"),
+            ("angle_deg", "number"), ("applied", "boolean"), ("applied_evidence", "string"),
                 ("base_name", "string"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("diagnostics", "array"), ("direction", "boolean"),
                 ("direction_mm", "array"), ("document_id", "string"), ("kind", "string"), ("mode", "string"),
-                ("name", "string"), ("offset_mm", "integer"), ("plane_count", "integer"),
+                ("name", "string"), ("offset_mm", "number"), ("plane_count", "integer"),
                 ("point_mm", "array"), ("reference_id", "string"), ("revision", "integer"),
                 ("sub_kind", "string")
             },

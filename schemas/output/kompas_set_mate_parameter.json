@@ -94,13 +94,13 @@
         },
         "param_value_after": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "param_value_before": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

@@ -112,7 +112,7 @@
         },
         "radius_read_back_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

@@ -106,13 +106,13 @@
         },
         "expected_area_mm2": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "expected_volume_mm3": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -142,7 +142,7 @@
         },
         "offset_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

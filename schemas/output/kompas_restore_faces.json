@@ -58,13 +58,13 @@
       "properties": {
         "area_after_mm2": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "area_before_mm2": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -155,13 +155,13 @@
         },
         "volume_after_mm3": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "volume_before_mm3": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

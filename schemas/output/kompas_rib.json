@@ -70,7 +70,7 @@
         },
         "contour_area_mm2": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -101,13 +101,13 @@
         },
         "draft_angle_deg": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
         "expected_volume_mm3": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },
@@ -149,7 +149,7 @@
         },
         "thickness_mm": {
           "type": [
-            "integer",
+            "number",
             "null"
           ]
         },

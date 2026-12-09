@@ -535,6 +535,18 @@
       "from_reason": "no_export",
       "from_detail": "no_export",
       "utc": "2026-12-09T07:33:46Z"
+    },
+    {
+      "from_verdict": "pass",
+      "from_reason": null,
+      "from_detail": null,
+      "utc": "2026-12-09T08:14:48Z"
+    },
+    {
+      "from_verdict": "error",
+      "from_reason": "drawing_reader_failed",
+      "from_detail": "drawing_reader_failed",
+      "utc": "2026-12-09T08:15:32Z"
     }
   ]
 }

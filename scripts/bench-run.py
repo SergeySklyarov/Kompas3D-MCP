@@ -647,23 +647,28 @@ def write_profile_patch(profile, host_exe, config_path, run_dir):
         handle.write(patch)
 
 
-def write_config(run_dir, config_path):
-    """The Host config of one run: the run directory is the only place it may read and write."""
+def write_config(run_dir, config_path, journal_root=None):
+    """The Host config of one run: the run directory is the only place it may read and write.
+
+    `journal_root` moves the Host's OWN logs elsewhere when the run directory is evidence the judge only
+    reads (a rejudge): the allowed roots stay the run directory, the scratch files do not land in it.
+    """
+    journal_root = journal_root or run_dir
     config = {
         "read_only_roots": [],
         "writable_roots": [run_dir],
         "export_roots": [run_dir],
         "allow_unc_paths": False,
-        "worker_log_path": os.path.join(run_dir, "journal", "worker.jsonl"),
-        "log_path": os.path.join(run_dir, "journal", "host.jsonl"),
-        "journal_path": os.path.join(run_dir, "journal", "operations.jsonl"),
+        "worker_log_path": os.path.join(journal_root, "journal", "worker.jsonl"),
+        "log_path": os.path.join(journal_root, "journal", "host.jsonl"),
+        "journal_path": os.path.join(journal_root, "journal", "operations.jsonl"),
         "queue_capacity": 64,
         "sync_budget_ms": 40000,
         "operation_budget_ms": 240000,
         "control_copy_directory": run_dir,
         "update_check": False,
     }
-    os.makedirs(os.path.join(run_dir, "journal"), exist_ok=True)
+    os.makedirs(os.path.join(journal_root, "journal"), exist_ok=True)
     with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(config, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
@@ -1083,7 +1088,7 @@ def drawing_items(task, reading):
     return items, coverage
 
 
-def verify_drawing(run_dir, task, host, export=None):
+def verify_drawing(run_dir, task, host, export=None, scratch=None):
     """Read the produced drawing through the product and score the declared items.
 
     INVARIANT: the verdict comes from the DOCUMENT, never from the agent's word: a fresh Host copy opens
@@ -1099,10 +1104,10 @@ def verify_drawing(run_dir, task, host, export=None):
         return {"verdict": "fail", "reason": "no_export"}
     if not host:
         return {"verdict": "inconclusive", "reason": "no_host"}
-    work = os.path.join(run_dir, "verify")
+    work = scratch or os.path.join(run_dir, "verify")
     os.makedirs(work, exist_ok=True)
     config = os.path.join(work, "kompas-mcp.json")
-    write_config(run_dir, config)
+    write_config(run_dir, config, journal_root=work)
     reading = {"drawing": os.path.relpath(drawing, run_dir)}
     client = None
     try:
@@ -1159,7 +1164,7 @@ def verify_drawing(run_dir, task, host, export=None):
             "dimensions": coverage, "reading": reading}
 
 
-def judge(export, task, occt, host=None, run_dir=None):
+def judge(export, task, occt, host=None, run_dir=None, scratch=None):
     if export is None:
         return {"verdict": "fail", "reason": "no_export"}
     verify = task["verify"]
@@ -1174,7 +1179,7 @@ def judge(export, task, occt, host=None, run_dir=None):
                 "reason": result.get("reason"), "rows": result.get("rows"),
                 "instrument_detail": result.get("detail"),
                 "tolerance_mm": result.get("tolerance_mm")}
-    return verify_drawing(run_dir or os.path.dirname(export), task, host, export)
+    return verify_drawing(run_dir or os.path.dirname(export), task, host, export, scratch)
 
 
 def result_paths(base, commit, task_id, repeat):
@@ -1405,12 +1410,17 @@ def rejudge(result_dir, base, occt):
     if not os.path.isfile(export):
         raise SystemExit("bench: no export %s in %s" % (task["export"], result_dir))
     host = None
+    scratch = None
     if task["verify"]["kind"] == "geom":
         task["_reference_path"] = reference_path(task_id, task, base, occt)
     else:
         stamp = build_stamp()
         host = ensure_host(base, stamp) if stamp else None
-    verify = judge(export, task, occt, host, result_dir)
+        # INVARIANT: the Host's own config and journal of a rejudge go OUTSIDE the result directory:
+        # that directory is evidence, and a reader of the result must not find instrument scratch there.
+        scratch = os.path.join(base, "rejudge", os.path.basename(result_dir))
+        os.makedirs(scratch, exist_ok=True)
+    verify = judge(export, task, occt, host, result_dir, scratch)
     previous = {"from_verdict": result.get("verdict"), "from_reason": result.get("reason"),
                 "from_detail": (result.get("verify") or {}).get("reason"), "utc": utc_now()}
     result["verdict"] = verify.get("verdict")

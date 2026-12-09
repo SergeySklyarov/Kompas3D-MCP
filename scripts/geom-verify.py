@@ -61,8 +61,7 @@ try:
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
     from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepBuilderAPI import (BRepBuilderAPI_GTransform, BRepBuilderAPI_MakeVertex,
-                                        BRepBuilderAPI_Transform)
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Transform
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.BRepGProp import BRepGProp
     from OCP.Bnd import Bnd_Box
@@ -70,7 +69,8 @@ try:
     from OCP.GeomAbs import (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere,
                              GeomAbs_Torus, GeomAbs_BezierSurface, GeomAbs_BSplineSurface,
                              GeomAbs_SurfaceOfRevolution, GeomAbs_SurfaceOfExtrusion)
-    from OCP.gp import gp_GTrsf, gp_Pnt, gp_Trsf, gp_XYZ
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.STEPControl import STEPControl_Reader
     from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
@@ -229,25 +229,38 @@ def affine(shape, matrix, offset):
     """The shape transformed by `matrix` and then moved by `offset`; reflections are allowed.
 
     MEASURED: a general (G) transform turns every plane into a B-spline, which makes the surface
-    distance and the sampling of a 152-face part take many minutes. A proper rotation keeps
-    elementary surfaces elementary, so it goes through the similarity transform and stays fast.
+    distance and the sampling of a 152-face part take many minutes. Only a similarity keeps
+    elementary surfaces elementary, so a reflection goes as a mirror followed by a proper rotation.
+    MEASURED: `BRepBuilderAPI_GTransform` itself raised `Standard_OutOfRange` on a client export, so
+    the general route is not used at all and a kernel failure becomes a NAMED refusal.
     """
-    if proper_rotation(matrix):
-        trsf = gp_Trsf()
-        trsf.SetValues(float(matrix[0][0]), float(matrix[0][1]), float(matrix[0][2]),
-                       float(offset[0]), float(matrix[1][0]), float(matrix[1][1]),
-                       float(matrix[1][2]), float(offset[1]), float(matrix[2][0]),
-                       float(matrix[2][1]), float(matrix[2][2]), float(offset[2]))
-        transformed = BRepBuilderAPI_Transform(shape, trsf, True)
-        if not transformed.IsDone():
+    try:
+        if proper_rotation(matrix):
+            return similarity(shape, matrix, offset)
+        mirror = gp_Trsf()
+        mirror.SetMirror(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0)))
+        flipped = BRepBuilderAPI_Transform(shape, mirror, True)
+        if not flipped.IsDone():
             raise Refused("transform_failed")
-        return transformed.Shape()
-    trsf = gp_GTrsf()
-    for row in range(3):
-        for col in range(3):
-            trsf.SetValue(row + 1, col + 1, float(matrix[row][col]))
-    trsf.SetTranslationPart(gp_XYZ(float(offset[0]), float(offset[1]), float(offset[2])))
-    transformed = BRepBuilderAPI_GTransform(shape, trsf, True)
+        # A reflection composed with `diag(1, 1, -1)` is a proper rotation: the two steps together
+        # carry the same matrix and stay similarities.
+        negative = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]]
+        proper = [[sum(matrix[r][k] * negative[k][c] for k in range(3)) for c in range(3)]
+                  for r in range(3)]
+        return similarity(flipped.Shape(), proper, offset)
+    except Refused:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a kernel exception is a refusal with its type
+        raise Refused("transform_failed", f"{type(exc).__name__}: {exc}") from exc
+
+
+def similarity(shape, matrix, offset):
+    """One proper rotation plus a translation through `gp_Trsf`, which keeps surfaces elementary."""
+    trsf = gp_Trsf()
+    trsf.SetValues(float(matrix[0][0]), float(matrix[0][1]), float(matrix[0][2]), float(offset[0]),
+                   float(matrix[1][0]), float(matrix[1][1]), float(matrix[1][2]), float(offset[1]),
+                   float(matrix[2][0]), float(matrix[2][1]), float(matrix[2][2]), float(offset[2]))
+    transformed = BRepBuilderAPI_Transform(shape, trsf, True)
     if not transformed.IsDone():
         raise Refused("transform_failed")
     return transformed.Shape()
@@ -645,6 +658,28 @@ def write_reports(result, out_dir):
         handle.write(render_markdown(result))
 
 
+def reflection_check():
+    """None when a reflected solid survives `affine`; otherwise what went wrong.
+
+    INVARIANT: the mirror route must keep one solid of the same volume. MEASURED: the general
+    transform raised `Standard_OutOfRange` in the kernel on a client export, so this row holds the
+    replacement against regressing to it.
+    """
+    try:
+        box = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 10.0, 20.0, 30.0).Shape()
+        before = measure(box)
+        moved = affine(box, [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                       [0.0, 0.0, 0.0])
+        after = measure(moved)
+        if after["solids"] != 1:
+            return "no solid after the reflection"
+        if abs(after["volume"] - before["volume"]) > 1e-6 * before["volume"]:
+            return "volume changed"
+        return None
+    except Exception as exc:  # noqa: BLE001 - the reason is the answer, not the traceback
+        return f"{type(exc).__name__}: {exc}"
+
+
 def self_test():
     """Build the CadQuery families and check every expected verdict of every pair.
 
@@ -680,6 +715,12 @@ def self_test():
         checks.append(ok)
         if not ok:
             failures.append(pair["id"])
+    reflected = reflection_check()
+    print(("PASS " if reflected is None else "FAIL ")
+          + "affine handles a reflection: " + (reflected or "one solid, same volume"))
+    checks.append(reflected is None)
+    if reflected:
+        failures.append("affine_reflection")
     print(f"SELF-TEST {'PASS' if not failures else 'FAIL'} {sum(checks)}/{len(checks)}")
     return 0 if not failures else 1
 

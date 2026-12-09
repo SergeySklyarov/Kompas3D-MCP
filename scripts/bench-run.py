@@ -1172,6 +1172,7 @@ def judge(export, task, occt, host=None):
                    "error": "error"}.get(result.get("verdict"), "error")
         return {"verdict": verdict, "detail": result.get("verdict"),
                 "reason": result.get("reason"), "rows": result.get("rows"),
+                "instrument_detail": result.get("detail"),
                 "tolerance_mm": result.get("tolerance_mm")}
     return verify_drawing(os.path.dirname(export), task, host)
 
@@ -1382,6 +1383,44 @@ def backfill(result_dir):
         handle.write("\n")
     say("BACKFILL %s calls=%d audit=%s agent=%s/%s" % (
         result_dir, written, (audit or {}).get("candidates"), agent["provider"], agent["model"]))
+    return 0
+
+
+def rejudge(result_dir, base, occt):
+    """Judge a finished run again from its OWN export, leaving the agent's run untouched.
+
+    WHY IT EXISTS: `error` means the instrument failed, and the export is still on disk. A judge fixed
+    afterwards can then name the true verdict of THAT run instead of spending another run; the result
+    keeps the previous verdict in `rejudged`, so the repair is visible rather than silent.
+    """
+    result_dir = os.path.abspath(result_dir)
+    result_file = os.path.join(result_dir, "result.json")
+    if not os.path.isfile(result_file):
+        raise SystemExit("bench: no result.json at %s" % result_dir)
+    with open(result_file, encoding="utf-8") as handle:
+        result = json.load(handle)
+    task_id = result["task"]
+    task = load_task(task_id)
+    export = os.path.join(result_dir, os.path.basename(task["export"]))
+    if not os.path.isfile(export):
+        raise SystemExit("bench: no export %s in %s" % (task["export"], result_dir))
+    host = None
+    if task["verify"]["kind"] == "geom":
+        task["_reference_path"] = reference_path(task_id, task, base, occt)
+    else:
+        stamp = build_stamp()
+        host = ensure_host(base, stamp) if stamp else None
+    verify = judge(export, task, occt, host)
+    previous = {"from_verdict": result.get("verdict"), "from_reason": result.get("reason"),
+                "from_detail": (result.get("verify") or {}).get("reason"), "utc": utc_now()}
+    result["verdict"] = verify.get("verdict")
+    result["reason"] = verify.get("reason")
+    result["verify"] = verify
+    result.setdefault("rejudged", []).append(previous)
+    with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(result, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    say("REJUDGE %s: %s -> %s" % (result_dir, previous["from_verdict"], result["verdict"]))
     return 0
 
 
@@ -1621,6 +1660,8 @@ def main(argv):
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--backfill", action="append", default=[],
                         help="rebuild calls.jsonl and audit.json of a finished run")
+    parser.add_argument("--rejudge", action="append", default=[],
+                        help="judge a finished run again from its own export")
     parser.add_argument("--base", help="bench base directory for run directories and the host copy")
     parser.add_argument("--occt-python", help="interpreter of the OCCT environment outside the repo")
     parser.add_argument("--date", help="results day directory for --summary (default: today)")
@@ -1644,6 +1685,8 @@ def main(argv):
     code = 0
     for result_dir in args.backfill:
         code = max(code, backfill(result_dir))
+    for result_dir in args.rejudge:
+        code = max(code, rejudge(result_dir, base, occt))
     for task_id in args.prepare:
         code = max(code, prepare(task_id, base, occt))
     if args.run:

@@ -1978,3 +1978,18 @@ UNKNOWN, FAIL 0; попытка 3 меняла только прибор вне 
 
 Очередь: `KIT_DOC_GAPS_0_19` -> `BENCH_JUDGE_FIX_0_19` -> `SELFBUILD_DEFECTS_0_19` -> `DRAWING_OVERLAP_CHECK_0_19` ->
 `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 09.12.2026, сто сорок вторая (техлид: `KIT_DOC_GAPS_0_19` принят; остаток - отдельный наряд).**
+
+`KIT_DOC_GAPS_0_19` принят попыткой 1: пункт 5 (размер эскиза с переменной `variable_name`/`expression`) и пункт 2
+(`kind=specification`, `kompas_link_specification`, поле `link`) сделаны; пункт 6 (сопряжение через уровень) снят
+измерением - документированного маршрута к грани вложенного компонента нет (`docs/decisions/roadmap.md#nested-assembly`).
+`--all` Release: v24 `ede146ab` PASS 2432 / NAMED 9 / UNKNOWN 3 / FAIL 0; v25 `47949f75` PASS 2425 / NAMED 10 /
+UNKNOWN 3 / FAIL 7 - все семь `VIS.*` после падения процесса `KOMPAS.exe` (fail-fast, журнал Windows приложен), ответы
+честные (`OUTCOME_UNKNOWN`/`APPLICATION_DISCONNECTED`, изменение модели названо), те же строки на том же коммите -
+PASS 135 / FAIL 0 группой; засчитано по классу «отказ ядра». Пункт 1 (сборочный чертёж) не начат - наряд
+`KIT_ASM_DRAWING_0_19`, перед `KIT_E2E_0_19` (тот опирается на сборочный чертёж). Найденный неверный код отказа
+(`WRONG_DOCUMENT_KIND` при мёртвом сеансе) - дефект 3 наряда `SELFBUILD_DEFECTS_0_19`.
+
+Очередь: `BENCH_JUDGE_FIX_0_19` -> `SELFBUILD_DEFECTS_0_19` -> `DRAWING_OVERLAP_CHECK_0_19` -> `KIT_ASM_DRAWING_0_19` ->
+`KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.

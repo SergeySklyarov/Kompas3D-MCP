@@ -216,5 +216,10 @@
     ],
     "tolerance_mm": 0.5
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-002152-loop-pocket\\2"
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-002152-loop-pocket\\2",
+  "agent": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "source": "dsh_session_transcript"
+  }
 }

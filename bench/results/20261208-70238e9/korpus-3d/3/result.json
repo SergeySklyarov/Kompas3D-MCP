@@ -224,5 +224,10 @@
     ],
     "tolerance_mm": 1.1
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261208-235734-korpus-3d\\3"
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261208-235734-korpus-3d\\3",
+  "agent": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "source": "dsh_session_transcript"
+  }
 }

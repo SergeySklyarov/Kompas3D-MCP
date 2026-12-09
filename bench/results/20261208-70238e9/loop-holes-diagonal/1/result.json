@@ -219,5 +219,10 @@
     ],
     "tolerance_mm": 0.5
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-002629-loop-holes-diagonal\\1"
+  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-002629-loop-holes-diagonal\\1",
+  "agent": {
+    "provider": "deepseek-official",
+    "model": "deepseek-flash",
+    "source": "dsh_session_transcript"
+  }
 }

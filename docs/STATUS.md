@@ -96,16 +96,21 @@
 - **Инструментов:** 14, операций **139** (каждая достижима опубликованным инструментом или через
   `kompas_run`), схем **139** входных и **142** ответных, профилей **24** (**150/150** режимов,
   **82/82** зависимостей, `problems []`).
-- **Последний полный прогон:** `--all` на чистом дереве, Release, наряд `KIT_DOC_GAPS_0_19` -
-  **v24 (`24.0.7.0`, `ede146ab`): PASS 2432 / NAMED 9 / UNKNOWN 3 / FAIL 0**
-  (`scratch/mcp-smoke/runs/20261209-132623-all-ede146ab`, 2444 строки, 45 минут) и **v25 (`25.0.5.0`,
-  `47949f75`): PASS 2425 / NAMED 10 / UNKNOWN 3 / FAIL 7**
-  (`scratch/mcp-smoke/runs/20261209-141933-all-47949f75`, 2445 строк, 60 минут; все семь FAIL - строки
-  `VIS.*` после падения видимого экземпляра `KOMPAS.exe` в 15:47:03: журнал Windows, событие 1000,
-  `ucrtbase.dll`, `0xc0000409`, pid 7132; ответы честные - `APPLICATION_DISCONNECTED`,
-  `DOCUMENT_NEEDS_RECONCILIATION`, `OUTCOME_UNKNOWN`, ложного успеха нет; те же строки на той же сборке
-  того же коммита - PASS 135 / FAIL 0 отдельным прогоном группы чертежей; доказательство -
-  `docs/acceptance/evidence/20261209-visible-v25-47949f7/`). Предыдущий прогон - `683b8f9f`, Release:
+- **Последний полный прогон:** `--all` на чистом дереве, Release, наряд `DRAWING_OVERLAP_CHECK_0_19` -
+  **v24 (`24.0.7.0`, `b0955345`): PASS 2437 / NAMED 9 / UNKNOWN 3 / FAIL 2**
+  (`scratch/mcp-smoke/runs/20261209-212914-all-b0955345`, 2451 строка, 39 минут; оба FAIL -
+  `DRW-08.view_scale.refused_with_dimensions` и `DRW-03.dimension.add.save_reopen` - воспроизведены на
+  базовом коммите `14d10306` без кода наряда) и **v25 (`25.0.5.0`, `b0955345`): PASS 2430 /
+  NAMED 10 / UNKNOWN 3 / FAIL 9** (`scratch/mcp-smoke/runs/20261209-221659-all-b0955345`, 2452 строки,
+  54 минуты; те же два FAIL плюс семь строк `VIS.*` после падения видимого экземпляра `KOMPAS.exe` в
+  23:41:19: журнал Windows, `Application Error 1000`, `ucrtbase.dll`, `0xc0000409`, смещение `0xa527e`,
+  pid `0x3528`; `WER 1001`, bucket `1634480415994038026`; ответы честные - `APPLICATION_DISCONNECTED`,
+  `DOCUMENT_NEEDS_RECONCILIATION`, `OUTCOME_UNKNOWN`, ложного успеха нет; тот же bucket и те же семь
+  строк на v25 уже записаны прогоном `47949f75`; та же Release-сборка того же коммита отдельной группой
+  чертежей - PASS 136 / FAIL 2, все десять `VIS.*` PASS; доказательство -
+  `docs/acceptance/evidence/20261209-visible-v25-b0955345/`). Предыдущий наряд `KIT_DOC_GAPS_0_19`
+  (`ede146ab`): v24 PASS 2432 / FAIL 0, v25 PASS 2425 / FAIL 7 - те же `VIS.*` и тот же bucket.
+  Предыдущий прогон - `683b8f9f`, Release:
   **v24 (`24.0.7.0`): PASS 2428 / NAMED 9 / UNKNOWN 3 / FAIL 2**
   (`scratch/mcp-smoke/runs/20261209-101404-all-683b8f9f`, 2442 строки, 44 минуты; оба FAIL - `CH29`/`CH30`,
   класс "отказ ядра", снимок -

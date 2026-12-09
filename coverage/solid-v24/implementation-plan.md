@@ -2002,3 +2002,15 @@ PASS 135 / FAIL 0 группой; засчитано по классу «отк�
 
 Очередь: `SELFBUILD_DEFECTS_0_19` -> `DRAWING_OVERLAP_CHECK_0_19` -> `KIT_ASM_DRAWING_0_19` -> `KIT_E2E_0_19` ->
 `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 09.12.2026, сто сорок четвёртая (техлид: `SELFBUILD_DEFECTS_0_19` принят).**
+
+`SELFBUILD_DEFECTS_0_19` принят попыткой 1: битый файл «Корпуса» оказался файлом v25, открытым v24 - отказ теперь
+называет причину кодом `DOCUMENT_VERSION_UNSUPPORTED` (MINOR); уровень проверки сохранения называет проверенное;
+неявные оси вращения не уходят в STEP (`SetObjectsOptions(ksD3COCurves, FALSE)`, страница справки названа), габарит
+документа называет оси; при подтверждённой потере связи код вида документа заменяется `APPLICATION_DISCONNECTED`/
+`OUTCOME_UNKNOWN`. `--all` Release `e8d4573b`: v24 PASS 2434 / FAIL 1 (`CH30`, класс «отказ ядра»), v25 PASS 2434 /
+FAIL 0.
+
+Очередь: `DRAWING_OVERLAP_CHECK_0_19` -> `KIT_ASM_DRAWING_0_19` -> `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` ->
+`BENCH_SITE` -> `CHECKPOINT_SPIKE`.

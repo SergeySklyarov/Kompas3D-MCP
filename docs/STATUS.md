@@ -22,7 +22,10 @@
   уровни) снят измерением: документированного маршрута к грани вложенного компонента нет (строка
   `ASM.11.nested_mate_measurement`, `docs/decisions/roadmap.md#nested-assembly`). Пункт 1 (сборочный
   чертёж) не начат - остаток следующего наряда. Решения - `docs/decisions/adapter-sketch.md#sketch-dimension-variable`,
-  `docs/decisions/bom.md#spec-create`, `#spec-link`. Полный прогон на обеих версиях - в отчёте наряда.
+  `docs/decisions/bom.md#spec-create`, `#spec-link`. Полный прогон на обеих версиях: **v24 - FAIL 0**,
+  **v25 - FAIL 7**, все семь - строки `VIS.*` после падения видимого экземпляра `KOMPAS.exe` (снимок,
+  журнал Windows и повтор строк группой - `docs/acceptance/evidence/20261209-visible-v25-47949f7/`);
+  числа - ниже, в «Последнем полном прогоне».
 - **Версия:** `<Version>0.18.0</Version>` в `Directory.Build.props`; номер нигде больше не пишется.
 - **Последний выпуск:** `v0.18.0` -
   <https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.18.0>, тег на `78e79d5` (коммит
@@ -55,9 +58,19 @@
 - **Инструментов:** 14, операций **139** (каждая достижима опубликованным инструментом или через
   `kompas_run`), схем **139** входных и **142** ответных, профилей **24** (**150/150** режимов,
   **82/82** зависимостей, `problems []`).
-- **Последний полный прогон:** `--all` на чистом дереве `683b8f9f`, Release - **v24 (`24.0.7.0`):
-  PASS 2428 / NAMED 9 / UNKNOWN 3 / FAIL 2** (`scratch/mcp-smoke/runs/20261209-101404-all-683b8f9f`,
-  2442 строки, 44 минуты; оба FAIL - `CH29`/`CH30`, класс "отказ ядра", снимок -
+- **Последний полный прогон:** `--all` на чистом дереве, Release, наряд `KIT_DOC_GAPS_0_19` -
+  **v24 (`24.0.7.0`, `ede146ab`): PASS 2432 / NAMED 9 / UNKNOWN 3 / FAIL 0**
+  (`scratch/mcp-smoke/runs/20261209-132623-all-ede146ab`, 2444 строки, 45 минут) и **v25 (`25.0.5.0`,
+  `47949f75`): PASS 2425 / NAMED 10 / UNKNOWN 3 / FAIL 7**
+  (`scratch/mcp-smoke/runs/20261209-141933-all-47949f75`, 2445 строк, 60 минут; все семь FAIL - строки
+  `VIS.*` после падения видимого экземпляра `KOMPAS.exe` в 15:47:03: журнал Windows, событие 1000,
+  `ucrtbase.dll`, `0xc0000409`, pid 7132; ответы честные - `APPLICATION_DISCONNECTED`,
+  `DOCUMENT_NEEDS_RECONCILIATION`, `OUTCOME_UNKNOWN`, ложного успеха нет; те же строки на той же сборке
+  того же коммита - PASS 135 / FAIL 0 отдельным прогоном группы чертежей; доказательство -
+  `docs/acceptance/evidence/20261209-visible-v25-47949f7/`). Предыдущий прогон - `683b8f9f`, Release:
+  **v24 (`24.0.7.0`): PASS 2428 / NAMED 9 / UNKNOWN 3 / FAIL 2**
+  (`scratch/mcp-smoke/runs/20261209-101404-all-683b8f9f`, 2442 строки, 44 минуты; оба FAIL - `CH29`/`CH30`,
+  класс "отказ ядра", снимок -
   `docs/acceptance/evidence/20261209-chamfer-v24-683b8f9f/`) и **v25 (`25.0.5.0`): PASS 2422 /
   NAMED 10 / UNKNOWN 3 / FAIL 6** (`scratch/mcp-smoke/runs/20261209-110339-all-683b8f9f`,
   2441 строка, 60 минут; корень - один отказ ядра `MANIA.06.create`, остальные пять - сдвиг

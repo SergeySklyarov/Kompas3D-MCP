@@ -917,6 +917,11 @@ public sealed partial class Api5Session
         var p2 = command.Point2;
         var position = command.Position;
 
+        // The caption boxes are taken BEFORE the write: the one the sheet gains is the new caption, and the
+        // warning compares that box with everything else. A sheet that cannot be read costs the warning.
+        // History: docs/decisions/drawings.md#text-overlap
+        var captionsBefore = CaptionsBeforePlacement(document);
+
         switch (kind)
         {
             case "linear":
@@ -951,7 +956,7 @@ public sealed partial class Api5Session
                     var row = ReadLineDimension(document, dim, "linear", valueMm);
                     RefusePointMismatch(document, p1, p2, row);
                     BumpRevision(document, "drawing.add_dimension");
-                    return FinishDimension(row, valueMm);
+                    return FinishDimension(row, valueMm, document, captionsBefore);
                 }
                 finally
                 {
@@ -1094,7 +1099,7 @@ public sealed partial class Api5Session
                     Valid = updated,
                 };
                 BumpRevision(document, "drawing.add_dimension");
-                return FinishDimension(row, value);
+                return FinishDimension(row, value, document, captionsBefore);
             }
 
             default:
@@ -1111,7 +1116,9 @@ public sealed partial class Api5Session
         }
     }
 
-    private AddDimensionResult FinishDimension(DimensionRowDto row, double? readValue)
+    private AddDimensionResult FinishDimension(
+        DimensionRowDto row, double? readValue, DocumentEntry document,
+        IReadOnlyList<SheetText>? captionsBefore)
     {
         var checks = new List<NamedCheck>
         {
@@ -1132,7 +1139,13 @@ public sealed partial class Api5Session
             readValue is not null ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
             checks,
             unverified);
-        return new AddDimensionResult(row, verification);
+        // A caption that landed on another inscription WARNS: the dimension is placed, and moving it
+        // is the client's decision. History: docs/decisions/drawings.md#text-overlap
+        var (overlaps, warnings) = captionsBefore is null
+            ? (Array.Empty<TextOverlapDto>(), (IReadOnlyList<string>?)null)
+            : OverlapsOfNewCaptions(document, captionsBefore);
+        return new AddDimensionResult(row, verification,
+            overlaps.Count > 0 ? overlaps : null, warnings);
     }
 
     /// <summary>Fill title-block cells and re-read them after <c>IStamp.Update()</c>.</summary>

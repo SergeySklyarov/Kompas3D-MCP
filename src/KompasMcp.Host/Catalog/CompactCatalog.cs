@@ -100,6 +100,7 @@ public static class CompactCatalog
         ["kompas_create_drawing_views"] = "drawing", ["kompas_list_drawing_views"] = "drawing",
         ["kompas_edit_view"] = "drawing", ["kompas_rebuild_drawing_views"] = "drawing",
         ["kompas_add_dimension"] = "drawing", ["kompas_list_dimensions"] = "drawing",
+        ["kompas_check_text_overlap"] = "drawing",
         ["kompas_create_section_view"] = "drawing", ["kompas_get_section_view"] = "drawing",
         ["kompas_update_section_view"] = "drawing", ["kompas_delete_section_view"] = "drawing",
         ["kompas_get_title_block"] = "drawing", ["kompas_set_title_block"] = "drawing",

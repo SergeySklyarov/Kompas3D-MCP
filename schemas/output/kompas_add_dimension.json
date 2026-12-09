@@ -87,6 +87,12 @@
             "null"
           ]
         },
+        "overlaps": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "revision": {
           "type": [
             "integer",
@@ -96,6 +102,12 @@
         "verification": {
           "type": [
             "object",
+            "null"
+          ]
+        },
+        "warnings": {
+          "type": [
+            "array",
             "null"
           ]
         }

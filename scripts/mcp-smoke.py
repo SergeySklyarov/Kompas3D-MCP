@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 139
+EXPECTED_TOOL_COUNT = 140
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -10522,6 +10522,26 @@ def section_checks(client, rep, app_id, workdir):
                              "diametral": next((r for r in rows if r.get("kind") == "diametral"),
                                                None)}
 
+            # ===== НАДПИСЬ РАЗМЕРА НА ОБОЗНАЧЕНИИ РАЗРЕЗА (наряд DRAWING_OVERLAP_CHECK_0_19) =====
+            # Обозначение разреза («А-А(1:1)») ставит КОМПАС, и его прямоугольник ЧИТАЕТСЯ: обход
+            # объектов вида (ksIterator → ksDrDrawText) и ksGetObjGabaritRect, текст - IText.Str.
+            # Проверка листа обязана назвать пару «размер × обозначение» на этом приборе: оба размера
+            # поставлены у верхней кромки разреза, где ядро рисует обозначение.
+            env, code = call("kompas_check_text_overlap", {"document_id": dims_doc})
+            sheet_pairs = result(env).get("overlaps") or []
+            on_designation = [o for o in sheet_pairs
+                              if "надпись" in (o.get("kind_a"), o.get("kind_b"))
+                              and any("размер" in str(o.get(k)) for k in ("kind_a", "kind_b"))]
+            designation_detail = [(o.get("label_a"), o.get("kind_a"), o.get("label_b"),
+                                   o.get("kind_b"), o.get("depth_mm")) for o in on_designation]
+            all_pairs = [(o.get("label_a"), o.get("label_b")) for o in sheet_pairs]
+            rep.add(f"DRW-03.overlap.designation.{label}",
+                    "проверка листа называет надпись размера, легшую на ОБОЗНАЧЕНИЕ разреза: "
+                    "обозначение читается документированным обходом объектов вида, а не угадывается",
+                    "PASS" if (not code and on_designation) else "FAIL",
+                    f"надписей={result(env).get('texts_checked')} пар={len(sheet_pairs)} "
+                    f"на_обозначении={designation_detail} все_пары={all_pairs} error={code}")
+
             # The plate drawing (views + section + dimensions) must fit the sheet, so every view's gabarit
             # is read AND compared with the frames; the numbers sit in the row detail, never "PASS because
             # the call returned". The outside note is read WHERE the answer writes it: on a READ
@@ -11739,6 +11759,71 @@ def drawing_checks(client, rep, app_id, workdir):
                 "ассоциативность размера к модели НАЗВАНА непроверенной, а не заявлена",
                 "PASS" if isinstance(unverified(env), list) else "FAIL",
                 f"unverified_aspects={unverified(env)}")
+
+        # ===== НАЛОЖЕНИЕ НАДПИСЕЙ РАЗМЕРОВ (наряд DRAWING_OVERLAP_CHECK_0_19) =====
+        # Заведомое наложение: вид масштабирован, поэтому 4 мм ЛИСТА - это 8 мм ВИДА. Две надписи,
+        # чьи размерные линии 4 мм листа друг от друга, перекрываются на 1 мм: надпись стоит на
+        # 2,19…7,19 мм выше своей линии (измерено), а высота нарисованного текста 5 мм.
+        overlap_gap_view = 8.0
+        overlap_base = LENGTH_MM / 2.0
+        env, _c0 = call("kompas_add_dimension", {
+            "document_id": drw, "expected_revision": current_rev(drw),
+            "view_ref": view_ref, "dimension_type": "linear",
+            "point1": [0.0, 0.0, 0.0], "point2": [LENGTH_MM, 0.0, 0.0],
+            "position": [overlap_base, -40.0, 0.0]})
+        first_overlap_free = not (result(env).get("overlaps") or [])
+        env, code = call("kompas_add_dimension", {
+            "document_id": drw, "expected_revision": current_rev(drw),
+            "view_ref": view_ref, "dimension_type": "linear",
+            "point1": [0.0, 0.0, 0.0], "point2": [LENGTH_MM, 0.0, 0.0],
+            "position": [overlap_base, -40.0 - overlap_gap_view, 0.0]})
+        warn_overlaps = result(env).get("overlaps") or []
+        warn_text = result(env).get("warnings") or []
+        rep.add("DRW-03.overlap.caption.warns",
+                "вторая надпись, легшая на первую, названа ПРЕДУПРЕЖДЕНИЕМ с прямоугольниками обоих и "
+                "глубиной; размер при этом ПОСТАВЛЕН, а не отвергнут",
+                "PASS" if (not code and first_overlap_free and warn_overlaps
+                           and 0.5 <= (warn_overlaps[0].get("depth_mm") or 0.0) <= 1.6
+                           and any("caption_overlaps" in str(w) for w in warn_text)) else "FAIL",
+                f"первый_размер_без_наложений={first_overlap_free} "
+                f"наложений_во_втором={len(warn_overlaps)} "
+                f"глубина={[o.get('depth_mm') for o in warn_overlaps]} "
+                f"пара={[(o.get('label_a'), o.get('label_b')) for o in warn_overlaps]} "
+                f"error={code}")
+
+        # Те же размеры РАЗДВИНУТЫ на 10 мм листа - предупреждения нет ни у одного из них.
+        env, _c1 = call("kompas_add_dimension", {
+            "document_id": drw, "expected_revision": current_rev(drw),
+            "view_ref": view_ref, "dimension_type": "linear",
+            "point1": [0.0, 0.0, 0.0], "point2": [LENGTH_MM, 0.0, 0.0],
+            "position": [overlap_base, -60.0, 0.0]})
+        clear_first = not (result(env).get("overlaps") or [])
+        env, code = call("kompas_add_dimension", {
+            "document_id": drw, "expected_revision": current_rev(drw),
+            "view_ref": view_ref, "dimension_type": "linear",
+            "point1": [0.0, 0.0, 0.0], "point2": [LENGTH_MM, 0.0, 0.0],
+            "position": [overlap_base, -84.0, 0.0]})
+        rep.add("DRW-03.overlap.caption.clear",
+                "те же два размера, раздвинутые на 10 мм листа, предупреждения НЕ дают: порог не "
+                "срабатывает на касание",
+                "PASS" if (not code and clear_first and not (result(env).get("overlaps") or [])
+                           and not (result(env).get("warnings") or [])) else "FAIL",
+                f"первый_без_наложений={clear_first} "
+                f"второй_наложений={len(result(env).get('overlaps') or [])} "
+                f"второй_warnings={result(env).get('warnings')} error={code}")
+
+        # Проверка ВСЕГО ЛИСТА перечисляет заведомое наложение и называет, сколько надписей поставлено.
+        env, code = call("kompas_check_text_overlap", {"document_id": drw})
+        sheet_overlaps = result(env).get("overlaps") or []
+        sheet_depth = [o.get("depth_mm") or 0.0 for o in sheet_overlaps]
+        rep.add("DRW-03.overlap.sheet.lists",
+                "проверка листа перечисляет заведомое наложение размеров и называет число проверенных "
+                "надписей; уровень ответа structure_checked",
+                "PASS" if (not code and (result(env).get("texts_checked") or 0) > 0
+                           and any(0.5 <= d <= 1.6 for d in sheet_depth)
+                           and level(env) == "structure_checked") else "FAIL",
+                f"надписей={result(env).get('texts_checked')} наложений={len(sheet_overlaps)} "
+                f"глубины={sorted(set(round(d, 2) for d in sheet_depth))} level={level(env)} error={code}")
 
         # ===== ЧИСЛО РАЗМЕРА ПРОТИВ ГЕОМЕТРИИ В МАСШТАБИРОВАННОМ ВИДЕ (наряд DRAWING_DIMENSIONS_FIX) =====
         # Вид масштабирован (1:2) правкой выше, размеры поставлены в нём. MEASURED: ядро выводит

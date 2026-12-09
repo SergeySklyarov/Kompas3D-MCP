@@ -8,7 +8,7 @@
      Источник - src/KompasMcp.Host/Catalog/ToolCatalog.cs. -->
 
 <!-- BEGIN TOOL LISTING -->
-Всего инструментов: 139.
+Всего инструментов: 140.
 
 | Инструмент | Путь вызова | Назначение | Что делает |
 |---|---|---|---|
@@ -119,6 +119,7 @@
 | `kompas_delete_section_view` | run | Удалить разрез или сечение чертежа | Удаляет вид-разрез документированным IDrawingObject.Delete() и, если не задан keep_cut_line, линию разреза - отдельным Delete(), потому что ядро вид удаляет, а линию оставляет (измерено). |
 | `kompas_list_drawing_views` | run | Перечень видов чертежа | Читает виды чертежа через IKompasDocument2D.ViewsAndLayersManager.Views: номер, имя, тип, масштаб, координаты точки привязки и - для ассоциативных видов - файл-источник, имя проекции, видимость скрытых и осевых линий, число объектов. |
 | `kompas_list_dimensions` | run | Перечень размеров вида чертежа | Читает размеры выбранного вида через ISymbols2DContainer, полученный из IView: LineDimensions, RadialDimensions, DiametralDimensions. |
+| `kompas_check_text_overlap` | run | Проверить наложения надписей на листе | Перечисляет наложения НАДПИСЕЙ чертежа: текст размеров всех видов, обозначения видов и разрезов, технические требования и основную надпись. |
 | `kompas_add_dimension` | run | Поставить размер на виде | Линейный, радиальный или диаметральный размер в выбранном виде через ISymbols2DContainer, полученный из IView: LineDimensions.Add(), RadialDimensions.Add(), DiametralDimensions.Add() - каждый Add() без аргументов возвращает объект,… |
 | `kompas_set_title_block` | run | Заполнить основную надпись | Записывает значения в ячейки основной надписи через ILayoutSheet.Stamp → IStamp: IStamp.Text(Id) ВОЗВРАЩАЕТ IText (чтение - не установщик), запись идёт через IText.Str, затем IStamp.Update(). |
 | `kompas_set_sheet_format` | run | Сменить формат листа чертежа | Меняет формат листа СУЩЕСТВУЮЩЕГО чертежа документированным маршрутом: ILayoutSheet.Format → ISheetFormat (свойства Format, VerticalOrientation, FormatMultiplicity, FormatWidth, FormatHeight), затем ОБЯЗАТЕЛЬНЫЙ ILayoutSheet.Update -… |

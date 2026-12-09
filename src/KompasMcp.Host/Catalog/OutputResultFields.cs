@@ -21,7 +21,13 @@ public static class OutputResultFields
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("dimension", "object"),
-                ("document_id", "string"), ("revision", "integer"), ("verification", "object")
+                ("document_id", "string"), ("overlaps", "array"), ("revision", "integer"),
+                ("verification", "object"), ("warnings", "array")
+            },
+            ["kompas_check_text_overlap"] = new[]
+            {
+            ("notes", "array"), ("overlaps", "array"), ("texts_checked", "integer"),
+                ("verification", "object")
             },
             ["kompas_bind_parameter"] = new[]
             {

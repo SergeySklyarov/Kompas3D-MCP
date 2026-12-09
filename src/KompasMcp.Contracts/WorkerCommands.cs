@@ -443,6 +443,11 @@ public static class WorkerCommands
     // dimension and reads its nominal, so survival across save → close → reopen can be judged on the
     // dimension objects themselves instead of on the view-wide `IView.ObjectCount`.
     public const string ListDimensions = "drawing.list_dimensions";
+    // READ-ONLY sheet-wide text-overlap check: the captions of the dimensions, the designations and the
+    // technical-requirements block are placed as boxes and compared, so a client can see the collisions
+    // BEFORE saving and after a view edit moved dimensions it had already placed.
+    // History: docs/decisions/drawings.md#text-overlap
+    public const string CheckTextOverlap = "drawing.check_text_overlap";
     // Rebuild the drawing after a model change (DRW-01 `rebuild` action). DOC:
     // ikompasdocument2d1_rebuilddocument.html. The typed member exists in the shipped interop;
     // IDrawingDocument.RebuildViews does NOT (measured by reflection).

@@ -294,9 +294,57 @@ public sealed record DimensionRowDto
 }
 
 /// <summary>Result of adding a dimension: the dimension re-read, plus a verification.</summary>
+/// <param name="Overlaps">Captions on the same sheet whose text box the new caption's box intersects;
+/// empty when the placement is clear or when no box could be placed. A WARNING, never a refusal: the
+/// dimension is placed, and moving it is the client's decision.
+/// History: docs/decisions/drawings.md#text-overlap</param>
+/// <param name="Warnings">Client-facing sentences about the placement, one per overlap; null when the
+/// placement is clear. History: docs/decisions/drawings.md#text-overlap</param>
 public sealed record AddDimensionResult(
     DimensionRowDto Dimension,
-    VerificationDto Verification);
+    VerificationDto Verification,
+    IReadOnlyList<TextOverlapDto>? Overlaps = null,
+    IReadOnlyList<string>? Warnings = null);
+
+/// <summary>Two inscriptions whose text boxes intersect on one sheet.</summary>
+/// <remarks>INVARIANT: both rectangles are reported, so the client can tell WHICH text collides and by
+/// how much, and can move the one it owns. The boxes are the texts' own borders, not the objects' —
+/// History: docs/decisions/drawings.md#text-overlap</remarks>
+public sealed record TextOverlapDto(
+    string LabelA,
+    string KindA,
+    int? ViewNumberA,
+    IReadOnlyList<double> BoundsAMin,
+    IReadOnlyList<double> BoundsAMax,
+    string LabelB,
+    string KindB,
+    int? ViewNumberB,
+    IReadOnlyList<double> BoundsBMin,
+    IReadOnlyList<double> BoundsBMax,
+    double DepthMm);
+
+/// <summary>Check every inscription of the sheet for overlapping text.</summary>
+public sealed record CheckTextOverlapCommand
+{
+    public required string DocumentId { get; init; }
+}
+
+/// <summary>Answer to a sheet-wide text-overlap check.</summary>
+/// <param name="Overlaps">Every colliding pair, deepest first; an empty list means the sheet is clear.
+/// History: docs/decisions/drawings.md#text-overlap</param>
+/// <param name="TextsChecked">How many inscriptions were placed: the count the empty list speaks for.</param>
+/// <param name="Notes">What was NOT read (a view that answered no object, a caption without a size), with
+/// the placement named <c>estimated</c> where it is not measured.
+/// History: docs/decisions/drawings.md#text-overlap</param>
+public sealed record CheckTextOverlapResult(
+    IReadOnlyList<TextOverlapDto> Overlaps,
+    int TextsChecked,
+    IReadOnlyList<string> Notes)
+{
+    /// <summary>What the answer read: a named check per view group and the level.
+    /// History: docs/decisions/contracts.md#read-verification</summary>
+    public VerificationDto? Verification { get; init; }
+}
 
 /// <summary>Fill the cells of the drawing's title block (основная надпись).</summary>
 public sealed record SetTitleBlockCommand

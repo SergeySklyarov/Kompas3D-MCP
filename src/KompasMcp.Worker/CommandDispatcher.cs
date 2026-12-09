@@ -586,6 +586,7 @@ public sealed class CommandDispatcher
             WorkerCommands.UpdateSectionView => _sta.Run(() => UpdateSectionView(request), "drawing.update_section_view", cancellationToken),
             WorkerCommands.ListDrawingViews => _sta.Run(() => ListDrawingViews(request), "drawing.list_views", cancellationToken),
             WorkerCommands.ListDimensions => _sta.Run(() => ListDimensions(request), "drawing.list_dimensions", cancellationToken),
+            WorkerCommands.CheckTextOverlap => _sta.Run(() => CheckTextOverlap(request), "drawing.check_text_overlap", cancellationToken),
             WorkerCommands.AddDimension => _sta.Run(() => AddDimension(request), "drawing.add_dimension", cancellationToken),
             WorkerCommands.SetTitleBlock => _sta.Run(() => SetTitleBlock(request), "drawing.set_title_block", cancellationToken),
             WorkerCommands.SetSheetFormat => _sta.Run(() => SetSheetFormat(request), "drawing.set_sheet_format", cancellationToken),
@@ -1741,6 +1742,13 @@ public sealed class CommandDispatcher
         var command = Argument<ListDimensionsCommand>(request);
         var document = _session.RequireDocument(command.DocumentId);
         return Tagged(document.Id, document.Revision, _session.ListDimensions(command));
+    }
+
+    private object? CheckTextOverlap(IpcFrame request)
+    {
+        var command = Argument<CheckTextOverlapCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        return Tagged(document.Id, document.Revision, _session.CheckTextOverlap(command));
     }
 
     private object? AddDimension(IpcFrame request)

@@ -311,6 +311,7 @@ public static class WorkerCommandTable
         Cad(WorkerCommands.UpdateSectionView, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.ListDrawingViews, WorkerAction.Read);
         Cad(WorkerCommands.ListDimensions, WorkerAction.Read);
+    Cad(WorkerCommands.CheckTextOverlap, WorkerAction.Read);
         Cad(WorkerCommands.AddDimension, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.SetTitleBlock, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.SetSheetFormat, WorkerAction.ModelMutation, 240_000);

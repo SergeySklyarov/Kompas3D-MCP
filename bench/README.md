@@ -39,3 +39,42 @@ PY -I scripts/bench-audit.py bench/results/<каталог>/<задача>/<по
   `summary.json` и `summary.md` - сводка каталога, порождаются прибором.
 - Ключ DeepSeek берётся из `~/.dsh/.credentials.yaml` и уходит только в окружение дочернего `dsh`.
 - Прогон идёт один за другим: КОМПАС один, второй прогон ждёт первого.
+
+## <a id="selfbuild"></a>Образец «по листу без агента»: `examples/korpus-selfbuild`
+
+Тот же корпус, построенный СКРИПТОМ через MCP: агента нет, инструменты, Хост и судья те же. Образец
+показывает верхнюю границу того, что этот лист позволяет построить нашими инструментами, и служит
+эталоном для самих приборов: `korpus-3d` и `korpus-2d` на нём проходят все проверки, кроме той,
+что названа сведением.
+
+- `kdrive.py` - драйвер: один Хост, каждый вызов пишется в `calls.jsonl` тем же форматом, что у
+  прогона агента, поэтому `bench-audit.py` читает журнал образца без правок.
+- `korpus_build.py <прогон> <хост>` - сборка 3D: `out/model.step` (с осями вращения) и
+  `out/korpus.m3d`; `SAVE_STAGES=1` сохраняет `.m3d` после каждого шага, `STOP_AFTER=<шаг>` - до.
+- `korpus_draw.py <прогон> <хост> <out/korpus.m3d>` - чертёж А2: вид сверху, разрезы А-А, Б-Б, В-В,
+  числа листа, ТТ, основная надпись; `out/korpus.cdw` и `out/korpus.png`. MEASURED: виды строятся из
+  документа КОМПАС (`.m3d`); на `model.step` ядро отвечает `GEOMETRY_FAILED` (`AddStandartViews`).
+- `judge2d.py <прогон> <хост>` - судья чертежа (`bench-run.py` `verify_drawing`), пишет
+  `verify-2d.json` рядом с прогоном.
+- `solids_only.py`, `symdiff_probe.py`, `align_variants.py` - пробы, которыми разобраны три дефекта
+  прибора сверки; каждая печатает число до и после и ничего не меняет в репозитории.
+
+Каталог прогона и Хост - вне репозитория: прогон, например, в `<база>\selfbuild\<метка>`, Хост -
+любой каталог копии Release-сборки с `KompasMcp.Host.exe` (прибор берёт `<база>\host\<штамп>`).
+Сборка и чертёж идут в РАЗНЫЕ каталоги прогона: каждый скрипт пишет свой `facts.json` и свой
+`calls.jsonl`, и общий каталог оставил бы от сборки только последний. Модель для чертежа копируется
+в каталог чертежа: политика файлов Хоста пускает чтение только внутри записываемого корня, и путь
+в соседний каталог отвечает `PATH_NOT_ALLOWED`.
+
+```
+<venv>\Scripts\python.exe -I bench\examples\korpus-selfbuild\korpus_build.py <база>\selfbuild\<метка>\build <хост>
+copy <база>\selfbuild\<метка>\build\out\korpus.m3d <база>\selfbuild\<метка>\draw\korpus.m3d
+<venv>\Scripts\python.exe -I bench\examples\korpus-selfbuild\korpus_draw.py <база>\selfbuild\<метка>\draw <хост> <база>\selfbuild\<метка>\draw\korpus.m3d
+<venv>\Scripts\python.exe -I scripts\geom-verify.py --model <база>\selfbuild\<метка>\build\out\model.step ^
+    --reference <база>\refs\korpus-3d\korpus_meh.step --tol 1.1 --align principal --samples 600
+<venv>\Scripts\python.exe -I bench\examples\korpus-selfbuild\judge2d.py <база>\selfbuild\<метка>\draw <хост>
+```
+
+Сверка 3D меряет только твёрдые тела и считает булеву операцию до сетки; сколько не-тел отброшено,
+называет строка `topology` и блоки `model`/`reference` отчёта (`docs/decisions/bench.md#judge`).
+

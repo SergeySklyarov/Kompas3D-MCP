@@ -5,6 +5,11 @@
   "prompt": "task.md",
   "inputs": [
     "inputs/korpus_meh_drawing.png",
+    "inputs/korpus_fragment_1_vid_sverhu.png",
+    "inputs/korpus_fragment_2_razrez_A-A.png",
+    "inputs/korpus_fragment_3_razrez_B-B.png",
+    "inputs/korpus_fragment_4_razrez_V-V.png",
+    "inputs/korpus_fragment_5_TT_i_nadpis.png",
     "../../../task-drawings/cnc-code-lesson3-korpus/korpus_meh_drawing.pdf"
   ],
   "reference": {

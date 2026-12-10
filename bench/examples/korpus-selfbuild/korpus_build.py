@@ -267,7 +267,17 @@ try:
             out.append([min(values) - pad, max(values) + pad])
         return {"min_mm": [b[0] for b in out], "max_mm": [b[1] for b in out]}
 
-    PAD_REGION = box([[-PAD_R, -PAD_Y, PAD_Z - PAD_R], [PAD_R, PAD_Y, PAD_Z + PAD_R]], 5)
+    # The pad meets the body on the circles where the pad cylinder (axis Y, radius PAD_R at z = PAD_Z)
+    # cuts each body cylinder; every such edge lies inside the box below, which also keeps the pad's own
+    # ends out (they are the `pad_end` group). Each junction gets its own box: the shoulder is a flat
+    # ring at one z, the boss meets a smaller cylinder.
+    PAD_JOINT = dict(x=(PAD_R + 1.2,), y=(R_BODY + 1.0,), z=(PAD_Z - PAD_R - 1.0, PAD_Z + PAD_R + 1.0))
+    PAD_REGION = {"min_mm": [-PAD_JOINT["x"][0], -PAD_JOINT["y"][0], PAD_JOINT["z"][0]],
+                  "max_mm": [PAD_JOINT["x"][0], PAD_JOINT["y"][0], PAD_JOINT["z"][1]]}
+    PAD_SHOULDER_REGION = {"min_mm": [-PAD_R - 1.2, -PAD_Y - 1.0, H_SH - 1.0],
+                           "max_mm": [PAD_R + 1.2, PAD_Y + 1.0, H_SH + 1.0]}
+    PAD_BOSS_REGION = {"min_mm": [-PAD_R - 1.2, -R_BOSS - 1.0, PAD_Z - PAD_R - 1.0],
+                       "max_mm": [PAD_R + 1.2, R_BOSS + 1.0, PAD_Z + PAD_R + 1.0]}
     LUG_REGION = box([uv(u, v) + [z] for u in (30, LUG_U) for v in (LUG_V0, LUG_V1)
                       for z in (LUG_Z0, LUG_Z1)], 5)
 
@@ -287,9 +297,9 @@ try:
          lambda e: all(on_pad(v) and on_cyl_z(v, R_BODY) for v in e["vertices_mm"])),
         ("pad_end", RF, dict(curve_types=["circle"], radius_range_mm=[PAD_R - 0.01, PAD_R + 0.01]),
          lambda e: e.get("curve_type") == "circle" and abs((e.get("radius_mm") or 0) - PAD_R) < 0.01),
-        ("pad_x_shoulder", RF, dict(region_mm=PAD_REGION),
+        ("pad_x_shoulder", RF, dict(region_mm=PAD_SHOULDER_REGION),
          lambda e: all(on_pad(v) and abs(v[2] - H_SH) < 0.05 for v in e["vertices_mm"])),
-        ("pad_x_boss", RF, dict(region_mm=PAD_REGION),
+        ("pad_x_boss", RF, dict(region_mm=PAD_BOSS_REGION),
          lambda e: all(on_pad(v) and on_cyl_z(v, R_BOSS) for v in e["vertices_mm"])),
         ("lug_face", R_TOPRND, dict(curve_types=["line"], region_mm=LUG_REGION),
          lambda e: all(abs(lug_uvz(v)[0] - LUG_U) < 0.05 for v in e["vertices_mm"])

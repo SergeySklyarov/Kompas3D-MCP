@@ -2051,3 +2051,17 @@ FAIL 0.
 `--all` Release `291ea88b`, чистое дерево: v24 PASS 2441 / FAIL 0, v25 PASS 2441 / FAIL 0.
 
 Очередь: `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE` -> `RELEASE_0_19_0`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 10.12.2026, сто сорок девятая (`SELFBUILD_USABILITY_0_19` принят).**
+
+`SELFBUILD_USABILITY_0_19` принят попыткой 1 (страж): успешная мутация части отдаёт действующие `body_refs` (вариант
+«ссылка живёт, пока тело то же» отвергнут - устойчивого идентификатора тела нет), фильтры и `detail=brief` у
+`kompas_read_topology`, `detail=brief` у `kompas_list_sketch_entities` (MINOR, `contract-diff` 0 ломок). Сценарий
+корпуса: 91 вызов / 544 тыс. символов -> 70 / 179 тыс., `geom-verify` pass. `--all` Release `553aa1ac`: v24 PASS
+2448 / FAIL 1 (`FL28`, класс «отказ ядра»: снимок `fillet_on_other_edge`, ответ честный, вход годный, повтор
+`--fillet-only` PASS), v25 PASS 2449 / FAIL 0.
+
+Наряд `BENCH_SITE` записан по пункту 8 карты и поправке 134: генератор сайта из `bench/results`, страница «Корпуса»
+первой; выкладка на Pages - в наряде выпуска.
+
+Очередь: `BENCH_SITE` -> `CHECKPOINT_SPIKE` -> `RELEASE_0_19_0`.

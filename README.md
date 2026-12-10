@@ -1,14 +1,17 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/kompas3d-mcp-dark.svg">
-    <img src="docs/assets/logo/kompas3d-mcp.svg" alt="Kompas3D MCP" width="420">
-  </picture>
+  <a href="https://sergeysklyarov.github.io/Kompas3D-MCP/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/kompas3d-mcp-dark.svg">
+      <img src="docs/assets/logo/kompas3d-mcp.svg" alt="Kompas3D MCP" width="420">
+    </picture>
+  </a>
 </h1>
 
 **MCP-сервер для КОМПАС-3D v24 и v25: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
 отвечает тем, что измерил на модели, а не тем, что вызов «прошёл».**
 
 [![Telegram: @kompas3d_mcp](https://img.shields.io/badge/Telegram-%40kompas3d__mcp-26A5E4?logo=telegram&logoColor=white)](https://t.me/kompas3d_mcp)
+[![Benchmark](https://img.shields.io/badge/Benchmark-%D1%81%D0%B0%D0%B9%D1%82%20%D0%B7%D0%B0%D0%B4%D0%B0%D1%87-2f6f4f)](https://sergeysklyarov.github.io/Kompas3D-MCP/)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 ![KOMPAS-3D](https://img.shields.io/badge/%D0%9A%D0%9E%D0%9C%D0%9F%D0%90%D0%A1--3D-v24%2Fv25-0a5eb0)
@@ -34,12 +37,17 @@
 > conical holes, STEP/DXF/IGES export, visibility control (a model snapshot without auxiliary
 > geometry, plus hiding and showing an assembly instance or a body) and colour and optical properties
 > (diffuse, specularity, shininess, transparency, emission) of a model, a body or an assembly
-> instance. On KOMPAS-3D v25 it also reads
+> instance. A specification document (`.spw`) is linked to an assembly or a drawing, a drawing sheet
+> format is set, changed and read back, and a name-overlap check lists captions that collide on the
+> sheet. On KOMPAS-3D v25 it also reads
 > thread designation and standard, thread limit points, an arbitrary dimension text and the stamp
 > table gabarits. Every tool publishes an `outputSchema`. Each mutating call reports a measured
 > verification level, is journaled for safe retries and is confined to configured disk roots. No
 > arbitrary code execution. Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release
-> announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp).
+> announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp). A benchmark site
+> ([sergeysklyarov.github.io/Kompas3D-MCP](https://sergeysklyarov.github.io/Kompas3D-MCP/)) shows
+> tasks that are real drawings: an AI agent may build the model or the drawing only with these
+> tools, and an instrument - not the agent's own words - judges the result.
 
 ## Быстрая установка
 
@@ -115,10 +123,13 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   выгрузка в CSV и JSON, свойства компонента по ссылке; чтение родной спецификации модели и
   документа-спецификации `.spw`, создание, правка и удаление строки спецификации модели и строки
   документа-спецификации с дополнительными колонками (формат, зона, примечание, масса и др.).
+  Документ-спецификация подключается к сборке или чертежу связью с пересчётом позиций или без него.
 - **Листовой металл.** Листовое тело, сгибы, отверстия и вырезы, развёртка и её выгрузка в DXF.
-- **Чертежи.** Ассоциативные виды, разрезы, размеры (у диаметрального ответ называет и число на
-  чертеже), основная надпись, технические требования, которые вписываются в свободное место листа,
-  экспорт в DXF/DWG.
+- **Чертежи.** Ассоциативные виды (в том числе виды сборки по её сохранённой модели), разрезы,
+  размеры (у диаметрального ответ называет и число на чертеже), основная надпись, технические
+  требования, которые вписываются в свободное место листа, экспорт в DXF/DWG. Формат листа
+  задаётся при создании, меняется и читается обратно; наложения надписей лист называет сам, а
+  постановка размера предупреждает о наложении, не отказывая.
 - **Видимость.** Снимок модели без вспомогательной геометрии (общий флаг документа возвращается после
   снимка, в том числе при отказе) и адресное скрытие или показ экземпляра сборки либо тела детали;
   признак `hidden` читается. Скрытие - не удаление: состав и объём не меняются.
@@ -144,11 +155,20 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 
 Чего пока нет и что в работе: [состояние и планы](docs/project-status.md).
 
-Текущий выпуск - **0.18.0**: 137 операций, 14 прямых инструментов, 24 профиля приёмки, режимов
+## Benchmark
+
+[Сайт benchmark](https://sergeysklyarov.github.io/Kompas3D-MCP/) - задачи, которые проверяют не слова
+агента, а модель. Задача начинается с настоящего чертежа; ИИ-агент видит лист и строит модель или
+чертёж ТОЛЬКО инструментами KompasMCP, а результат судит прибор - сверка геометрии с эталоном и
+чтение выпущенного чертежа. Числа сайта берутся из файлов прогонов, а не правятся руками; неудачные
+прогоны видны наравне с удачными, потому что сайт существует и для них. У каждой задачи на странице
+есть вход, 3D-просмотр эталона и модели агента и журнал вызовов MCP. Первой страницей - «Корпус».
+
+Текущий выпуск - **0.19.0**: 140 операций, 14 прямых инструментов, 24 профиля приёмки, режимов
 **150/150** и зависимостей **82/82**, открытых нет. Одна поставка работает с КОМПАС-3D **v24 и v25**, а
 ответ сервера называет версию, с которой он работает. Кроме архива сервер поставляется пакетом `.mcpb`
 для официального каталога MCP, а в файлах выпуска лежит SBOM (CycloneDX 1.6). Заметки выпуска:
-[distribution/v0.18.0.md](docs/distribution/v0.18.0.md).
+[distribution/v0.19.0.md](docs/distribution/v0.19.0.md).
 
 ## Почему ему можно доверять
 

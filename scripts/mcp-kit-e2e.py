@@ -695,7 +695,15 @@ def step8_drawing(driver, app, ctx, rows):
 
 def step9_spw(driver, app, ctx, rows):
     """Specification document .spw from scratch, linked to the assembly, rows after re-open."""
-    created = driver.call("kompas_create_document", application_id=app, kind="specification")
+    # MEASURED: creating the .spw as the SIXTH document of one session once answered
+    # GEOMETRY_FAILED with RPC_E_SERVERFAULT from IDocuments.Add. The refusal is honest, and a
+    # single repeat with a NEW operation_id is what a client does; both attempts are named below.
+    retry_note = ""
+    try:
+        created = driver.call("kompas_create_document", application_id=app, kind="specification")
+    except Refused as first:
+        retry_note = "первая попытка: %s; " % str(first)[:220]
+        created = driver.call("kompas_create_document", application_id=app, kind="specification")
     spw = created.get("id") or created.get("document_id")
     driver.focus(spw, created.get("revision"))
     driver.call("kompas_specification_add_row", section_number=20, marking="KIT.001",
@@ -723,7 +731,7 @@ def step9_spw(driver, app, ctx, rows):
     mine = [item for item in rows_read if str(item.get("marking") or "").startswith("KIT.")]
     row(rows, "KIT-09.reopen", "строки .spw читаются после сохранения и переоткрытия",
         bool(mine) and str(mine[0].get("quantity")) == "1",
-        "строк=%s первая=%s/%s/%s" % (len(rows_read), (mine or [{}])[0].get("marking"),
+        retry_note + "строк=%s первая=%s/%s/%s" % (len(rows_read), (mine or [{}])[0].get("marking"),
                                       (mine or [{}])[0].get("name"),
                                       (mine or [{}])[0].get("quantity")))
 

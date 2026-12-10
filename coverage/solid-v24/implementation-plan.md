@@ -2034,3 +2034,11 @@ FAIL 0.
 `--all` Release `a389cdb8`: v24 PASS 2441 / FAIL 0, v25 PASS 2441 / FAIL 1 (`CH29`, класс «отказ ядра»).
 
 Очередь: `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 10.12.2026, сто сорок седьмая (решение заказчика: место выпуска 0.19.0).**
+
+Заказчик 10.12.2026: выпуск 0.19.0 - после `CHECKPOINT_SPIKE`. Номер - MINOR (новые инструменты
+`kompas_link_specification`, `kompas_check_text_overlap`, новые коды отказа). Наряд `RELEASE_0_19_0` техлид пишет
+при приёмке `CHECKPOINT_SPIKE` по образцу `RELEASE_0_18_0`; предусловие бюджета долга - поправка 131.
+
+Очередь: `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE` -> `RELEASE_0_19_0`.

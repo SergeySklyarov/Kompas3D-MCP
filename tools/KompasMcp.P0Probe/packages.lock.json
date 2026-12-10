@@ -5,7 +5,7 @@
       "kompasmcp.api5adapter": {
         "type": "Project",
         "dependencies": {
-          "KompasMcp.Domain": "[0.18.0, )"
+          "KompasMcp.Domain": "[0.19.0, )"
         }
       },
       "kompasmcp.contracts": {
@@ -14,7 +14,7 @@
       "kompasmcp.domain": {
         "type": "Project",
         "dependencies": {
-          "KompasMcp.Contracts": "[0.18.0, )"
+          "KompasMcp.Contracts": "[0.19.0, )"
         }
       }
     },

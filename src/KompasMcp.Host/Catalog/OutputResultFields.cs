@@ -43,7 +43,7 @@ public static class OutputResultFields
             },
             ["kompas_boolean"] = new[]
             {
-            ("checks", "array"), ("consumed_inputs", "array"), ("control_copy", "string"),
+            ("body_refs", "array"), ("checks", "array"), ("consumed_inputs", "array"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("feature_ref", "string"),
                 ("keep_tools", "boolean"), ("operation", "string"), ("result_bodies", "array"),
@@ -52,7 +52,7 @@ public static class OutputResultFields
             },
             ["kompas_chamfer"] = new[]
             {
-            ("body_count", "integer"), ("control_copy", "string"),
+            ("body_refs", "array"), ("body_count", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("distance1_read_back_mm", "number"),
                 ("distance2_read_back_mm", "number"), ("document_id", "string"), ("edge_count", "integer"),
@@ -198,7 +198,7 @@ public static class OutputResultFields
             },
             ["kompas_create_thread"] = new[]
             {
-            ("auto_diameter", "boolean"), ("auto_length", "boolean"), ("base_kind", "string"),
+            ("body_refs", "array"), ("auto_diameter", "boolean"), ("auto_length", "boolean"), ("base_kind", "string"),
                 ("base_ref", ""), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("designation", "string"), ("document_id", "string"),
@@ -225,7 +225,7 @@ public static class OutputResultFields
             },
             ["kompas_cut_by_plane"] = new[]
             {
-            ("checks", "array"), ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+            ("body_refs", "array"), ("checks", "array"), ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("feature_ref", "string"), ("kept_side", "string"), ("plane_normal_mm", "array"),
                 ("plane_point_mm", "array"), ("remaining", "object"), ("revision", "integer"),
@@ -242,7 +242,7 @@ public static class OutputResultFields
             },
             ["kompas_delete_faces"] = new[]
             {
-            ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count_after", "integer"),
+            ("body_refs", "array"), ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count_after", "integer"),
                 ("body_count_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("face_count", "integer"),
@@ -253,7 +253,7 @@ public static class OutputResultFields
             },
             ["kompas_delete_feature"] = new[]
             {
-            ("candidate_dependents", "array"), ("control_copy", "string"),
+            ("body_refs", "array"), ("candidate_dependents", "array"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("deleted", "boolean"), ("document_id", "string"),
                 ("feature_name", "string"), ("features_after", "integer"), ("features_before", "integer"),
@@ -289,7 +289,7 @@ public static class OutputResultFields
             },
             ["kompas_draft"] = new[]
             {
-            ("angle_read_back_deg", "number"), ("base_kind", "string"), ("bodies_after", "integer"),
+            ("body_refs", "array"), ("angle_read_back_deg", "number"), ("base_kind", "string"), ("bodies_after", "integer"),
                 ("bodies_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("direction_read_back", "string"), ("document_id", "string"),
@@ -300,7 +300,7 @@ public static class OutputResultFields
             },
             ["kompas_draft_from_edges"] = new[]
             {
-            ("angle_read_back_deg", "number"), ("base_kind", ""), ("bodies_after", "integer"),
+            ("body_refs", "array"), ("angle_read_back_deg", "number"), ("base_kind", ""), ("bodies_after", "integer"),
                 ("bodies_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("direction_read_back", ""), ("document_id", "string"),
@@ -418,7 +418,7 @@ public static class OutputResultFields
             },
             ["kompas_extrude"] = new[]
             {
-            ("body_changes", "array"), ("body_count", "integer"), ("control_copy", "string"),
+            ("body_refs", "array"), ("body_changes", "array"), ("body_count", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("direction_resolved", "string"), ("document_id", "string"),
                 ("document_volume_after_mm3", "number"), ("document_volume_before_mm3", "number"),
@@ -432,7 +432,7 @@ public static class OutputResultFields
             },
             ["kompas_fillet"] = new[]
             {
-            ("body_count", "integer"), ("control_copy", "string"),
+            ("body_refs", "array"), ("body_count", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("edge_count", "integer"),
                 ("edge_unwrap_route", "string"), ("feature_ref", "object"), ("radius_read_back_mm", "number"),
@@ -459,7 +459,7 @@ public static class OutputResultFields
             },
             ["kompas_hole"] = new[]
             {
-            ("body_count", "integer"), ("center_mm", "array"), ("control_copy", "string"),
+            ("body_refs", "array"), ("body_count", "integer"), ("center_mm", "array"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("countersink_depth_read_back_mm", "number"),
                 ("depth_read_back_mm", "number"), ("diameter_read_back_mm", "number"),
@@ -482,7 +482,7 @@ public static class OutputResultFields
             },
             ["kompas_loft"] = new[]
             {
-            ("body_count", "integer"), ("bounds_mm", "object"), ("building", "string"), ("closed", "boolean"),
+            ("body_refs", "array"), ("body_count", "integer"), ("bounds_mm", "object"), ("building", "string"), ("closed", "boolean"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("coupling_count", "integer"),
                 ("couplings", "array"), ("document_id", "string"), ("feature_ref", "object"),
@@ -491,7 +491,7 @@ public static class OutputResultFields
             },
             ["kompas_move_faces"] = new[]
             {
-            ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count", "integer"),
+            ("body_refs", "array"), ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count", "integer"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("expected_area_mm2", "number"), ("expected_volume_mm3", "number"),
@@ -512,7 +512,7 @@ public static class OutputResultFields
             },
             ["kompas_pattern_circular"] = new[]
             {
-            ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", "object"), ("checks", "array"),
+            ("body_refs", "array"), ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", "object"), ("checks", "array"),
                 ("components_after", "integer"), ("components_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("family", "string"),
@@ -524,7 +524,7 @@ public static class OutputResultFields
             },
             ["kompas_pattern_grid"] = new[]
             {
-            ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", "object"), ("checks", "array"),
+            ("body_refs", "array"), ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", "object"), ("checks", "array"),
                 ("components_after", "integer"), ("components_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("family", "string"),
@@ -536,7 +536,7 @@ public static class OutputResultFields
             },
             ["kompas_pattern_mirror"] = new[]
             {
-            ("body_count", "integer"), ("body_rows", "array"), ("bounds_mm", "object"), ("checks", "array"),
+            ("body_refs", "array"), ("body_count", "integer"), ("body_rows", "array"), ("bounds_mm", "object"), ("checks", "array"),
                 ("components_after", ""), ("components_before", ""), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("family", "string"),
@@ -548,7 +548,7 @@ public static class OutputResultFields
             },
             ["kompas_pattern_path"] = new[]
             {
-            ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", ""), ("checks", "array"),
+            ("body_refs", "array"), ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", ""), ("checks", "array"),
                 ("components_after", "integer"), ("components_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("family", "string"),
@@ -565,7 +565,7 @@ public static class OutputResultFields
             },
             ["kompas_rebuild"] = new[]
             {
-            ("context", "object"), ("control_copy", "string"),
+            ("body_refs", "array"), ("context", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("new_revision", "integer"),
                 ("revision", "integer")
@@ -589,7 +589,7 @@ public static class OutputResultFields
             },
             ["kompas_reposition"] = new[]
             {
-            ("bbox_after", "object"), ("bbox_before", "object"), ("bodies_after", "integer"),
+            ("body_refs", "array"), ("bbox_after", "object"), ("bbox_before", "object"), ("bodies_after", "integer"),
                 ("bodies_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("feature_ref", "string"),
@@ -598,7 +598,7 @@ public static class OutputResultFields
             },
             ["kompas_restore_faces"] = new[]
             {
-            ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count_after", "integer"),
+            ("body_refs", "array"), ("area_after_mm2", "number"), ("area_before_mm2", "number"), ("body_count_after", "integer"),
                 ("body_count_before", "integer"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("face_ref", "string"),
@@ -608,7 +608,7 @@ public static class OutputResultFields
             },
             ["kompas_rib"] = new[]
             {
-            ("body_count", "integer"), ("bounds_mm", "object"), ("contour_area_mm2", "number"),
+            ("body_refs", "array"), ("body_count", "integer"), ("bounds_mm", "object"), ("contour_area_mm2", "number"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
                 ("draft_angle_deg", "number"), ("expected_volume_mm3", "number"), ("feature_ref", "object"),
@@ -619,7 +619,7 @@ public static class OutputResultFields
             },
             ["kompas_rotated"] = new[]
             {
-            ("angle_read_back_deg", "number"), ("axis_notes", "array"), ("axis_state", "string"),
+            ("body_refs", "array"), ("angle_read_back_deg", "number"), ("axis_notes", "array"), ("axis_state", "string"),
                 ("body_count", "integer"), ("bounds_mm", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("direction_read_back", "string"), ("document_id", "string"),
@@ -657,7 +657,7 @@ public static class OutputResultFields
             },
             ["kompas_set_feature_suppressed"] = new[]
             {
-            ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+            ("body_refs", "array"), ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("excluded_read_back", "boolean"), ("feature_count", "integer"), ("feature_ref", "object"),
                 ("feature_survived", "boolean"), ("requested_suppressed", "boolean"), ("revision", "integer"),
@@ -749,7 +749,7 @@ public static class OutputResultFields
             },
             ["kompas_shell"] = new[]
             {
-            ("body_count", "integer"), ("bounds_mm", "object"), ("control_copy", "string"),
+            ("body_refs", "array"), ("body_count", "integer"), ("bounds_mm", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("feature_ref", "object"),
                 ("notes", "array"), ("removed_face_count", "integer"), ("revision", "integer"),
@@ -781,7 +781,7 @@ public static class OutputResultFields
             },
             ["kompas_split"] = new[]
             {
-            ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+            ("body_refs", "array"), ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
                 ("feature_ref", "string"), ("parts", "array"), ("parts_volume_sum_mm3", "number"),
                 ("plane_normal_mm", "array"), ("plane_point_mm", "array"), ("revision", "integer"),
@@ -789,7 +789,7 @@ public static class OutputResultFields
             },
             ["kompas_sweep"] = new[]
             {
-            ("body_count", "integer"), ("bounds_mm", "object"), ("control_copy", "string"),
+            ("body_refs", "array"), ("body_count", "integer"), ("bounds_mm", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("feature_ref", "object"),
                 ("notes", "array"), ("path_length_mm", "number"), ("path_part_count", "integer"),
@@ -804,7 +804,7 @@ public static class OutputResultFields
             },
             ["kompas_update_feature"] = new[]
             {
-            ("angle_read_back_deg", "number"), ("control_copy", "string"),
+            ("body_refs", "array"), ("angle_read_back_deg", "number"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("depth_read_back_mm", "number"), ("document_id", "string"),
                 ("edges_read_back", "integer"), ("end_condition_read_back", "integer"), ("family", "string"),

@@ -4203,6 +4203,60 @@ public sealed partial class Api5Session
         }
     }
 
+    /// <summary>The live references of the bodies of a PART as the model stands NOW — what a mutation
+    /// answer publishes so the client need not re-list the bodies before its next operation.</summary>
+    /// <remarks>INVARIANT: a kind with no addressable body collection answers <c>null</c> (NOT APPLICABLE:
+    /// an assembly addresses components, a drawing has no model), and a read that failed answers
+    /// <c>null</c> with the reason in <paramref name="unverified"/> — an empty list would read as "the part
+    /// has no bodies". The counts of faces and edges are deliberately NOT read here: they cost a walk of
+    /// the whole topology and the answer only needs the address.
+    /// History: docs/decisions/contracts.md#body-refs-after-mutation</remarks>
+    public IReadOnlyList<string>? TryReadBodyRefs(DocumentEntry document, List<string> unverified)
+    {
+        if (document.Kind != DocumentKind.Part)
+        {
+            return null;
+        }
+
+        try
+        {
+            var bodies = (ksBodyCollection)document.PartNow().BodyCollection();
+            bodies.refresh();
+            var count = bodies.GetCount();
+            var refs = new List<string>(count);
+            for (var i = 0; i < count; i++)
+            {
+                // The same fallback ListBodies uses: indexing BodyCollection is not a proven v24 route,
+                // so the first entry falls back to GetMainBody() rather than dropping the body.
+                var body = AsInterface<ksBody>(bodies.GetByIndex(i))
+                    ?? (i == 0 ? AsInterface<ksBody>(document.PartNow().GetMainBody()) : null);
+                if (body is null)
+                {
+                    unverified.Add($"body_ref_unresolved — тело №{i} не ответило как ksBody: его body_ref "
+                        + "не выдан, соседняя ссылка не подставлена");
+                    continue;
+                }
+
+                refs.Add(BodyReference(document, body));
+            }
+
+            if (count == 0 && document.PartNow().GetMainBody() is ksBody main)
+            {
+                // Same discrepancy ListBodies surfaces: the collection says empty while the part still
+                // hands back a main body.
+                refs.Add(BodyReference(document, main));
+            }
+
+            return refs;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            unverified.Add("body_refs_unread — коллекция тел КОМПАС не ответила: body_refs НЕ ПРОЧИТАНЫ, "
+                + "а не пусты");
+            return null;
+        }
+    }
+
     public IReadOnlyList<BodyRowDto> ListBodies(ListBodiesCommand command)
     {
         var document = RequireDocument(command.DocumentId);
@@ -4300,6 +4354,7 @@ public sealed partial class Api5Session
     public TopologyReadResult ReadTopology(ReadTopologyCommand command)
     {
         var document = RequireDocument(command.DocumentId);
+        var filter = TopologyFilter.From(command);
         var (body, notes) = TopologyBody(document, command);
 
         var faces = new List<FaceRowDto>();
@@ -4308,6 +4363,14 @@ public sealed partial class Api5Session
         var includeEdges = command.Include is "edges" or "both";
         var faceCount = 0;
         var rawEdgeRefs = 0;
+        var matchedFaces = 0;
+        var matchedEdges = 0;
+        var facesWithoutRadius = 0;
+        var edgesWithoutRadius = 0;
+        var edgesOutsideRegion = 0;
+        var edgesWithoutPoints = 0;
+        var edgeLimit = filter.Limit ?? int.MaxValue;
+        var faceLimit = filter.Limit ?? int.MaxValue;
 
         var faceCollection = (ksFaceCollection)body.FaceCollection();
         faceCount = faceCollection.GetCount();
@@ -4320,9 +4383,24 @@ public sealed partial class Api5Session
                 continue;
             }
 
-            if (includeFaces)
+            var surfaceType = SurfaceTypeName(face);
+            if (includeFaces && filter.KeepsSurfaceType(surfaceType))
             {
-                faces.Add(DescribeFace(document, face));
+                // MEASURED: the radius of a cylindrical face is one COM call, and it is the quantity a
+                // narrowing query picks a cylinder by. It is read only when the row or the filter needs it.
+                var faceRadius = filter.RadiusMinMm is null ? null : CylinderRadius(face);
+                if (filter.KeepsRadius(faceRadius))
+                {
+                    matchedFaces++;
+                    if (faces.Count < faceLimit)
+                    {
+                        faces.Add(DescribeFace(document, face, surfaceType, filter.Brief));
+                    }
+                }
+                else if (faceRadius is null)
+                {
+                    facesWithoutRadius++;
+                }
             }
 
             if (!includeEdges)
@@ -4347,12 +4425,65 @@ public sealed partial class Api5Session
                     continue;
                 }
 
-                edges.Add(DescribeEdge(document, edge));
+                var curveType = CurveTypeName(edge);
+                if (!filter.KeepsCurveType(curveType))
+                {
+                    continue;
+                }
+
+                // The endpoints are the identity of a line or an arc edge and the only point a region
+                // filter can test, so they are read for a full row and for any region query.
+                var vertices = filter.Brief && !filter.HasRegion ? null : EdgeVertices(edge);
+                if (!filter.KeepsRegion(vertices))
+                {
+                    if (vertices is null)
+                    {
+                        edgesWithoutPoints++;
+                    }
+                    else
+                    {
+                        edgesOutsideRegion++;
+                    }
+
+                    continue;
+                }
+
+                double? radius = null;
+                double[]? center = null;
+                if (!filter.Brief || filter.RadiusMinMm is not null)
+                {
+                    (radius, center) = CircleEdgeParams(edge);
+                }
+
+                if (!filter.KeepsRadius(radius))
+                {
+                    edgesWithoutRadius++;
+                    continue;
+                }
+
+                matchedEdges++;
+                if (edges.Count < edgeLimit)
+                {
+                    edges.Add(DescribeEdge(document, edge, curveType, vertices, radius, center, filter.Brief));
+                }
             }
         }
 
+        // INVARIANT: a narrowed answer is ACCOUNTED FOR - the counters say how many elements matched and
+        // how many were left out, so "there is no such edge" and "it is outside the area" never read the
+        // same. History: docs/decisions/adapter-core.md#topology-filter
+        var truncated = (includeFaces && matchedFaces > faces.Count)
+            || (includeEdges && matchedEdges > edges.Count);
+        AppendTopologyNotes(
+            notes, filter, includeFaces, includeEdges, matchedFaces, faces.Count, matchedEdges, edges.Count,
+            edgesOutsideRegion, edgesWithoutPoints, facesWithoutRadius + edgesWithoutRadius);
+
         return new TopologyReadResult(faceCount, rawEdgeRefs, seenEdges.Count, faces, edges, notes)
         {
+            MatchedFaceCount = includeFaces ? matchedFaces : null,
+            MatchedEdgeCount = includeEdges ? matchedEdges : null,
+            Truncated = truncated,
+            Detail = filter.Brief ? "brief" : "full",
             // INVARIANT: the body was obtained (the read refuses otherwise), so the level says what the
             // collection answered; every face or edge the read could not describe is named in the notes.
             // History: docs/decisions/contracts.md#read-verification
@@ -4360,9 +4491,56 @@ public sealed partial class Api5Session
                 "topology_read",
                 true,
                 $"граней {faceCount}, рёбер {seenEdges.Count} (ссылок {rawEdgeRefs}), "
-                + $"строк граней {faces.Count}, строк рёбер {edges.Count}",
+                + $"строк граней {faces.Count}, строк рёбер {edges.Count}"
+                + (filter.Narrows ? $", по фильтру граней {matchedFaces}, рёбер {matchedEdges}" : string.Empty),
                 notes),
         };
+    }
+
+    /// <summary>Name what a narrowing query left out of the answer, element by element.</summary>
+    /// <remarks>INVARIANT: every filter that DROPS an element says so, with a number; an element whose
+    /// shape or position could not be read is named apart from one that simply did not match, because the
+    /// client can re-ask for the first and cannot for the second.
+    /// History: docs/decisions/adapter-core.md#topology-filter</remarks>
+    private static void AppendTopologyNotes(
+        List<string> notes, TopologyFilter filter, bool includeFaces, bool includeEdges,
+        int matchedFaces, int faces, int matchedEdges, int edges,
+        int edgesOutsideRegion, int edgesWithoutPoints, int withoutRadius)
+    {
+        if (filter.Brief)
+        {
+            notes.Add("detail_brief — строка несёт ТОЛЬКО адрес и вид элемента: числа не читались, "
+                + "направьте detail=full, если для выбора нужна геометрия");
+        }
+
+        if (filter.HasRegion)
+        {
+            notes.Add($"region_mm — вне области оставлено рёбер {edgesOutsideRegion}; "
+                + $"без читаемых концов (в область не доказаны) {edgesWithoutPoints}");
+        }
+
+        if (filter.RadiusMinMm is not null)
+        {
+            notes.Add($"radius_range_mm — радиус не прочитан и потому не проверен у элементов: {withoutRadius}");
+        }
+
+        if ((includeFaces && matchedFaces > faces) || (includeEdges && matchedEdges > edges))
+        {
+            // Only the kinds that were ASKED for are named: "граней 0 из 0" on an edges-only read says
+            // nothing and reads like a measurement.
+            var rows = new List<string>();
+            if (includeFaces && matchedFaces > faces)
+            {
+                rows.Add($"граней {faces} из {matchedFaces}");
+            }
+
+            if (includeEdges && matchedEdges > edges)
+            {
+                rows.Add($"рёбер {edges} из {matchedEdges}");
+            }
+
+            notes.Add($"row_limit — список НЕ ПОЛНЫЙ: {string.Join(", ", rows)} (предел {filter.Limit})");
+        }
     }
 
     /// <summary>The body whose topology is read: a <c>body:</c> of this document, or the FIRST body of an
@@ -4372,7 +4550,7 @@ public sealed partial class Api5Session
     /// of the two fields — both or neither is the caller's error and is named, not guessed.
     /// DOC: <c>kspart_bodycollection.html</c>, <c>ksbody_facecollection.html</c>, <c>ksface_edgecollection.html</c>.
     /// History: docs/decisions/assembly-ext.md#path-pattern</remarks>
-    private (ksBody Body, IReadOnlyList<string> Notes) TopologyBody(
+    private (ksBody Body, List<string> Notes) TopologyBody(
         DocumentEntry document, ReadTopologyCommand command)
     {
         var notes = new List<string>();
@@ -4436,8 +4614,25 @@ public sealed partial class Api5Session
         return (componentBody, notes);
     }
 
-    private FaceRowDto DescribeFace(DocumentEntry document, ksFaceDefinition face)
+    /// <summary>One face row. <paramref name="brief"/> publishes ONLY the address and the surface kind:
+    /// the area, the normal and the cylinder parameters are not read at all, so an unread number can never
+    /// be mistaken for a measured one.</summary>
+    /// <remarks>INVARIANT: a value the kernel did not give is <c>null</c> ("not read"), never NaN — NaN is
+    /// not JSON, so a row carrying it would fail to serialize instead of naming the gap.
+    /// History: docs/decisions/adapter-core.md#topology-filter</remarks>
+    private FaceRowDto DescribeFace(DocumentEntry document, ksFaceDefinition face, string surfaceType, bool brief)
     {
+        if (brief)
+        {
+            return new FaceRowDto
+            {
+                FaceRef = References.Register("face", document.Id, document.Revision, face).Id,
+                SurfaceType = surfaceType,
+                AreaMm2 = null,
+                NormalAmbiguous = null,
+            };
+        }
+
         var area = SafeDouble(() => face.GetArea((uint)KompasUnits.LengthMm));
         double[]? normal = null;
         var normalAmbiguous = true;
@@ -4463,8 +4658,8 @@ public sealed partial class Api5Session
         return new FaceRowDto
         {
             FaceRef = References.Register("face", document.Id, document.Revision, face).Id,
-            SurfaceType = SurfaceTypeName(face),
-            AreaMm2 = area ?? double.NaN,
+            SurfaceType = surfaceType,
+            AreaMm2 = area,
             CenterMm = centerMm,
             NormalAtCenter = normal,
             RadiusMm = radiusMm,
@@ -4472,6 +4667,23 @@ public sealed partial class Api5Session
             AxisMm = axisMm,
             NormalAmbiguous = normalAmbiguous,
         };
+    }
+
+    /// <summary>Radius of a cylindrical face alone — the quantity a <c>radius_range_mm</c> query picks a
+    /// cylinder by, without the placement read a published row also needs.</summary>
+    private static double? CylinderRadius(ksFaceDefinition face)
+    {
+        try
+        {
+            return face.GetSurface() is ksSurface surface && surface.IsCylinder()
+                && surface.GetSurfaceParam() is ksCylinderParam cylinder
+                ? cylinder.radius
+                : null;
+        }
+        catch (COMException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Radius, extent, axis origin and direction of a cylindrical face. Route measured by probe P2.5:
@@ -4584,30 +4796,36 @@ public sealed partial class Api5Session
         }
     }
 
-    private EdgeRowDto DescribeEdge(DocumentEntry document, ksEdgeDefinition edge)
+    /// <summary>One edge row from the parts already read. <paramref name="brief"/> publishes ONLY the
+    /// address and the curve kind — the length is not read at all.</summary>
+    private EdgeRowDto DescribeEdge(
+        DocumentEntry document, ksEdgeDefinition edge, string curveType,
+        IReadOnlyList<IReadOnlyList<double>>? vertices, double? radius, double[]? center, bool brief)
     {
-        var length = SafeDouble(() => edge.GetLength((uint)KompasUnits.LengthMm)) ?? double.NaN;
-        var type = "other";
-        try
-        {
-            type = edge.IsStraight() ? "line" : edge.IsCircle() ? "circle" : edge.IsArc() ? "arc" : "other";
-        }
-        catch (Exception ex) when (ex is COMException)
-        {
-            // Leave "other": an unclassified curve is still a usable reference.
-        }
-
-        var (circleRadius, circleCenter) = CircleEdgeParams(edge);
-
         return new EdgeRowDto
         {
             EdgeRef = References.Register("edge", document.Id, document.Revision, edge).Id,
-            CurveType = type,
-            LengthMm = length,
-            VerticesMm = EdgeVertices(edge),
-            RadiusMm = circleRadius,
-            CenterMm = circleCenter,
+            CurveType = curveType,
+            LengthMm = brief ? null : SafeDouble(() => edge.GetLength((uint)KompasUnits.LengthMm)),
+            VerticesMm = brief ? null : vertices,
+            RadiusMm = brief ? null : radius,
+            CenterMm = brief ? null : center,
         };
+    }
+
+    /// <summary>The curve kind a row publishes, read once per edge: a filter and the row must agree on the
+    /// same word, and reading it twice could answer differently.</summary>
+    private static string CurveTypeName(ksEdgeDefinition edge)
+    {
+        try
+        {
+            return edge.IsStraight() ? "line" : edge.IsCircle() ? "circle" : edge.IsArc() ? "arc" : "other";
+        }
+        catch (Exception ex) when (ex is COMException)
+        {
+            // An unclassified curve is still a usable reference and still counts as "other".
+            return "other";
+        }
     }
 
     /// <summary>Radius and centre of a circular edge, read as <c>ksCurve3D.GetCurveParam()</c> →
@@ -5515,4 +5733,19 @@ public sealed record TopologyReadResult(
     /// <summary>What the answer read: the named topology check, its level, and every face or edge the
     /// read could not describe. History: docs/decisions/contracts.md#read-verification</summary>
     public VerificationDto? Verification { get; init; }
+
+    /// <summary>Faces that passed the filter, before the row limit and before any kind that was not
+    /// requested. <c>null</c> when faces were not asked for.</summary>
+    public int? MatchedFaceCount { get; init; }
+
+    /// <summary>Edges that passed the filter, before the row limit. <c>null</c> when edges were not
+    /// asked for.</summary>
+    public int? MatchedEdgeCount { get; init; }
+
+    /// <summary>Whether the row limit cut the answer: the rows sent are FEWER than the matched
+    /// elements, and <c>row_limit</c> in the notes names both numbers.</summary>
+    public bool Truncated { get; init; }
+
+    /// <summary>The detail the answer was read with: <c>full</c> or <c>brief</c>.</summary>
+    public string? Detail { get; init; }
 }

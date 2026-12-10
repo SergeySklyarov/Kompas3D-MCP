@@ -25008,6 +25008,7 @@ def main():
         sketch_clearing_checks(client, rep, app_id)
         model_derived_sketch_checks(client, rep, app_id, workdir)
         multi_body_checks(client, rep, app_id)
+        topology_narrow_checks(client, rep, app_id, workdir)
         feature_lifecycle_checks(client, rep, app_id, workdir)
         base_extrusion_lifecycle_checks(client, rep, app_id, workdir)
         extrusion_direction_and_target_checks(client, rep, app_id, workdir)
@@ -34802,6 +34803,172 @@ def model_derived_sketch_checks(client, rep, app_id, workdir):
                     f"стало={z_details.get('bodies_with_volume_after')} msg={describe(z_env)[1]}")
             client.tool("kompas_close_document", {
                 "document_id": doc_b, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+
+def topology_narrow_checks(client, rep, app_id, workdir):
+    """TN: цена сквозного моделирования — body_ref из ответа операции и узкое чтение топологии.
+
+    docs/decisions/contracts.md#body-refs-after-mutation, docs/decisions/adapter-core.md#topology-filter.
+
+    ПОЧЕМУ СТРОКИ ЕСТЬ. Профиль сквозной сборки корпуса (91 вызов) потратил 21 вызов на
+    `kompas_list_bodies` перед каждой формообразующей операцией и 418 614 символов (77 % объёма) на
+    13 чтений топологии, из которых нужны были единицы рёбер. Строки проверяют оба ответа продукта на
+    это: ссылка на тело приходит В ОТВЕТЕ операции, а чтение топологии сужается фильтрами и говорит,
+    что осталось за фильтром.
+
+    ПОЧЕМУ ЧИСЛА ТАКИЕ. Плита 60×40×10 с отверстием Ø16 насквозь: рёбер 14, из них круговых 2 (верх и
+    низ отверстия) радиуса 8. Эти числа ИЗМЕРЕНЫ пробой и повторяются на каждом прогоне, поэтому
+    строка может требовать точного равенства, а не «примерно».
+    """
+    plate = {"kind": "rectangle", "start_mm": [-30, -20], "width_mm": 60, "height_mm": 40}
+    hole = {"kind": "circle", "center_mm": [0, 0], "radius_mm": 8}
+
+    def new_doc(name):
+        _e, env, _r = client.tool("kompas_create_document", {
+            "application_id": app_id, "kind": "part", "name": name,
+            "operation_id": str(uuid.uuid4())})
+        return (env or {}).get("document_id"), ((env or {}).get("revision_after") or 1)
+
+    def close(doc):
+        if doc:
+            client.tool("kompas_close_document", {
+                "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    def build_sketch(doc, rev, plane, entities, name):
+        _e, s_env, _r = client.tool("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev, "plane": plane, "name": name,
+            "operation_id": str(uuid.uuid4())})
+        ref = ((s_env or {}).get("result") or {}).get("id")
+        rev = (s_env or {}).get("revision_after") or rev
+        _e, e_env, _r = client.tool("kompas_edit_sketch", {
+            "sketch_ref": ref, "expected_revision": rev, "mode": "append", "entities": entities,
+            "operation_id": str(uuid.uuid4())})
+        rev = (e_env or {}).get("revision_after") or rev
+        _e, f_env, _r = client.tool("kompas_finish_sketch", {
+            "sketch_ref": ref, "expected_revision": rev, "require_closed_profile": True,
+            "operation_id": str(uuid.uuid4())})
+        return ref, ((f_env or {}).get("revision_after") or rev)
+
+    def call(tool, args):
+        _e, env, _r = client.tool(tool, args, timeout=240)
+        return env or {}, (env or {}).get("result")
+
+    doc, rev = new_doc("TN_topology_narrow")
+    try:
+        if not doc:
+            rep.add("TN.00", "документ для строк TN не создан", "FAIL", "create_document отказал")
+            return
+
+        sk1, rev = build_sketch(doc, rev, {"base": "xy"}, [plate], "tn_plate")
+        env_ex, ex = call("kompas_extrude", {
+            "sketch_ref": sk1, "expected_revision": rev, "operation": "base", "depth_mm": 10,
+            "material_toward": "+z", "operation_id": str(uuid.uuid4())})
+        rev = env_ex.get("revision_after") or rev
+        refs = (ex or {}).get("body_refs")
+        rep.add("TN.01.body_refs", "ответ формообразующей операции несёт действующий body_ref тела",
+                "PASS" if isinstance(refs, list) and len(refs) == 1
+                and str(refs[0]).startswith("body:") else "FAIL",
+                f"body_refs={refs} body_count={(ex or {}).get('body_count')} "
+                f"err={error_code(env_ex)}")
+        body = (refs or [None])[0]
+
+        sk2, rev = build_sketch(doc, rev, {"base": "xy", "offset_mm": 10}, [hole], "tn_hole")
+        env_cut, cut = call("kompas_extrude", {
+            "sketch_ref": sk2, "expected_revision": rev, "operation": "cut", "depth_mm": 10,
+            "material_toward": "-z", "target_body_ref": body, "operation_id": str(uuid.uuid4())})
+        # INVARIANT: между двумя операциями НЕ было kompas_list_bodies - ровно это и экономит вызовы.
+        rep.add("TN.02.body_ref_reused", "body_ref из ответа предыдущей операции принимается следующей "
+                "БЕЗ перечитывания списка тел",
+                "PASS" if error_code(env_cut) is None and (cut or {}).get("body_refs") else "FAIL",
+                f"used={body} new={(cut or {}).get('body_refs')} err={error_code(env_cut)}")
+        body = ((cut or {}).get("body_refs") or [body])[0]
+
+        env_full, full = call("kompas_read_topology", {"document_id": doc, "body_ref": body,
+                                                      "include": "edges"})
+        all_edges = (full or {}).get("edges") or []
+
+        env_ring, ring = call("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": "edges",
+            "curve_types": ["circle"], "radius_range_mm": [7.9, 8.1]})
+        ring_edges = (ring or {}).get("edges") or []
+        rep.add("TN.03.filter_curve_radius", "curve_types вместе с radius_range_mm оставляет ровно "
+                "круговые рёбра отверстия (2 из 14) и называет, сколько прошло фильтр",
+                "PASS" if len(ring_edges) == 2 and (ring or {}).get("matched_edge_count") == 2
+                and len(all_edges) == 14
+                and all(e.get("curve_type") == "circle" and abs((e.get("radius_mm") or 0) - 8) < 0.01
+                        for e in ring_edges) else "FAIL",
+                f"всего рёбер={len(all_edges)} оставлено={len(ring_edges)} "
+                f"matched={(ring or {}).get('matched_edge_count')} "
+                f"radius={[e.get('radius_mm') for e in ring_edges]} err={error_code(env_ring)}")
+
+        env_box, boxed = call("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": "edges",
+            "region_mm": {"min_mm": [-31, -21, 9.5], "max_mm": [31, 21, 10.5]}})
+        box_edges = (boxed or {}).get("edges") or []
+        drop_note = [n for n in ((boxed or {}).get("notes") or []) if n.startswith("region_mm")]
+        rep.add("TN.04.region", "region_mm оставляет только рёбра внутри ящика, а вне области "
+                "называет числом",
+                "PASS" if box_edges and all(v[2] >= 9.5 - 1e-6 and v[2] <= 10.5 + 1e-6
+                                            for e in box_edges for v in e["vertices_mm"])
+                and drop_note and "вне области оставлено рёбер" in drop_note[0] else "FAIL",
+                f"строк={len(box_edges)} matched={(boxed or {}).get('matched_edge_count')} "
+                f"notes={drop_note} err={error_code(env_box)}")
+
+        env_lim, limited = call("kompas_read_topology", {"document_id": doc, "body_ref": body,
+                                                        "include": "edges", "limit": 2})
+        limit_note = [n for n in ((limited or {}).get("notes") or []) if n.startswith("row_limit")]
+        rep.add("TN.05.limit", "limit урезает строки, а ответ называет урезание и число "
+                "подошедших элементов",
+                "PASS" if len((limited or {}).get("edges") or []) == 2
+                and (limited or {}).get("truncated") is True
+                and (limited or {}).get("matched_edge_count") == 14 and limit_note else "FAIL",
+                f"строк={len((limited or {}).get('edges') or [])} "
+                f"matched={(limited or {}).get('matched_edge_count')} "
+                f"truncated={(limited or {}).get('truncated')} notes={limit_note} "
+                f"err={error_code(env_lim)}")
+
+        env_brief, brief = call("kompas_read_topology", {"document_id": doc, "body_ref": body,
+                                                        "include": "edges", "detail": "brief"})
+        brief_rows = (brief or {}).get("edges") or []
+        # Цена строки, а не всего ответа: ответ несёт одинаковый конверт, а экономия живёт в строках.
+        full_row_chars = len(json.dumps(all_edges, ensure_ascii=False))
+        brief_row_chars = len(json.dumps(brief_rows, ensure_ascii=False))
+        rep.add("TN.06.brief", "detail=brief отдаёт только адрес и вид (геометрии нет), и строка "
+                "стоит меньше полной",
+                "PASS" if len(brief_rows) == len(all_edges) and brief_rows
+                and (brief or {}).get("detail") == "brief"
+                and all(e.get("vertices_mm") is None and e.get("length_mm") is None for e in brief_rows)
+                and brief_row_chars < full_row_chars else "FAIL",
+                f"строк={len(brief_rows)} detail={(brief or {}).get('detail')} "
+                f"символов строк full={full_row_chars} brief={brief_row_chars} err={error_code(env_brief)}")
+
+        # Отказ до COM: поле чужого вида не игнорируется. Запрос идёт МИМО схемы Host, чтобы строка
+        # проверяла отказ продукта, а не отказ валидатора схемы.
+        env_bad, _bad = call("kompas_read_topology", {"document_id": doc, "body_ref": body,
+                                                     "include": "faces", "curve_types": ["line"]})
+        rep.add("TN.07.foreign_filter", "фильтр рёбер при чтении только граней отвергается "
+                "INVALID_ARGUMENT, а не игнорируется",
+                "PASS" if error_code(env_bad) == "INVALID_ARGUMENT" else "FAIL",
+                f"code={error_code(env_bad)} msg={((env_bad.get('error') or {}).get('message') or '')[:160]}")
+
+        env_sk_full, sk_full = call("kompas_list_sketch_entities", {"sketch_ref": sk1, "limit": 500})
+        env_sk_brief, sk_brief = call("kompas_list_sketch_entities", {
+            "sketch_ref": sk1, "limit": 500, "detail": "brief"})
+        full_rows = (sk_full or {}).get("rows") or []
+        brief_rows = (sk_brief or {}).get("rows") or []
+        brief_note = [n for n in ((sk_brief or {}).get("notes") or []) if n.startswith("detail_brief")]
+        rep.add("TN.08.sketch_brief", "kompas_list_sketch_entities detail=brief отдаёт те же адреса "
+                "без геометрии и говорит, что режим краткий",
+                "PASS" if full_rows and len(brief_rows) == len(full_rows)
+                and [r.get("address") for r in brief_rows] == [r.get("address") for r in full_rows]
+                and all(r.get("x1_mm") is None and r.get("length_mm") is None for r in brief_rows)
+                and brief_note else "FAIL",
+                f"строк={len(brief_rows)} из {len(full_rows)} note={bool(brief_note)} "
+                f"символов строк full={len(json.dumps(full_rows, ensure_ascii=False))} "
+                f"brief={len(json.dumps(brief_rows, ensure_ascii=False))} "
+                f"err={error_code(env_sk_brief)}")
+    finally:
+        close(doc)
 
 
 def feature_lifecycle_checks(client, rep, app_id, workdir):

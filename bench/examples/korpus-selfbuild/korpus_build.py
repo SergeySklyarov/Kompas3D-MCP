@@ -45,6 +45,24 @@ SH_HOLE_X = 28.575
 d = Driver(RUN_DIR, HOST_DIR)
 facts = {"steps": []}
 
+# INVARIANT: the body reference is taken from the ANSWER of the operation that just ran, never from a
+# separate `kompas_list_bodies`: the kernel hands out a new body object on a form-building operation, and
+# the answer carries the live reference (docs/decisions/contracts.md#body-refs-after-mutation). The list is
+# kept only as a fallback for a build that does not publish the field.
+LAST = {}
+_driver_call = d.call
+
+
+def call(tool, ok_codes=(), **args):
+    result = _driver_call(tool, ok_codes=ok_codes, **args)
+    refs = result.get("body_refs") if isinstance(result, dict) else None
+    if refs:
+        LAST["body"] = refs[0]
+    return result
+
+
+d.call = call
+
 
 def step(name):
     if os.environ.get("SAVE_STAGES") == "1" and facts["steps"] and d.doc:
@@ -115,6 +133,8 @@ def sketch(plane, entities, name):
 
 
 def body_ref():
+    if LAST.get("body"):
+        return LAST["body"]
     bodies = d.call("kompas_list_bodies")
     return bodies[0]["body_ref"] if bodies else None
 
@@ -230,9 +250,26 @@ try:
     d.call("kompas_export_step", output_path=os.path.join(out, "model_nofillet.step"))
 
     # ---- 6. fillets on the pad and lug junctions: edges found by geometry, never by position ----
-    def edges():
-        topo = d.call("kompas_read_topology", body_ref=body_ref(), include="edges")
+    # INVARIANT: the READ is narrowed (kind of curve, box around the feature, radius) and the pick below
+    # still decides by measured vertices: the filter only keeps the answer from carrying 96 edges of the
+    # whole body to find 1..3 (docs/decisions/adapter-core.md#topology-filter). The boxes follow from the
+    # same drawing numbers the pick uses, with slack, never from what a run happened to return.
+    def edges(**filters):
+        args = {"body_ref": body_ref(), "include": "edges"}
+        args.update({key: value for key, value in filters.items() if value is not None})
+        topo = d.call("kompas_read_topology", **args)
         return topo.get("edges") or []
+
+    def box(points, pad):
+        out = []
+        for axis in range(3):
+            values = [p[axis] for p in points]
+            out.append([min(values) - pad, max(values) + pad])
+        return {"min_mm": [b[0] for b in out], "max_mm": [b[1] for b in out]}
+
+    PAD_REGION = box([[-PAD_R, -PAD_Y, PAD_Z - PAD_R], [PAD_R, PAD_Y, PAD_Z + PAD_R]], 5)
+    LUG_REGION = box([uv(u, v) + [z] for u in (30, LUG_U) for v in (LUG_V0, LUG_V1)
+                      for z in (LUG_Z0, LUG_Z1)], 5)
 
     def on_pad(p, tol=0.05):
         return abs(math.hypot(p[0], p[2] - PAD_Z) - PAD_R) < tol
@@ -246,23 +283,33 @@ try:
     # INVARIANT: an edge is chosen by its measured vertices, never by an index: the tree order of
     # edges is not part of the contract and moved between steps of the same build.
     groups = [
-        ("pad_x_body", RF, lambda e: all(on_pad(v) and on_cyl_z(v, R_BODY) for v in e["vertices_mm"])),
-        ("pad_end", RF, lambda e: e.get("curve_type") == "circle" and abs((e.get("radius_mm") or 0) - PAD_R) < 0.01),
-        ("pad_x_shoulder", RF, lambda e: all(on_pad(v) and abs(v[2] - H_SH) < 0.05 for v in e["vertices_mm"])),
-        ("pad_x_boss", RF, lambda e: all(on_pad(v) and on_cyl_z(v, R_BOSS) for v in e["vertices_mm"])),
-        ("lug_face", R_TOPRND, lambda e: all(abs(lug_uvz(v)[0] - LUG_U) < 0.05 for v in e["vertices_mm"])
+        ("pad_x_body", RF, dict(region_mm=PAD_REGION),
+         lambda e: all(on_pad(v) and on_cyl_z(v, R_BODY) for v in e["vertices_mm"])),
+        ("pad_end", RF, dict(curve_types=["circle"], radius_range_mm=[PAD_R - 0.01, PAD_R + 0.01]),
+         lambda e: e.get("curve_type") == "circle" and abs((e.get("radius_mm") or 0) - PAD_R) < 0.01),
+        ("pad_x_shoulder", RF, dict(region_mm=PAD_REGION),
+         lambda e: all(on_pad(v) and abs(v[2] - H_SH) < 0.05 for v in e["vertices_mm"])),
+        ("pad_x_boss", RF, dict(region_mm=PAD_REGION),
+         lambda e: all(on_pad(v) and on_cyl_z(v, R_BOSS) for v in e["vertices_mm"])),
+        ("lug_face", R_TOPRND, dict(curve_types=["line"], region_mm=LUG_REGION),
+         lambda e: all(abs(lug_uvz(v)[0] - LUG_U) < 0.05 for v in e["vertices_mm"])
          and e.get("curve_type") == "line"),
-        ("lug_x_body_sides", RF, lambda e: e.get("curve_type") == "line" and all(
+        ("lug_x_body_sides", RF, dict(curve_types=["line"], region_mm=LUG_REGION),
+         lambda e: e.get("curve_type") == "line" and all(
             on_cyl_z(v, R_BODY) and LUG_V0 - 0.05 <= lug_uvz(v)[1] <= LUG_V1 + 0.05
             and LUG_Z0 - 0.05 <= v[2] <= LUG_Z1 + 0.05 for v in e["vertices_mm"])),
-        ("lug_x_body_top_bottom", R_TOPRND, lambda e: e.get("curve_type") != "line" and all(
+        ("lug_x_body_top_bottom", R_TOPRND,
+         dict(curve_types=["arc", "circle", "other"], region_mm=LUG_REGION),
+         lambda e: e.get("curve_type") != "line" and all(
             on_cyl_z(v, R_BODY, 0.6) and LUG_V0 - 3 <= lug_uvz(v)[1] <= LUG_V1 + 3
             and (abs(v[2] - LUG_Z0) < 0.05 or abs(v[2] - LUG_Z1) < 0.05) for v in e["vertices_mm"])),
     ]
     facts["fillets"] = {}
-    for name, radius, pick in groups:
+    filters_used = {}
+    for name, radius, filters, pick in groups:
         step("fillet_" + name)
-        chosen = [e for e in edges() if e.get("vertices_mm") and pick(e)]
+        chosen = [e for e in edges(**filters) if e.get("vertices_mm") and pick(e)]
+        filters_used[name] = filters
         print("   %s: %d edges %s" % (name, len(chosen), [(e["curve_type"], round(e.get("length_mm") or 0, 2)) for e in chosen]))
         if not chosen:
             facts["fillets"][name] = "no_edges"
@@ -274,7 +321,7 @@ try:
             facts["fillets"][name] = "refused %s" % ((exc.env.get("error") or {}).get("code"))
             ok = 0
             for e in chosen:
-                fresh = [x for x in edges() if x.get("vertices_mm") and pick(x)
+                fresh = [x for x in edges(**filters) if x.get("vertices_mm") and pick(x)
                          and x["vertices_mm"] == e["vertices_mm"]]
                 if not fresh:
                     continue
@@ -284,6 +331,7 @@ try:
                 except Refused:
                     pass
             facts["fillets"][name] += "; single ok %d/%d" % (ok, len(chosen))
+    facts["edge_filters"] = filters_used
     gabarit()
     step("export")
     d.call("kompas_export_step", output_path=os.path.join(out, "model.step"))

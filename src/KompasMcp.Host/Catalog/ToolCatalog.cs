@@ -5062,9 +5062,13 @@ public static class ToolCatalog
 
             ReadOnly("kompas_read_topology", "Топология тела",
                 "Грани и рёбра из конечного тела (GetMainBody→FaceCollection→EdgeCollection), а не из EntityCollection: коллекция рёбер модели содержит эскизные и служебные контуры. " +
+                "СУЖЕНИЕ ЗАПРОСА (полный список того же тела стоит десятки тысяч символов, а нужны обычно единицы строк): curve_types - вид кривой ребра (line/arc/circle/other), surface_types - вид поверхности грани (plane/cylinder/cone/sphere/torus/other), region_mm - рёбра, ОБА конца которых лежат в габаритном ящике (мм, в системе координат тела), radius_range_mm - радиус ребра или цилиндрической грани в [мин, макс] мм, limit - предел числа строк каждого вида. " +
+                "ОТВЕТ ГОВОРИТ, ЧТО ОСТАЛОСЬ ЗА ФИЛЬТРОМ: matched_face_count/matched_edge_count - сколько элементов прошло фильтр ДО предела строк, truncated - список урезан пределом, а notes называют, сколько рёбер вне области, без читаемых концов и без прочитанного радиуса. Поэтому «такого ребра нет» и «оно вне области» не читаются одинаково. " +
+                "detail=brief публикует ТОЛЬКО адрес и вид элемента (геометрия не читается вовсе): годится, чтобы получить адреса, а числа взять kompas_measure или kompas_resolve_selection. " +
                 "ВТОРАЯ ФОРМА АДРЕСА - component_ref: первое тело КОМПОНЕНТА сборки (ksPart.BodyCollection → ksBody.FaceCollection → ksFaceDefinition.EdgeCollection). " +
                 "Она нужна потому, что единственная траектория, которую принимает kompas_pattern_path, - РЕБРО компонента, а у тела компонента нет ссылки body: " +
                 "(список тел документа его не перечисляет). ГРАНИЦЫ: ровно одно из body_ref и component_ref, обе сразу или ни одной - INVALID_ARGUMENT; " +
+                "curve_types при include=faces и surface_types при include=edges отвергаются INVALID_ARGUMENT, а не игнорируются; region_mm применим только к рёбрам (у грани не измерены ни точка, ни габарит); " +
                 "вложенный в подсборку компонент отвергается CAPABILITY_UNAVAILABLE, потому что плоский PartCollection вложенных не перечисляет. " +
                 "КООРДИНАТЫ: строки компонента - в ЕГО СОБСТВЕННЫХ координатах, размещение компонента к ним не применено, и это названо в notes (component_frame); " +
                 "числа строк тела документа - в координатах модели.",
@@ -5078,7 +5082,34 @@ public static class ToolCatalog
                         "Компонент сборки верхнего уровня из kompas_list_components: читается его ПЕРВОЕ тело. " +
                         "Взаимоисключающе с body_ref. Ссылки граней и рёбер, выданные так, пригодны как curve_refs " +
                         "у kompas_pattern_path.")),
-                    ("include", Sch.Enum("Что читать.", "faces", "edges", "both"))),
+                    ("include", Sch.Enum("Что читать.", "faces", "edges", "both")),
+                    ("detail", Sch.Nullable(Sch.Enum(
+                        "full - вся строка (по умолчанию); brief - только адрес и вид элемента, геометрия "
+                        + "не читается. Не задано - full.", "full", "brief"))),
+                    ("curve_types", Sch.Nullable(Sch.Arr(
+                        Sch.Enum("Вид кривой ребра.", "line", "arc", "circle", "other"),
+                        "Оставить только рёбра этих видов кривой. Только при include=edges или both; при "
+                        + "include=faces - INVALID_ARGUMENT. Пустой список отвергается: «ни одного вида» "
+                        + "не бывает.", 1, 4, unique: true))),
+                    ("surface_types", Sch.Nullable(Sch.Arr(
+                        Sch.Enum("Вид поверхности грани.",
+                            "plane", "cylinder", "cone", "sphere", "torus", "other"),
+                        "Оставить только грани этих видов поверхности. Только при include=faces или both; "
+                        + "при include=edges - INVALID_ARGUMENT.", 1, 6, unique: true))),
+                    ("region_mm", Sch.Described(
+                        Sch.Nullable(Sch.Ref("#/$defs/bbox")),
+                        "Оставить только рёбра, ОБА конца которых лежат в этом ящике (мм, система координат "
+                        + "тела). Ребро без читаемых концов в область не доказано и в ответ не попадает: "
+                        + "число таких названо в notes. Только для рёбер: у грани не измерены ни точка, ни "
+                        + "габарит, поэтому с include=both/faces поле отвергается INVALID_ARGUMENT.")),
+                    ("radius_range_mm", Sch.Nullable(Sch.Arr(
+                        Sch.Num("Граница радиуса, мм.", 0, 1e9),
+                        "Оставить только элементы с радиусом в [мин, макс], мм: круглое или дуговое ребро, "
+                        + "цилиндрическая грань. Элемент с непрочитанным радиусом не проходит фильтр — "
+                        + "его радиус не доказан; число таких названо в notes.", 2, 2))),
+                    ("limit", Sch.Nullable(Sch.Int(
+                        "Предел числа СТРОК каждого вида (граней и рёбер отдельно). Урезание названо "
+                        + "полем truncated и числами в notes; по умолчанию предела нет.", 1, 100_000)))),
                 WorkerCommands.ReadTopology,
                 requiresDocument: true),
 
@@ -5243,7 +5274,7 @@ public static class ToolCatalog
                 "есть разрыв контура. ГЕОМЕТРИЯ, КОТОРУЮ ДВИГАЕТ УПРАВЛЯЮЩИЙ РАЗМЕР, ПУБЛИКУЕТСЯ ЗДЕСЬ ЖЕ: " +
                 "length_mm (ILineSegment.Length), radius_mm (IArc/ICircle.Radius), angle_deg - наклон отрезка к оси " +
                 "X в градусах (ILineSegment.Angle), поэтому угол МЕЖДУ двумя отрезками есть разность их наклонов. " +
-                "Поле, неприменимое к виду, остаётся null - это «неприменимо», а не ноль.",
+                "Поле, неприменимое к виду, остаётся null - это «неприменимо», а не ноль. КРАТКИЙ РЕЖИМ: detail=brief публикует ТОЛЬКО адрес, имя и вид сущности - для вопроса «какие объекты есть в эскизе» таблица координат не нужна и стоит дорого.",
                 Sch.Props(
                     ("sketch_ref", Sch.Ref("#/$defs/reference")),
                     ("address", Sch.Nullable(Sch.Str("Адрес одной сущности, выданный этим же перечислением.", maxLength: 512))),
@@ -5252,7 +5283,11 @@ public static class ToolCatalog
                         + "false: points_mm=null, points_complete=false, а start_mm/end_mm незамкнутой "
                         + "кривой читаются и так — их достаточно, чтобы найти свободные концы. Список "
                         + "никогда не обрезается молча."))),
-                    ("limit", Sch.Nullable(Sch.Ref("#/$defs/limit")))),
+                    ("limit", Sch.Nullable(Sch.Ref("#/$defs/limit"))),
+                    ("detail", Sch.Nullable(Sch.Enum(
+                        "full - вся строка с геометрией (по умолчанию); brief - только адрес, имя и вид "
+                        + "сущности, геометрия не публикуется и не читается. Краткий режим назван в notes, "
+                        + "поэтому пустая координата не читается как непрочитанная.", "full", "brief")))),
                 WorkerCommands.ListSketchEntities),
 
             Mutation("kompas_edit_sketch_entity", "Изменить сущность эскиза по адресу",

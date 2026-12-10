@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace KompasMcp.Contracts.Ipc;
 
 /// <summary>Command names on the Host→Worker pipe. Adding a command means adding a handler in the Worker; an unhandled
@@ -735,6 +737,16 @@ public sealed record ListSketchEntitiesCommand
     /// <c>points_complete</c> says which of the two happened, so a list that is absent is never read as
     /// a short one.</summary>
     public bool IncludePoints { get; init; }
+
+    /// <summary><c>full</c> (the default) or <c>brief</c>: brief publishes the ADDRESS and the kind of each
+    /// entity only, so a sketch of hundreds of entities answers with a list of addresses instead of a table
+    /// of coordinates.</summary>
+    /// <remarks>WHY IT EXISTS: the entity table carries 27 fields per row and a client that only wants to
+    /// know WHICH objects exist pays for all of them (MEASURED: a full enumeration of a dense sketch ran to
+    /// hundreds of thousands of characters). INVARIANT: a brief row is marked as such in the answer's notes,
+    /// so an absent coordinate never reads as an unread one.
+    /// History: docs/decisions/adapter-sketch.md#sketch-entity-brief</remarks>
+    public string? Detail { get; init; }
 }
 
 /// <summary>Sketch-entity enumeration answer: rows, collection counts, route, notes.</summary>
@@ -760,52 +772,73 @@ public sealed record SketchEntitiesResult(
 /// know the vendor's <c>DrawingObjectType</c> names; <c>null</c> when the object is none of them.</param>
 public sealed record SketchEntityRowDto(
     int Index,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Address,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? TypeCode,
     IReadOnlyList<string> Notes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? PointsCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     bool? Closed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? EntityKind = null,
     /// <summary>Length of a LINE SEGMENT in millimetres, read from the object itself. <c>null</c> for
     /// other kinds and when the member did not answer — "not read", never zero. It is what lets a
     /// client verify that a driving dimension really moved the geometry.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? LengthMm = null,
     /// <summary>Radius of an ARC or a CIRCLE in millimetres, read from the object itself. <c>null</c>
     /// for other kinds and when the member did not answer — "not read", never zero. It is the quantity a
     /// diametral or a radial driving dimension moves, so the same argument as <see cref="LengthMm"/>
     /// applies: the client reads it back instead of trusting the answer of the write.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? RadiusMm = null,
     /// <summary>Inclination of a LINE SEGMENT to the X axis of the sketch, in degrees, read from the
     /// object itself. <c>null</c> for other kinds and when unread. MEASURED: 0 for a segment along X and
     /// 30 for one at 30°, so the angle BETWEEN two segments is the difference of their readings — the
     /// quantity an angular driving dimension moves.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? AngleDeg = null,
     /// <summary>Coordinates of a POINT entity, mm (<c>IPoint.X/Y</c>). <c>null</c> for other kinds and
     /// when unread. A client reads them to verify a relation itself instead of trusting the answer of a
     /// write that claimed to establish it.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? XMm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? YMm = null,
     /// <summary>End points of a LINE SEGMENT or an ARC, mm (<c>ILineSegment.X1/Y1/X2/Y2</c>,
     /// <c>IArc.X1/Y1/X2/Y2</c>). <c>null</c> for other kinds and when unread.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? X1Mm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? Y1Mm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? X2Mm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? Y2Mm = null,
     /// <summary>Centre of a CIRCLE or an ARC, mm (<c>ICircle.Xc/Yc</c>, <c>IArc.Xc/Yc</c>). <c>null</c>
     /// for other kinds and when unread.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? CenterXMm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? CenterYMm = null,
     /// <summary>The point in the MIDDLE of an ARC, mm (<c>IArc.X3/Y3</c>). <c>null</c> for other kinds
     /// and when unread; it is what a "point on the middle of a curve" relation is checked against.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? MidXMm = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? MidYMm = null,
     /// <summary>Vertices of a polyline or the THROUGH points of a spline, mm, in storage order and as
     /// long as <see cref="PointsCount"/>. <c>null</c> for other kinds, when unread, and when
     /// <c>include_points</c> was not asked for — see <see cref="PointsComplete"/>, which tells the two
     /// apart. Coordinates are in the SKETCH frame, the same frame the write takes.
     /// Figures: docs/decisions/adapter-sketch.md#sketch-vertex-read</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<IReadOnlyList<double>>? PointsMm = null,
     /// <summary>WHAT <see cref="PointsMm"/> holds, named honestly instead of assumed: <c>vertices</c> —
     /// a polyline's own vertices (<c>IPolyLine2D.GetPoint</c>); <c>through_points</c> — the base points of
@@ -813,19 +846,23 @@ public sealed record SketchEntityRowDto(
     /// left/right points are tangent handles and are NOT mixed in); <c>control_points</c> — the poles of a
     /// NURBS curve (<c>INurbs.GetPoint</c>), through which the curve does NOT pass. <c>null</c> for other
     /// kinds.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? PointsKind = null,
     /// <summary>First point of an OPEN curve, mm — the same point as <see cref="PointsMm"/>[0], read even
     /// when the full list was not asked for, so a client finds free ends without knowing the storage
     /// order. <c>null</c> for a CLOSED curve (there is no free end) and for other kinds.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<double>? StartMm = null,
     /// <summary>Last point of an OPEN curve, mm — the same point as <see cref="PointsMm"/>[^1]. The same
     /// rules as <see cref="StartMm"/>.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<double>? EndMm = null,
     /// <summary><c>true</c> when <see cref="PointsMm"/> carries ALL <see cref="PointsCount"/> points;
     /// <c>false</c> when the list is absent because <c>include_points</c> was not set, or (named in the
     /// row notes) because a point did not read. <c>null</c> when the field does not apply to the kind.
     /// INVARIANT: the list is never shortened silently — an absent list is always told apart from a
     /// short one.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     bool? PointsComplete = null);
 
 /// <summary>Request for an address-targeted sketch-entity edit. <see cref="Address"/> is mandatory: an edit of "the
@@ -1353,6 +1390,39 @@ public sealed record ReadTopologyCommand
 
     /// <summary>faces | edges | both</summary>
     public required string Include { get; init; }
+
+    /// <summary>How much of each row to publish: <c>full</c> (the default) or <c>brief</c> — the
+    /// address and what identifies the element, with the measured numbers not read at all.</summary>
+    /// <remarks>WHY IT EXISTS: a full topology read of one body in the self-build profile cost ~31 000
+    /// characters per call and the client needed a handful of edges out of ~96 rows. The brief row keeps
+    /// the address and the identity (`edge_ref`/`curve_type`/`vertices_mm` for an edge,
+    /// `face_ref`/`surface_type` for a face) and drops the numbers a narrowing query does not read.
+    /// History: docs/decisions/adapter-core.md#topology-filter</remarks>
+    public string? Detail { get; init; }
+
+    /// <summary>Keep only edges whose curve is one of these: <c>line</c>, <c>arc</c>, <c>circle</c>,
+    /// <c>other</c>. Not accepted together with a faces-only read.</summary>
+    public IReadOnlyList<string>? CurveTypes { get; init; }
+
+    /// <summary>Keep only faces whose surface is one of these: <c>plane</c>, <c>cylinder</c>,
+    /// <c>cone</c>, <c>sphere</c>, <c>torus</c>, <c>other</c>. Not accepted together with an
+    /// edges-only read.</summary>
+    public IReadOnlyList<string>? SurfaceTypes { get; init; }
+
+    /// <summary>Keep only elements lying INSIDE this box (mm, model frame): an edge when BOTH of its
+    /// endpoints are inside. Edges with unread endpoints cannot be proven inside and are left out, and
+    /// the answer says how many.</summary>
+    /// <remarks>LIMIT: applies to edges only — the body read has no documented per-face point or box, and
+    /// a face whose position is not measured cannot be proven to lie inside an area.</remarks>
+    public BoundingBoxDto? RegionMm { get; init; }
+
+    /// <summary>Keep only elements whose RADIUS is in <c>[min, max]</c> (mm): a circular or arc edge, a
+    /// cylindrical face. An element whose radius was not read is left out, not guessed.</summary>
+    public IReadOnlyList<double>? RadiusRangeMm { get; init; }
+
+    /// <summary>Largest number of ROWS of each kind to publish. The answer names how many matched before
+    /// the cut and whether it cut anything, so a short answer never reads as a short model.</summary>
+    public int? Limit { get; init; }
 }
 
 public sealed record CreateSketchCommand
@@ -3538,22 +3608,33 @@ public sealed record FaceRowDto
 
     public required string SurfaceType { get; init; }
 
-    public required double AreaMm2 { get; init; }
+    /// <summary>Area in mm²; <c>null</c> means NOT READ — a brief row does not read it at all, and a
+    /// failed read is named in the notes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? AreaMm2 { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? CenterMm { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? NormalAtCenter { get; init; }
 
     /// <summary>Radius of a cylindrical face, mm; null for non-cylindrical ones.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? RadiusMm { get; init; }
 
     /// <summary>Extent of a cylindrical face along the axis, mm; not the operation depth.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? HeightMm { get; init; }
 
     /// <summary>Axis direction of a cylindrical face (from placement, not from GetAxis).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? AxisMm { get; init; }
 
-    public required bool NormalAmbiguous { get; init; }
+    /// <summary>Whether the normal read was ambiguous. <c>null</c> means the normal was NOT read (a brief
+    /// row) — neither "reliable" nor "ambiguous" is claimed then.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NormalAmbiguous { get; init; }
 }
 
 public sealed record EdgeRowDto
@@ -3562,13 +3643,19 @@ public sealed record EdgeRowDto
 
     public required string CurveType { get; init; }
 
-    public required double LengthMm { get; init; }
+    /// <summary>Length in mm; <c>null</c> means NOT READ — a brief row does not read it at all.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LengthMm { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<IReadOnlyList<double>>? VerticesMm { get; init; }
 
     /// <summary>Circle/arc parameters when analytically recovered, mm.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? RadiusMm { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<double>? CenterMm { get; init; }
 }
 

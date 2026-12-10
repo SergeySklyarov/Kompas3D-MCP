@@ -740,6 +740,7 @@ public sealed class CommandDispatcher
         var copyCleanupFailure = _controlCopies.DeleteAfterSuccess(copy.Path);
 
         var node = Tagged(documentId, document.Revision, outcome) as JsonObject ?? new JsonObject();
+        PublishBodyRefs(node, document);
         // The copy is named BOTH as a string and as fields. The string is read by a human, the fields by a
         // probe: parsing the human-readable wording would make acceptance depend on the wording's revision.
         node["control_copy"] = DocumentControlCopies.Describe(copy);
@@ -753,6 +754,37 @@ public sealed class CommandDispatcher
 
         PublishRebuildSettlement(node);
         return node;
+    }
+
+    /// <summary>Publish the body references of the model AS IT STANDS after a mutation of a part.</summary>
+    /// <remarks>INVARIANT: a part answers the field (a list, or null with a warning when unreadable); other
+    /// kinds do not answer it at all — an assembly addresses components, a drawing has no model.
+    /// WHY: the kernel hands out a NEW body object on a form-building operation, so a <c>body:</c> reference
+    /// taken before it no longer resolves (MEASURED: STALE_REFERENCE, <c>target_body_not_in_collection</c>),
+    /// and no documented stable identifier exists — the answer therefore carries the LIVE references instead
+    /// of promising the old string still works.
+    /// History: docs/decisions/contracts.md#body-refs-after-mutation</remarks>
+    private void PublishBodyRefs(JsonObject node, DocumentEntry document)
+    {
+        var unread = new List<string>();
+        var refs = _session.TryReadBodyRefs(document, unread);
+        if (refs is not null)
+        {
+            node["body_refs"] = new JsonArray(refs.Select(r => (JsonNode?)JsonValue.Create(r)).ToArray());
+        }
+
+        if (unread.Count == 0)
+        {
+            return;
+        }
+
+        var warnings = (node["warnings"] as JsonArray) ?? new JsonArray();
+        foreach (var note in unread)
+        {
+            warnings.Add(note);
+        }
+
+        node["warnings"] = warnings;
     }
 
     /// <summary>Publish what the automatic settlement of this mutation did NOT confirm, in the same names

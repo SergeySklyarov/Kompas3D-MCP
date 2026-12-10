@@ -90,13 +90,25 @@ public sealed partial class Api5Session
                 "адресу недоступны");
         }
 
+        // INVARIANT: a brief answer SAYS it is brief, so a coordinate that is absent is never read as a
+        // coordinate that could not be read. History: docs/decisions/adapter-sketch.md#sketch-entity-brief
+        var brief = ParseDetail(command.Detail);
+        if (brief)
+        {
+            notes.Add("detail_brief — строка несёт ТОЛЬКО адрес и вид сущности: геометрия не "
+                + "публикуется, а не «не прочитана»");
+        }
+
         return new SketchEntitiesResult(
-            rows.Select(r => new SketchEntityRowDto(
-                r.Index, r.Address, r.Kind, r.Name, r.TypeCode, r.Notes,
-                r.PointsCount, r.Closed, r.EntityKind, r.LengthMm, r.RadiusMm, r.AngleDeg,
-                r.XMm, r.YMm, r.X1Mm, r.Y1Mm, r.X2Mm, r.Y2Mm,
-                r.CenterXMm, r.CenterYMm, r.MidXMm, r.MidYMm,
-                r.PointsMm, r.PointsKind, r.StartMm, r.EndMm, r.PointsComplete)).ToList(),
+            rows.Select(r => brief
+                ? new SketchEntityRowDto(r.Index, r.Address, r.Kind, r.Name, r.TypeCode, r.Notes,
+                    EntityKind: r.EntityKind)
+                : new SketchEntityRowDto(
+                    r.Index, r.Address, r.Kind, r.Name, r.TypeCode, r.Notes,
+                    r.PointsCount, r.Closed, r.EntityKind, r.LengthMm, r.RadiusMm, r.AngleDeg,
+                    r.XMm, r.YMm, r.X1Mm, r.Y1Mm, r.X2Mm, r.Y2Mm,
+                    r.CenterXMm, r.CenterYMm, r.MidXMm, r.MidYMm,
+                    r.PointsMm, r.PointsKind, r.StartMm, r.EndMm, r.PointsComplete)).ToList(),
             read.CollectionCounts,
             read.Route,
             notes)
@@ -108,6 +120,19 @@ public sealed partial class Api5Session
                 "sketch_entity_rows_read", true, $"сущностей {rows.Count}", notes),
         };
     }
+
+    /// <summary>Whether the caller asked for the brief rows; an unnamed value is a refusal, not a
+    /// default, because a client that typed <c>short</c> would otherwise pay for the full table and take
+    /// it for the answer it asked.</summary>
+    private static bool ParseDetail(string? detail) => detail switch
+    {
+        null or "" or "full" => false,
+        "brief" => true,
+        _ => throw new KompasContractException(
+            ErrorCodes.InvalidArgument,
+            $"detail='{detail}' не назван: допустимо full или brief.",
+            RetryPolicy.Never),
+    };
 
     /// <summary>Addressed edit of one existing sketch entity.</summary>
     /// <remarks>

@@ -13550,6 +13550,80 @@ def drawing_checks(client, rep, app_id, workdir):
     # ФОРМАТ ЛИСТА: задать при создании, сменить у существующего чертежа, прочитать из документа.
     sheet_format_checks(client, rep, app_id, workdir, src)
 
+    # ===== СБОРОЧНЫЙ ЧЕРТЁЖ: вид по .a3d (пункт 1 карты, наряд KIT_ASM_DRAWING_0_19) =====
+    # Пункт 1 карты - «строит ли kompas_create_drawing_views виды СБОРКИ». Доказательство - ОБРАТНОЕ
+    # ЧТЕНИЕ вида: строка 1 требует, чтобы у каждого ассоциативного вида source_path был путём .a3d
+    # (IAssociationView.SourceFileName: «полное имя файла модели или сборки, для которой создан
+    # ассоциативный вид»), строка 2 - чтобы вид нёс номер, проекцию и масштаб, а системный вид листа
+    # был назван отдельно и не выдан за проекцию сборки.
+    # History: docs/decisions/drawings.md#assembly-view
+    asm_path = os.path.join(work, "drw-asm.a3d")
+    asm_drw = None
+    asm_setup = "сборка-источник не построена"
+    asm_created = None
+    asm_views = []
+    try:
+        if os.path.exists(asm_path):
+            os.remove(asm_path)
+        env, code = call("kompas_create_document",
+                         {"application_id": app_id, "kind": "assembly", "name": "DRW-asm"})
+        asm_doc = doc_id(env)
+        inserted = 0
+        if asm_doc:
+            for origin in ([0.0, 0.0, 0.0], [100.0, 0.0, 0.0]):
+                env, _ic = call("kompas_insert_component", {
+                    "document_id": asm_doc, "expected_revision": current_rev(asm_doc),
+                    "source_path": src, "fixed": False,
+                    "transform": {"origin_mm": origin, "x_axis": [1, 0, 0], "y_axis": [0, 1, 0]}})
+                if not _ic:
+                    inserted += 1
+            env, _sc = call("kompas_save_document", {
+                "document_id": asm_doc, "expected_revision": current_rev(asm_doc),
+                "target_path": asm_path})
+            asm_setup = (f"сборка={asm_doc} компонентов={inserted} файл="
+                         f"{os.path.isfile(asm_path)} save={_sc}")
+            call("kompas_close_document", {"document_id": asm_doc, "dirty_policy": "discard"})
+        if os.path.isfile(asm_path):
+            env, code = call("kompas_create_document",
+                             {"application_id": app_id, "kind": "drawing", "name": "DRW-asm"})
+            asm_drw = doc_id(env)
+            if asm_drw:
+                env, code = call("kompas_create_drawing_views", {
+                    "document_id": asm_drw, "expected_revision": current_rev(asm_drw),
+                    "source_path": asm_path, "projections": ["front", "top", "isometric"],
+                    "x": 150.0, "y": 150.0})
+                asm_created = result(env).get("created_count")
+                asm_views = result(env).get("views") or []
+                asm_code = code
+            else:
+                asm_code = "чертёж не создан"
+        else:
+            asm_code = "файл .a3d не сохранён"
+    except (RuntimeError, OSError, ValueError) as _asm_ex:  # прибор называет сбой, а не падает
+        asm_code = f"исключение: {_asm_ex}"
+    asm_assoc = association_views(asm_views)
+    asm_sources_ok = bool(asm_assoc) and all(
+        (v.get("source_path") or "").lower().endswith("drw-asm.a3d") for v in asm_assoc)
+    rep.add("DRW-01.views.assembly.from_a3d",
+            "стандартные виды строятся по ДОКУМЕНТУ .a3d, и это подтверждено ОБРАТНЫМ ЧТЕНИЕМ: "
+            "каждый ассоциативный вид называет файлом-источником .a3d сборки",
+            "PASS" if (asm_created is not None and asm_created > 0 and asm_sources_ok) else "FAIL",
+            f"created={asm_created} видов={len(asm_views)} ассоциативных={len(asm_assoc)} "
+            f"источники={[v.get('source_path') for v in asm_assoc]} error={asm_code} {asm_setup}")
+    rep.add("DRW-01.views.assembly.read_fields",
+            "вид сборки читается полями: номер, имя, проекция, масштаб; системный вид листа назван "
+            "отдельно и не выдан за проекцию сборки",
+            "PASS" if (asm_assoc
+                       and all(v.get("view_ref") and v.get("number") is not None
+                               and v.get("scale") is not None for v in asm_assoc)
+                       and any(v.get("projection_name") for v in asm_assoc)
+                       and len(asm_assoc) < len(asm_views)) else "FAIL",
+            f"ассоциативных={len(asm_assoc)} всего={len(asm_views)} "
+            f"проекции={[v.get('projection_name') for v in asm_assoc]} "
+            f"масштабы={[v.get('scale') for v in asm_assoc]} error={asm_code}")
+    if asm_drw:
+        call("kompas_close_document", {"document_id": asm_drw, "dirty_policy": "discard"})
+
     # Маршруты, строящие временный чертёж или вид, проверяются ещё и в ВИДИМОМ экземпляре (находка F10).
     visible_route_checks(client, rep, workdir)
 

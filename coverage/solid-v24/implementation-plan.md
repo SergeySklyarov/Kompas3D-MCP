@@ -2042,3 +2042,12 @@ FAIL 0.
 при приёмке `CHECKPOINT_SPIKE` по образцу `RELEASE_0_18_0`; предусловие бюджета долга - поправка 131.
 
 Очередь: `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE` -> `RELEASE_0_19_0`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 10.12.2026, сто сорок восьмая (`KIT_E2E_0_19` принят).**
+
+`KIT_E2E_0_19` принят попыткой 1 (страж): таблица `roadmap.md#kit` приведена к измеренному (шаг 8 и
+`geometry_ref` сняты), сквозной сценарий - прибор `scripts/mcp-kit-e2e.py` (32 PASS), лист Корпуса из STEP -
+`scripts/korpus-drawing.py`, различие инструмент/операция в описаниях и отказах (контракт без ломок).
+`--all` Release `291ea88b`, чистое дерево: v24 PASS 2441 / FAIL 0, v25 PASS 2441 / FAIL 0.
+
+Очередь: `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE` -> `RELEASE_0_19_0`.

@@ -2014,3 +2014,12 @@ FAIL 0.
 
 Очередь: `DRAWING_OVERLAP_CHECK_0_19` -> `KIT_ASM_DRAWING_0_19` -> `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` ->
 `BENCH_SITE` -> `CHECKPOINT_SPIKE`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 10.12.2026, сто сорок пятая (техлид: `DRAWING_OVERLAP_CHECK_0_19` принят).**
+
+`DRAWING_OVERLAP_CHECK_0_19` принят попыткой 2: размер надписи - документированный `IDimensionText.Width`/`Height`,
+положение - оценка (`caption_box_estimated`); сравниваются надписи (размеры, обозначения видов и разрезов, ТТ,
+основная надпись), порог 0,5 мм; предупреждение `caption_overlaps` после постановки размера и инструмент только для
+чтения `kompas_check_text_overlap` (MINOR). `--all` Release `c1cc07d2`: v24 PASS 2439 / FAIL 0, v25 PASS 2439 / FAIL 0.
+
+Очередь: `KIT_ASM_DRAWING_0_19` -> `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.

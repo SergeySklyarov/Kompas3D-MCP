@@ -300,7 +300,8 @@ public sealed class HostSession : IAsyncDisposable
         {
             return Refusal(
                 ErrorCodes.InvalidArgument,
-                $"Операции '{id}' нет в каталоге этого сервера.",
+                $"Операции '{id}' нет в каталоге этого сервера. Имя инструмента из tools/list здесь тоже "
+                + "не годится: это разные пути вызова.",
                 RetryPolicy.Never,
                 new JsonObject
                 {
@@ -308,7 +309,8 @@ public sealed class HostSession : IAsyncDisposable
                     ["nearest_ids"] = new JsonArray(
                         CompactCatalog.NearestIds(id).Select(n => (JsonNode)JsonValue.Create(n)).ToArray()),
                 },
-                remedy: "Возьмите точный id из kompas_find_operations.");
+                remedy: "Возьмите точный id из kompas_find_operations. Если имя есть в tools/list, "
+                    + "вызовите его прямым инструментом; операция вызывается только через kompas_run.");
         }
 
         // Every registry entry is served: the direct subset by its own tool, the rest here. The
@@ -1987,13 +1989,7 @@ public sealed class HostSession : IAsyncDisposable
     {
         Status = OperationStatus.Failed,
         Verification = new VerificationDto(VerificationLevel.None, Array.Empty<NamedCheck>(), new[] { "no_effect_on_model" }),
-        Error = new ErrorDto(
-            ErrorCodes.CapabilityUnavailable,
-            $"Инструмент '{toolName}' не зарегистрирован в этой сборке. Актуальный список даёт kompas_capabilities.",
-            RetryPolicy.Never,
-            null,
-            false,
-            new JsonObject { ["available"] = new JsonArray(ToolCatalog.All.Select(t => (JsonNode)JsonValue.Create(t.Name)).ToArray()) }),
+        Error = CompactCatalog.UnknownNameError(toolName),
         Warnings = new List<string>(),
     };
 

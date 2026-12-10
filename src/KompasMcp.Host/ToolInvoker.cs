@@ -1763,13 +1763,7 @@ public sealed class ToolInvoker : IAsyncDisposable
     private static ResultEnvelope<JsonNode?> UnknownTool(string toolName) => new()
     {
         Status = OperationStatus.Failed,
-        Error = new ErrorDto(
-            ErrorCodes.CapabilityUnavailable,
-            $"Инструмент '{toolName}' не зарегистрирован в этой сборке. Актуальный список даёт kompas_capabilities.",
-            RetryPolicy.Never,
-            null,
-            false,
-            new JsonObject { ["available"] = new JsonArray(ToolCatalog.All.Select(t => (JsonNode)JsonValue.Create(t.Name)).ToArray()) }),
+        Error = CompactCatalog.UnknownNameError(toolName),
     };
 
     /// <summary>Read the Worker's own verification block, if it sent one. Absent or unparseable means the

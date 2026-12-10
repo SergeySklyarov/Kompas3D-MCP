@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using KompasMcp.Contracts;
 using KompasMcp.Contracts.Schema;
 using KompasMcp.Domain.Schema;
 using KompasMcp.Host.Catalog;
@@ -217,6 +218,37 @@ public sealed class CompactCatalogTests
 
         Assert.Equal(expected.OrderBy(n => n, StringComparer.Ordinal),
             CompactCatalog.Direct.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
+    }
+
+    /// <summary>Every published direct tool says which of the two call paths its own name is, and names
+    /// the other one. Without this the client only learns the rule from a refusal.</summary>
+    /// <remarks>MEASURED: a client sent an operation's name as a tool name, its own MCP client answered
+    /// "unknown tool", and the listing never carried that name. TEST: this test.
+    /// History: docs/decisions/host.md#catalog-mechanism</remarks>
+    [Fact]
+    public void DirectDescriptionsNameTheRoute()
+    {
+        var published = CompactCatalog.Listing().ToDictionary(t => t.Name, StringComparer.Ordinal);
+        foreach (var tool in CompactCatalog.Direct)
+        {
+            var description = published[tool.Name].Description;
+            Assert.Contains("tools/list", description, StringComparison.Ordinal);
+            Assert.Contains(CompactCatalog.RunTool, description, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>A name that is neither a published tool nor an operation is refused with BOTH paths
+    /// named, and the refusal lists only names the client can actually call.</summary>
+    [Fact]
+    public void UnknownNameNamesBothPaths()
+    {
+        var error = CompactCatalog.UnknownNameError("kompas_delete_section_view");
+
+        Assert.Equal(ErrorCodes.CapabilityUnavailable, error.Code);
+        Assert.Contains(CompactCatalog.RunTool, error.Message, StringComparison.Ordinal);
+        Assert.Equal(CompactCatalog.Listing().Count, error.Details!["available"]!.AsArray().Count);
+        Assert.Contains("kompas_delete_section_view",
+            error.Details!["nearest_ids"]!.AsArray().Select(n => n!.GetValue<string>()));
     }
 
     /// <summary>The <c>find</c> limit is the size of the registry, not a literal: a bound smaller than

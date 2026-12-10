@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using KompasMcp.Contracts;
 using KompasMcp.Contracts.Schema;
 
 namespace KompasMcp.Host.Catalog;
@@ -143,7 +144,46 @@ public static class CompactCatalog
     public static IReadOnlyList<ToolDefinition> Tools { get; } = BuildTools();
 
     /// <summary>What the Host publishes in <c>tools/list</c>: the direct subset plus the three tools.</summary>
-    public static IReadOnlyList<ToolDefinition> Listing() => Direct.Concat(Tools).ToArray();
+    /// <remarks>INVARIANT: a published direct tool says in its own description that its name IS a tool and
+    /// names an operation reached through <see cref="RunTool"/>, so a client without the docs can tell the
+    /// two call paths apart BEFORE it calls. MEASURED: a client sent an operation's name as a tool name and
+    /// got "unknown tool" from its own MCP client, which never had that name. TEST:
+    /// CompactCatalogTests.DirectDescriptionsNameTheRoute.
+    /// History: docs/decisions/host.md#catalog-mechanism</remarks>
+    public static IReadOnlyList<ToolDefinition> Listing() =>
+        Direct.Select(tool => tool with { Description = tool.Description + " " + RouteSentence() })
+            .Concat(Tools).ToArray();
+
+    /// <summary>The sentence separating the two call paths, appended to every published direct tool.</summary>
+    /// <remarks>INVARIANT: it names NO operation. The published text carries only the direct subset and the
+    /// three catalog tools, so converting an operation changes not one character of <c>tools/list</c>.
+    /// TEST: CompactCatalogTests.CompactListingCarriesNoOperation.
+    /// History: docs/decisions/host.md#catalog-mechanism</remarks>
+    private static string RouteSentence() =>
+        "Это имя есть в tools/list, поэтому вызывается напрямую. Остальные операции каталога, "
+        + "которых в tools/list нет, вызывает " + RunTool + " полем id: их id даёт " + FindTool + ".";
+
+    /// <summary>The ONE refusal for a name that is neither a published tool nor a registry operation.</summary>
+    /// <remarks>MEASURED: a client sent an operation's name as a tool name and the answer claimed the
+    /// build had no such thing; the two call paths are named here instead. TEST:
+    /// CompactCatalogTests.UnknownNameNamesBothPaths.
+    /// History: docs/decisions/host.md#catalog-mechanism</remarks>
+    public static ErrorDto UnknownNameError(string name) => new(
+        ErrorCodes.CapabilityUnavailable,
+        $"Инструмента '{name}' нет в этой сборке. Если это имя операции каталога, оно вызывается через "
+        + RunTool + " полем id, а не как отдельный инструмент: опубликованный список даёт "
+        + "kompas_capabilities (tools), весь реестр операций - operations.",
+        RetryPolicy.Never,
+        null,
+        false,
+        new JsonObject
+        {
+            ["available"] = new JsonArray(Listing().Select(t => (JsonNode)JsonValue.Create(t.Name)).ToArray()),
+            ["nearest_ids"] = new JsonArray(
+                NearestIds(name).Select(n => (JsonNode)JsonValue.Create(n)).ToArray()),
+            ["remedy"] = "Ищите операцию через " + FindTool + " и вызывайте её " + RunTool + "; прямой "
+                + "вызов принимает только имена из tools/list.",
+        });
 
     public static bool IsCompactTool(string? name) =>
         name is FindTool or DescribeTool or RunTool;
@@ -290,6 +330,10 @@ public static class CompactCatalog
         kompas_acquire_session). После захвата прежние document_id и revision недействительны.
         Каждая операция реестра достижима: kompas_find_operations и kompas_describe_operation
         называют путь вызова (direct - опубликованный инструмент, run - через kompas_run).
+        Имени, которого нет в tools/list, не существует как инструмента — это операция: вызывайте её
+        kompas_run с id=это имя, а не прямым вызовом (прямой вызов принимает только имена tools/list).
+        Например kompas_delete_section_view в tools/list нет, а операция есть: kompas_find_operations
+        по слову «разрез» или «удалить» вернёт её id и reachable_via=run.
 
         Типичные ошибки в этом сервере:
         - Единицы — миллиметры и мм²/мм³. Другие единицы не принимаются и не пересчитываются.
@@ -393,7 +437,8 @@ public static class CompactCatalog
             FindTool,
             "Найти операцию каталога",
             "Поиск операции по русским и английским словам и по группе. Возвращает id, одну строку "
-            + "назначения, группу и готовый пример вызова у лучших совпадений. Дальше - "
+            + "назначения, группу, путь вызова (reachable_via: direct - имя есть в tools/list, run - "
+            + "только через " + RunTool + ") и готовый пример вызова у лучших совпадений. Дальше - "
             + DescribeTool + " (полная схема) и " + RunTool + " (вызов).",
             Sch.Obj(
                 "Поиск операции",
@@ -432,7 +477,9 @@ public static class CompactCatalog
         var run = new ToolDefinition(
             RunTool,
             "Выполнить операцию каталога",
-            "Вызывает операцию по её id с аргументами. Аргументы проверяются по ТОЙ ЖЕ схеме, что у "
+            "Вызывает операцию каталога по её id с аргументами. id - имя ОПЕРАЦИИ, а не инструмента "
+            + "tools/list: имя, которого в tools/list нет (его даёт " + FindTool + "), вызывается "
+            + "только здесь, полем id. Аргументы проверяются по ТОЙ ЖЕ схеме, что у "
             + "прямого инструмента, ДО исполнения: отказ называет неверное или неизвестное поле и его "
             + "схему. Неизвестный id - ближайшие id. Инструмент пишущий: он может менять модель, "
             + "удалять признаки и писать файлы - аннотации у него не «только чтение».",

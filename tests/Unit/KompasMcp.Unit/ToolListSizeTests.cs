@@ -18,9 +18,10 @@ public sealed class ToolListSizeTests
     /// <remarks>MEASURED: the ceiling is set from THIS instrument's measure of the listing, counted the
     /// way the client reads it (see <see cref="Wire"/>): the default encoder escapes every Cyrillic
     /// letter, so a differently encoded dump would guard a number nobody pays for. The growth behind the
-    /// ceiling is the published answer schema of every tool (`outputSchema`) - a deliberate contract
-    /// addition, not accumulation. History: docs/decisions/host.md#tools-list-size-guard</remarks>
-    private const int CeilingChars = 85_400;
+    /// ceiling is the published answer schema of every tool (`outputSchema`) and the call-route sentence
+    /// of every direct tool - deliberate additions, not accumulation.
+    /// History: docs/decisions/host.md#tools-list-size-guard</remarks>
+    private const int CeilingChars = 90_381;
 
     /// <summary>How many direct tools the catalog publishes beside the three catalog tools.</summary>
     /// <remarks>INVARIANT: the number is exact — growth is a deliberate edit of this test, not a silent

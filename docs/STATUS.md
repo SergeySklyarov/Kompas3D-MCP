@@ -25,7 +25,11 @@
   `AddBranch` отвечают FALSE на компонент, `null` и массив точек при всех трёх `BasePlane`), ветвей 0,
   и `ProjectPositions` оставляет коллекцию выносок вида пустой и после перестроения. Решение -
   `docs/decisions/drawings.md#assembly-view`, замер - `docs/decisions/roadmap.md#assembly-drawing`,
-  прибор - `scripts/probe-assembly-drawing.py`; новых строк техдолга нет.
+  прибор - `scripts/probe-assembly-drawing.py`; новых строк техдолга нет. Зачётные `--all` того же
+  коммита на обеих версиях: v24 - PASS 2441, NAMED 9, UNKNOWN 3, FAIL 0; v25 - PASS 2441, NAMED 10,
+  UNKNOWN 3, FAIL 1 (`CH29`, фаска на выпуклом угле Г-пластины: `GEOMETRY_FAILED`/
+  `chamfer_on_other_edge` со снимком - класс «отказ ядра» `AGENTS.md`; повтором `--chamfer-only` не
+  воспроизведён: 74 PASS, 0 FAIL). Стенд возвращён на v24.
 - **Наряд `DRAWING_OVERLAP_CHECK_0_19` (09.12.2026): продукт называет наложения надписей чертежа.**
   `kompas_add_dimension` после постановки отдаёт `overlaps` и предупреждение `caption_overlaps`
   (прямоугольники обоих, глубина) — это предупреждение, а НЕ отказ: размер поставлен, сдвигает клиент

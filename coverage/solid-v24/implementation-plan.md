@@ -2023,3 +2023,14 @@ FAIL 0.
 чтения `kompas_check_text_overlap` (MINOR). `--all` Release `c1cc07d2`: v24 PASS 2439 / FAIL 0, v25 PASS 2439 / FAIL 0.
 
 Очередь: `KIT_ASM_DRAWING_0_19` -> `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 10.12.2026, сто сорок шестая (техлид: `KIT_ASM_DRAWING_0_19` принят).**
+
+`KIT_ASM_DRAWING_0_19` принят попыткой 1, `src/` не менялся: вид сборки из `.a3d` уже строится (строки
+`DRW-01.views.assembly.*`); позиционные выноски 3D, их передача в вид (`ProjectPositions`) и связь позиции со строкой
+спецификации сняты измерением - документированный маршрут не даёт выноске цели и ветвей, в виде выносок нет
+(`docs/decisions/roadmap.md#assembly-drawing`). По `AGENTS.md` требование удаляется, не уходит в долг: в сквозном
+комплекте шаг 8 и `geometry_ref` шага 7 исключаются (правка таблицы `roadmap.md#kit` - в `KIT_E2E_0_19`).
+`--all` Release `a389cdb8`: v24 PASS 2441 / FAIL 0, v25 PASS 2441 / FAIL 1 (`CH29`, класс «отказ ядра»).
+
+Очередь: `KIT_E2E_0_19` -> `SELFBUILD_USABILITY_0_19` -> `BENCH_SITE` -> `CHECKPOINT_SPIKE`.

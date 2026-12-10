@@ -8,6 +8,12 @@
   "verify": {"kind": "geom", "tol_mm": 0.5, "align": "principal", "samples": 600},
   "export": "out/model.step",
   "limits": {"max_calls": 150, "max_seconds": 900},
+  "title_en": "Plate with one pocket: drawing -> 3D",
+  "publish": {
+    "order": 3,
+    "source": "собственная параметрическая деталь набора замкнутого цикла",
+    "license": "Apache-2.0 OR MIT (лицензия репозитория)"
+  },
   "drawing": {
     "plate": [100, 60, 10],
     "pockets": [[10, 10, 20, 20]],

@@ -205,6 +205,18 @@ def task_problems(task_id, task):
             continue
         if not os.path.isfile(resolve(task_id, item)):
             problems.append("no input %s" % item)
+    publish = task.get("publish")
+    if publish is not None:
+        # INVARIANT: a published task names where its material came from and under what licence; the
+        # site generator shows these two strings verbatim, so an empty one would publish a blank.
+        if not isinstance(publish, dict):
+            problems.append("publish must be an object with source and license")
+        else:
+            for key in ("source", "license"):
+                if not str(publish.get(key) or "").strip():
+                    problems.append("publish.%s is empty" % key)
+            if "order" in publish and not isinstance(publish["order"], int):
+                problems.append("publish.order must be an integer")
     if task["kind"] == "loop":
         drawing = task.get("drawing") or {}
         for key in ("plate", "pockets", "png"):
@@ -1535,6 +1547,18 @@ def self_test():
         check(all(os.path.basename(item) in text for item in task["inputs"]),
               "%s prompt names every input" % task_id)
         check(task["export"] in text, "%s prompt names the export" % task_id)
+
+    if ids:
+        # INVARIANT: `publish` names the source and the licence of a published task; the site shows
+        # both strings as they are, so a half-filled block must be refused here, not on the site.
+        sample_task = load_task(ids[0])
+        broken = json.loads(json.dumps(sample_task))
+        broken["publish"] = {"source": "s"}
+        check(any("publish.license" in item for item in task_problems(ids[0], broken)),
+              "publish without license is refused")
+        clean = json.loads(json.dumps(sample_task))
+        clean.pop("publish", None)
+        check(not task_problems(ids[0], clean), "a task without publish stays valid")
 
     sample = [
         {"type": "session", "sessionId": "s", "cwd": "."},

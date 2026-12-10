@@ -40,6 +40,30 @@ PY -I scripts/bench-audit.py bench/results/<каталог>/<задача>/<по
 - Ключ DeepSeek берётся из `~/.dsh/.credentials.yaml` и уходит только в окружение дочернего `dsh`.
 - Прогон идёт один за другим: КОМПАС один, второй прогон ждёт первого.
 
+## <a id="site"></a>Сайт benchmark: `bench-site.py`
+
+Статический сайт задач и прогонов; устройство и решения - `docs/decisions/bench.md#site`.
+
+```
+PY -I scripts/bench-site.py --self-test
+PY -I scripts/bench-site.py --out artifacts/bench-site --occt-python <venv>\Scripts\python.exe
+```
+
+- Числа страниц берутся только из `task.json` и `result.json` прогонов (кандидаты-дефекты - из
+  `audit.json`); в шаблонах чисел нет, `--self-test` проверяет это правкой фикстуры.
+- Задача публикуется при поле `publish` в её `task.json` (`source`, `license`, `order`); задача без
+  него на сайт не попадает. Прогон публикуется всегда, когда есть `result.json`, вместе с `fail`.
+- `--occt-python` обязателен: без окружения OCCT GLB не собрать, и генератор отказывает. GLB собирает
+  `scripts/bench-site-glb.py` тем же читателем формы, что и сверка.
+- Каталог сайта - вне git (`artifacts/bench-site` по умолчанию), вместе с копиями входа и выхода
+  прогонов.
+- Просмотрщик - `@google/model-viewer` 4.1.0 с CDN `unpkg` (версия и `integrity` закреплены,
+  лицензия Apache-2.0).
+- Выкладывание на GitHub Pages - шаг наряда выпуска после «да» заказчика: сборка из закоммиченного
+  дерева, содержимое каталога в ветку `gh-pages` с `.nojekyll`, включение Pages, проверка главной
+  страницы, страницы `korpus-3d` и загрузки GLB по URL.
+
+
 ## <a id="selfbuild"></a>Образец «по листу без агента»: `examples/korpus-selfbuild`
 
 Тот же корпус, построенный СКРИПТОМ через MCP: агента нет, инструменты, Хост и судья те же. Образец

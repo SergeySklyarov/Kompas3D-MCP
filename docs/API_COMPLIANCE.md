@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-11T12:27:16+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-11T17:09:10+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 184, маршрутов 869.
-- Измеряемая сборка: `delivery`; поставка 0.19.0, коммит 6b2402e из штампа сборки; путь `../KompasMCP-accept/run-v0.19.0-6b2402e0`; `KompasMcp.Host.dll` sha256 `9d67521d107898df15f40c71b9a5d6bb50ef5ff224c5056e3ffe313671094758`.
+- Измеряемая сборка: `delivery`; поставка 0.19.0, коммит 3999338 из штампа сборки; путь `../KompasMCP-accept/run-v0.19.0-3999338e`; `KompasMcp.Host.dll` sha256 `002910936ccf6625268f6d390ccac667be86c490908cb59173137ed47d517a24`.
 
 ## 2. Сверка полноты
 
@@ -38,7 +38,7 @@
 | rows_actions_without_required_calls | 42 |
 | rows_status_lowered_by_unsupported_actions | 42 |
 | acceptance_rows | 2461 |
-| acceptance_calls_journal | 21296 |
+| acceptance_calls_journal | 21297 |
 | acceptance_rows_with_call_window | 2461 |
 | required_of_mismatches_matrix_vs_profile | 16 |
 | dependency_verdict_control_proved | None |

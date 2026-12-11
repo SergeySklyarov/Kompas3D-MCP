@@ -104,7 +104,7 @@ NEUTRAL_USER_ROOTS = (
 
 # LIMIT: only text artifacts are rewritten; a binary (a STEP body, a .cdw drawing) is never touched,
 # because rewriting it would break the sha256 the result records.
-NEUTRAL_TEXT_SUFFIXES = (".json", ".jsonl", ".ndjson", ".md")
+NEUTRAL_TEXT_SUFFIXES = (".json", ".jsonl", ".ndjson", ".md", ".log")
 
 
 def neutral_rules(base=None):

@@ -1,6 +1,9 @@
 {
   "id": "loop-pocket",
   "kind": "loop",
+  "direction": "drawing_to_3d",
+  "level": "basic",
+  "task_version": 1,
   "title": "Плита с одним пазом: чертёж -> 3D",
   "prompt": "task.md",
   "inputs": ["inputs/drawing.png"],

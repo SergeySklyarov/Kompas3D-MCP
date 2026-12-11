@@ -1,29 +1,33 @@
-"""Static site of the benchmark: tasks, runs, verdicts and 3D models, built from the result files.
+"""Static site of the benchmark: tasks, runs, verdicts, previews and 3D models, built from the files.
 
 WHY THIS EXISTS. The benchmark is published as a site that is REBUILT from `bench/results` whenever a
 release is prepared (`coverage/solid-v24/implementation-plan.md`, map point 8). Every number on a page
 is read from a result file, so a page cannot drift from what the judge measured, and no number is
 typed into a template.
 
-WHAT IS PUBLISHED. A task appears only when its `task.json` carries `publish` (`source` and `license`
-come from there); a task without the field stays off the site. A run appears whenever its
+WHAT IS PUBLISHED. A task appears only when its `task.json` carries `publish` AND names its
+`direction`, `level` and `task_version`, with a level of advanced or expert (#complex-only); the task's
+own structural problems stop the build (`bench-run.py task_problems`). A run appears whenever its
 `result.json` exists: failed, partial, timed-out and over-limit runs are shown as such, never dropped.
-The site goes to a directory outside git (`artifacts/bench-site` by default).
+A `rejudged.json` next to a result is read in preference to it: a rule learned after the run changes
+the judgement without rewriting the recorded evidence. The site goes to a directory outside git
+(`artifacts/bench-site` by default), which is rebuilt from an empty directory.
 
-WHAT A PAGE SHOWS. Verdict, tolerance, the judge's assertions, the agent route, calls, tokens, time,
-server and KOMPAS versions, every run of the task with a scored/other mark, downloads of the input
-and of the agent's output, and the reference and the agent's body as GLB.
+WHAT A PAGE SHOWS. The home page explains the benchmark without CAD or MCP, names the two directions
+and shows a real example (sheet, reference and the best measured agent result) or says that there are
+no results. A task page shows the sheet, the reference and one card per model next to each other; the
+card carries the model, the preview, volumetric IoU (`Геометрическое совпадение`) or the drawing score
+(`Оценка чертежа`), the engineering verdict, time, calls, tokens and cost. Every other attempt is in
+the table below, with the IoU of each run; the tool ceiling is separate.
 
-A task page also carries the tool ceiling when the task has a reference run
-(`bench/results/<day>/reference/`): the same Host, tools and judge, with the task's own script instead
-of the model. That run is not part of the pass share, the verdict counts or the runs table; the home
-page marks it separately. The paragraph explaining the agent's FAIL is the task's own text
-(`why_agent_fails`), so no wording lives in a template.
+WHY PREVIEWS EXIST. A browser without WebGL, and a reader who does not wait for a model, must still
+see the shape. `scripts/bench-site-preview.py` renders the reference and every agent model with ONE
+camera per task, taken from the reference's bounding box; the same numbers become the `camera-orbit`
+attributes of every `<model-viewer>` of that task, so the interactive view starts where the pictures
+start. A build without the OCCT environment refuses instead of publishing a page without previews.
 
 LIMIT: no deviation map. The judge reports a two-sided Hausdorff distance and the symmetric-difference
 volume over sampled surfaces, not a distance per point; the page says that instead of estimating one.
-LIMIT: GLB needs the OCCT environment (`--occt-python`), which lives outside the product tree; a
-build without it is refused, because a page promising a 3D view and showing none is worse than none.
 
 Usage:
   PY -I scripts/bench-site.py --self-test
@@ -49,6 +53,15 @@ BENCH = os.path.join(ROOT, "bench")
 TASKS = os.path.join(BENCH, "tasks")
 RESULTS = os.path.join(BENCH, "results")
 GLB_TOOL = os.path.join(ROOT, "scripts", "bench-site-glb.py")
+PREVIEW_TOOL = os.path.join(ROOT, "scripts", "bench-site-preview.py")
+# One frame for every picture of every task: the aspect ratio is part of the camera the pages share.
+PREVIEW_WIDTH = 640
+PREVIEW_HEIGHT = 480
+# MEASURED: theta and phi of an isometric view that shows a top face, a side and the front of the
+# korpus; phi is read from +Y the way model-viewer reads `camera-orbit`. The distance is solved by
+# the preview tool from the reference bounding box, so it is not a constant here.
+PREVIEW_ORBIT = {"theta": 35, "phi": 62}
+FIELD_OF_VIEW = 45.0
 REPO_URL = "https://github.com/SergeySklyarov/Kompas3D-MCP"
 VIEWER_VERSION = "4.1.0"
 VIEWER_URL = ("https://unpkg.com/@google/model-viewer@%s/dist/model-viewer.min.js"
@@ -61,6 +74,7 @@ VIEWER_INTEGRITY = "sha384-T4vc5AP9W2o3EVVQC6Is5mbKqFE2eysxg1XHwaZLquK0SjtY+4cLH
 WHY_AGENT_FAILS_SOURCE = REPO_URL + "/blob/main/docs/decisions/bench.md#reference-run"
 VERDICTS = ("pass", "partial", "fail", "error", "timeout", "limit")
 LANG_NAMES = {"ru": "Русский", "en": "English"}
+_BENCH_MODULE = None
 
 CSS = """
 body{font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1d1d1f;background:#fff}
@@ -91,15 +105,49 @@ summary{cursor:pointer;padding:4px 0}
 .thumbs img{max-height:220px;border:1px solid #ddd;border-radius:4px}
 .thumbs figure{display:inline-block;vertical-align:top;margin:8px 10px 8px 0}
 figcaption{font-size:12px;color:#666}
+.scenarios{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.scenario{border:1px solid #e5e5e5;border-radius:8px;padding:12px 14px}
+.flow{font-size:17px;font-weight:600;margin-bottom:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{border:1px solid #e5e5e5;border-radius:8px;overflow:hidden}
+.card img{display:block;width:100%;height:180px;object-fit:contain;background:#f2f4f7}
+.card .body{padding:0 12px 12px}
+.card .title{font-weight:600;margin:8px 0 2px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.gallery figure{margin:0}
+.gallery img{display:block;width:100%;height:220px;object-fit:contain;background:#f2f4f7;
+  border:1px solid #eee;border-radius:6px}
+.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.result{border:1px solid #e5e5e5;border-radius:8px;padding:10px 12px}
+.result img{display:block;width:100%;height:180px;object-fit:contain;background:#f2f4f7;
+  border-radius:6px}
+.metric{font-size:20px;font-weight:600;margin:6px 0 2px}
+.placeholder{height:180px;background:#f2f4f7;border-radius:6px;display:flex;align-items:center;
+  justify-content:center;color:#888;font-size:13px;text-align:center;padding:8px}
 footer{margin-top:40px;border-top:1px solid #e5e5e5;padding-top:12px;color:#666;font-size:12px}
 """
 
 TEXT = {
     "ru": {
         "lang": "ru", "other_lang": "en",
-        "site_title": "Benchmark агента KompasMCP",
-        "lead": "Задачи, прогоны и вердикты прибора сверки. Каждое число страницы прочитано из "
-                "файлов результатов в `bench/results`.",
+        "site_title": "KompasMCP - AI CAD Benchmark",
+        "tagline": "Что умеют современные ИИ-модели в механическом CAD?",
+        "lead": "Открытый воспроизводимый benchmark: насколько современные ИИ-модели создают "
+                "3D-детали и инженерные чертежи в КОМПАС-3D через KompasMCP. Результат сравнивается "
+                "с эталоном автоматически, а не на глаз.",
+        "audience": "Читать можно без знания CAD и MCP: ниже - что дают модели на вход, что должно "
+                    "получиться и что получилось на самом деле. Проценты и технические подробности "
+                    "идут после примеров.",
+        "scenarios_title": "Два сценария",
+        "scenario_d3d": "Чертёж → 3D",
+        "scenario_d3d_note": "модель получает лист и строит по нему деталь",
+        "scenario_3d2d": "3D → Чертёж",
+        "scenario_3d2d_note": "модель получает деталь и делает по ней чертёж",
+        "example": "Пример теста", "example_note": "лист, эталон и лучший измеренный результат агента",
+        "example_best": "лучший измеренный результат агента",
+        "no_results": "Результатов пока нет: опубликованных прогонов у задач ещё нет.",
+        "catalog": "Тестовые детали", "catalog_note": "На сайте только сложные детали; простейшие "
+                                                     "плиты остаются внутренней проверкой связки.",
         "built": "Сайт собран", "server": "Версия сервера", "repo": "Репозиторий",
         "tasks": "Задачи", "task": "Задача", "runs": "прогонов", "repeats": "повторов",
         "pass_share": "доля успеха", "last_run": "последний прогон", "verdict": "вердикт",
@@ -138,12 +186,56 @@ TEXT = {
         "reference_model": "Модель без агента",
         "reference_run": "опорный прогон",
         "reference_files": "Файлы опорного прогона",
+        "direction": "направление", "level": "сложность", "task_version": "версия задачи",
+        "levels": {"basic": "Basic", "intermediate": "Intermediate", "advanced": "Advanced",
+                   "expert": "Expert"},
+        "directions": {"drawing_to_3d": "Drawing → 3D",
+                       "drawing_reproduction": "Drawing Reproduction",
+                       "3d_to_drawing": "3D → Drawing"},
+        "results_title": "Результаты LLM",
+        "comparison": "Чертёж, эталон и результаты",
+        "results_note": "Карточка на модель: зачётная попытка пары «модель + задание». Остальные "
+                        "попытки - в таблице ниже, опорный прогон без агента показан отдельно и в "
+                        "сравнение не входит.",
+        "attempt": "попытка", "attempt_of": "из",
+        "iou": "Геометрическое совпадение", "drawing_score": "Оценка чертежа",
+        "iou_note": "Объёмное совпадение с эталоном в процентах. Инженерную проверку (PASS/FAIL) "
+                    "оно не заменяет.",
+        "drawing_score_note": "Доля выполненных пунктов проверки чертежа. Проценты IoU здесь не "
+                              "применимы: у чертежа нет тела.",
+        "engineering": "инженерная проверка", "cost": "стоимость",
+        "no_data": "нет данных", "no_preview": "превью нет",
+        "no_preview_2d": "превью нет: результат задачи - чертёж",
+        "all_attempts": "Все попытки",
+        "drawing": "Чертёж (растр листа)", "reference_3d": "Эталон",
+        "input_images": "Фрагменты листа",
+        "preview_note": "Превью снято той же камерой, что и остальные модели задачи: общий масштаб "
+                        "и ракурс.",
+        "open_task": "Открыть задачу", "download": "скачать",
+        "viewer_note": "Интерактивный просмотр показывает форму, а не размер: каждый просмотрщик "
+                       "кадрирует свою модель сам. Общий масштаб и ракурс задают статические "
+                       "превью выше - по ним и сравнивайте размеры.",
     },
     "en": {
         "lang": "en", "other_lang": "ru",
-        "site_title": "KompasMCP agent benchmark",
-        "lead": "Tasks, runs and verdicts of the comparison instrument. Every number on a page is "
-                "read from the result files under `bench/results`.",
+        "site_title": "KompasMCP - AI CAD Benchmark",
+        "tagline": "What can today's AI models do in mechanical CAD?",
+        "lead": "An open, reproducible benchmark of how well current AI models build 3D parts and "
+                "engineering drawings in KOMPAS-3D through KompasMCP. Results are compared with the "
+                "reference automatically, not by eye.",
+        "audience": "No CAD or MCP knowledge is needed: what the model is given, what it should have "
+                    "produced and what it did produce come first. Percentages and technical details "
+                    "come after the examples.",
+        "scenarios_title": "Two scenarios",
+        "scenario_d3d": "Drawing → 3D",
+        "scenario_d3d_note": "the model is given a sheet and builds the part from it",
+        "scenario_3d2d": "3D → Drawing",
+        "scenario_3d2d_note": "the model is given a part and produces the drawing",
+        "example": "Test example", "example_note": "sheet, reference and the best measured agent result",
+        "example_best": "best measured agent result",
+        "no_results": "No results yet: the published tasks have no runs.",
+        "catalog": "Test parts", "catalog_note": "Only complex parts are published; the simplest "
+                                                 "plates stay an internal check of the toolchain.",
         "built": "Site built", "server": "Server version", "repo": "Repository",
         "tasks": "Tasks", "task": "Task", "runs": "runs", "repeats": "repeats",
         "pass_share": "pass share", "last_run": "last run", "verdict": "verdict",
@@ -183,6 +275,35 @@ TEXT = {
         "reference_model": "Model without an agent",
         "reference_run": "reference run",
         "reference_files": "Reference run files",
+        "direction": "direction", "level": "level", "task_version": "task version",
+        "levels": {"basic": "Basic", "intermediate": "Intermediate", "advanced": "Advanced",
+                   "expert": "Expert"},
+        "directions": {"drawing_to_3d": "Drawing → 3D",
+                       "drawing_reproduction": "Drawing Reproduction",
+                       "3d_to_drawing": "3D → Drawing"},
+        "results_title": "LLM results",
+        "comparison": "Sheet, reference and results",
+        "results_note": "One card per model: the scored attempt of the model + task pair. The other "
+                        "attempts are in the table below, and the reference run without an agent is "
+                        "shown separately and is not part of the comparison.",
+        "attempt": "attempt", "attempt_of": "of",
+        "iou": "Geometric match", "drawing_score": "Drawing score",
+        "iou_note": "Volumetric match with the reference, in percent. It does not replace the "
+                    "engineering verdict (PASS/FAIL).",
+        "drawing_score_note": "The share of passed drawing checks. IoU does not apply here: a "
+                              "drawing has no body.",
+        "engineering": "engineering check", "cost": "cost",
+        "no_data": "no data", "no_preview": "no preview",
+        "no_preview_2d": "no preview: the result of this task is a drawing",
+        "all_attempts": "All attempts",
+        "drawing": "Drawing (sheet raster)", "reference_3d": "Reference",
+        "input_images": "Sheet fragments",
+        "preview_note": "The preview is taken with the same camera as every other model of the task: "
+                        "one scale, one point of view.",
+        "open_task": "Open the task", "download": "download",
+        "viewer_note": "The interactive view shows form, not size: each viewer frames its own model. "
+                       "The common scale and point of view are the static previews above - compare "
+                       "sizes there.",
     },
 }
 
@@ -253,6 +374,110 @@ def badge(verdict):
     return '<span class="badge %s">%s</span>' % (name, esc(verdict or "unknown"))
 
 
+def orbit_attributes(text, camera):
+    """The camera attributes of every `<model-viewer>` of one task: the same numbers, one raкурс.
+
+    INVARIANT: the three viewers of a task start at the same point of view, so two models are
+    compared from one direction. LIMIT: the distance and the target are model-viewer's own - it
+    frames each model by its own bounding box and does not accept a prescriptive radius in the units
+    of the file, so the common SCALE is the job of the previews, not of the interactive view.
+    History: docs/decisions/bench.md#site
+    """
+    if not camera:
+        return 'camera-controls touch-action="pan-y"'
+    return ('camera-orbit="%sdeg %sdeg" camera-controls touch-action="pan-y"'
+            % (fmt_number(camera["theta"]), fmt_number(camera["phi"])))
+
+
+def iou_text(text, verify):
+    """`Геометрическое совпадение` for one run: a percentage, or `N/A` with the code of the reason."""
+    value = bench_module().iou(verify)
+    if value["percent"] is None:
+        return "N/A %s" % value["reason"]
+    return percent_text(value["percent"])
+
+
+def percent_text(value):
+    """A percentage with the significant digits kept: 100 stays 100, 99.987 does not become 100."""
+    if value is None:
+        return "-"
+    shown = ("%.4f" % value).rstrip("0").rstrip(".")
+    return shown + "%"
+
+
+def drawing_score_text(verify):
+    """`Оценка чертежа`: the share of passed checks, or `нет данных` when the judge did not score it."""
+    if not verify:
+        return None
+    score = verify.get("score")
+    if not isinstance(score, (int, float)):
+        passed, total = verify.get("items_passed"), verify.get("items_total")
+        if not isinstance(passed, int) or not isinstance(total, int) or not total:
+            return None
+        score = float(passed) / float(total)
+    return percent_text(100.0 * float(score))
+
+
+def cost_text(run):
+    """The run's cost when a tariff was published with it, `нет данных` otherwise - never a zero."""
+    cost = run.get("cost")
+    if isinstance(cost, dict):
+        value = cost.get("usd")
+        if isinstance(value, (int, float)):
+            return "%.2f USD" % value
+    return None
+
+
+def model_key(run):
+    agent = run.get("agent") or {}
+    return (agent.get("provider") or "unknown", agent.get("model") or "unknown")
+
+
+def attempt_for(runs):
+    """The shown attempt of one model + task pair, and how many attempts that pair has.
+
+    INVARIANT: a pair has one scored attempt (bench.md#methodology-v1 п. 4); the legacy series holds
+    several scored attempts of the same pair, so the newest scored one is shown and the page says how
+    many there are. Every attempt stays in the table below, none is dropped.
+    """
+    counted = [run for run in runs if scored(run)] or runs
+    return counted[-1], len(runs)
+
+
+def run_percent(task, run):
+    """The task's published metric for one run - IoU for a body, the drawing score for a sheet."""
+    if (task.get("verify") or {}).get("kind") == "geom":
+        return bench_module().iou(run.get("verify"))["percent"]
+    score = (run.get("verify") or {}).get("score")
+    return 100.0 * score if isinstance(score, (int, float)) else None
+
+
+def best_run(task, runs):
+    """The best measured agent result of a task, or None when nothing was measured."""
+    measured = [(run_percent(task, run), run) for run in runs]
+    measured = [(value, run) for value, run in measured if isinstance(value, float)]
+    return max(measured, key=lambda pair: pair[0])[1] if measured else None
+
+
+def sheet_input(entry):
+    """The sheet raster of a task: the first input picture the task publishes."""
+    for item in entry["inputs"]:
+        if item["name"].lower().endswith(".png"):
+            return item
+    return None
+
+
+def preview_figure(text, relative, caption, link=None):
+    """One figure of a picture: the raster is lazy, and a figure may link to the full file."""
+    if not relative:
+        return ('<figure><div class="placeholder">%s</div><figcaption>%s</figcaption></figure>'
+                % (esc(text["no_preview"]), esc(caption)))
+    image = '<img src="%s" alt="%s" loading="lazy">' % (esc(relative), esc(caption))
+    if link:
+        image = '<a href="%s">%s</a>' % (esc(link), image)
+    return '<figure>%s<figcaption>%s</figcaption></figure>' % (image, esc(caption))
+
+
 def task_title(task, lang):
     """The page title in the page language: `title_en` when the task carries one, else `title`."""
     if lang == "en" and task.get("title_en"):
@@ -261,6 +486,14 @@ def task_title(task, lang):
 
 
 def load_tasks(tasks_dir):
+    """Published tasks in catalogue order; a task the instrument would refuse stops the build.
+
+    INVARIANT: the page never shows a task that the runner refuses to judge, and a published task
+    without its direction, level or version cannot be grouped or filtered - both are decided by the
+    runner's own `task_problems`, not by a second rule here.
+    History: docs/decisions/bench.md#methodology-v1
+    """
+    bench = bench_module()
     published = []
     for name in sorted(os.listdir(tasks_dir)):
         path = os.path.join(tasks_dir, name, "task.json")
@@ -269,9 +502,25 @@ def load_tasks(tasks_dir):
         task = json.loads(read_text(path))
         if not task.get("publish"):
             continue
+        problems = bench.publish_problems(task)
+        if problems:
+            raise SystemExit("site: task %s is invalid: %s" % (name, "; ".join(problems)))
         published.append(task)
     published.sort(key=lambda item: (item["publish"].get("order", 99), item["id"]))
     return published
+
+
+def load_result(run_dir):
+    """One run's judgement: `rejudged.json` wins over `result.json` when both exist.
+
+    INVARIANT: a rule learned after a run changes the judgement without rewriting the recorded
+    result, so the recalculated file is read first and the recorded one stays as evidence.
+    History: docs/decisions/bench.md#iou
+    """
+    path = os.path.join(run_dir, "rejudged.json")
+    if not os.path.isfile(path):
+        path = os.path.join(run_dir, "result.json")
+    return json.loads(read_text(path))
 
 
 def load_runs(results_dir, task_ids):
@@ -291,7 +540,7 @@ def load_runs(results_dir, task_ids):
                 path = os.path.join(run_dir, "result.json")
                 if not os.path.isfile(path):
                     continue
-                result = json.loads(read_text(path))
+                result = load_result(run_dir)
                 result["_day"] = day
                 result["_repeat"] = repeat
                 result["_dir"] = run_dir
@@ -401,12 +650,13 @@ def run_line(run):
 
 
 class Artifacts:
-    """Files copied into the site, and the GLB built next to them."""
+    """Files copied into the site, the GLB built next to them, and the task's previews."""
 
-    def __init__(self, out_dir, occt, verbose):
+    def __init__(self, out_dir, occt, verbose, previewer=None):
         self.out_dir = out_dir
         self.occt = occt
         self.verbose = verbose
+        self.previewer = previewer
 
     def copy(self, source, relative):
         target = os.path.join(self.out_dir, relative)
@@ -429,17 +679,57 @@ class Artifacts:
             say("  glb %s" % relative)
         return relative
 
+    def previews(self, task_id, reference_relative, items):
+        """Render every picture of one task with one camera; returns the camera the page reuses.
+
+        INVARIANT: the reference's bounding box sets the camera for the reference and for every
+        result, and the same numbers become the orbit attributes of the page's viewers. A build
+        without the renderer refuses here instead of publishing a page without previews.
+        History: docs/decisions/bench.md#site
+        """
+        if not items:
+            return None
+        if self.previewer is None:
+            raise SystemExit("site: --occt-python is required to render the previews")
+        reference = os.path.join(self.out_dir, reference_relative)
+        rendered = [{"step": os.path.join(self.out_dir, item["step"]),
+                     "png": os.path.join(self.out_dir, item["png"])} for item in items]
+        if self.verbose:
+            say("  previews %s: %d pictures" % (task_id, len(rendered)))
+        return self.previewer(reference, rendered, os.path.join(self.out_dir, "preview",
+                                                               task_id + ".camera.json"))
+
+
+def occt_previewer(occt):
+    """The renderer of one task's previews, started in the OCCT environment like the GLB tool."""
+    def render(reference, rendered, camera_path):
+        job = {"reference": reference, "camera": camera_path, "items": rendered,
+               "width": PREVIEW_WIDTH, "height": PREVIEW_HEIGHT, "orbit": PREVIEW_ORBIT,
+               "field_of_view": FIELD_OF_VIEW, "fill": 0.92}
+        job_path = camera_path.replace(".camera.json", ".job.json")
+        write_text(job_path, json.dumps(job, ensure_ascii=False, indent=2))
+        code, out, err = run([occt, "-I", PREVIEW_TOOL, job_path])
+        if code != 0 or not os.path.isfile(camera_path):
+            raise SystemExit("site: previews failed for %s: %s"
+                             % (os.path.basename(reference), (out + err).strip()[-400:]))
+        os.remove(job_path)
+        return json.loads(read_text(camera_path))
+    return render
+
 
 def bench_module():
     """`bench-run.py` as a module: the site shows the reference that the verdict was given against."""
-    spec = importlib.util.spec_from_file_location(
-        "bench_run", os.path.join(ROOT, "scripts", "bench-run.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    global _BENCH_MODULE
+    if _BENCH_MODULE is None:
+        spec = importlib.util.spec_from_file_location(
+            "bench_run", os.path.join(ROOT, "scripts", "bench-run.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _BENCH_MODULE = module
+    return _BENCH_MODULE
 
 
-def reference_step(task, base, occt):
+def reference_step(task, base, occt, tasks_dir=TASKS):
     """The STEP the judge compares against: the declared file, or its millimetre re-export.
 
     The re-export is `bench-run.py`'s own rule (the korpus original declares INCH over inch numbers,
@@ -453,11 +743,11 @@ def reference_step(task, base, occt):
         return bench.build_reference_family(task, occt) if occt else None
     if occt:
         return bench.reference_path(task["id"], task, base, occt)
-    source = bench.resolve(task["id"], reference["path"])
+    source = os.path.abspath(os.path.join(tasks_dir, task["id"], reference["path"]))
     return source if os.path.isfile(source) else None
 
 
-def original_reference(task, compared):
+def original_reference(task, compared, tasks_dir=TASKS):
     """The declared reference file when the verdict was given against a re-export of it.
 
     MEASURED: the korpus reference declares INCH over inch numbers, so `bench-run.py` judges against
@@ -467,7 +757,7 @@ def original_reference(task, compared):
     declared = task["reference"]
     if declared.get("kind") != "step" or not declared.get("path"):
         return None
-    source = os.path.abspath(os.path.join(TASKS, task["id"], declared["path"]))
+    source = os.path.abspath(os.path.join(tasks_dir, task["id"], declared["path"]))
     if not os.path.isfile(source) or not compared or not os.path.isfile(compared):
         return None
     if os.path.samefile(source, compared):
@@ -475,29 +765,30 @@ def original_reference(task, compared):
     return source
 
 
-def collect(task, runs, artifacts, base):
-    """Copy the published files of one task and build its GLB; return what the page links to."""
-    entry = {"inputs": [], "reference": None, "runs": {}}
+def collect(task, runs, artifacts, base, reference_run=None, tasks_dir=TASKS):
+    """Copy the published files of one task, build its GLB and render its previews."""
+    entry = {"inputs": [], "reference": None, "runs": {}, "reference_run": None,
+             "reference_result": None, "camera": None}
     for item in task.get("inputs") or []:
-        source = os.path.abspath(os.path.join(TASKS, task["id"], item))
+        source = os.path.abspath(os.path.join(tasks_dir, task["id"], item))
         if not os.path.isfile(source):
             continue
         name = os.path.basename(source)
         relative = artifacts.copy(source, os.path.join("files", task["id"], name))
         entry["inputs"].append({"path": relative, "name": name})
-    source = reference_step(task, base, artifacts.occt)
+    source = reference_step(task, base, artifacts.occt, tasks_dir)
     if source and os.path.isfile(source):
         relative = artifacts.copy(source, os.path.join("files", task["id"], "reference.step"))
         entry["reference"] = {"step": relative,
                               "glb": artifacts.glb(relative, "reference.glb"),
                               "note": task["reference"].get("original_note"),
                               "note_en": task["reference"].get("original_note_en")}
-        original = original_reference(task, source)
+        original = original_reference(task, source, tasks_dir)
         if original:
             entry["reference"]["original"] = artifacts.copy(
                 original, os.path.join("files", task["id"], "reference-original.step"))
     for current in runs:
-        mine = {"files": [], "glb": None, "step": None}
+        mine = {"files": [], "glb": None, "step": None, "preview": None}
         for name in current.get("artifacts_copied") or []:
             if os.path.splitext(name)[1].lower() not in (".step", ".cdw"):
                 continue
@@ -511,18 +802,47 @@ def collect(task, runs, artifacts, base):
                 mine["step"] = relative
                 mine["glb"] = artifacts.glb(relative, "model.glb")
         entry["runs"][current["_key"]] = mine
+    entry["reference_run"] = collect_reference(task, reference_run, artifacts)
+    entry["reference_result"] = reference_run
+    entry["camera"] = render_previews(task, entry, artifacts)
     return entry
+
+
+def render_previews(task, entry, artifacts):
+    """One preview pass per task: the reference, every agent model and the reference run.
+
+    INVARIANT: the pictures are rendered after every STEP of the task is copied, from ONE camera,
+    because the camera is what makes two results comparable by eye.
+    """
+    items = []
+    if entry.get("reference"):
+        entry["reference"]["preview"] = "preview/%s-reference.png" % task["id"]
+        items.append({"step": entry["reference"]["step"],
+                      "png": entry["reference"]["preview"]})
+    for key, mine in entry["runs"].items():
+        if not mine.get("step"):
+            continue
+        mine["preview"] = "preview/%s-%s.png" % (task["id"], key)
+        items.append({"step": mine["step"], "png": mine["preview"]})
+    scripted = entry.get("reference_run") or {}
+    if scripted.get("step"):
+        scripted["preview"] = "preview/%s-reference-run.png" % task["id"]
+        items.append({"step": scripted["step"], "png": scripted["preview"]})
+    if not entry.get("reference"):
+        return None
+    return artifacts.previews(task["id"], entry["reference"]["step"], items)
 
 
 def collect_reference(task, run, artifacts):
     """Copy the reference run's export and build its GLB, next to the agent's models.
 
     A reference run has no `.cdw` output; only its STEP is published, under its own `reference/`
-    directory so a name cannot collide with an agent run of the same day.
+    directory so a name cannot collide with an agent run of the same day. A task without a reference
+    run returns None, and every reader of `entry["reference_run"]` then knows there is none.
     """
-    entry = {"files": [], "glb": None, "step": None}
     if not run:
-        return entry
+        return None
+    entry = {"files": [], "glb": None, "step": None, "preview": None}
     for name in run.get("artifacts_copied") or []:
         if os.path.splitext(name)[1].lower() != ".step":
             continue
@@ -580,29 +900,148 @@ def landing_page(text):
             '<a href="index.en.html">English</a></p></body></html>\n' % esc(text["site_title"]))
 
 
-def home_page(text, tasks, runs_by_task, reference_runs, built, version):
-    rows = []
+def metric_of(task, run):
+    """The task's published metric of one run: its label and its value, or `None` when unmeasured."""
+    if (task.get("verify") or {}).get("kind") == "geom":
+        value = bench_module().iou(run.get("verify"))
+        return "iou", (percent_text(value["percent"]) if value["percent"] is not None
+                       else "N/A %s" % value["reason"])
+    return "drawing_score", drawing_score_text(run.get("verify"))
+
+
+def scenarios(text):
+    """The two directions of the benchmark as two cards, each naming what the model gets and gives."""
+    cells = []
+    for label, note in (("scenario_d3d", "scenario_d3d_note"),
+                        ("scenario_3d2d", "scenario_3d2d_note")):
+        cells.append('<div class="scenario"><div class="flow">%s</div><div class="meta">%s</div></div>'
+                     % (esc(text[label]), esc(text[note])))
+    return '<div class="scenarios">%s</div>' % "".join(cells)
+
+
+def example_section(text, tasks, runs_by_task, entries):
+    """The first screen's real example: the sheet, the reference and the best measured result.
+
+    INVARIANT: a real number from a result file or the explicit "no results" line; the example is
+    never a placeholder percentage, and a task without a measured run does not furnish it.
+    """
     for task in tasks:
-        runs = runs_by_task.get(task["id"], [])
-        counts = verdict_counts(runs)
-        last = runs[-1] if runs else None
-        reference = reference_runs.get(task["id"])
-        rows.append(
-            '<tr><td><a href="task-%s.%s.html">%s</a><div class="meta">%s</div></td>'
-            '<td class="num">%d</td><td class="num">%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
-            % (esc(task["id"]), esc(text["lang"]), esc(task_title(task, text["lang"])), esc(task.get("kind")),
-               len(runs),
-               esc("%d / %d (%.2f)" % (counts["pass"], len(runs), pass_share(runs))),
-               badge(last.get("verdict")) if last else "-",
-               esc((last.get("started_utc") or "-")[:10]) if last else "-",
-               (esc(text["without_agent"]) + ": " + badge(reference.get("verdict")))
-               if reference else "-"))
+        runs = runs_by_task[task["id"]]
+        best = best_run(task, runs)
+        if best is None:
+            continue
+        entry = entries[task["id"]]
+        sheet = sheet_input(entry)
+        mine = entry["runs"].get(best["_key"]) or {}
+        label, value = metric_of(task, best)
+        cells = [preview_figure(text, sheet["path"] if sheet else None, text["drawing"],
+                                sheet["path"] if sheet else None),
+                 preview_figure(text, (entry.get("reference") or {}).get("preview"),
+                                text["reference_3d"]),
+                 preview_figure(text, mine.get("preview"), text["example_best"])]
+        return ('<h2>%s: %s</h2><p class="meta">%s · %s</p><div class="gallery">%s</div>'
+                '<p class="meta">%s: <strong>%s</strong> %s · <a href="task-%s.%s.html">%s</a></p>'
+                % (esc(text["example"]), esc(task_title(task, text["lang"])), esc(text["example_note"]),
+                   esc(text["preview_note"]), "".join(cells), esc(text[label]), esc(value or "-"),
+                   badge(best.get("verdict")), esc(task["id"]), esc(text["lang"]),
+                   esc(text["open_task"])))
+    return '<h2>%s</h2><p class="lead">%s</p>' % (esc(text["example"]), esc(text["no_results"]))
+
+
+def task_card(text, task, runs, entry):
+    """One catalogue card: the task's own preview, its level, its direction group, its numbers."""
+    preview = (entry.get("reference") or {}).get("preview")
+    if preview:
+        image = '<img src="%s" alt="%s" loading="lazy">' % (esc(preview),
+                                                            esc(task_title(task, text["lang"])))
+    else:
+        image = '<div class="placeholder">%s</div>' % esc(text["no_preview"])
+    counts = verdict_counts(runs)
+    reference = entry.get("reference_result")
+    facts = ["%s %s" % (esc(text["level"]), esc(text["levels"].get(task.get("level"), "-"))),
+             "%s %d" % (esc(text["runs"]), len(runs)),
+             "%s %d / %d (%.2f)" % (esc(text["pass_share"]), counts["pass"], len(runs),
+                                    pass_share(runs))]
+    if reference:
+        facts.append("%s: %s" % (esc(text["without_agent"]), badge(reference.get("verdict"))))
+    return ('<div class="card">%s<div class="body"><div class="title">'
+            '<a href="task-%s.%s.html">%s</a></div><div class="meta">%s</div></div></div>'
+            % (image, esc(task["id"]), esc(text["lang"]), esc(task_title(task, text["lang"])),
+               " · ".join(facts)))
+
+
+def catalog(text, tasks, runs_by_task, entries):
+    """The published tasks as cards, one group per direction, `Drawing Reproduction` separate."""
+    groups = []
+    for direction in bench_module().DIRECTIONS:
+        group = [task for task in tasks if task.get("direction") == direction]
+        if not group:
+            continue
+        cards = "".join(task_card(text, task, runs_by_task[task["id"]], entries[task["id"]])
+                        for task in group)
+        groups.append('<h3>%s</h3><div class="cards">%s</div>'
+                      % (esc(text["directions"][direction]), cards))
+    return "".join(groups)
+
+
+def result_card(text, task, run, entry, attempts):
+    """One model's card: preview, the published metric, the engineering verdict and the run's facts."""
+    provider, model = model_key(run)
+    mine = entry["runs"].get(run["_key"]) or {}
+    label, value = metric_of(task, run)
+    parts = []
+    if isinstance(run.get("elapsed_s"), (int, float)):
+        parts.append("%s %s" % (esc(text["seconds"]), esc(fmt_number(run["elapsed_s"]))))
+    calls = (run.get("calls") or {}).get("mcp_calls")
+    if isinstance(calls, int):
+        parts.append("%s %s" % (esc(text["calls"]), esc(calls)))
+    tokens = (run.get("tokens") or {}).get("total")
+    if isinstance(tokens, int):
+        parts.append("%s %s" % (esc(text["tokens"]), esc(tokens)))
+    parts.append("%s %s" % (esc(text["cost"]), esc(cost_text(run) or text["no_data"])))
+    attempt = ("" if attempts <= 1 else
+               '<div class="meta">%s %s %s %s</div>'
+               % (esc(text["attempt"]), esc(run["_repeat"]), esc(text["attempt_of"]), esc(attempts)))
+    return ('<div class="result"><div class="meta">%s/%s</div>%s'
+            '<div class="metric">%s</div><div class="meta">%s</div>'
+            '<div class="meta">%s: %s</div><div class="meta">%s</div>%s'
+            '<div class="meta"><a href="#run-%s">%s</a></div></div>'
+            % (esc(provider), esc(model),
+               ('<img src="%s" alt="%s" loading="lazy">' % (esc(mine["preview"]), esc(model)))
+               if mine.get("preview") else '<div class="placeholder">%s</div>'
+               % esc(text["no_preview_2d"] if (task.get("verify") or {}).get("kind") == "drawing"
+                     else text["no_preview"]),
+               esc(value or text["no_data"]),
+               esc("%s - %s" % (text[label], text["iou_note"] if label == "iou"
+                               else text["drawing_score_note"])),
+               esc(text["engineering"]), badge(run.get("verdict")),
+               " · ".join(parts), attempt, esc(run["_key"]), esc(text["all_attempts"])))
+
+
+def result_cards(text, task, runs, entry):
+    """One card per model + task pair, the pair's scored attempt shown, all attempts kept below."""
+    if not runs:
+        return '<p class="meta">%s</p>' % esc(text["no_runs"])
+    groups = {}
+    for run in runs:
+        groups.setdefault(model_key(run), []).append(run)
+    cards = []
+    for key in sorted(groups):
+        chosen, attempts = attempt_for(groups[key])
+        cards.append(result_card(text, task, chosen, entry, attempts))
+    return '<div class="results">%s</div>' % "".join(cards)
+
+
+def home_page(text, tasks, runs_by_task, entries, reference_runs, built, version):
     body = page_meta(text, built, version)
-    body += ('<p class="lead">%s</p><h2>%s</h2><table><thead><tr><th>%s</th><th>%s</th>'
-             '<th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr></thead><tbody>%s</tbody></table>'
-             % (esc(text["lead"]), esc(text["tasks"]), esc(text["task"]), esc(text["runs"]),
-                esc(text["pass_share"]), esc(text["verdict"]), esc(text["last_run"]),
-                esc(text["without_agent"]), "\n".join(rows)))
+    body += '<p class="lead"><strong>%s</strong></p>' % esc(text["tagline"])
+    body += '<p class="lead">%s</p>' % esc(text["lead"])
+    body += '<p class="meta">%s</p>' % esc(text["audience"])
+    body += '<h2>%s</h2>%s' % (esc(text["scenarios_title"]), scenarios(text))
+    body += example_section(text, tasks, runs_by_task, entries)
+    body += '<h2>%s</h2><p class="meta">%s</p>%s' % (
+        esc(text["catalog"]), esc(text["catalog_note"]),
+        catalog(text, tasks, runs_by_task, entries))
     return page(text, text["site_title"], body, "index")
 
 
@@ -637,20 +1076,35 @@ def assertion_table(text, verify):
     return '<p class="meta">%s</p>' % esc(text["no_runs"])
 
 
-def run_details(text, run):
-    """All runs, collapsed: the verdict line is visible, the judge's rows open on request."""
+def run_details(text, run, mine=None):
+    """All runs, collapsed: the verdict line is visible, the judge's rows open on request.
+
+    INVARIANT: every run of a 3D task is shown with its own preview, so a picture is never rendered
+    for a page that does not carry it, and an attempt is never hidden behind the representative one.
+    """
     verify = run.get("verify") or {}
     extra = ""
+    if (mine or {}).get("preview"):
+        extra = '<div class="thumbs"><figure><img src="%s" alt="%s" loading="lazy">' \
+                '<figcaption>%s</figcaption></figure></div>' % (
+                    esc(mine["preview"]), esc(run_line(run)), esc(text["preview_note"]))
     if verify.get("items_passed") is not None:
-        extra = '<div class="meta">%s: %s / %s</div>' % (esc(text["items"]),
-                                                         esc(verify.get("items_passed")),
-                                                         esc(verify.get("items_total")))
+        extra += '<div class="meta">%s: %s / %s</div>' % (esc(text["items"]),
+                                                          esc(verify.get("items_passed")),
+                                                          esc(verify.get("items_total")))
     return ('<details id="run-%s"><summary>%s %s</summary>%s%s</details>'
             % (esc(run["_key"]), badge(run.get("verdict")), esc(run_line(run)), extra,
                assertion_table(text, verify)))
 
 
-def models_block(text, runs, entry):
+def viewer(text, caption, source, camera, extra=""):
+    """One `<model-viewer>` of a task, carrying the camera every other viewer of the task carries."""
+    return ('<model-viewer %s class="model" src="%s" loading="eager" reveal="auto" %s '
+            'shadow-intensity="0.35" exposure="1" alt="%s"></model-viewer>'
+            % (extra, esc(source), orbit_attributes(text, camera), esc(caption)))
+
+
+def models_block(text, runs, entry, camera=None):
     reference = entry.get("reference") or {}
     scripted = entry.get("reference_run") or {}
     agent_models = [(current, entry["runs"][current["_key"]])
@@ -660,12 +1114,9 @@ def models_block(text, runs, entry):
     if reference.get("glb") or scripted.get("glb"):
         cells = []
         if reference.get("glb"):
-            cells.append('<div><h3>%s</h3><model-viewer class="model" '
-                         'src="%s" loading="eager" reveal="auto" camera-controls '
-                         'touch-action="pan-y" shadow-intensity="0.35" exposure="1" '
-                         'alt="%s"></model-viewer></div>'
-                         % (esc(text["model_reference"]), esc(reference["glb"]),
-                            esc(text["model_reference"])))
+            cells.append('<div><h3>%s</h3>%s</div>'
+                         % (esc(text["model_reference"]),
+                            viewer(text, text["model_reference"], reference["glb"], camera)))
         cells.append("<div><h3>%s</h3>" % esc(text["model_agent"]))
         if agent_models:
             options = "".join('<option value="%s">%s</option>'
@@ -673,21 +1124,17 @@ def models_block(text, runs, entry):
                               for current, mine in agent_models)
             cells.append('<p class="meta">%s <select id="run-select">%s</select></p>'
                          % (esc(text["choose_run"]), options))
-            cells.append('<model-viewer id="agent-model" class="model" src="%s" loading="eager" '
-                         'reveal="auto" camera-controls touch-action="pan-y" '
-                         'shadow-intensity="0.35" exposure="1" alt="%s"></model-viewer>'
-                         % (esc(agent_models[0][1]["glb"]), esc(text["model_agent"])))
+            cells.append(viewer(text, text["model_agent"], agent_models[0][1]["glb"], camera,
+                                extra='id="agent-model"'))
         else:
             cells.append('<p class="meta">%s</p>' % esc(text["no_models"]))
         cells[-1] += "</div>"
         if scripted.get("glb"):
-            cells.append('<div><h3>%s</h3><model-viewer class="model" '
-                         'src="%s" loading="eager" reveal="auto" camera-controls '
-                         'touch-action="pan-y" shadow-intensity="0.35" exposure="1" '
-                         'alt="%s"></model-viewer></div>'
-                         % (esc(text["reference_model"]), esc(scripted["glb"]),
-                            esc(text["reference_model"])))
-        block.append('<div class="viewers">%s</div>' % "".join(cells))
+            cells.append('<div><h3>%s</h3>%s</div>'
+                         % (esc(text["reference_model"]),
+                            viewer(text, text["reference_model"], scripted["glb"], camera)))
+        block.append('<div class="viewers">%s</div><p class="meta">%s</p>'
+                     % ("".join(cells), esc(text["viewer_note"])))
     elif entry.get("reference"):
         block.append('<p class="meta">%s</p>' % esc(text["viewer_missing"]))
     else:
@@ -710,7 +1157,7 @@ def reference_block(text, run, entry, version):
     verify = run.get("verify") or {}
     calls = (run.get("calls") or {}).get("mcp_calls")
     script = (run.get("agent") or {}).get("script") or ""
-    block = ["<h2>%s</h2>" % esc(text["tool_ceiling"]),
+    block = ['<h2 id="run-reference">%s</h2>' % esc(text["tool_ceiling"]),
              '<p class="meta">%s</p>' % esc(text["tool_ceiling_note"])]
     block.append('<p class="meta">%s %s · %s %s · %s %s · %s %s · %s %s</p>'
                  % (esc(text["verdict"]), badge(run.get("verdict")),
@@ -748,13 +1195,18 @@ def why_agent_fails(text, task):
                esc(WHY_AGENT_FAILS_SOURCE), esc(text["source"])))
 
 
-def task_page(text, task, runs, entry, reference_run, built, version):
+def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=TASKS):
     publish = task["publish"]
     last = runs[-1] if runs else None
     counts = verdict_counts(runs)
     body = page_meta(text, built, version)
-    body += '<p class="meta">%s · %s: %s · %s: %s</p>' % (
-        esc(task.get("kind")), esc(text["source"]), esc(publish.get("source")),
+    body += '<p class="meta">%s: %s · %s: %s · %s: %s · %s: %s</p>' % (
+        esc(text["direction"]), esc(text["directions"].get(task.get("direction"), "-")),
+        esc(text["level"]), esc(text["levels"].get(task.get("level"), "-")),
+        esc(text["task_version"]), esc(task.get("task_version")),
+        esc(text["kind"]), esc(task.get("kind")))
+    body += '<p class="meta">%s: %s · %s: %s</p>' % (
+        esc(text["source"]), esc(publish.get("source")),
         esc(text["license"]), esc(publish.get("license")))
     tolerance = ((last or {}).get("verify") or {}).get(
         "tolerance_mm", (task.get("verify") or {}).get("tol_mm"))
@@ -768,15 +1220,29 @@ def task_page(text, task, runs, entry, reference_run, built, version):
                 esc(share), esc(len(runs)),
                 esc(("%s: %s" % (text["last_run"], (last.get("started_utc") or "-")[:10]))
                     if last else text["no_runs"])))
+    # INVARIANT: the sheet, the reference and the results stand together, so the page answers "what was
+    # given, what was expected, what came out" before any technical number. The previews share one
+    # camera, which is what makes two results comparable by eye. History: docs/decisions/bench.md#site
+    sheet = sheet_input(entry)
+    gallery = [preview_figure(text, sheet["path"] if sheet else None, text["drawing"],
+                              sheet["path"] if sheet else None),
+               preview_figure(text, (entry.get("reference") or {}).get("preview"),
+                              text["reference_3d"])]
+    body += ('<h2>%s</h2><p class="meta">%s · %s</p><div class="gallery">%s</div>'
+             % (esc(text["comparison"]), esc(text["preview_note"]), esc(text["results_note"]),
+                "".join(gallery)))
+    body += '<h3>%s</h3>%s' % (esc(text["results_title"]), result_cards(text, task, runs, entry))
     body += why_agent_fails(text, task)
-    prompt = read_text(os.path.join(TASKS, task["id"], task["prompt"]))
+    prompt = read_text(os.path.join(tasks_dir, task["id"], task["prompt"]))
     body += '<h2>%s</h2><pre class="prompt">%s</pre>' % (esc(text["assignment"]), esc(prompt))
-    images = [item for item in entry["inputs"] if item["name"].lower().endswith(".png")]
+    images = [item for item in entry["inputs"]
+              if item["name"].lower().endswith(".png") and (not sheet or item is not sheet)]
     if images:
-        body += '<div class="thumbs">%s</div>' % "".join(
-            '<figure><a href="%s"><img src="%s" alt="%s"></a><figcaption>%s</figcaption></figure>'
+        body += '<h3>%s</h3><div class="thumbs">%s</div>' % (esc(text["input_images"]), "".join(
+            '<figure><a href="%s"><img src="%s" alt="%s" loading="lazy"></a>'
+            '<figcaption>%s</figcaption></figure>'
             % (esc(item["path"]), esc(item["path"]), esc(item["name"]), esc(item["name"]))
-            for item in images)
+            for item in images))
     if last:
         verify = last.get("verify") or {}
         tolerance = verify.get("tolerance_mm", (task.get("verify") or {}).get("tol_mm"))
@@ -789,23 +1255,27 @@ def task_page(text, task, runs, entry, reference_run, built, version):
         body += assertion_table(text, verify)
         if any(row.get("id") == "centroid" for row in verify.get("rows") or []):
             body += '<p class="meta">%s</p>' % esc(text["centroid_note"])
-    body += models_block(text, runs, entry)
+    body += models_block(text, runs, entry, entry.get("camera"))
     body += reference_block(text, reference_run, entry, version)
     body += ('<h2>%s</h2><table><thead><tr><th>#</th><th>%s</th><th>%s</th><th>%s</th>'
              '<th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th>'
-             '</tr></thead><tbody>'
-             % (esc(text["runs"]), esc(text["verdict"]), esc(text["scored"]),
+             '<th>%s</th></tr></thead><tbody>'
+             % (esc(text["all_attempts"]), esc(text["verdict"]), esc(text["scored"]),
                 esc(text["started"]), esc(text["commit"]), esc(text["agent"]),
                 esc(text["calls"]), esc(text["tokens"]), esc(text["seconds"]),
-                esc(text["kompas"]), esc(text["audit"])))
+                esc(text["kompas"]),
+                esc(text["iou"] if (task.get("verify") or {}).get("kind") == "geom"
+                    else text["drawing_score"]),
+                esc(text["audit"])))
     rows = []
     for current in reversed(runs):
         agent = current.get("agent") or {}
         tokens = current.get("tokens") or {}
+        label, value = metric_of(task, current)
         rows.append('<tr><td class="num"><a href="#run-%s">%s</a></td><td>%s</td>'
                     '<td>%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td>'
                     '<td class="num">%s</td><td class="num">%s</td><td class="num">%s</td>'
-                    '<td>%s</td><td class="num">%s</td></tr>'
+                    '<td>%s</td><td class="num">%s</td><td class="num">%s</td></tr>'
                     % (esc(current["_key"]), esc(current["_repeat"]), badge(current.get("verdict")),
                        esc(text["scored"] if scored(current) else text["other"]),
                        esc((current.get("started_utc") or "-")[:10]),
@@ -815,10 +1285,12 @@ def task_page(text, task, runs, entry, reference_run, built, version):
                        esc((current.get("calls") or {}).get("mcp_calls")),
                        esc(tokens.get("total")), esc(fmt_number(current.get("elapsed_s"))),
                        esc(kompas_version(current["_dir"]) or "unknown"),
+                       esc(value or text["no_data"]),
                        esc(audit_candidates(current["_dir"], current))))
     body += "\n".join(rows) + "</tbody></table>"
     body += '<p class="meta">%s</p>' % esc(text["scored_note"])
-    body += "".join(run_details(text, current) for current in reversed(runs))
+    body += "".join(run_details(text, current, entry["runs"].get(current["_key"]))
+                    for current in reversed(runs))
     body += '<h2>%s</h2>' % esc(text["files"])
     links = ['<li><a href="%s">%s</a></li>' % (esc(item["path"]), esc(item["name"]))
              for item in entry["inputs"]]
@@ -843,8 +1315,26 @@ def task_page(text, task, runs, entry, reference_run, built, version):
     return page(text, task_title(task, text["lang"]), body, "task-%s" % task["id"])
 
 
-def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None, verbose=True):
-    """Build the site into `out_dir`; returns the written page names."""
+def clear_output(out_dir):
+    """Make sure the output directory starts empty; returns the path the build writes into.
+
+    INVARIANT: the build writes into an empty directory, so a page or a model of a task that is no
+    longer published cannot survive from an earlier build. MEASURED: the stale `loop-*` pages and
+    their twelve GLB were what an earlier release would have published. The directory is refused
+    when it is the repository itself or one of its parents - a clean build deletes its output.
+    """
+    out_dir = os.path.abspath(out_dir)
+    guarded = [os.path.abspath(ROOT)] + [os.path.dirname(os.path.abspath(ROOT))]
+    if out_dir in guarded:
+        raise SystemExit("site: --out %s would delete the repository" % out_dir)
+    if os.path.isdir(out_dir):
+        shutil.rmtree(out_dir)
+    return out_dir
+
+
+def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None, verbose=True,
+             previewer=None):
+    """Build the site into a CLEAN `out_dir`; returns the written page names."""
     if base is None:
         base = os.environ.get("KOMPAS_MCP_BENCH_DIR") or os.path.abspath(
             os.path.expanduser(os.path.join("~", "KompasMCP-bench")))
@@ -853,7 +1343,9 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
     reference_runs = load_reference_runs(results_dir, {task["id"] for task in tasks})
     runs_by_task = {task["id"]: [current for current in runs
                                  if current.get("task") == task["id"]] for task in tasks}
-    artifacts = Artifacts(out_dir, occt, verbose)
+    out_dir = clear_output(out_dir)
+    artifacts = Artifacts(out_dir, occt, verbose,
+                          previewer or (occt_previewer(occt) if occt else None))
     built = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     version = product_version()
     entries = {}
@@ -861,9 +1353,8 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
         if verbose:
             say("task %s: %d runs%s" % (task["id"], len(runs_by_task[task["id"]]),
                                         ", reference run" if task["id"] in reference_runs else ""))
-        entries[task["id"]] = collect(task, runs_by_task[task["id"]], artifacts, base)
-        entries[task["id"]]["reference_run"] = collect_reference(
-            task, reference_runs.get(task["id"]), artifacts)
+        entries[task["id"]] = collect(task, runs_by_task[task["id"]], artifacts, base,
+                                      reference_runs.get(task["id"]), tasks_dir)
     written = []
     write_text(os.path.join(out_dir, "index.html"), landing_page(TEXT["ru"]))
     written.append("index.html")
@@ -871,13 +1362,13 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
         text = TEXT[lang]
         name = "index.%s.html" % lang
         write_text(os.path.join(out_dir, name),
-                   home_page(text, tasks, runs_by_task, reference_runs, built, version))
+                   home_page(text, tasks, runs_by_task, entries, reference_runs, built, version))
         written.append(name)
         for task in tasks:
             name = "task-%s.%s.html" % (task["id"], lang)
             write_text(os.path.join(out_dir, name),
                        task_page(text, task, runs_by_task[task["id"]], entries[task["id"]],
-                                 reference_runs.get(task["id"]), built, version))
+                                 reference_runs.get(task["id"]), built, version, tasks_dir))
             written.append(name)
     return written
 
@@ -908,10 +1399,11 @@ def broken_links(out_dir, names):
 
 
 def fixture(root):
-    """Two published tasks, one unpublished and three runs: every verdict a page can show."""
+    """Two published tasks (a body and a drawing), one unpublished task and three runs."""
     tasks = {
         "korpus-3d": {"id": "korpus-3d", "kind": "3d", "title": "Корпус: модель",
-                      "title_en": "Korpus: model",
+                      "title_en": "Korpus: model", "direction": "drawing_to_3d",
+                      "level": "advanced", "task_version": 1,
                       "prompt": "task.md", "inputs": ["inputs/drawing.png"],
                       "reference": {"kind": "step", "path": "reference.step", "units": "mm"},
                       "verify": {"kind": "geom", "tol_mm": 1.1, "align": "principal"},
@@ -920,13 +1412,17 @@ def fixture(root):
                       "why_agent_fails": "Модель агента не читает мелкие надписи листа.",
                       "why_agent_fails_en": "The agent model cannot read the small labels.",
                       "publish": {"source": "fixture", "license": "fixture", "order": 1}},
-        "loop-pocket": {"id": "loop-pocket", "kind": "loop", "title": "Плита",
-                        "prompt": "task.md", "inputs": ["inputs/drawing.png"],
-                        "reference": {"kind": "geom_family", "family": "plate",
-                                      "part": "pocket"},
-                        "verify": {"kind": "geom", "tol_mm": 0.5, "align": "principal"},
-                        "export": "out/model.step", "limits": {"max_calls": 10, "max_seconds": 60},
-                        "publish": {"source": "fixture", "license": "fixture", "order": 2}},
+        "korpus-2d": {"id": "korpus-2d", "kind": "2d", "title": "Корпус: чертёж",
+                      "direction": "drawing_reproduction", "level": "advanced", "task_version": 1,
+                      "prompt": "task.md", "inputs": ["inputs/drawing.png"],
+                      "reference": {"kind": "step", "path": "reference.step", "units": "mm"},
+                      "verify": {"kind": "drawing", "sheet": "a2", "orientation": "landscape",
+                                 "scale": 1.0, "views": {"base": 1, "sections": 3},
+                                 "dimensions": [24.0], "title": {"name": "Корпус",
+                                                                "material": "Сталь"},
+                                 "technical_demand": ["ТТ"]},
+                      "export": "out/korpus.cdw", "limits": {"max_calls": 10, "max_seconds": 60},
+                      "publish": {"source": "fixture", "license": "fixture", "order": 2}},
         "not-published": {"id": "not-published", "kind": "3d", "title": "Черновик",
                           "prompt": "task.md", "inputs": [],
                           "reference": {"kind": "step", "path": "reference.step"},
@@ -944,20 +1440,28 @@ def fixture(root):
     samples = [
         ("korpus-3d", "1", "fail", 81, 336288, 1468.5,
          {"verdict": "fail", "tolerance_mm": 1.1, "rows": [
+             {"id": "volume", "status": "passed", "model": 100.0, "reference": 100.0},
              {"id": "hausdorff", "status": "failed", "model": 7.5, "reference": None,
               "deviation": 7.5, "tolerance": 1.1, "note": "distance"},
+             {"id": "symdiff", "status": "passed", "model": 50.0, "reference": 0.0},
              {"id": "centroid", "status": "passed", "model": [0.5, 0.25, 24.5],
-              "reference": [0.5, 0.25, 24.5], "deviation": 0.0, "tolerance": 1.1}]}),
+              "reference": [0.5, 0.25, 24.5], "deviation": 0.0, "tolerance": 1.1}]},
+         ["model.step"]),
         ("korpus-3d", "2", "pass", 62, 168221, 868.6,
          {"verdict": "pass", "tolerance_mm": 1.1, "rows": [
+             {"id": "volume", "status": "passed", "model": 100.0, "reference": 100.0},
              {"id": "hausdorff", "status": "passed", "model": 0.5, "reference": None,
-              "deviation": 0.5, "tolerance": 1.1}]}),
-        ("loop-pocket", "1", "partial", 30, 51925, 219.4,
+              "deviation": 0.5, "tolerance": 1.1},
+             {"id": "symdiff", "status": "inconclusive", "model": None, "reference": 0.0,
+              "note": "boolean_inconsistent"}]},
+         []),
+        ("korpus-2d", "1", "partial", 30, 51925, 219.4,
          {"verdict": "partial", "score": 0.909, "items_passed": 10, "items_total": 11, "items": [
-             {"id": "sheet_format", "passed": True, "expected": "a3", "read": "a3"},
-             {"id": "dimensions", "passed": False, "expected": 24, "matched": 23}]}),
+             {"id": "sheet_format", "passed": True, "expected": "a2", "read": "a2"},
+             {"id": "dimensions", "passed": False, "expected": 24, "matched": 23}]},
+         ["korpus.cdw"]),
     ]
-    for task_id, repeat, verdict, calls, tokens, seconds, verify in samples:
+    for task_id, repeat, verdict, calls, tokens, seconds, verify, copied in samples:
         run_dir = os.path.join(day, task_id, repeat)
         result = {"task": task_id, "repeat": int(repeat), "verdict": verdict, "reason": None,
                   "started_utc": "2026-12-01T0%s:00:00Z" % repeat, "elapsed_s": seconds,
@@ -965,9 +1469,12 @@ def fixture(root):
                   "build_stamp": "0.19.0+abcdef1234567890",
                   "agent": {"provider": "fixture", "model": "flash"},
                   "calls": {"mcp_calls": calls}, "tokens": {"total": tokens},
-                  "audit": {"candidates": 0}, "artifacts_copied": [], "verify": verify}
+                  "audit": {"candidates": 0}, "artifacts_copied": copied, "verify": verify}
         write_text(os.path.join(run_dir, "result.json"),
                    json.dumps(result, ensure_ascii=False, indent=2))
+        for name in copied:
+            write_text(os.path.join(run_dir, name), "ISO-10303-21;" if name.endswith(".step") else "x")
+    return day
 
 
 def fixture_reference(root):
@@ -994,33 +1501,71 @@ def fixture_reference(root):
     return os.path.join(run_dir, "result.json")
 
 
+def stub_previewer(reference, rendered, camera_path):
+    """A stand-in for the OCCT renderer: writes the files the pages link to and one camera.
+
+    INVARIANT: the self-test measures the PAGES, not the raster, so a picture has to exist and be
+    named; that the camera comes from the reference box is `bench-site-preview.py --self-test`.
+    """
+    for item in rendered:
+        write_text(item["png"], "png")
+    camera = {"target": [0.0, 0.0, 10.0], "radius": 120.0, "theta": PREVIEW_ORBIT["theta"],
+              "phi": PREVIEW_ORBIT["phi"], "field_of_view": FIELD_OF_VIEW}
+    write_text(camera_path, json.dumps(camera, ensure_ascii=False, indent=2))
+    return camera
+
+
 def self_test():
     checks = []
+    tasks_dir = None
+    results_dir = None
+    root = tempfile.mkdtemp(prefix="bench-site-")
 
     def check(ok, detail):
         say(("PASS " if ok else "FAIL ") + detail)
         checks.append(ok)
 
-    root = tempfile.mkdtemp(prefix="bench-site-")
+    def build(target=None):
+        return generate(target or os.path.join(root, "site"), tasks_dir, results_dir,
+                        base=os.path.join(root, "base"), occt=None, verbose=False,
+                        previewer=stub_previewer)
+
+    def refused(call, wanted):
+        try:
+            call()
+        except SystemExit as exc:
+            return wanted in str(exc)
+        return False
+
     try:
         fixture(root)
+        tasks_dir = os.path.join(root, "tasks")
+        results_dir = os.path.join(root, "results")
         out = os.path.join(root, "site")
-        names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
-                         base=os.path.join(root, "base"), occt=None, verbose=False)
+        names = build()
         check(len(names) == 7, "pages written: %s" % ", ".join(names))
         landing = read_text(os.path.join(out, "index.html"))
         check("index.ru.html" in landing and "index.en.html" in landing,
               "the site root points at both language home pages")
         home = read_text(os.path.join(out, "index.ru.html"))
         task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
-        check("Корпус: модель" in home and "Плита" in home, "home lists the published tasks")
+        drawing = read_text(os.path.join(out, "task-korpus-2d.ru.html"))
+        check("KompasMCP - AI CAD Benchmark" in home, "the home page carries the site title")
+        check("Корпус: модель" in home and "Корпус: чертёж" in home,
+              "home lists the published tasks")
         check("Черновик" not in home, "a task without publish is not on the site")
         check(not os.path.isfile(os.path.join(out, "task-not-published.ru.html")),
               "no page for a task without publish")
+        check("Drawing → 3D" in home and "Drawing Reproduction" in home,
+              "the catalogue groups the tasks by direction, Drawing Reproduction separately")
+        check("Advanced" in home, "a catalogue card names the level of the task")
         check("1 / 2 (0.50)" in home, "pass share comes from the two runs of the task")
+        check("Drawing → 3D" in home and "3D → Чертёж" in home,
+              "both scenarios of the home page are named")
+        check("Эталон" in home and "лист" in home.lower(),
+              "the first screen shows the sheet, the reference and a result")
         check("fail" in task and "pass" in task, "failed and passed runs are both shown")
-        check("partial" in read_text(os.path.join(out, "task-loop-pocket.ru.html")),
-              "a partial run is shown as partial")
+        check("partial" in drawing, "a partial run is shown as partial")
         check("7.5" in task, "a judge value reached the page")
         english = read_text(os.path.join(out, "task-korpus-3d.en.html"))
         check("7.5" in english and "Assertions of the comparison" in english,
@@ -1035,12 +1580,58 @@ def self_test():
               "the agent-failure paragraph is on the english page")
         check("docs/decisions/bench.md#reference-run" in task,
               "the paragraph names its source")
+        # The metric: one function of the runner, the number and its N/A code on the page.
+        check("60%" in task, "the volumetric IoU of the run reaches the page: 60%")
+        check("Геометрическое совпадение" in task, "the 3D metric is labelled as the geometric match")
+        check("N/A symdiff_inconclusive" in task,
+              "an unmeasured run shows N/A with the code of the reason")
+        check("Оценка чертежа" in drawing and "Геометрическое совпадение" not in drawing,
+              "a drawing task shows the drawing score and no IoU")
+        check("90.9%" in drawing, "the drawing score of the run reaches the page")
+        check("нет данных" in drawing, "a value no file holds is shown as no data, not as zero")
+        # Previews: one per reference and per 3D run, lazy, and one camera for every viewer.
+        check('loading="lazy"' in task and "preview/korpus-3d-reference.png" in task,
+              "the reference preview is on the page and lazy")
+        check("preview/korpus-3d-20261201-abcdef1-1.png" in task,
+              "the preview of a 3D run is on the page")
+        check('loading="lazy"' in task and "files/korpus-3d/drawing.png" in task,
+              "the sheet raster is on the page and lazy")
+        body = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
+        check(body.count('camera-orbit="%sdeg %sdeg"' % (PREVIEW_ORBIT["theta"],
+                                                         PREVIEW_ORBIT["phi"]))
+              == body.count("<model-viewer "),
+              "every viewer of the task carries the same camera")
+        check('id="run-20261201-abcdef1-1"' in task and 'href="#run-20261201-abcdef1-1"' in task,
+              "every run has an anchor and the card links to it")
+        check("Эталон" in drawing and "Оценка чертежа" in drawing,
+              "the drawing task still shows its reference")
+        # A rejudged judgement wins over the recorded one, and the recorded file is not rewritten.
+        recorded = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "2", "result.json")
+        before = read_text(recorded)
+        rejudged = json.loads(before)
+        rejudged["verify"]["rows"] = [
+            {"id": "volume", "status": "passed", "model": 100.0, "reference": 100.0},
+            {"id": "symdiff", "status": "passed", "model": 0.0, "reference": 0.0}]
+        write_text(os.path.join(os.path.dirname(recorded), "rejudged.json"),
+                   json.dumps(rejudged, ensure_ascii=False, indent=2))
+        build()
+        task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
+        check("100%" in task and "N/A symdiff_inconclusive" not in task,
+              "a rejudged result replaces the recorded one on the page")
+        check(read_text(recorded) == before, "the recorded result file is not rewritten")
+        os.remove(os.path.join(os.path.dirname(recorded), "rejudged.json"))
+        # A stale page and a stale model of an unpublished task must not survive a rebuild.
+        write_text(os.path.join(out, "task-loop-pocket.ru.html"), "stale")
+        write_text(os.path.join(out, "files", "loop-pocket", "model.glb"), "stale")
+        build()
+        check(not os.path.isfile(os.path.join(out, "task-loop-pocket.ru.html"))
+              and not os.path.isfile(os.path.join(out, "files", "loop-pocket", "model.glb")),
+              "the build writes into an empty directory: a stale page and GLB are gone")
         # INVARIANT: a reference run is not an agent run - its result adds a block and a mark, and
         # moves neither the pass share nor the verdict counts.
         # History: docs/decisions/bench.md#reference-run
         reference_path = fixture_reference(root)
-        names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
-                         base=os.path.join(root, "base"), occt=None, verbose=False)
+        build()
         task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
         home = read_text(os.path.join(out, "index.ru.html"))
         check("Граница инструментов: сборка без агента" in task,
@@ -1049,22 +1640,16 @@ def self_test():
               "the block carries the reference run's own numbers")
         check("1 / 2 (0.50)" in home and "1 / 2 (0.50)" in task,
               "a reference run does not move the pass share")
-        check(task.count('id="run-') == 2, "the runs table still has two agent runs")
+        check(task.count('id="run-') == 3, "the runs table still has two agent runs and a reference")
         check("без агента: " in home, "the home page marks the build without an agent")
         reference = json.loads(read_text(reference_path))
         reference["calls"]["mcp_calls"] = 7070
         write_text(reference_path, json.dumps(reference, ensure_ascii=False, indent=2))
-        names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
-                         base=os.path.join(root, "base"), occt=None, verbose=False)
+        build()
         task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
         check("вызовы 7070" in task and "вызовы 707 " not in task,
               "a number changed in the reference result changes the page")
-        bad = check_dashes(out, names)
-        check(not bad, "no long dashes with a reference run%s"
-              % (": " + ", ".join(bad) if bad else ""))
-        missing = broken_links(out, names)
-        check(not missing, "every link names a shipped file with a reference run%s"
-              % (": " + ", ".join(missing) if missing else ""))
+        names = build()
         bad = check_dashes(out, names)
         check(not bad, "no long dashes in the output%s" % (": " + ", ".join(bad) if bad else ""))
         missing = broken_links(out, names)
@@ -1072,16 +1657,31 @@ def self_test():
               % (": " + ", ".join(missing) if missing else ""))
         # The mutation check: a changed file must change the page, and a number that no file holds
         # must not appear at all. This is what "no number in a template" means in practice.
-        path = os.path.join(root, "results", "20261201-abcdef1", "korpus-3d", "1", "result.json")
+        path = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "1", "result.json")
         result = json.loads(read_text(path))
         result["calls"]["mcp_calls"] = 8123
         write_text(path, json.dumps(result, ensure_ascii=False, indent=2))
-        names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
-                         base=os.path.join(root, "base"), occt=None, verbose=False)
+        build()
         task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
         check("8123" in task, "the mutated call count reached the page")
         check(">81<" not in task, "the old call count is gone")
         check("999999" not in task, "a number no file holds is absent from the page")
+        # Refusals: no renderer, and a published task that breaks the level rule.
+        check(refused(lambda: generate(os.path.join(root, "no-preview"), tasks_dir, results_dir,
+                                       base=os.path.join(root, "base"), occt=None, verbose=False),
+                      "previews"),
+              "a build without the renderer refuses instead of publishing without previews")
+        task_path = os.path.join(tasks_dir, "korpus-3d", "task.json")
+        original = read_text(task_path)
+        broken = json.loads(original)
+        broken["level"] = "basic"
+        write_text(task_path, json.dumps(broken, ensure_ascii=False, indent=2))
+        check(refused(lambda: generate(os.path.join(root, "no-level"), tasks_dir, results_dir,
+                                       base=os.path.join(root, "base"), occt=None, verbose=False,
+                                       previewer=stub_previewer),
+                      "advanced or expert"),
+              "a published task below advanced stops the build")
+        write_text(task_path, original)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     say("%d checks, %d failed" % (len(checks), len(checks) - sum(checks)))

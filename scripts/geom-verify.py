@@ -69,7 +69,7 @@ try:
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Transform
     from OCP.BRep import BRep_Builder
@@ -109,6 +109,12 @@ SI_UNITS = {".MILLI.": ("mm", 1.0), ".CENTI.": ("cm", 10.0), ".MICRO.": ("um", 0
 # the `hausdorff` row; the `symdiff` row does not depend on sampling and covers a volume difference.
 DEFAULT_SAMPLES = 1500
 VERDICTS = ("passed", "failed", "inconclusive")
+
+# LIMIT: the boolean pair is trusted only when the intersection it reports is confirmed by the union.
+# MEASURED: on pairs whose booleans agree, |A and B| + |A or B| = Vr + Va holds to 5e-4 of the sum
+# (worst of nine korpus-3d runs); the two runs whose `Common` came back empty miss it by 0.30 and
+# 1.00 of the sum. One hundredth of the sum separates the two groups with two orders of margin.
+UNION_IDENTITY_TOLERANCE = 0.01
 
 
 class Refused(Exception):
@@ -434,6 +440,15 @@ def one_sided_distance(points, shape):
     return worst
 
 
+def confirmed_intersection(shared, joined, total):
+    """True when the two booleans agree: |A and B| + |A or B| equals Vr + Va within the tolerance.
+
+    INVARIANT: `shared` of zero is a measurement only when the union leaves nothing out; otherwise
+    the kernel failed on one of the two operations and no difference may be reported from the pair.
+    """
+    return abs(joined - (total - shared)) <= UNION_IDENTITY_TOLERANCE * total
+
+
 def symmetric_difference(model, reference, model_volume, reference_volume):
     """Volume of the symmetric difference of the two solids, by the kernel's boolean operation."""
     common = BRepAlgoAPI_Common(model, reference)
@@ -446,6 +461,21 @@ def symmetric_difference(model, reference, model_volume, reference_volume):
     if shared > min(model_volume, reference_volume) * (1.0 + 1e-6) + 1e-9:
         raise Refused("boolean_inconsistent",
                       f"common volume {shared!r} exceeds {min(model_volume, reference_volume)!r}")
+    total = model_volume + reference_volume
+    # INVARIANT: an empty intersection is confirmed by the union before it becomes a difference.
+    # MEASURED: `Common` answered an empty body for two pairs whose `Fuse` was smaller than Vr + Va,
+    # i.e. the solids do share material; a difference of Vr + Va there is the boolean's failure, not
+    # a measurement. History: docs/decisions/bench.md#iou
+    if shared <= UNION_IDENTITY_TOLERANCE * total:
+        union = BRepAlgoAPI_Fuse(model, reference)
+        union.Build()
+        if not union.IsDone() or union.Shape().IsNull():
+            raise Refused("boolean_inconsistent", "the union of the pair could not be built")
+        joined = volume_of(union.Shape())
+        if not confirmed_intersection(shared, joined, total):
+            raise Refused("boolean_inconsistent",
+                          f"intersection {shared!r} and union {joined!r} do not add up to "
+                          f"{total!r}: the two booleans disagree")
     return max(0.0, model_volume + reference_volume - 2.0 * shared)
 
 
@@ -850,6 +880,27 @@ def iou_geometry_check(workdir):
     return checks
 
 
+def boolean_identity_check():
+    """The rule that decides whether an empty intersection may become a difference.
+
+    The cases are the recorded ones: an honest pair (three numbers from the judge of `korpus-3d`),
+    a pair whose union is short of the sum while the intersection is empty, and a union that lost
+    the whole body. LIMIT: the rule is arithmetic; that the kernel can fail this way is measured on
+    the recorded runs, not rebuilt here.
+    """
+    total = 245001.0
+    return [
+        (confirmed_intersection(0.0, total, total),
+         "an empty intersection with a union equal to the sum is confirmed"),
+        (confirmed_intersection(63709.627, 181183.239, total),
+         "an honest pair satisfies the identity inside the tolerance"),
+        (not confirmed_intersection(0.0, total - 54147.0, total),
+         "an empty intersection against a smaller union is refused"),
+        (not confirmed_intersection(0.0, 0.0, total),
+         "a union that lost the body is refused"),
+    ]
+
+
 def self_test():
     """Build the CadQuery families and check every expected verdict of every pair.
 
@@ -904,7 +955,7 @@ def self_test():
     checks.append(reflected is None)
     if reflected:
         failures.append("affine_reflection")
-    for ok, detail in iou_geometry_check(workdir):
+    for ok, detail in iou_geometry_check(workdir) + boolean_identity_check():
         print(("PASS " if ok else "FAIL ") + detail)
         checks.append(ok)
         if not ok:

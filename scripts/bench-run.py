@@ -69,6 +69,10 @@ VERDICTS = ("pass", "fail", "partial", "error", "timeout", "limit")
 # is not an agent measurement, so its role is recorded and its result never joins the agent series.
 # History: docs/decisions/bench.md#reference-run
 REFERENCE_ROLE = "reference"
+# INVARIANT: these three fields are what the site groups and filters by; the ordering of LEVELS is
+# what makes "not below advanced" checkable. History: docs/decisions/bench.md#methodology-v1
+DIRECTIONS = ("drawing_to_3d", "drawing_reproduction", "3d_to_drawing")
+LEVELS = ("basic", "intermediate", "advanced", "expert")
 
 
 def say(text=""):
@@ -328,6 +332,34 @@ def load_task(task_id):
     return task
 
 
+def publish_problems(task):
+    """Every problem of a task's publication fields, without touching the filesystem.
+
+    INVARIANT: a published task names its direction, its level and its version, and only an advanced
+    or expert part is published. The site groups and filters by these fields; `--complex-only` is why
+    a `basic` plate must not reach a page. They are checked here once, for the runner and the site.
+    History: docs/decisions/bench.md#methodology-v1
+    """
+    problems = []
+    publish = task.get("publish")
+    if not isinstance(publish, dict):
+        return ["publish must be an object with source and license"]
+    for key in ("source", "license"):
+        if not str(publish.get(key) or "").strip():
+            problems.append("publish.%s is empty" % key)
+    if "order" in publish and not isinstance(publish["order"], int):
+        problems.append("publish.order must be an integer")
+    if task.get("direction") not in DIRECTIONS:
+        problems.append("a published task needs direction, one of %s" % ", ".join(DIRECTIONS))
+    if task.get("level") not in LEVELS:
+        problems.append("a published task needs level, one of %s" % ", ".join(LEVELS))
+    elif LEVELS.index(task["level"]) < LEVELS.index("advanced"):
+        problems.append("a published task must be advanced or expert, not %r" % task["level"])
+    if not isinstance(task.get("task_version"), int):
+        problems.append("a published task needs an integer task_version")
+    return problems
+
+
 def task_problems(task_id, task):
     """Every structural problem of one task, so `--self-test` reports all of them at once."""
     problems = []
@@ -357,16 +389,7 @@ def task_problems(task_id, task):
             problems.append("no input %s" % item)
     publish = task.get("publish")
     if publish is not None:
-        # INVARIANT: a published task names where its material came from and under what licence; the
-        # site generator shows these two strings verbatim, so an empty one would publish a blank.
-        if not isinstance(publish, dict):
-            problems.append("publish must be an object with source and license")
-        else:
-            for key in ("source", "license"):
-                if not str(publish.get(key) or "").strip():
-                    problems.append("publish.%s is empty" % key)
-            if "order" in publish and not isinstance(publish["order"], int):
-                problems.append("publish.order must be an integer")
+        problems.extend(publish_problems(task))
     if task["kind"] == "loop":
         drawing = task.get("drawing") or {}
         for key in ("plate", "pockets", "png"):
@@ -1174,10 +1197,10 @@ def step_reads(path, occt):
     return code == 0 and "read" in out, (err or out)[-200:]
 
 
-def verify_geometry(model, reference, verify, occt):
+def verify_geometry(model, reference, verify, occt, out=None):
     if not occt:
         return {"verdict": "inconclusive", "reason": "no_occt_python"}
-    out = model + ".geom"
+    out = out or model + ".geom"
     argv = [occt, "-I", os.path.join(ROOT, "scripts", "geom-verify.py"),
             "--model", model, "--reference", reference, "--tol", str(verify["tol_mm"]),
             "--align", verify.get("align", "none"), "--out", out]
@@ -1336,7 +1359,7 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
             "dimensions": coverage, "reading": reading}
 
 
-def judge(export, task, occt, host=None, run_dir=None, scratch=None):
+def judge(export, task, occt, host=None, run_dir=None, scratch=None, geom_out=None):
     if export is None:
         return {"verdict": "fail", "reason": "no_export"}
     verify = task["verify"]
@@ -1344,7 +1367,7 @@ def judge(export, task, occt, host=None, run_dir=None, scratch=None):
         reference = task.get("_reference_path")
         if not reference:
             return {"verdict": "error", "reason": "reference_missing"}
-        result = verify_geometry(export, reference, verify, occt)
+        result = verify_geometry(export, reference, verify, occt, geom_out)
         verdict = {"passed": "pass", "failed": "fail", "fail": "fail",
                    "error": "error"}.get(result.get("verdict"), "error")
         return {"verdict": verdict, "detail": result.get("verdict"),
@@ -1756,12 +1779,16 @@ def backfill(result_dir):
     return 0
 
 
-def rejudge(result_dir, base, occt):
+def rejudge(result_dir, base, occt, copy=False):
     """Judge a finished run again from its OWN export, leaving the agent's run untouched.
 
     WHY IT EXISTS: `error` means the instrument failed, and the export is still on disk. A judge fixed
     afterwards can then name the true verdict of THAT run instead of spending another run; the result
     keeps the previous verdict in `rejudged`, so the repair is visible rather than silent.
+
+    INVARIANT: with `copy` the new judgement goes to `rejudged.json` and `result.json` stays exactly
+    as recorded - the recorded file is evidence, and a rule learned later must not rewrite it. The
+    site reads `rejudged.json` in preference to `result.json` when both exist.
     """
     result_dir = os.path.abspath(result_dir)
     result_file = os.path.join(result_dir, "result.json")
@@ -1785,14 +1812,25 @@ def rejudge(result_dir, base, occt):
         # that directory is evidence, and a reader of the result must not find instrument scratch there.
         scratch = os.path.join(base, "rejudge", os.path.basename(result_dir))
         os.makedirs(scratch, exist_ok=True)
-    verify = judge(export, task, occt, host, result_dir, scratch)
+    geom_out = export + ".rejudged.geom" if copy else None
+    verify = judge(export, task, occt, host, result_dir, scratch, geom_out)
     previous = {"from_verdict": result.get("verdict"), "from_reason": result.get("reason"),
                 "from_detail": (result.get("verify") or {}).get("reason"), "utc": utc_now()}
     result["verdict"] = verify.get("verdict")
     result["reason"] = verify.get("reason")
     result["verify"] = verify
     result.setdefault("rejudged", []).append(previous)
-    write_json_file(result_file, result, neutral_rules(base))
+    target = os.path.join(result_dir, "rejudged.json") if copy else result_file
+    write_json_file(target, result, neutral_rules(base))
+    if copy:
+        # INVARIANT: the report of the recalculation is neutralized like any published artifact, while
+        # the recorded result and its own report stay exactly as they were - only the new files change.
+        if geom_out and os.path.isdir(geom_out):
+            neutralize_text_tree(geom_out, neutral_rules(base))
+        say("REJUDGE %s: %s -> %s, written to %s"
+            % (result_dir, previous["from_verdict"], result["verdict"],
+               os.path.basename(target)))
+        return 0
     neutralize_text_tree(result_dir, neutral_rules(base))
     say("REJUDGE %s: %s -> %s" % (result_dir, previous["from_verdict"], result["verdict"]))
     return 0
@@ -2263,6 +2301,8 @@ def main(argv):
                         help="rebuild calls.jsonl and audit.json of a finished run")
     parser.add_argument("--rejudge", action="append", default=[],
                         help="judge a finished run again from its own export")
+    parser.add_argument("--rejudge-copy", action="store_true",
+                        help="write the new judgement to rejudged.json, leaving result.json as recorded")
     parser.add_argument("--base", help="bench base directory for run directories and the host copy")
     parser.add_argument("--occt-python", help="interpreter of the OCCT environment outside the repo")
     parser.add_argument("--date", help="results day directory for --summary (default: today)")
@@ -2293,7 +2333,7 @@ def main(argv):
     for result_dir in args.backfill:
         code = max(code, backfill(result_dir))
     for result_dir in args.rejudge:
-        code = max(code, rejudge(result_dir, base, occt))
+        code = max(code, rejudge(result_dir, base, occt, args.rejudge_copy))
     for task_id in args.prepare:
         code = max(code, prepare(task_id, base, occt))
     for task_id in args.reference_run:

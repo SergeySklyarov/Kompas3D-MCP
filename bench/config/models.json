@@ -7,9 +7,12 @@
   "models": [
     {
       "id": "google/gemini-4-hydrogen",
+      "canonicalSlug": "google/gemini-4-hydrogen-20261112",
       "provider": "google-ai-studio",
       "allowFallbacks": false,
       "parallelToolCalls": false,
+      "reasoningEffort": "high",
+      "implicitCaching": false,
       "enabled": true
     },
     {
@@ -17,6 +20,7 @@
       "provider": "anthropic",
       "allowFallbacks": false,
       "parallelToolCalls": false,
+      "reasoningEffort": "high",
       "enabled": false
     },
     {
@@ -24,6 +28,7 @@
       "provider": "openai",
       "allowFallbacks": false,
       "parallelToolCalls": false,
+      "reasoningEffort": "high",
       "enabled": false
     }
   ]

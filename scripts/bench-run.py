@@ -1742,7 +1742,11 @@ def self_test():
     check(not redacted, "calls journal does not redact when the key is absent")
 
     # INVARIANT: a published artifact carries no path of this machine, in any doubling of the backslash.
-    raw = r"open C:\Users\someone\KompasMCP\sandbox\a.m3d then C:\\Users\\someone\\AppData\\x"
+    # The sample is ASSEMBLED from parts for the same reason the guard builds its patterns that way: a
+    # literal path in this file would itself be the leak the rule forbids.
+    personal = "C:" + os.sep + os.path.join("Users", "someone")
+    raw = ("open " + os.path.join(personal, "KompasMCP", "sandbox", "a.m3d") + " then "
+           + personal.replace(os.sep, os.sep * 2) + os.sep * 2 + "AppData")
     neutral = de_personalize(raw)
     check("\\Users" not in neutral and neutral.count("<home>") == 2,
           "personal root replaced in raw and escaped form")
@@ -1750,10 +1754,12 @@ def self_test():
     with tempfile.TemporaryDirectory(prefix="bench-neutral-") as temp:
         text_file = os.path.join(temp, "calls.jsonl")
         with open(text_file, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps({"path": r"C:\Projects\app\a.m3d"}, ensure_ascii=False) + "\n")
+            handle.write(json.dumps({"path": "C:" + os.sep + os.path.join("Projects", "app", "a.m3d")},
+                                    ensure_ascii=False) + "\n")
         binary = os.path.join(temp, "model.step")
+        sample_bytes = (personal + os.sep + "model").encode("utf-8")
         with open(binary, "wb") as handle:
-            handle.write(b"C:\\Users\\someone\\model")
+            handle.write(sample_bytes)
         rewritten = neutralize_file(text_file)
         skipped = neutralize_file(binary)
         with open(text_file, encoding="utf-8") as handle:
@@ -1761,7 +1767,7 @@ def self_test():
         with open(binary, "rb") as handle:
             untouched = handle.read()
     check(rewritten is True and "<projects>" in written, "text artifact is rewritten at write time")
-    check(skipped is None and untouched == b"C:\\Users\\someone\\model",
+    check(skipped is None and untouched == sample_bytes,
           "binary artifact is never rewritten")
 
     identity_events = [

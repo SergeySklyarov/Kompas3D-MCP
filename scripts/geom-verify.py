@@ -111,9 +111,9 @@ DEFAULT_SAMPLES = 1500
 VERDICTS = ("passed", "failed", "inconclusive")
 
 # LIMIT: the boolean pair is trusted only when the intersection it reports is confirmed by the union.
-# MEASURED: on pairs whose booleans agree, |A and B| + |A or B| = Vr + Va holds to 5e-4 of the sum
-# (worst of nine korpus-3d runs); the two runs whose `Common` came back empty miss it by 0.30 and
-# 1.00 of the sum. One hundredth of the sum separates the two groups with two orders of margin.
+# MEASURED: where the booleans agree, |A and B| + |A or B| = Vr + Va holds far inside one hundredth
+# of the sum; where `Common` came back empty on overlapping solids it misses by a large share of it.
+# History: docs/decisions/bench.md#iou
 UNION_IDENTITY_TOLERANCE = 0.01
 
 

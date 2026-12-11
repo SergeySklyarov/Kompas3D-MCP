@@ -9,6 +9,7 @@ PY -I scripts/bench-run.py --prepare korpus-3d --occt-python <venv>\Scripts\pyth
 PY -I scripts/bench-run.py --prepare korpus-2d --occt-python <venv>\Scripts\python.exe
 PY -I scripts/bench-run.py --prepare loop-pocket --occt-python <venv>\Scripts\python.exe
 PY -I scripts/bench-run.py --run korpus-3d --repeat 3 --occt-python <venv>\Scripts\python.exe
+PY -I scripts/bench-run.py --reference-run korpus-3d --occt-python <venv>\Scripts\python.exe
 PY -I scripts/bench-run.py --summary
 PY -I scripts/bench-run.py --backfill bench/results/<каталог>/<задача>/<повтор>
 PY -I scripts/bench-run.py --rejudge bench/results/<каталог>/<задача>/<повтор>
@@ -17,6 +18,11 @@ PY -I scripts/bench-audit.py bench/results/<каталог>/<задача>/<по
 
 - `--prepare` задачи замкнутого цикла строит чертёж НАШИМИ инструментами (импорт эталона, виды,
   размеры, ТТ, снимок) и кладёт растр в `tasks/<id>/inputs/drawing.png`; агент видит только его.
+- `--reference-run` строит задачу её же сценарием (`task.json` `reference_script`) вместо агента: та же
+  подготовка, тот же Хост, тот же судья и формат журнала. Результат лежит в
+  `results/<день>-<коммит>/reference/<задача>/<повтор>/`, в `result.json` - `role: reference` и
+  `agent` вида `script`; в долю успеха, счёт вердиктов и таблицу прогонов агента он не входит
+  (`docs/decisions/bench.md#reference-run`).
 - `--prepare korpus-2d` импортирует эталон в `.m3d` (`kompas_import_step` из миллиметрового
   перевыпуска) и кладёт его вне репозитория, в `<база>/prep/korpus-2d/`; прогон копирует файл в свой
   каталог. Такой вход назван в `task.json` полем `prepared`: в git его нет.

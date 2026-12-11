@@ -22,10 +22,17 @@ INVARIANTS
 - `pass` requires a mechanical check that the produced model IS the reference; a missing export is
   `fail`, not `error`.
 
+WHY A REFERENCE RUN EXISTS. Some tasks cannot be passed by the agent, and a page that shows only the
+agent's FAIL hides what the same MCP tools can build from the same sheet. `--reference-run` replaces
+the agent with the task's own script (`task.json` `reference_script`) and keeps everything else: the
+copied Host, the judge, the journal format. It is not an agent measurement, so it never enters the
+agent series (`--summary`, the pass share, the runs table).
+
 Usage:
   PY -I scripts/bench-run.py --self-test
   PY -I scripts/bench-run.py --prepare korpus-3d
   PY -I scripts/bench-run.py --run korpus-3d --repeat 3
+  PY -I scripts/bench-run.py --reference-run korpus-3d
   PY -I scripts/bench-run.py --summary
 
 Exit code 0 - the action succeeded (whatever the run verdicts); 2 - the instrument refused to run.
@@ -57,6 +64,10 @@ PROFILE = "benchmark"
 NPX = r"C:\Program Files\nodejs\npx.cmd"
 BUILD_STAMP_SENTINEL = re.compile(r"^\d+\.\d+\.\d+\+[0-9a-f]{7,40}$")
 VERDICTS = ("pass", "fail", "partial", "error", "timeout", "limit")
+# INVARIANT: a reference run is a scripted build through the same Host, judge and journal format; it
+# is not an agent measurement, so its role is recorded and its result never joins the agent series.
+# History: docs/decisions/bench.md#reference-run
+REFERENCE_ROLE = "reference"
 
 
 def say(text=""):
@@ -284,6 +295,26 @@ def resolve(task_id, relative):
     return os.path.abspath(os.path.join(task_dir(task_id), relative))
 
 
+def reference_script(task_id, task):
+    """The script the task declares for a reference run, as a repository-relative path, or None.
+
+    INVARIANT: the task owns the scenario (`task.json` `reference_script`); the instrument never picks
+    one and never edits it. A task without the field, or with a script outside the repository, cannot
+    have a reference run - the site links the script inside the repository.
+    History: docs/decisions/bench.md#reference-run
+    """
+    relative = task.get("reference_script")
+    if not isinstance(relative, str) or not relative.strip():
+        return None
+    path = resolve(task_id, relative)
+    if not os.path.isfile(path):
+        return None
+    inside = os.path.relpath(path, ROOT)
+    if inside.split(os.sep)[0] == "..":
+        return None
+    return inside.replace(os.sep, "/")
+
+
 def load_task(task_id):
     path = os.path.join(task_dir(task_id), "task.json")
     if not os.path.isfile(path):
@@ -388,6 +419,12 @@ def task_problems(task_id, task):
     export = task["export"]
     if os.path.isabs(export) or ".." in export.replace("\\", "/").split("/"):
         problems.append("export must be a relative path inside the run directory")
+    script = task.get("reference_script")
+    # INVARIANT: the field is optional; when a task declares it, the mode must be able to name and run
+    # the file, so a non-string is a schema problem. A missing file is refused by the mode itself,
+    # because refusing the whole task would take its agent runs and its page down with it.
+    if script is not None and (not isinstance(script, str) or not script.strip()):
+        problems.append("reference_script must be a relative path")
     return problems
 
 
@@ -1316,8 +1353,20 @@ def judge(export, task, occt, host=None, run_dir=None, scratch=None):
     return verify_drawing(run_dir or os.path.dirname(export), task, host, export, scratch)
 
 
-def result_paths(base, commit, task_id, repeat):
+def result_paths(base, commit, task_id, repeat, role="agent"):
+    """Where a result and its working directory live; `reference` results go to their own subdirectory.
+
+    INVARIANT: `results_of` (and so `--summary`) reads `day/<task>/<repeat>/result.json`, and a
+    reference run is at `day/reference/<task>/<repeat>/result.json` - one directory level deeper, so
+    the reader that counts agent runs does not see it and no share or count can move.
+    History: docs/decisions/bench.md#reference-run
+    """
     day = datetime.datetime.now().strftime("%Y%m%d")
+    if role == REFERENCE_ROLE:
+        return os.path.join(RESULTS, "%s-%s" % (day, commit[:7]), REFERENCE_ROLE, task_id,
+                            str(repeat)), \
+            os.path.join(base, "runs", local_stamp() + "-" + task_id + "-" + REFERENCE_ROLE,
+                         str(repeat))
     return os.path.join(RESULTS, "%s-%s" % (day, commit[:7]), task_id, str(repeat)), \
         os.path.join(base, "runs", local_stamp() + "-" + task_id, str(repeat))
 
@@ -1363,6 +1412,16 @@ def copy_artifacts(run_dir, target, task, export, calls_path=None, limit_bytes=5
     return artifacts
 
 
+def set_reference_path(task_id, task, base, occt):
+    """Record the STEP a geom verdict is given against on the task, for `judge`."""
+    if task["verify"]["kind"] != "geom":
+        return
+    reference = task["reference"]
+    task["_reference_path"] = (reference_path(task_id, task, base, occt)
+                               if reference["kind"] == "step"
+                               else build_reference_family(task, occt))
+
+
 def execute(task_id, repeat, base, occt, again=False):
     task = load_task(task_id)
     state = git_state()
@@ -1380,12 +1439,7 @@ def execute(task_id, repeat, base, occt, again=False):
         return 0
     if not fresh_kompas():
         raise SystemExit("bench: KOMPAS or a product process survived the pre-run close")
-    if task["verify"]["kind"] == "geom":
-        reference = task["reference"]
-        if reference["kind"] == "step":
-            task["_reference_path"] = reference_path(task_id, task, base, occt)
-        else:
-            task["_reference_path"] = build_reference_family(task, occt)
+    set_reference_path(task_id, task, base, occt)
     host = ensure_host(base, stamp)
     profile = ensure_profile()
     os.makedirs(run_dir, exist_ok=True)
@@ -1481,6 +1535,178 @@ def execute(task_id, repeat, base, occt, again=False):
     neutralize_text_tree(result_dir, neutral_rules(base))
     say("RESULT %s repeat %d: %s calls=%d tokens=%d elapsed=%.1fs"
         % (task_id, repeat, verdict, counts["mcp_calls"], parsed["tokens"]["total"], elapsed))
+    return 0
+
+
+def run_reference_script(task, run_dir, host, script):
+    """Run the task's own scenario against this run directory; returns (code, timed_out, elapsed).
+
+    INVARIANT: the scenario gets the run directory and the Host copy and nothing else of the
+    instrument; its stdout goes to `reference.log` inside the run, which the result keeps.
+    """
+    argv = [sys.executable, "-I", os.path.join(ROOT, script), run_dir, host]
+    started = time.time()
+    with open(os.path.join(run_dir, "reference.log"), "wb") as out:
+        child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out,
+                                 stderr=subprocess.STDOUT, cwd=run_dir)
+        timed_out = False
+        try:
+            child.wait(timeout=task["limits"]["max_seconds"])
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            kill_tree(child.pid)
+            try:
+                child.wait(timeout=120)
+            except subprocess.TimeoutExpired:
+                pass
+    return child.returncode, timed_out, round(time.time() - started, 2)
+
+
+def calls_summary(calls_path):
+    """Calls of a scenario journal: the count and the per-tool map, read from `kdrive`'s rows.
+
+    LIMIT: a scripted run has no agent turns, so `tool_calls`, refusals, errors and texts stay None
+    rather than a zero that would read like a measured value.
+    """
+    rows, by_tool, timed = 0, {}, True
+    if os.path.isfile(calls_path):
+        with open(calls_path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                rows += 1
+                name = str(record.get("tool") or "")
+                by_tool[name] = by_tool.get(name, 0) + 1
+                if record.get("duration_ms") is None:
+                    timed = False
+    return {"mcp_calls": rows, "mcp_by_tool": by_tool, "tool_calls": None, "refused": None,
+            "errors": None, "texts": None}, timed
+
+
+def execute_reference(task_id, repeat, base, occt, again=False):
+    """A scripted build of one task through the same Host and the same judge as an agent run.
+
+    INVARIANT: the verdict is the task's own judge over the scenario's export, exactly as for an
+    agent run; the scenario is never edited here. The result carries `role: reference` and an `agent`
+    of kind `script`, so no reader can take it for a model measurement.
+    History: docs/decisions/bench.md#reference-run
+    """
+    task = load_task(task_id)
+    script = reference_script(task_id, task)
+    if not script:
+        say("REFUSE task %s declares no reference_script in its task.json" % task_id)
+        return 2
+    state = git_state()
+    stamp = build_stamp()
+    if not stamp:
+        raise SystemExit("bench: no build stamp; build Release of this commit first")
+    version, commit = stamp.split("+", 1)
+    if commit != state["commit"]:
+        say("REFUSE build stamp %s does not name HEAD %s" % (stamp, state["commit"][:12]))
+        return 2
+    result_dir, run_dir = result_paths(base, state["commit"], task_id, repeat, REFERENCE_ROLE)
+    result_file = os.path.join(result_dir, "result.json")
+    if os.path.isfile(result_file) and not again:
+        say("SKIP %s reference repeat %d already has a result (%s)"
+            % (task_id, repeat, result_file))
+        return 0
+    if not fresh_kompas():
+        raise SystemExit("bench: KOMPAS or a product process survived the pre-run close")
+    set_reference_path(task_id, task, base, occt)
+    host = ensure_host(base, stamp)
+    os.makedirs(run_dir, exist_ok=True)
+    prepared = set(task.get("prepared") or [])
+    for item in task["inputs"]:
+        source = prepared_path(base, task_id, item) if item in prepared else resolve(task_id, item)
+        shutil.copy2(source, os.path.join(run_dir, os.path.basename(item)))
+    started_utc = utc_now()
+    say("REFERENCE %s repeat %d stamp %s dir %s script %s"
+        % (task_id, repeat, stamp, run_dir, script))
+    code, timed_out, elapsed = run_reference_script(task, run_dir, host, script)
+    fresh_kompas()
+    # The scenario writes its own calls journal with paths inside it: neutralize BEFORE the hash is
+    # taken and before the result copies the file, so the recorded sha256 names what is published.
+    neutralize_text_tree(run_dir, neutral_rules(base))
+    calls_path = os.path.join(run_dir, "calls.jsonl")
+    counts, timed = calls_summary(calls_path)
+    facts = {}
+    if os.path.isfile(os.path.join(run_dir, "facts.json")):
+        try:
+            with open(os.path.join(run_dir, "facts.json"), encoding="utf-8") as handle:
+                facts = json.load(handle)
+        except ValueError:
+            facts = {}
+    audit = audit_run(calls_path)
+    export = find_export(run_dir, task["export"])
+    verify = None
+    if timed_out:
+        verdict, reason = "timeout", "limit_seconds"
+    elif code != 0:
+        verdict, reason = "error", "reference_script_exit_%s" % code
+    elif export is None:
+        verdict, reason = "fail", "no_export"
+    else:
+        verify = judge(export, task, occt, host, run_dir)
+        verdict, reason = verify.get("verdict"), verify.get("reason")
+        if verdict == "error":
+            verdict = "fail" if reason == "no_export" else "error"
+    artifacts = copy_artifacts(run_dir, result_dir, task, export, calls_path)
+    audit_source = os.path.join(run_dir, "audit.json")
+    if os.path.isfile(audit_source):
+        os.makedirs(result_dir, exist_ok=True)
+        shutil.copy2(audit_source, os.path.join(result_dir, "audit.json"))
+        artifacts["copied"].append("audit.json")
+    log_path = os.path.join(run_dir, "reference.log")
+    reference_log = None
+    if os.path.isfile(log_path):
+        os.makedirs(result_dir, exist_ok=True)
+        shutil.copy2(log_path, os.path.join(result_dir, "reference.log"))
+        artifacts["copied"].append("reference.log")
+        reference_log = {"bytes": os.path.getsize(log_path), "sha256": sha256_of(log_path)}
+    result = {
+        "task": task_id,
+        "repeat": repeat,
+        "role": REFERENCE_ROLE,
+        "verdict": verdict,
+        "reason": reason,
+        "started_utc": started_utc,
+        "elapsed_s": elapsed,
+        "commit": state["commit"],
+        "version": version,
+        "tree_dirty": state["dirty"],
+        "build_stamp": stamp,
+        "host_sha256": sha256_of(os.path.join(host, "KompasMcp.Host.exe")),
+        "dsh_pkg": None,
+        "agent": {"kind": "script", "script": script, "provider": None, "model": None},
+        "profile": None,
+        "permission_mode": None,
+        "limits": task["limits"],
+        "calls": counts,
+        # Tokens are empty, not zero: no model read or wrote anything here.
+        "tokens": {"input": None, "output": None, "cache_read": None, "cache_write": None,
+                   "total": None},
+        "agent_finished": code == 0 and not timed_out,
+        "export": artifacts["export"],
+        "journal": artifacts["journal"],
+        "calls_journal": {"source": "kdrive_script", "transcript": None,
+                          "calls": counts["mcp_calls"], "timed": timed},
+        "reference_log": reference_log,
+        "reference_facts": facts,
+        "audit": audit,
+        "artifacts_copied": artifacts["copied"],
+        "verify": verify,
+        "run_dir": os.path.relpath(run_dir, base),
+    }
+    os.makedirs(result_dir, exist_ok=True)
+    write_json_file(result_file, result, neutral_rules(base))
+    neutralize_text_tree(result_dir, neutral_rules(base))
+    say("RESULT %s reference repeat %d: %s calls=%d elapsed=%.1fs"
+        % (task_id, repeat, verdict, counts["mcp_calls"], elapsed))
     return 0
 
 
@@ -1812,6 +2038,42 @@ def self_test():
           == ["sheet_format", "views_sections", "dimensions"] and coverage["missing"] == [76.2],
           "2D scoring names every failed item")
 
+    # INVARIANT: the reference mode refuses a task that declares no script, and its result lands where
+    # the agent series is not read: `results_of` (and so `--summary`) must not see it.
+    # History: docs/decisions/bench.md#reference-run
+    if ids:
+        without = json.loads(json.dumps(load_task(ids[0])))
+        without.pop("reference_script", None)
+        check(reference_script(ids[0], without) is None,
+              "a task without reference_script has no reference run")
+        declared = [(name, reference_script(name, load_task(name))) for name in ids]
+        declared = [(name, script) for name, script in declared if script]
+        check(bool(declared), "a task declares its reference script%s"
+              % (": " + ", ".join("%s=%s" % item for item in declared) if declared else ""))
+        check(all(os.path.isfile(os.path.join(ROOT, script)) for _name, script in declared),
+              "every declared reference script is a file in the repository")
+    reference_dir, _ = result_paths(os.path.abspath("."), "a" * 40, "korpus-3d", 1,
+                                    REFERENCE_ROLE)
+    check(os.path.join(REFERENCE_ROLE, "korpus-3d", "1") in reference_dir,
+          "a reference result goes to reference/<task>/<repeat>: %s"
+          % os.path.relpath(reference_dir, ROOT))
+    with tempfile.TemporaryDirectory(prefix="bench-reference-") as temp:
+        day = os.path.join(temp, "results", "20261211-" + "a" * 7)
+        reference_result = os.path.join(day, REFERENCE_ROLE, "korpus-3d", "1")
+        os.makedirs(reference_result)
+        with open(os.path.join(reference_result, "result.json"), "w", encoding="utf-8",
+                  newline="\n") as handle:
+            handle.write(json.dumps({"task": "korpus-3d", "repeat": 1, "verdict": "pass",
+                                     "role": REFERENCE_ROLE}, ensure_ascii=False))
+        check(results_of(day) == [], "--summary does not read a reference run")
+        agent_result = os.path.join(day, "korpus-3d", "1")
+        os.makedirs(agent_result)
+        with open(os.path.join(agent_result, "result.json"), "w", encoding="utf-8",
+                  newline="\n") as handle:
+            handle.write(json.dumps({"task": "korpus-3d", "repeat": 1, "verdict": "fail"},
+                                    ensure_ascii=False))
+        check(len(results_of(day)) == 1, "an agent run next to a reference run is still read")
+
     def verdict(timed_out, final, calls, limit):
         if timed_out:
             return "timeout"
@@ -1841,6 +2103,8 @@ def main(argv):
     parser.add_argument("--prepare", action="append", default=[])
     parser.add_argument("--run", action="append", default=[],
                         help="task id or 'all' (repeatable)")
+    parser.add_argument("--reference-run", action="append", default=[],
+                        help="task id: build it with the task's own script instead of the agent")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--again", action="store_true", help="rerun a repeat that has a result")
     parser.add_argument("--summary", action="store_true")
@@ -1881,6 +2145,12 @@ def main(argv):
         code = max(code, rejudge(result_dir, base, occt))
     for task_id in args.prepare:
         code = max(code, prepare(task_id, base, occt))
+    for task_id in args.reference_run:
+        if task_id not in task_ids():
+            say("REFUSE unknown task %s" % task_id)
+            return 2
+        for repeat in range(1, args.repeat + 1):
+            code = max(code, execute_reference(task_id, repeat, base, occt, args.again))
     if args.run:
         chosen = task_ids() if "all" in args.run else args.run
         for task_id in chosen:

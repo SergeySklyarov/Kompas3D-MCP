@@ -22,6 +22,9 @@
   },
   "verify": {"kind": "geom", "tol_mm": 1.1, "align": "principal", "samples": 600},
   "export": "out/model.step",
+  "reference_script": "../../examples/korpus-selfbuild/korpus_build.py",
+  "why_agent_fails": "Модель агента, названная в прогонах, получает лист А2 сжатым примерно до 1600x1100: изображение в запросе dsh ограничено 1024 токенами, и мелкие надписи листа оказываются на грани чтения (поправка 137). Сборка без агента через тот же MCP, тот же Хост и того же судью проходит сверку - блок «Граница инструментов» на этой странице. FAIL агента остаётся на сайте как есть: доля успеха от этого не меняется.",
+  "why_agent_fails_en": "The agent model named in the runs receives the A2 sheet compressed to about 1600x1100: an image in a dsh request is limited to 1024 tokens, and the small labels of the sheet are at the edge of reading (amendment 137). A build without an agent through the same MCP, the same Host and the same judge passes the comparison - the \"Tool ceiling\" block on this page. The agent's FAIL stays on the site as it is: the pass share does not change because of it.",
   "limits": {"max_calls": 250, "max_seconds": 2400},
   "title_en": "Korpus: model from the drawing and the reference STEP",
   "publish": {

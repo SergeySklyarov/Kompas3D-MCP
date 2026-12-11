@@ -14,6 +14,12 @@ WHAT A PAGE SHOWS. Verdict, tolerance, the judge's assertions, the agent route, 
 server and KOMPAS versions, every run of the task with a scored/other mark, downloads of the input
 and of the agent's output, and the reference and the agent's body as GLB.
 
+A task page also carries the tool ceiling when the task has a reference run
+(`bench/results/<day>/reference/`): the same Host, tools and judge, with the task's own script instead
+of the model. That run is not part of the pass share, the verdict counts or the runs table; the home
+page marks it separately. The paragraph explaining the agent's FAIL is the task's own text
+(`why_agent_fails`), so no wording lives in a template.
+
 LIMIT: no deviation map. The judge reports a two-sided Hausdorff distance and the symmetric-difference
 volume over sampled surfaces, not a distance per point; the page says that instead of estimating one.
 LIMIT: GLB needs the OCCT environment (`--occt-python`), which lives outside the product tree; a
@@ -50,6 +56,9 @@ VIEWER_URL = ("https://unpkg.com/@google/model-viewer@%s/dist/model-viewer.min.j
 # The integrity value is the SHA-384 of the pinned file, so a changed CDN file stops the viewer
 # instead of running silently. DOC: model-viewer, Apache-2.0 (docs/decisions/bench.md#site).
 VIEWER_INTEGRITY = "sha384-T4vc5AP9W2o3EVVQC6Is5mbKqFE2eysxg1XHwaZLquK0SjtY+4cLHoN3j1mK/MmB"
+# The paragraph about the agent's FAIL links here: the source names the measurement and the limits.
+# History: docs/decisions/bench.md#reference-run
+WHY_AGENT_FAILS_SOURCE = REPO_URL + "/blob/main/docs/decisions/bench.md#reference-run"
 VERDICTS = ("pass", "partial", "fail", "error", "timeout", "limit")
 LANG_NAMES = {"ru": "Русский", "en": "English"}
 
@@ -75,7 +84,7 @@ td.num{white-space:nowrap}
 .mono{font-family:Consolas,monospace}
 pre.prompt{white-space:pre-wrap;background:#f6f8fa;padding:14px;border-radius:6px;font-size:13px}
 .model{width:100%;height:400px;background:#f2f4f7;border-radius:8px}
-.viewers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.viewers{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
 @media (max-width:820px){.viewers{grid-template-columns:1fr}}
 details{margin:6px 0;border-bottom:1px solid #f0f0f0}
 summary{cursor:pointer;padding:4px 0}
@@ -120,6 +129,15 @@ TEXT = {
         "viewer_missing": "3D не собрано: сайт собран без `--occt-python`.",
         "rejudged": "пересуживался", "audit": "кандидаты-дефекты", "score": "доля пунктов",
         "items": "пункты", "dimensions": "размеры",
+        "tool_ceiling": "Граница инструментов: сборка без агента",
+        "tool_ceiling_note": "Тот же Хост, те же инструменты и тот же судья, но вместо модели - "
+                             "сценарий из репозитория. Прогон показан отдельно: он не входит в долю "
+                             "успеха, счёт вердиктов и таблицу прогонов агента.",
+        "without_agent": "без агента", "scenario": "сценарий",
+        "why_agent_fails": "Почему агент не проходит",
+        "reference_model": "Модель без агента",
+        "reference_run": "опорный прогон",
+        "reference_files": "Файлы опорного прогона",
     },
     "en": {
         "lang": "en", "other_lang": "ru",
@@ -156,6 +174,15 @@ TEXT = {
         "viewer_missing": "3D not built: the site was built without `--occt-python`.",
         "rejudged": "rejudged", "audit": "defect candidates", "score": "item share",
         "items": "items", "dimensions": "dimensions",
+        "tool_ceiling": "Tool ceiling: build without an agent",
+        "tool_ceiling_note": "The same Host, the same tools and the same judge, but a script from the "
+                             "repository instead of the model. The run is shown separately: it is not "
+                             "part of the pass share, the verdict counts or the agent run table.",
+        "without_agent": "without an agent", "scenario": "scenario",
+        "why_agent_fails": "Why the agent fails",
+        "reference_model": "Model without an agent",
+        "reference_run": "reference run",
+        "reference_files": "Reference run files",
     },
 }
 
@@ -272,6 +299,43 @@ def load_runs(results_dir, task_ids):
                 runs.append(result)
     runs.sort(key=lambda item: (item.get("started_utc") or "", item["_day"], item["_repeat"]))
     return runs
+
+
+def load_reference_runs(results_dir, task_ids):
+    """The reference run of each task, read from the `reference/` subdirectory of a day.
+
+    INVARIANT: a reference run is not an agent run. It lives one directory level deeper than
+    `load_runs` reads, and only a result whose `role` is `reference` is taken here, so the pass share,
+    the verdict counts and the runs table cannot move because of it.
+    History: docs/decisions/bench.md#reference-run
+    """
+    found = {}
+    if not os.path.isdir(results_dir):
+        return found
+    for day in sorted(os.listdir(results_dir)):
+        day_dir = os.path.join(results_dir, day)
+        root = os.path.join(day_dir, "reference")
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            task_dir = os.path.join(root, name)
+            if not os.path.isdir(task_dir) or name not in task_ids:
+                continue
+            for repeat in sorted(os.listdir(task_dir)):
+                run_dir = os.path.join(task_dir, repeat)
+                path = os.path.join(run_dir, "result.json")
+                if not os.path.isfile(path):
+                    continue
+                result = json.loads(read_text(path))
+                if result.get("role") != "reference" or result.get("task") != name:
+                    continue
+                result["_day"] = day
+                result["_repeat"] = repeat
+                result["_dir"] = run_dir
+                result["_key"] = "%s-%s" % (day, repeat)
+                # A later day replaces an earlier one: the page shows the newest reference run.
+                found[name] = result
+    return found
 
 
 def kompas_version(run_dir):
@@ -450,6 +514,28 @@ def collect(task, runs, artifacts, base):
     return entry
 
 
+def collect_reference(task, run, artifacts):
+    """Copy the reference run's export and build its GLB, next to the agent's models.
+
+    A reference run has no `.cdw` output; only its STEP is published, under its own `reference/`
+    directory so a name cannot collide with an agent run of the same day.
+    """
+    entry = {"files": [], "glb": None, "step": None}
+    if not run:
+        return entry
+    for name in run.get("artifacts_copied") or []:
+        if os.path.splitext(name)[1].lower() != ".step":
+            continue
+        source = os.path.join(run["_dir"], name)
+        if not os.path.isfile(source):
+            continue
+        relative = artifacts.copy(source, os.path.join("files", task["id"], "reference", name))
+        entry["files"].append({"path": relative, "name": name})
+        entry["step"] = relative
+        entry["glb"] = artifacts.glb(relative, "model.glb")
+    return entry
+
+
 def page(text, title, body, canonical):
     """The shell every page shares: navigation, heading, language switch, viewer script."""
     other = TEXT[text["other_lang"]]
@@ -494,26 +580,29 @@ def landing_page(text):
             '<a href="index.en.html">English</a></p></body></html>\n' % esc(text["site_title"]))
 
 
-def home_page(text, tasks, runs_by_task, built, version):
+def home_page(text, tasks, runs_by_task, reference_runs, built, version):
     rows = []
     for task in tasks:
         runs = runs_by_task.get(task["id"], [])
         counts = verdict_counts(runs)
         last = runs[-1] if runs else None
+        reference = reference_runs.get(task["id"])
         rows.append(
             '<tr><td><a href="task-%s.%s.html">%s</a><div class="meta">%s</div></td>'
-            '<td class="num">%d</td><td class="num">%s</td><td>%s</td><td>%s</td></tr>'
+            '<td class="num">%d</td><td class="num">%s</td><td>%s</td><td>%s</td><td>%s</td></tr>'
             % (esc(task["id"]), esc(text["lang"]), esc(task_title(task, text["lang"])), esc(task.get("kind")),
                len(runs),
                esc("%d / %d (%.2f)" % (counts["pass"], len(runs), pass_share(runs))),
                badge(last.get("verdict")) if last else "-",
-               esc((last.get("started_utc") or "-")[:10]) if last else "-"))
+               esc((last.get("started_utc") or "-")[:10]) if last else "-",
+               (esc(text["without_agent"]) + ": " + badge(reference.get("verdict")))
+               if reference else "-"))
     body = page_meta(text, built, version)
     body += ('<p class="lead">%s</p><h2>%s</h2><table><thead><tr><th>%s</th><th>%s</th>'
-             '<th>%s</th><th>%s</th><th>%s</th></tr></thead><tbody>%s</tbody></table>'
+             '<th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr></thead><tbody>%s</tbody></table>'
              % (esc(text["lead"]), esc(text["tasks"]), esc(text["task"]), esc(text["runs"]),
                 esc(text["pass_share"]), esc(text["verdict"]), esc(text["last_run"]),
-                "\n".join(rows)))
+                esc(text["without_agent"]), "\n".join(rows)))
     return page(text, text["site_title"], body, "index")
 
 
@@ -563,31 +652,42 @@ def run_details(text, run):
 
 def models_block(text, runs, entry):
     reference = entry.get("reference") or {}
+    scripted = entry.get("reference_run") or {}
     agent_models = [(current, entry["runs"][current["_key"]])
                     for current in reversed(runs)
                     if (entry["runs"].get(current["_key"]) or {}).get("glb")]
     block = ["<h2>%s</h2>" % esc(text["models"])]
-    if reference.get("glb"):
-        block.append('<div class="viewers"><div><h3>%s</h3><model-viewer class="model" '
-                     'src="%s" loading="eager" reveal="auto" camera-controls '
-                     'touch-action="pan-y" shadow-intensity="0.35" exposure="1" '
-                     'alt="%s"></model-viewer></div>'
-                     % (esc(text["model_reference"]), esc(reference["glb"]),
-                        esc(text["model_reference"])))
-        block.append("<div><h3>%s</h3>" % esc(text["model_agent"]))
+    if reference.get("glb") or scripted.get("glb"):
+        cells = []
+        if reference.get("glb"):
+            cells.append('<div><h3>%s</h3><model-viewer class="model" '
+                         'src="%s" loading="eager" reveal="auto" camera-controls '
+                         'touch-action="pan-y" shadow-intensity="0.35" exposure="1" '
+                         'alt="%s"></model-viewer></div>'
+                         % (esc(text["model_reference"]), esc(reference["glb"]),
+                            esc(text["model_reference"])))
+        cells.append("<div><h3>%s</h3>" % esc(text["model_agent"]))
         if agent_models:
             options = "".join('<option value="%s">%s</option>'
                               % (esc(mine["glb"]), esc(run_line(current)))
                               for current, mine in agent_models)
-            block.append('<p class="meta">%s <select id="run-select">%s</select></p>'
+            cells.append('<p class="meta">%s <select id="run-select">%s</select></p>'
                          % (esc(text["choose_run"]), options))
-            block.append('<model-viewer id="agent-model" class="model" src="%s" loading="eager" '
+            cells.append('<model-viewer id="agent-model" class="model" src="%s" loading="eager" '
                          'reveal="auto" camera-controls touch-action="pan-y" '
                          'shadow-intensity="0.35" exposure="1" alt="%s"></model-viewer>'
                          % (esc(agent_models[0][1]["glb"]), esc(text["model_agent"])))
         else:
-            block.append('<p class="meta">%s</p>' % esc(text["no_models"]))
-        block.append("</div></div>")
+            cells.append('<p class="meta">%s</p>' % esc(text["no_models"]))
+        cells[-1] += "</div>"
+        if scripted.get("glb"):
+            cells.append('<div><h3>%s</h3><model-viewer class="model" '
+                         'src="%s" loading="eager" reveal="auto" camera-controls '
+                         'touch-action="pan-y" shadow-intensity="0.35" exposure="1" '
+                         'alt="%s"></model-viewer></div>'
+                         % (esc(text["reference_model"]), esc(scripted["glb"]),
+                            esc(text["reference_model"])))
+        block.append('<div class="viewers">%s</div>' % "".join(cells))
     elif entry.get("reference"):
         block.append('<p class="meta">%s</p>' % esc(text["viewer_missing"]))
     else:
@@ -597,7 +697,58 @@ def models_block(text, runs, entry):
     return "".join(block)
 
 
-def task_page(text, task, runs, entry, built, version):
+def reference_block(text, run, entry, version):
+    """The tool ceiling: the same Host, tools and judge, with the task's script instead of the model.
+
+    INVARIANT: the block exists only when the task has a reference result, and every number in it is
+    read from that result; the pass share and the verdict counts are not touched by it.
+    History: docs/decisions/bench.md#reference-run
+    """
+    if not run:
+        return ""
+    model = entry.get("reference_run") or {}
+    verify = run.get("verify") or {}
+    calls = (run.get("calls") or {}).get("mcp_calls")
+    script = (run.get("agent") or {}).get("script") or ""
+    block = ["<h2>%s</h2>" % esc(text["tool_ceiling"]),
+             '<p class="meta">%s</p>' % esc(text["tool_ceiling_note"])]
+    block.append('<p class="meta">%s %s · %s %s · %s %s · %s %s · %s %s</p>'
+                 % (esc(text["verdict"]), badge(run.get("verdict")),
+                    esc(text["calls"]), esc(calls),
+                    esc(text["seconds"]), esc(fmt_number(run.get("elapsed_s"))),
+                    esc(text["server"]), esc(run.get("version") or version),
+                    esc(text["kompas"]), esc(kompas_version(run["_dir"]) or "unknown")))
+    if script:
+        block.append('<p class="meta">%s: <a href="%s">%s</a></p>'
+                     % (esc(text["scenario"]),
+                        esc("%s/blob/main/%s" % (REPO_URL, script)), esc(script)))
+    block.append(assertion_table(text, verify))
+    downloads = ['<li><a href="%s">%s</a></li>' % (esc(item["path"]), esc(item["name"]))
+                 for item in model.get("files") or []]
+    if model.get("glb"):
+        downloads.append('<li><a href="%s">%s</a></li>'
+                         % (esc(model["glb"]), esc(os.path.basename(model["glb"]))))
+    if downloads:
+        block.append('<h3>%s</h3><ul>%s</ul>' % (esc(text["reference_files"]), "".join(downloads)))
+    return "".join(block)
+
+
+def why_agent_fails(text, task):
+    """The paragraph explaining the agent's FAIL, from the task's own text and a public source.
+
+    INVARIANT: the words are the task's (`why_agent_fails` and its English version); a task without
+    the field gets no paragraph. The model is not repeated as a literal here: the runs table names it.
+    History: docs/decisions/bench.md#reference-run
+    """
+    value = task.get("why_agent_fails_en" if text["lang"] == "en" else "why_agent_fails")
+    if not value:
+        return ""
+    return ('<h2>%s</h2><p class="lead">%s</p><p class="meta"><a href="%s">%s</a></p>'
+            % (esc(text["why_agent_fails"]), esc(value),
+               esc(WHY_AGENT_FAILS_SOURCE), esc(text["source"])))
+
+
+def task_page(text, task, runs, entry, reference_run, built, version):
     publish = task["publish"]
     last = runs[-1] if runs else None
     counts = verdict_counts(runs)
@@ -617,6 +768,7 @@ def task_page(text, task, runs, entry, built, version):
                 esc(share), esc(len(runs)),
                 esc(("%s: %s" % (text["last_run"], (last.get("started_utc") or "-")[:10]))
                     if last else text["no_runs"])))
+    body += why_agent_fails(text, task)
     prompt = read_text(os.path.join(TASKS, task["id"], task["prompt"]))
     body += '<h2>%s</h2><pre class="prompt">%s</pre>' % (esc(text["assignment"]), esc(prompt))
     images = [item for item in entry["inputs"] if item["name"].lower().endswith(".png")]
@@ -638,6 +790,7 @@ def task_page(text, task, runs, entry, built, version):
         if any(row.get("id") == "centroid" for row in verify.get("rows") or []):
             body += '<p class="meta">%s</p>' % esc(text["centroid_note"])
     body += models_block(text, runs, entry)
+    body += reference_block(text, reference_run, entry, version)
     body += ('<h2>%s</h2><table><thead><tr><th>#</th><th>%s</th><th>%s</th><th>%s</th>'
              '<th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th>'
              '</tr></thead><tbody>'
@@ -697,6 +850,7 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
             os.path.expanduser(os.path.join("~", "KompasMCP-bench")))
     tasks = load_tasks(tasks_dir)
     runs = load_runs(results_dir, {task["id"] for task in tasks})
+    reference_runs = load_reference_runs(results_dir, {task["id"] for task in tasks})
     runs_by_task = {task["id"]: [current for current in runs
                                  if current.get("task") == task["id"]] for task in tasks}
     artifacts = Artifacts(out_dir, occt, verbose)
@@ -705,8 +859,11 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
     entries = {}
     for task in tasks:
         if verbose:
-            say("task %s: %d runs" % (task["id"], len(runs_by_task[task["id"]])))
+            say("task %s: %d runs%s" % (task["id"], len(runs_by_task[task["id"]]),
+                                        ", reference run" if task["id"] in reference_runs else ""))
         entries[task["id"]] = collect(task, runs_by_task[task["id"]], artifacts, base)
+        entries[task["id"]]["reference_run"] = collect_reference(
+            task, reference_runs.get(task["id"]), artifacts)
     written = []
     write_text(os.path.join(out_dir, "index.html"), landing_page(TEXT["ru"]))
     written.append("index.html")
@@ -714,13 +871,13 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
         text = TEXT[lang]
         name = "index.%s.html" % lang
         write_text(os.path.join(out_dir, name),
-                   home_page(text, tasks, runs_by_task, built, version))
+                   home_page(text, tasks, runs_by_task, reference_runs, built, version))
         written.append(name)
         for task in tasks:
             name = "task-%s.%s.html" % (task["id"], lang)
             write_text(os.path.join(out_dir, name),
                        task_page(text, task, runs_by_task[task["id"]], entries[task["id"]],
-                                 built, version))
+                                 reference_runs.get(task["id"]), built, version))
             written.append(name)
     return written
 
@@ -759,6 +916,9 @@ def fixture(root):
                       "reference": {"kind": "step", "path": "reference.step", "units": "mm"},
                       "verify": {"kind": "geom", "tol_mm": 1.1, "align": "principal"},
                       "export": "out/model.step", "limits": {"max_calls": 10, "max_seconds": 60},
+                      "reference_script": "../../examples/korpus-selfbuild/korpus_build.py",
+                      "why_agent_fails": "Модель агента не читает мелкие надписи листа.",
+                      "why_agent_fails_en": "The agent model cannot read the small labels.",
                       "publish": {"source": "fixture", "license": "fixture", "order": 1}},
         "loop-pocket": {"id": "loop-pocket", "kind": "loop", "title": "Плита",
                         "prompt": "task.md", "inputs": ["inputs/drawing.png"],
@@ -810,6 +970,30 @@ def fixture(root):
                    json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def fixture_reference(root):
+    """One reference run of `korpus-3d`, in the `reference/` subdirectory of the same day.
+
+    It is written after the agent runs on purpose: the self-test first builds the site without it and
+    then with it, so the block's "only when the result exists" rule is measured, not assumed.
+    """
+    run_dir = os.path.join(root, "results", "20261201-abcdef1", "reference", "korpus-3d", "1")
+    result = {"task": "korpus-3d", "repeat": 1, "role": "reference", "verdict": "pass",
+              "reason": None, "started_utc": "2026-12-01T09:00:00Z", "elapsed_s": 421.7,
+              "commit": "abcdef1234567890", "version": "0.19.0", "tree_dirty": False,
+              "build_stamp": "0.19.0+abcdef1234567890",
+              "agent": {"kind": "script",
+                        "script": "bench/examples/korpus-selfbuild/korpus_build.py",
+                        "provider": None, "model": None},
+              "calls": {"mcp_calls": 707}, "tokens": {"total": None},
+              "audit": {"candidates": 0}, "artifacts_copied": [],
+              "verify": {"verdict": "pass", "tolerance_mm": 1.1, "rows": [
+                  {"id": "hausdorff", "status": "passed", "model": 0.5, "reference": None,
+                   "deviation": 0.5, "tolerance": 1.1}]}}
+    write_text(os.path.join(run_dir, "result.json"),
+               json.dumps(result, ensure_ascii=False, indent=2))
+    return os.path.join(run_dir, "result.json")
+
+
 def self_test():
     checks = []
 
@@ -842,6 +1026,45 @@ def self_test():
         check("7.5" in english and "Assertions of the comparison" in english,
               "the english page carries the same numbers")
         check("Korpus: model" in english, "the english page uses title_en")
+        check("Граница инструментов" not in task,
+              "no tool ceiling block without a reference result")
+        check("без агента: " not in home, "no reference mark on the home page without a result")
+        check("Модель агента не читает мелкие надписи листа." in task,
+              "the agent-failure paragraph is on the russian page")
+        check("The agent model cannot read the small labels." in english,
+              "the agent-failure paragraph is on the english page")
+        check("docs/decisions/bench.md#reference-run" in task,
+              "the paragraph names its source")
+        # INVARIANT: a reference run is not an agent run - its result adds a block and a mark, and
+        # moves neither the pass share nor the verdict counts.
+        # History: docs/decisions/bench.md#reference-run
+        reference_path = fixture_reference(root)
+        names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
+                         base=os.path.join(root, "base"), occt=None, verbose=False)
+        task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
+        home = read_text(os.path.join(out, "index.ru.html"))
+        check("Граница инструментов: сборка без агента" in task,
+              "the tool ceiling block appears with the reference result")
+        check("вызовы 707" in task and "421.7" in task,
+              "the block carries the reference run's own numbers")
+        check("1 / 2 (0.50)" in home and "1 / 2 (0.50)" in task,
+              "a reference run does not move the pass share")
+        check(task.count('id="run-') == 2, "the runs table still has two agent runs")
+        check("без агента: " in home, "the home page marks the build without an agent")
+        reference = json.loads(read_text(reference_path))
+        reference["calls"]["mcp_calls"] = 7070
+        write_text(reference_path, json.dumps(reference, ensure_ascii=False, indent=2))
+        names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
+                         base=os.path.join(root, "base"), occt=None, verbose=False)
+        task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
+        check("вызовы 7070" in task and "вызовы 707 " not in task,
+              "a number changed in the reference result changes the page")
+        bad = check_dashes(out, names)
+        check(not bad, "no long dashes with a reference run%s"
+              % (": " + ", ".join(bad) if bad else ""))
+        missing = broken_links(out, names)
+        check(not missing, "every link names a shipped file with a reference run%s"
+              % (": " + ", ".join(missing) if missing else ""))
         bad = check_dashes(out, names)
         check(not bad, "no long dashes in the output%s" % (": " + ", ".join(bad) if bad else ""))
         missing = broken_links(out, names)

@@ -153,7 +153,10 @@ LEAK_REVIEW = [
 # `\\server\share` в таблице `allow_unc_paths` (docs/operator-guide/mcp-config.md).
 # Он внесён в разрешённые ЯВНО: молча пропущенная находка неотличима от неработающей
 # проверки, а разрешённое здесь названо по имени, а не «показалось безобидным».
-EMAIL_RX = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+\b")
+# Последняя метка домена - ТОЛЬКО БУКВЫ: имя пакета с `@` и версией - не адрес. ИЗМЕРЕНО: до этого
+# правила 5d называл одни версии из журналов benchmark и краснел на собственном выводе; настоящий
+# адрес по-прежнему находится. History: docs/decisions/releases.md#release-guards
+EMAIL_RX = re.compile(r"\b[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}\b")
 EMAIL_ALLOW = re.compile(r"@(example\.(com|org|net)|localhost)$", re.I)
 
 # Образец UNC требует, чтобы перед первой парой слэшей не стояли ни буква/цифра, ни
@@ -685,6 +688,13 @@ def self_test() -> int:
                for _, level, found, _ in rows):
         failures.append(f"5c: необъявленный машинный корень не назван: {rows}")
 
+    # Arm 5d: a package version after `@` is NOT an address, a real address is still a finding.
+    for version in ("dsh@0.2.2-rc.1", "pdfjs-dist@4.10.38", "npm@12.2.3"):
+        if EMAIL_RX.search(version):
+            failures.append(f"5d: версия пакета {version} снова читается как почтовый адрес")
+    if not EMAIL_RX.search("owner@example.org"):
+        failures.append("5d: настоящий адрес больше не находится — проверка ослаблена")
+
     # Arm 17: a BOM in a tracked JSON is NAMED, a non-JSON file with the same bytes is not.
     blobs_clean = {"a/x.json": b'{"a": 1}', "b/notes.md": b"\xef\xbb\xbftext"}
     if bom_json_issues(list(blobs_clean), blobs_clean):
@@ -720,7 +730,8 @@ def self_test() -> int:
           "изменённое описание, лишний и недостающий файл названы; реестр — литерал и константа "
           "собраны, неразрешённая константа названа; 5f — встроенное имя пропущено, "
           "личное и кириллическая форма найдены; 5a/5c — личный и необъявленный корень названы, "
-          "чистый набор молчит; 17 — BOM назван, файл без BOM и не-JSON чист; "
+          "чистый набор молчит; 5d — версия после @ пропущена, адрес найден; "
+          "17 — BOM назван, файл без BOM и не-JSON чист; "
           "18 — старый диапазон назван, совпадающий и чужой пропущены")
     return 0
 

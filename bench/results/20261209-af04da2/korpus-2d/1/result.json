@@ -229,7 +229,7 @@
           "view_type": "vt_Arbitrary",
           "kind": null,
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
           "projection_name": "#Спереди",
           "object_count": 51
         },
@@ -239,7 +239,7 @@
           "view_type": "vt_Standart",
           "kind": null,
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
           "projection_name": "",
           "object_count": 36
         },
@@ -249,7 +249,7 @@
           "view_type": "vt_Section",
           "kind": "cut",
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
           "projection_name": "",
           "object_count": 107
         },
@@ -259,7 +259,7 @@
           "view_type": "vt_Section",
           "kind": "cut",
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
           "projection_name": "",
           "object_count": 121
         },
@@ -269,7 +269,7 @@
           "view_type": "vt_Section",
           "kind": "cut",
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1\\tmp\\korpus_rot.m3d",
           "projection_name": "",
           "object_count": 73
         }
@@ -524,7 +524,7 @@
       ]
     }
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1",
+  "run_dir": "<home>\\KompasMCP-bench\\runs\\20261209-081023-korpus-2d\\1",
   "rejudged": [
     {
       "from_verdict": "fail",

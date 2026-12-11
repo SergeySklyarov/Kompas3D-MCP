@@ -79,6 +79,124 @@ def sha256_of(path):
     return digest.hexdigest()
 
 
+# ── Neutral paths: a published run names no machine of its author ─────────────
+# INVARIANT: every artifact written under bench/results carries NO path of this machine. MEASURED: the
+# personal profile root appeared 3118 times in the published run data and the release guard refused the
+# set; the data cannot simply be removed, because the site is built from it. The prefix is replaced AT
+# WRITE TIME with a neutral label, so a call still reads the path the agent saw and verdicts do not move.
+# History: docs/decisions/bench.md#site
+NEUTRAL_USER_ROOTS = (
+    (re.compile(r"(?i)([A-Z]):[\\/]+Users(?:[\\/]+[^\\/\s\"']+)?"), "<home>"),
+    (re.compile(r"(?i)([A-Z]):[\\/]+Projects(?:[\\/]+[^\\/\s\"']+)?"), "<projects>"),
+    (re.compile(r"(?i)([A-Z]):[\\/]+Documents(?:[\\/]+[^\\/\s\"']+)?"), "<documents>"),
+)
+
+# LIMIT: only text artifacts are rewritten; a binary (a STEP body, a .cdw drawing) is never touched,
+# because rewriting it would break the sha256 the result records.
+NEUTRAL_TEXT_SUFFIXES = (".json", ".jsonl", ".ndjson", ".md")
+
+
+def neutral_rules(base=None):
+    """Compiled (pattern, label) pairs: the run's own roots first, then any personal root left over."""
+    roots = []
+    for value, label in ((base, "<bench-base>"), (ROOT, "<bench-base>"),
+                         (os.path.expanduser("~"), "<home>")):
+        if not value:
+            continue
+        value = os.path.abspath(value)
+        if any(value.lower() == known.lower() for known in (item[0] for item in roots)):
+            continue
+        roots.append((value, label))
+    # Longest first: the bench base lies under the home root on this machine.
+    roots.sort(key=lambda item: len(item[0]), reverse=True)
+    # A backslash in the source may arrive doubled or quadrupled (a JSON string inside a JSON string).
+    rules = [(re.compile(re.escape(value).replace("\\\\", "[\\\\/]+"), re.IGNORECASE), label)
+             for value, label in roots]
+    return rules + list(NEUTRAL_USER_ROOTS)
+
+
+def de_personalize(text, rules=None):
+    """Replace this machine's path prefixes with neutral labels; other text is unchanged."""
+    for rx, label in rules if rules is not None else neutral_rules():
+        text = rx.sub(label, text)
+    return text
+
+
+def neutralize_file(path, rules=None):
+    """Rewrite one text artifact in place; True when it changed, False when it was clean, None when the
+    suffix says binary (the file is left alone)."""
+    if os.path.splitext(path)[1].lower() not in NEUTRAL_TEXT_SUFFIXES:
+        return None
+    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+        text = handle.read()
+    fresh = de_personalize(text, rules)
+    if fresh == text:
+        return False
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(fresh)
+    return True
+
+
+def neutralize_text_tree(directory, rules=None):
+    """Neutralize every text artifact under a directory; returns the paths that changed."""
+    changed = []
+    for base, _, names in os.walk(directory):
+        for name in sorted(names):
+            path = os.path.join(base, name)
+            if neutralize_file(path, rules) is True:
+                changed.append(path)
+    return changed
+
+
+def write_json_file(path, value, rules=None):
+    """Write JSON whose text carries no machine prefix; indent and the final newline stay as before."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(de_personalize(json.dumps(value, ensure_ascii=False, indent=2), rules) + "\n")
+
+
+def neutralize_paths(targets, write):
+    """Report (and with `write`, rewrite) the machine prefixes in the given files or directories.
+
+    INVARIANT: the caller names the paths, so the instrument never guesses what to publish. A binary is
+    named as skipped, never rewritten. Exit 0 means nothing personal remains under the given targets.
+    """
+    rules = neutral_rules()
+    files, skipped, changed = [], [], []
+    for target in targets:
+        path = os.path.abspath(target)
+        if os.path.isdir(path):
+            for base, _, names in os.walk(path):
+                files.extend(sorted(os.path.join(base, name) for name in names))
+        elif os.path.isfile(path):
+            files.append(path)
+        else:
+            say("REFUSE no such file or directory: %s" % target)
+            return 2
+    for path in files:
+        if os.path.splitext(path)[1].lower() not in NEUTRAL_TEXT_SUFFIXES:
+            skipped.append(path)
+            continue
+        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+            text = handle.read()
+        fresh = de_personalize(text, rules)
+        if fresh == text:
+            continue
+        changed.append(path)
+        if write:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(fresh)
+    for path in changed:
+        say("%s %s" % ("NEUTRALIZED" if write else "WOULD_REWRITE",
+                       os.path.relpath(path, ROOT)))
+    say("text files: %d, changed: %d, binary skipped: %d"
+        % (len(files) - len(skipped), len(changed), len(skipped)))
+    if changed and not write:
+        say("dry run: nothing written; pass --write to apply")
+        return 1
+    return 0
+
+
 def run(argv, **kwargs):
     """Run a command and return (code, stdout, stderr); text mode, UTF-8, never raises on refusal."""
     done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
@@ -942,9 +1060,10 @@ def write_calls_jsonl(transcript, target, secret=None):
     for index, row in enumerate(rows, 1):
         row["seq"] = index
     os.makedirs(os.path.dirname(target), exist_ok=True)
+    rules = neutral_rules(BASE_ACTIVE)
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            handle.write(de_personalize(json.dumps(row, ensure_ascii=False), rules) + "\n")
     timed = bool(rows) and all(row["duration_ms"] is not None for row in rows)
     return len(rows), timed, redacted
 
@@ -987,6 +1106,9 @@ def run_agent(task_id, task, run_dir, journal_path, profile):
                 child.wait(timeout=120)
             except subprocess.TimeoutExpired:
                 pass
+    # The transcript is evidence the site publishes: it is neutralized HERE, before its hash is taken
+    # and before anything copies it. History: docs/decisions/bench.md#site
+    neutralize_file(journal_path, neutral_rules(BASE_ACTIVE))
     return child.returncode, timed_out, round(time.time() - started, 2)
 
 
@@ -1349,12 +1471,14 @@ def execute(task_id, repeat, base, occt, again=False):
         "audit": audit,
         "artifacts_copied": artifacts["copied"],
         "verify": verify,
-        "run_dir": run_dir,
+        # Relative to the bench base: the result is published, and `--backfill` resolves it against the
+        # base it runs with. History: docs/decisions/bench.md#site
+        "run_dir": os.path.relpath(run_dir, base),
     }
     os.makedirs(result_dir, exist_ok=True)
-    with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(result, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
+    write_json_file(result_file, result, neutral_rules(base))
+    # Anything the judge or the audit wrote into the evidence directory is neutralized too.
+    neutralize_text_tree(result_dir, neutral_rules(base))
     say("RESULT %s repeat %d: %s calls=%d tokens=%d elapsed=%.1fs"
         % (task_id, repeat, verdict, counts["mcp_calls"], parsed["tokens"]["total"], elapsed))
     return 0
@@ -1373,8 +1497,10 @@ def backfill(result_dir):
         raise SystemExit("bench: no result.json at %s" % result_dir)
     with open(result_file, encoding="utf-8") as handle:
         result = json.load(handle)
-    run_dir = result.get("run_dir")
-    journal = os.path.join(run_dir or "", "journal.ndjson")
+    run_dir = result.get("run_dir") or ""
+    if run_dir and not os.path.isabs(run_dir):
+        run_dir = os.path.join(BASE_ACTIVE or ROOT, run_dir)
+    journal = os.path.join(run_dir, "journal.ndjson")
     parsed = parse_journal(journal)
     transcript = transcript_path(parsed["session"])
     unpacked = os.path.join(run_dir, "session.jsonl")
@@ -1388,16 +1514,16 @@ def backfill(result_dir):
     audit_source = os.path.join(run_dir, "audit.json")
     if os.path.isfile(audit_source):
         shutil.copy2(audit_source, os.path.join(result_dir, "audit.json"))
-    result["calls_journal"] = {"source": "dsh_session_transcript", "transcript": transcript,
+    result["calls_journal"] = {"source": "dsh_session_transcript",
+                               "transcript": os.path.relpath(transcript, BASE_ACTIVE or ROOT),
                                "calls": written, "timed": timed, "secret_redacted": redacted,
                                "backfilled": True,
                                "bytes": os.path.getsize(calls_path),
                                "sha256": sha256_of(calls_path)}
     result["audit"] = audit
     result["agent"] = agent
-    with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(result, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
+    write_json_file(result_file, result, neutral_rules(BASE_ACTIVE))
+    neutralize_text_tree(result_dir, neutral_rules(BASE_ACTIVE))
     say("BACKFILL %s calls=%d audit=%s agent=%s/%s" % (
         result_dir, written, (audit or {}).get("candidates"), agent["provider"], agent["model"]))
     return 0
@@ -1439,9 +1565,8 @@ def rejudge(result_dir, base, occt):
     result["reason"] = verify.get("reason")
     result["verify"] = verify
     result.setdefault("rejudged", []).append(previous)
-    with open(result_file, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(result, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
+    write_json_file(result_file, result, neutral_rules(base))
+    neutralize_text_tree(result_dir, neutral_rules(base))
     say("REJUDGE %s: %s -> %s" % (result_dir, previous["from_verdict"], result["verdict"]))
     return 0
 
@@ -1494,9 +1619,7 @@ def summarize(day_dir):
                    "candidates": sum(int((row.get("audit") or {}).get("candidates") or 0)
                                      for row in rows),
                }}
-    with open(os.path.join(day_dir, "summary.json"), "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(summary, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
+    write_json_file(os.path.join(day_dir, "summary.json"), summary, neutral_rules(BASE_ACTIVE))
     lines = ["# bench summary " + os.path.basename(day_dir), "",
              "runs: %d; pass rate: %.3f; tokens: %d; seconds: %.1f"
              % (summary["runs"], summary["pass_rate"], summary["total_tokens"],
@@ -1618,6 +1741,29 @@ def self_test():
           "calls journal carries the response envelope")
     check(not redacted, "calls journal does not redact when the key is absent")
 
+    # INVARIANT: a published artifact carries no path of this machine, in any doubling of the backslash.
+    raw = r"open C:\Users\someone\KompasMCP\sandbox\a.m3d then C:\\Users\\someone\\AppData\\x"
+    neutral = de_personalize(raw)
+    check("\\Users" not in neutral and neutral.count("<home>") == 2,
+          "personal root replaced in raw and escaped form")
+    check(de_personalize(neutral) == neutral, "neutral text is left alone")
+    with tempfile.TemporaryDirectory(prefix="bench-neutral-") as temp:
+        text_file = os.path.join(temp, "calls.jsonl")
+        with open(text_file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps({"path": r"C:\Projects\app\a.m3d"}, ensure_ascii=False) + "\n")
+        binary = os.path.join(temp, "model.step")
+        with open(binary, "wb") as handle:
+            handle.write(b"C:\\Users\\someone\\model")
+        rewritten = neutralize_file(text_file)
+        skipped = neutralize_file(binary)
+        with open(text_file, encoding="utf-8") as handle:
+            written = handle.read()
+        with open(binary, "rb") as handle:
+            untouched = handle.read()
+    check(rewritten is True and "<projects>" in written, "text artifact is rewritten at write time")
+    check(skipped is None and untouched == b"C:\\Users\\someone\\model",
+          "binary artifact is never rewritten")
+
     identity_events = [
         {"type": "request/header",
          "data": {"header": {"config": {"provider": "deepseek-official",
@@ -1699,6 +1845,10 @@ def main(argv):
     parser.add_argument("--base", help="bench base directory for run directories and the host copy")
     parser.add_argument("--occt-python", help="interpreter of the OCCT environment outside the repo")
     parser.add_argument("--date", help="results day directory for --summary (default: today)")
+    parser.add_argument("--neutralize", nargs="+", metavar="PATH",
+                        help="replace this machine's path prefixes in the given files or directories")
+    parser.add_argument("--write", action="store_true",
+                        help="write the neutralized files (default: report only)")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -1711,6 +1861,8 @@ def main(argv):
     occt = occt_python(args.occt_python)
     if args.self_test:
         return self_test()
+    if args.neutralize:
+        return neutralize_paths(args.neutralize, args.write)
     if args.list:
         for task_id in task_ids():
             task = load_task(task_id)

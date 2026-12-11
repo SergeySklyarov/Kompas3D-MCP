@@ -1,6 +1,6 @@
 {
   "model": {
-    "path": "C:\\Projects\\KompasMCP\\bench\\results\\20261208-70238e9\\korpus-3d\\3\\model.step",
+    "path": "<bench-base>\\bench\\results\\20261208-70238e9\\korpus-3d\\3\\model.step",
     "bytes": 299468,
     "sha256": "1a36f21fcf6575c3210c888d4efdaefcef0e709ec829cb5db7d38f716f19c728",
     "declared_units": "mm",
@@ -10,7 +10,7 @@
     "dropped_non_solids": 1
   },
   "reference": {
-    "path": "C:\\Users\\Administrator\\KompasMCP-bench\\refs\\korpus-3d\\korpus_meh.step",
+    "path": "<home>\\KompasMCP-bench\\refs\\korpus-3d\\korpus_meh.step",
     "bytes": 1209694,
     "sha256": "f19d286a2ded3285306614f51957727c4231be84df2d39082835374251e6c929",
     "declared_units": "mm",

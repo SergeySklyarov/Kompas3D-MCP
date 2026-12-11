@@ -54,7 +54,7 @@
   },
   "calls_journal": {
     "source": "dsh_session_transcript",
-    "transcript": "C:\\Users\\Administrator\\.dsh\\sessions\\--C-Users-Administrator-KompasMCP-bench-runs-20261209-003327-loop-holes-diagonal-3--\\session-108bbd32-3ed1-48f1-bb99-9eb0eb997d17\\session.v4.jsonl.zstd",
+    "transcript": "<home>\\.dsh\\sessions\\--C-Users-Administrator-KompasMCP-bench-runs-20261209-003327-loop-holes-diagonal-3--\\session-108bbd32-3ed1-48f1-bb99-9eb0eb997d17\\session.v4.jsonl.zstd",
     "calls": 32,
     "timed": true,
     "secret_redacted": false,
@@ -220,7 +220,7 @@
     ],
     "tolerance_mm": 0.5
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-003327-loop-holes-diagonal\\3",
+  "run_dir": "<home>\\KompasMCP-bench\\runs\\20261209-003327-loop-holes-diagonal\\3",
   "agent": {
     "provider": "deepseek-official",
     "model": "deepseek-flash",

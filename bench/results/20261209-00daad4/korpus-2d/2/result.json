@@ -228,7 +228,7 @@
           "view_type": "vt_Arbitrary",
           "kind": null,
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
           "projection_name": "#Спереди",
           "object_count": 69
         },
@@ -238,7 +238,7 @@
           "view_type": "vt_Section",
           "kind": "cut",
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
           "projection_name": "",
           "object_count": 115
         },
@@ -248,7 +248,7 @@
           "view_type": "vt_Section",
           "kind": "cut",
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
           "projection_name": "",
           "object_count": 121
         },
@@ -258,7 +258,7 @@
           "view_type": "vt_Section",
           "kind": "cut",
           "scale": 1,
-          "source_path": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
+          "source_path": "<home>\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2\\korpus_meh.m3d",
           "projection_name": "",
           "object_count": 92
         }
@@ -533,7 +533,7 @@
       ]
     }
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2",
+  "run_dir": "<home>\\KompasMCP-bench\\runs\\20261209-084554-korpus-2d\\2",
   "rejudged": [
     {
       "from_verdict": "partial",

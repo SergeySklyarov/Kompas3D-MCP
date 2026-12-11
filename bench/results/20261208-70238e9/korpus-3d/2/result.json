@@ -52,7 +52,7 @@
   },
   "calls_journal": {
     "source": "dsh_session_transcript",
-    "transcript": "C:\\Users\\Administrator\\.dsh\\sessions\\--C-Users-Administrator-KompasMCP-bench-runs-20261208-233629-korpus-3d-2--\\session-de90d14d-7d40-4aab-83d9-0030d05a3693\\session.v4.jsonl.zstd",
+    "transcript": "<home>\\.dsh\\sessions\\--C-Users-Administrator-KompasMCP-bench-runs-20261208-233629-korpus-3d-2--\\session-de90d14d-7d40-4aab-83d9-0030d05a3693\\session.v4.jsonl.zstd",
     "calls": 70,
     "timed": true,
     "secret_redacted": false,
@@ -228,7 +228,7 @@
     "instrument_detail": null,
     "tolerance_mm": 1.1
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261208-233629-korpus-3d\\2",
+  "run_dir": "<home>\\KompasMCP-bench\\runs\\20261208-233629-korpus-3d\\2",
   "agent": {
     "provider": "deepseek-official",
     "model": "deepseek-flash",

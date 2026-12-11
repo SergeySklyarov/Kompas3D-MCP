@@ -233,7 +233,7 @@
     "instrument_detail": null,
     "tolerance_mm": 1.1
   },
-  "run_dir": "C:\\Users\\Administrator\\KompasMCP-bench\\runs\\20261209-055505-korpus-3d\\1",
+  "run_dir": "<home>\\KompasMCP-bench\\runs\\20261209-055505-korpus-3d\\1",
   "rejudged": [
     {
       "from_verdict": "fail",

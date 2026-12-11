@@ -1,7 +1,7 @@
 # geom-verify: failed
 
-- model: `C:\Projects\KompasMCP\bench\results\20261208-70238e9\korpus-3d\3\model.step`
-- reference: `C:\Users\Administrator\KompasMCP-bench\refs\korpus-3d\korpus_meh.step`
+- model: `<bench-base>\bench\results\20261208-70238e9\korpus-3d\3\model.step`
+- reference: `<home>\KompasMCP-bench\refs\korpus-3d\korpus_meh.step`
 - tolerance: 1.1 mm; align: principal
 - kernel: OCCT 7.9.3 via 2.8.0 (cadquery-ocp 7.9.3.1.1)
 

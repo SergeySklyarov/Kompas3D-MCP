@@ -11,7 +11,6 @@
   "models": [
     {
       "id": "google/gemini-4-hydrogen",
-      "canonicalSlug": "google/gemini-4-hydrogen-20261112",
       "provider": "google-ai-studio",
       "allowFallbacks": false,
       "parallelToolCalls": false,

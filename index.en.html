@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KompasMCP agent benchmark</title><style>
+body{font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1d1d1f;background:#fff}
+main{max-width:1080px;margin:0 auto;padding:24px 20px 64px}
+header{border-bottom:1px solid #e5e5e5;margin-bottom:24px;padding-bottom:12px}
+h1{font-size:28px;margin:10px 0 6px}
+h2{font-size:20px;margin:28px 0 10px;border-bottom:1px solid #eee;padding-bottom:4px}
+h3{font-size:16px;margin:16px 0 6px}
+a{color:#0b57d0;text-decoration:none}
+a:hover{text-decoration:underline}
+nav{font-size:13px;color:#666}
+.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;color:#fff}
+.pass{background:#1a7f37}.partial{background:#bf8700}.fail{background:#b42318}
+.error{background:#8250df}.timeout{background:#6e7781}.limit{background:#9a6700}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+th,td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#fafafa;font-weight:600}
+td.num{white-space:nowrap}
+.svc{color:#999}
+.meta{color:#555;font-size:13px}
+.mono{font-family:Consolas,monospace}
+pre.prompt{white-space:pre-wrap;background:#f6f8fa;padding:14px;border-radius:6px;font-size:13px}
+.model{width:100%;height:400px;background:#f2f4f7;border-radius:8px}
+.viewers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:820px){.viewers{grid-template-columns:1fr}}
+details{margin:6px 0;border-bottom:1px solid #f0f0f0}
+summary{cursor:pointer;padding:4px 0}
+.thumbs img{max-height:220px;border:1px solid #ddd;border-radius:4px}
+.thumbs figure{display:inline-block;vertical-align:top;margin:8px 10px 8px 0}
+figcaption{font-size:12px;color:#666}
+footer{margin-top:40px;border-top:1px solid #e5e5e5;padding-top:12px;color:#666;font-size:12px}
+</style></head><body><main><header><nav><a href="index.en.html">KompasMCP agent benchmark</a> · <a href="https://github.com/SergeySklyarov/Kompas3D-MCP">Repository</a> · <a href="index.ru.html">Русский</a></nav><h1>KompasMCP agent benchmark</h1></header><p class="meta">Server version 0.19.0 · Site built 2026-12-11T18:39Z</p><p class="lead">Tasks, runs and verdicts of the comparison instrument. Every number on a page is read from the result files under `bench/results`.</p><h2>Tasks</h2><table><thead><tr><th>Task</th><th>runs</th><th>pass share</th><th>verdict</th><th>last run</th></tr></thead><tbody><tr><td><a href="task-korpus-3d.en.html">Korpus: model from the drawing and the reference STEP</a><div class="meta">3d</div></td><td class="num">9</td><td class="num">0 / 9 (0.00)</td><td><span class="badge fail">fail</span></td><td>2026-12-09</td></tr>
+<tr><td><a href="task-korpus-2d.en.html">Korpus: drawing from the sheet raster and the reference model</a><div class="meta">2d</div></td><td class="num">4</td><td class="num">1 / 4 (0.25)</td><td><span class="badge partial">partial</span></td><td>2026-12-09</td></tr>
+<tr><td><a href="task-loop-pocket.en.html">Plate with one pocket: drawing -&gt; 3D</a><div class="meta">loop</div></td><td class="num">3</td><td class="num">3 / 3 (1.00)</td><td><span class="badge pass">pass</span></td><td>2026-12-08</td></tr>
+<tr><td><a href="task-loop-holes-diagonal.en.html">Plate with two pockets on one diagonal: drawing -&gt; 3D</a><div class="meta">loop</div></td><td class="num">3</td><td class="num">3 / 3 (1.00)</td><td><span class="badge pass">pass</span></td><td>2026-12-08</td></tr>
+<tr><td><a href="task-loop-holes-swapped.en.html">Plate with two pockets on the other diagonal: drawing -&gt; 3D</a><div class="meta">loop</div></td><td class="num">3</td><td class="num">3 / 3 (1.00)</td><td><span class="badge pass">pass</span></td><td>2026-12-08</td></tr></tbody></table><footer>KompasMCP agent benchmark · <a href="https://github.com/SergeySklyarov/Kompas3D-MCP">https://github.com/SergeySklyarov/Kompas3D-MCP</a></footer></main></body></html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Plate with two pockets on one diagonal: drawing -&gt; 3D</title><style>
+body{font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1d1d1f;background:#fff}
+main{max-width:1080px;margin:0 auto;padding:24px 20px 64px}
+header{border-bottom:1px solid #e5e5e5;margin-bottom:24px;padding-bottom:12px}
+h1{font-size:28px;margin:10px 0 6px}
+h2{font-size:20px;margin:28px 0 10px;border-bottom:1px solid #eee;padding-bottom:4px}
+h3{font-size:16px;margin:16px 0 6px}
+a{color:#0b57d0;text-decoration:none}
+a:hover{text-decoration:underline}
+nav{font-size:13px;color:#666}
+.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;color:#fff}
+.pass{background:#1a7f37}.partial{background:#bf8700}.fail{background:#b42318}
+.error{background:#8250df}.timeout{background:#6e7781}.limit{background:#9a6700}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+th,td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#fafafa;font-weight:600}
+td.num{white-space:nowrap}
+.svc{color:#999}
+.meta{color:#555;font-size:13px}
+.mono{font-family:Consolas,monospace}
+pre.prompt{white-space:pre-wrap;background:#f6f8fa;padding:14px;border-radius:6px;font-size:13px}
+.model{width:100%;height:400px;background:#f2f4f7;border-radius:8px}
+.viewers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:820px){.viewers{grid-template-columns:1fr}}
+details{margin:6px 0;border-bottom:1px solid #f0f0f0}
+summary{cursor:pointer;padding:4px 0}
+.thumbs img{max-height:220px;border:1px solid #ddd;border-radius:4px}
+.thumbs figure{display:inline-block;vertical-align:top;margin:8px 10px 8px 0}
+figcaption{font-size:12px;color:#666}
+footer{margin-top:40px;border-top:1px solid #e5e5e5;padding-top:12px;color:#666;font-size:12px}
+</style></head><body><main><header><nav><a href="index.en.html">KompasMCP agent benchmark</a> · <a href="https://github.com/SergeySklyarov/Kompas3D-MCP">Repository</a> · <a href="task-loop-holes-diagonal.ru.html">Русский</a></nav><h1>Plate with two pockets on one diagonal: drawing -&gt; 3D</h1></header><p class="meta">Server version 0.19.0 · Site built 2026-12-11T18:39Z</p><p class="meta">loop · source: собственная параметрическая деталь набора замкнутого цикла · license: Apache-2.0 OR MIT (лицензия репозитория)</p><table class="summary"><tbody><tr><th>verdict</th><th>tolerance</th><th>pass share</th><th>runs</th></tr><tr><td><span class="badge pass">pass</span></td><td class="num">0.5</td><td class="num">3 / 3 (1.00)</td><td>3</td></tr><tr><td colspan="4" class="meta">last run: 2026-12-08</td></tr></tbody></table><h2>Task statement</h2><pre class="prompt">Постройте в КОМПАС-3D трёхмерную деталь по чертежу (файл `drawing.png`) и выгрузите её в STEP.
+
+Требования к результату:
+
+- геометрия детали соответствует чертежу; все размеры на чертеже в миллиметрах, масштаб 1:1;
+- выгрузка: `out/model.step`.
+</pre><div class="thumbs"><figure><a href="files/loop-holes-diagonal/drawing.png"><img src="files/loop-holes-diagonal/drawing.png" alt="drawing.png"></a><figcaption>drawing.png</figcaption></figure></div><h2>Assertions of the comparison</h2><p class="meta">3 · pass · 2026-12-08 23:33 · 70238e95 · tolerance 0.5 · LLM model deepseek-official/deepseek-flash · calls 32</p><table><thead><tr><th>id</th><th>verdict</th><th>model</th><th>reference</th><th>deviation</th><th>tolerance</th></tr></thead><tbody><tr><td class="mono">units</td><td>passed</td><td>mm x1.0</td><td>mm x1.0</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">align</td><td>passed</td><td>principal</td><td>principal</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">topology</td><td>passed</td><td>solids 1, faces 14, face_kinds plane 14</td><td>solids 1, faces 14, face_kinds plane 14</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">volume</td><td>passed</td><td>52000</td><td>52000</td><td class="num">0</td><td class="num">7600</td></tr>
+<tr><td class="mono">area</td><td>passed</td><td>15200</td><td>15200</td><td class="num">0</td><td class="num">1080</td></tr>
+<tr><td class="mono">bbox</td><td>passed</td><td>[1.97e-14, 0, 6.13e-16, 100, 60, 10]</td><td>[0, 0, 0, 100, 60, 10]</td><td class="num">2.84e-14</td><td class="num">0.5</td></tr>
+<tr class="svc"><td class="mono">centroid</td><td>passed</td><td>[50, 30, 5]</td><td>[50, 30, 5]</td><td class="num">1.42e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">moments</td><td>passed</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td class="num">2.16e-16</td><td class="num">0.15</td></tr>
+<tr><td class="mono">hausdorff</td><td>passed</td><td>2.87e-14</td><td>-</td><td class="num">2.87e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">symdiff</td><td>passed</td><td>0</td><td>0</td><td class="num">0</td><td class="num">7600</td></tr></tbody></table><p class="meta">The `centroid` row under principal alignment moves the centres of mass together: it is a service row, form is not judged by it.</p><h2>Models</h2><div class="viewers"><div><h3>Reference</h3><model-viewer class="model" src="files/loop-holes-diagonal/reference.glb" loading="eager" reveal="auto" camera-controls touch-action="pan-y" shadow-intensity="0.35" exposure="1" alt="Reference"></model-viewer></div><div><h3>Agent model</h3><p class="meta">run <select id="run-select"><option value="files/loop-holes-diagonal/20261208-70238e9-3/model.glb">3 · pass · 2026-12-08 23:33 · 70238e95</option><option value="files/loop-holes-diagonal/20261208-70238e9-2/model.glb">2 · pass · 2026-12-08 23:30 · 70238e95</option><option value="files/loop-holes-diagonal/20261208-70238e9-1/model.glb">1 · pass · 2026-12-08 23:26 · 70238e95</option></select></p><model-viewer id="agent-model" class="model" src="files/loop-holes-diagonal/20261208-70238e9-3/model.glb" loading="eager" reveal="auto" camera-controls touch-action="pan-y" shadow-intensity="0.35" exposure="1" alt="Agent model"></model-viewer></div></div><h3>Deviation map</h3><p class="meta">Not drawn: the comparison instrument reports a two-sided Hausdorff distance over surface samples and the symmetric-difference volume, but no distance per point. The page does not estimate one instead.</p><h2>runs</h2><table><thead><tr><th>#</th><th>verdict</th><th>scored</th><th>started</th><th>commit</th><th>LLM model</th><th>calls</th><th>tokens</th><th>time, s</th><th>KOMPAS</th><th>defect candidates</th></tr></thead><tbody><tr><td class="num"><a href="#run-20261208-70238e9-3">3</a></td><td><span class="badge pass">pass</span></td><td>other</td><td class="num">2026-12-08</td><td class="num">70238e95</td><td>deepseek-official/deepseek-flash</td><td class="num">32</td><td class="num">76670</td><td class="num">183.14</td><td>24.0.7.0</td><td class="num">1</td></tr>
+<tr><td class="num"><a href="#run-20261208-70238e9-2">2</a></td><td><span class="badge pass">pass</span></td><td>other</td><td class="num">2026-12-08</td><td class="num">70238e95</td><td>deepseek-official/deepseek-flash</td><td class="num">36</td><td class="num">69068</td><td class="num">173.14</td><td>24.0.7.0</td><td class="num">1</td></tr>
+<tr><td class="num"><a href="#run-20261208-70238e9-1">1</a></td><td><span class="badge pass">pass</span></td><td>other</td><td class="num">2026-12-08</td><td class="num">70238e95</td><td>deepseek-official/deepseek-flash</td><td class="num">30</td><td class="num">69345</td><td class="num">219.41</td><td>24.0.7.0</td><td class="num">0</td></tr></tbody></table><p class="meta">Scored means a clean tree and a build stamp naming the same commit. Other runs are shown on equal terms and are not excluded from the pass share.</p><details id="run-20261208-70238e9-3"><summary><span class="badge pass">pass</span> 3 · pass · 2026-12-08 23:33 · 70238e95</summary><table><thead><tr><th>id</th><th>verdict</th><th>model</th><th>reference</th><th>deviation</th><th>tolerance</th></tr></thead><tbody><tr><td class="mono">units</td><td>passed</td><td>mm x1.0</td><td>mm x1.0</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">align</td><td>passed</td><td>principal</td><td>principal</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">topology</td><td>passed</td><td>solids 1, faces 14, face_kinds plane 14</td><td>solids 1, faces 14, face_kinds plane 14</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">volume</td><td>passed</td><td>52000</td><td>52000</td><td class="num">0</td><td class="num">7600</td></tr>
+<tr><td class="mono">area</td><td>passed</td><td>15200</td><td>15200</td><td class="num">0</td><td class="num">1080</td></tr>
+<tr><td class="mono">bbox</td><td>passed</td><td>[1.97e-14, 0, 6.13e-16, 100, 60, 10]</td><td>[0, 0, 0, 100, 60, 10]</td><td class="num">2.84e-14</td><td class="num">0.5</td></tr>
+<tr class="svc"><td class="mono">centroid</td><td>passed</td><td>[50, 30, 5]</td><td>[50, 30, 5]</td><td class="num">1.42e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">moments</td><td>passed</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td class="num">2.16e-16</td><td class="num">0.15</td></tr>
+<tr><td class="mono">hausdorff</td><td>passed</td><td>2.87e-14</td><td>-</td><td class="num">2.87e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">symdiff</td><td>passed</td><td>0</td><td>0</td><td class="num">0</td><td class="num">7600</td></tr></tbody></table></details><details id="run-20261208-70238e9-2"><summary><span class="badge pass">pass</span> 2 · pass · 2026-12-08 23:30 · 70238e95</summary><table><thead><tr><th>id</th><th>verdict</th><th>model</th><th>reference</th><th>deviation</th><th>tolerance</th></tr></thead><tbody><tr><td class="mono">units</td><td>passed</td><td>mm x1.0</td><td>mm x1.0</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">align</td><td>passed</td><td>principal</td><td>principal</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">topology</td><td>passed</td><td>solids 1, faces 14, face_kinds plane 14</td><td>solids 1, faces 14, face_kinds plane 14</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">volume</td><td>passed</td><td>52000</td><td>52000</td><td class="num">0</td><td class="num">7600</td></tr>
+<tr><td class="mono">area</td><td>passed</td><td>15200</td><td>15200</td><td class="num">0</td><td class="num">1080</td></tr>
+<tr><td class="mono">bbox</td><td>passed</td><td>[1.97e-14, 0, 6.13e-16, 100, 60, 10]</td><td>[0, 0, 0, 100, 60, 10]</td><td class="num">2.84e-14</td><td class="num">0.5</td></tr>
+<tr class="svc"><td class="mono">centroid</td><td>passed</td><td>[50, 30, 5]</td><td>[50, 30, 5]</td><td class="num">1.42e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">moments</td><td>passed</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td class="num">2.16e-16</td><td class="num">0.15</td></tr>
+<tr><td class="mono">hausdorff</td><td>passed</td><td>2.87e-14</td><td>-</td><td class="num">2.87e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">symdiff</td><td>passed</td><td>0</td><td>0</td><td class="num">0</td><td class="num">7600</td></tr></tbody></table></details><details id="run-20261208-70238e9-1"><summary><span class="badge pass">pass</span> 1 · pass · 2026-12-08 23:26 · 70238e95</summary><table><thead><tr><th>id</th><th>verdict</th><th>model</th><th>reference</th><th>deviation</th><th>tolerance</th></tr></thead><tbody><tr><td class="mono">units</td><td>passed</td><td>mm x1.0</td><td>mm x1.0</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">align</td><td>passed</td><td>principal</td><td>principal</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">topology</td><td>passed</td><td>solids 1, faces 14, face_kinds plane 14</td><td>solids 1, faces 14, face_kinds plane 14</td><td class="num">-</td><td class="num">-</td></tr>
+<tr><td class="mono">volume</td><td>passed</td><td>52000</td><td>52000</td><td class="num">0</td><td class="num">7600</td></tr>
+<tr><td class="mono">area</td><td>passed</td><td>15200</td><td>15200</td><td class="num">0</td><td class="num">1080</td></tr>
+<tr><td class="mono">bbox</td><td>passed</td><td>[1.97e-14, 0, 6.13e-16, 100, 60, 10]</td><td>[0, 0, 0, 100, 60, 10]</td><td class="num">2.84e-14</td><td class="num">0.5</td></tr>
+<tr class="svc"><td class="mono">centroid</td><td>passed</td><td>[50, 30, 5]</td><td>[50, 30, 5]</td><td class="num">1.42e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">moments</td><td>passed</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td>[61666666.667, 45309814.462, 17223518.871]</td><td class="num">2.16e-16</td><td class="num">0.15</td></tr>
+<tr><td class="mono">hausdorff</td><td>passed</td><td>2.87e-14</td><td>-</td><td class="num">2.87e-14</td><td class="num">0.5</td></tr>
+<tr><td class="mono">symdiff</td><td>passed</td><td>0</td><td>0</td><td class="num">0</td><td class="num">7600</td></tr></tbody></table></details><h2>Files</h2><h3>Input</h3><ul><li><a href="files/loop-holes-diagonal/drawing.png">drawing.png</a></li><li><a href="files/loop-holes-diagonal/reference.step">reference STEP</a></li></ul><h3>Agent output</h3><ul><li><a href="files/loop-holes-diagonal/20261208-70238e9-3/model.step">model.step</a> · 3 · pass · 2026-12-08 23:33 · 70238e95</li><li><a href="files/loop-holes-diagonal/20261208-70238e9-2/model.step">model.step</a> · 2 · pass · 2026-12-08 23:30 · 70238e95</li><li><a href="files/loop-holes-diagonal/20261208-70238e9-1/model.step">model.step</a> · 1 · pass · 2026-12-08 23:26 · 70238e95</li></ul><footer>KompasMCP agent benchmark · <a href="https://github.com/SergeySklyarov/Kompas3D-MCP">https://github.com/SergeySklyarov/Kompas3D-MCP</a></footer></main><script type="module" src="https://unpkg.com/@google/model-viewer@4.1.0/dist/model-viewer.min.js" integrity="sha384-T4vc5AP9W2o3EVVQC6Is5mbKqFE2eysxg1XHwaZLquK0SjtY+4cLHoN3j1mK/MmB" crossorigin="anonymous"></script><script>var s=document.getElementById("run-select"),m=document.getElementById("agent-model");if(s&&m)s.addEventListener("change",function(){m.setAttribute("src",this.value)});</script></body></html>

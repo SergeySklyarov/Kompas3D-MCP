@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Korpus: drawing from the sheet raster and the reference model</title><style>
+body{font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#1d1d1f;background:#fff}
+main{max-width:1080px;margin:0 auto;padding:24px 20px 64px}
+header{border-bottom:1px solid #e5e5e5;margin-bottom:24px;padding-bottom:12px}
+h1{font-size:28px;margin:10px 0 6px}
+h2{font-size:20px;margin:28px 0 10px;border-bottom:1px solid #eee;padding-bottom:4px}
+h3{font-size:16px;margin:16px 0 6px}
+a{color:#0b57d0;text-decoration:none}
+a:hover{text-decoration:underline}
+nav{font-size:13px;color:#666}
+.badge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;color:#fff}
+.pass{background:#1a7f37}.partial{background:#bf8700}.fail{background:#b42318}
+.error{background:#8250df}.timeout{background:#6e7781}.limit{background:#9a6700}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+th,td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#fafafa;font-weight:600}
+td.num{white-space:nowrap}
+.svc{color:#999}
+.meta{color:#555;font-size:13px}
+.mono{font-family:Consolas,monospace}
+pre.prompt{white-space:pre-wrap;background:#f6f8fa;padding:14px;border-radius:6px;font-size:13px}
+.model{width:100%;height:400px;background:#f2f4f7;border-radius:8px}
+.viewers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:820px){.viewers{grid-template-columns:1fr}}
+details{margin:6px 0;border-bottom:1px solid #f0f0f0}
+summary{cursor:pointer;padding:4px 0}
+.thumbs img{max-height:220px;border:1px solid #ddd;border-radius:4px}
+.thumbs figure{display:inline-block;vertical-align:top;margin:8px 10px 8px 0}
+figcaption{font-size:12px;color:#666}
+footer{margin-top:40px;border-top:1px solid #e5e5e5;padding-top:12px;color:#666;font-size:12px}
+</style></head><body><main><header><nav><a href="index.en.html">KompasMCP agent benchmark</a> · <a href="https://github.com/SergeySklyarov/Kompas3D-MCP">Repository</a> · <a href="task-korpus-2d.ru.html">Русский</a></nav><h1>Korpus: drawing from the sheet raster and the reference model</h1></header><p class="meta">Server version 0.19.0 · Site built 2026-12-11T18:39Z</p><p class="meta">2d · source: CNC_Code, урок 3: материалы переданы заказчиком 08.12.2026 · license: материалы заказчика; публикация на сайте benchmark подтверждена заказчиком 08.12.2026</p><table class="summary"><tbody><tr><th>verdict</th><th>tolerance</th><th>pass share</th><th>runs</th></tr><tr><td><span class="badge partial">partial</span></td><td class="num">-</td><td class="num">1 / 4 (0.25)</td><td>4</td></tr><tr><td colspan="4" class="meta">last run: 2026-12-09</td></tr></tbody></table><h2>Task statement</h2><pre class="prompt"># Корпус: чертёж по листу и эталонной модели
+
+На листе изображена деталь «Корпус»: вид сверху и разрезы А-А, Б-Б, В-В. Лист дан файлом
+`korpus_meh_drawing.pdf` и его растровым изображением `korpus_meh_drawing.png` (формат А2,
+масштаб 1:1, размеры в миллиметрах). Для чтения мелких надписей тот же лист нарезан на фрагменты в
+увеличенном виде (новых сведений в них нет): `korpus_fragment_1_vid_sverhu.png` (вид сверху),
+`korpus_fragment_2_razrez_A-A.png`, `korpus_fragment_3_razrez_B-B.png`,
+`korpus_fragment_4_razrez_V-V.png` (разрезы А-А, Б-Б, В-В), `korpus_fragment_5_TT_i_nadpis.png`
+(технические требования и основная надпись).
+
+Рядом лежит эталон этой детали, уже импортированный в КОМПАС: `korpus_meh.m3d` (одно тело,
+миллиметры).
+
+Задание: постройте в КОМПАС-3D чертёж этой детали и сохраните его в файл `out/korpus.cdw`.
+
+Условия:
+
+- чертёж строится инструментами сервера KompasMCP (MCP-сервер `kompas`); другие средства построения
+  чертежа и другие модели этой детали не используются;
+- лист А2 альбомный, масштаб 1:1;
+- на чертеже - вид сверху и разрезы А-А, Б-Б, В-В; размеры с теми же числами, что на листе, в
+  миллиметрах; технические требования и основная надпись (наименование, материал) - с листа;
+- число вызовов инструментов и время прогона ограничены; если предел близок, сохраните лучшее, что
+  успели построить.
+
+Готово, когда файл `out/korpus.cdw` существует и содержит чертёж этой детали.
+</pre><div class="thumbs"><figure><a href="files/korpus-2d/korpus_meh_drawing.png"><img src="files/korpus-2d/korpus_meh_drawing.png" alt="korpus_meh_drawing.png"></a><figcaption>korpus_meh_drawing.png</figcaption></figure><figure><a href="files/korpus-2d/korpus_fragment_1_vid_sverhu.png"><img src="files/korpus-2d/korpus_fragment_1_vid_sverhu.png" alt="korpus_fragment_1_vid_sverhu.png"></a><figcaption>korpus_fragment_1_vid_sverhu.png</figcaption></figure><figure><a href="files/korpus-2d/korpus_fragment_2_razrez_A-A.png"><img src="files/korpus-2d/korpus_fragment_2_razrez_A-A.png" alt="korpus_fragment_2_razrez_A-A.png"></a><figcaption>korpus_fragment_2_razrez_A-A.png</figcaption></figure><figure><a href="files/korpus-2d/korpus_fragment_3_razrez_B-B.png"><img src="files/korpus-2d/korpus_fragment_3_razrez_B-B.png" alt="korpus_fragment_3_razrez_B-B.png"></a><figcaption>korpus_fragment_3_razrez_B-B.png</figcaption></figure><figure><a href="files/korpus-2d/korpus_fragment_4_razrez_V-V.png"><img src="files/korpus-2d/korpus_fragment_4_razrez_V-V.png" alt="korpus_fragment_4_razrez_V-V.png"></a><figcaption>korpus_fragment_4_razrez_V-V.png</figcaption></figure><figure><a href="files/korpus-2d/korpus_fragment_5_TT_i_nadpis.png"><img src="files/korpus-2d/korpus_fragment_5_TT_i_nadpis.png" alt="korpus_fragment_5_TT_i_nadpis.png"></a><figcaption>korpus_fragment_5_TT_i_nadpis.png</figcaption></figure></div><h2>Assertions of the comparison</h2><p class="meta">3 · partial · 2026-12-09 07:57 · 00daad4b · tolerance - · LLM model deepseek-official/deepseek-flash · calls 92</p><table><thead><tr><th>items</th><th>verdict</th><th>expected</th><th>read</th></tr></thead><tbody><tr><td class="mono">sheet_format</td><td>pass</td><td>a2</td><td>a2</td></tr>
+<tr><td class="mono">sheet_orientation</td><td>pass</td><td>landscape</td><td>landscape</td></tr>
+<tr><td class="mono">scale</td><td>fail</td><td>1</td><td>[1, 1, 0.35, 1, 1, 1]</td></tr>
+<tr><td class="mono">views_base</td><td>pass</td><td>1</td><td>2</td></tr>
+<tr><td class="mono">views_sections</td><td>pass</td><td>3</td><td>3</td></tr>
+<tr><td class="mono">dimensions</td><td>pass</td><td>24</td><td>-</td></tr>
+<tr><td class="mono">title_name</td><td>pass</td><td>Корпус</td><td>Корпус  Алюминиевый сплав   1:1  1 1</td></tr>
+<tr><td class="mono">title_material</td><td>pass</td><td>Алюминиевый сплав</td><td>Корпус  Алюминиевый сплав   1:1  1 1</td></tr>
+<tr><td class="mono">technical_demand_1</td><td>pass</td><td>предельные отклонения размеров</td><td>1. Неуказанные предельные отклонения размеров:
+H14, h14, ±IT14/2.
+2. Неуказанные радиусы 2.54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_2</td><td>fail</td><td>Неуказанные радиусы 2,54</td><td>1. Неуказанные предельные отклонения размеров:
+H14, h14, ±IT14/2.
+2. Неуказанные радиусы 2.54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_3</td><td>pass</td><td>Острые кромки притупить</td><td>1. Неуказанные предельные отклонения размеров:
+H14, h14, ±IT14/2.
+2. Неуказанные радиусы 2.54 мм.
+3. Острые кромки притупить.</td></tr></tbody></table><h2>Models</h2><div class="viewers"><div><h3>Reference</h3><model-viewer class="model" src="files/korpus-2d/reference.glb" loading="eager" reveal="auto" camera-controls touch-action="pan-y" shadow-intensity="0.35" exposure="1" alt="Reference"></model-viewer></div><div><h3>Agent model</h3><p class="meta">The runs of this task have no exported model.</p></div></div><h3>Deviation map</h3><p class="meta">Not drawn: the comparison instrument reports a two-sided Hausdorff distance over surface samples and the symmetric-difference volume, but no distance per point. The page does not estimate one instead.</p><h2>runs</h2><table><thead><tr><th>#</th><th>verdict</th><th>scored</th><th>started</th><th>commit</th><th>LLM model</th><th>calls</th><th>tokens</th><th>time, s</th><th>KOMPAS</th><th>defect candidates</th></tr></thead><tbody><tr><td class="num"><a href="#run-20261209-00daad4-3">3</a></td><td><span class="badge partial">partial</span></td><td>scored</td><td class="num">2026-12-09</td><td class="num">00daad4b</td><td>deepseek-official/deepseek-flash</td><td class="num">92</td><td class="num">255682</td><td class="num">735.59</td><td>24.0.7.0</td><td class="num">0</td></tr>
+<tr><td class="num"><a href="#run-20261209-00daad4-2">2</a></td><td><span class="badge pass">pass</span></td><td>scored</td><td class="num">2026-12-09</td><td class="num">00daad4b</td><td>deepseek-official/deepseek-flash</td><td class="num">73</td><td class="num">252319</td><td class="num">686.32</td><td>24.0.7.0</td><td class="num">1</td></tr>
+<tr><td class="num"><a href="#run-20261209-00daad4-1">1</a></td><td><span class="badge partial">partial</span></td><td>scored</td><td class="num">2026-12-09</td><td class="num">00daad4b</td><td>deepseek-official/deepseek-flash</td><td class="num">55</td><td class="num">198822</td><td class="num">601.79</td><td>24.0.7.0</td><td class="num">0</td></tr>
+<tr><td class="num"><a href="#run-20261209-af04da2-1">1</a></td><td><span class="badge partial">partial</span></td><td>scored</td><td class="num">2026-12-09</td><td class="num">af04da22</td><td>deepseek-official/deepseek-flash</td><td class="num">139</td><td class="num">360268</td><td class="num">1323.06</td><td>24.0.7.0</td><td class="num">0</td></tr></tbody></table><p class="meta">Scored means a clean tree and a build stamp naming the same commit. Other runs are shown on equal terms and are not excluded from the pass share.</p><details id="run-20261209-00daad4-3"><summary><span class="badge partial">partial</span> 3 · partial · 2026-12-09 07:57 · 00daad4b</summary><div class="meta">items: 9 / 11</div><table><thead><tr><th>items</th><th>verdict</th><th>expected</th><th>read</th></tr></thead><tbody><tr><td class="mono">sheet_format</td><td>pass</td><td>a2</td><td>a2</td></tr>
+<tr><td class="mono">sheet_orientation</td><td>pass</td><td>landscape</td><td>landscape</td></tr>
+<tr><td class="mono">scale</td><td>fail</td><td>1</td><td>[1, 1, 0.35, 1, 1, 1]</td></tr>
+<tr><td class="mono">views_base</td><td>pass</td><td>1</td><td>2</td></tr>
+<tr><td class="mono">views_sections</td><td>pass</td><td>3</td><td>3</td></tr>
+<tr><td class="mono">dimensions</td><td>pass</td><td>24</td><td>-</td></tr>
+<tr><td class="mono">title_name</td><td>pass</td><td>Корпус</td><td>Корпус  Алюминиевый сплав   1:1  1 1</td></tr>
+<tr><td class="mono">title_material</td><td>pass</td><td>Алюминиевый сплав</td><td>Корпус  Алюминиевый сплав   1:1  1 1</td></tr>
+<tr><td class="mono">technical_demand_1</td><td>pass</td><td>предельные отклонения размеров</td><td>1. Неуказанные предельные отклонения размеров:
+H14, h14, ±IT14/2.
+2. Неуказанные радиусы 2.54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_2</td><td>fail</td><td>Неуказанные радиусы 2,54</td><td>1. Неуказанные предельные отклонения размеров:
+H14, h14, ±IT14/2.
+2. Неуказанные радиусы 2.54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_3</td><td>pass</td><td>Острые кромки притупить</td><td>1. Неуказанные предельные отклонения размеров:
+H14, h14, ±IT14/2.
+2. Неуказанные радиусы 2.54 мм.
+3. Острые кромки притупить.</td></tr></tbody></table></details><details id="run-20261209-00daad4-2"><summary><span class="badge pass">pass</span> 2 · pass · 2026-12-09 07:45 · 00daad4b</summary><div class="meta">items: 11 / 11</div><table><thead><tr><th>items</th><th>verdict</th><th>expected</th><th>read</th></tr></thead><tbody><tr><td class="mono">sheet_format</td><td>pass</td><td>a2</td><td>a2</td></tr>
+<tr><td class="mono">sheet_orientation</td><td>pass</td><td>landscape</td><td>landscape</td></tr>
+<tr><td class="mono">scale</td><td>pass</td><td>1</td><td>[1, 1, 1, 1, 1]</td></tr>
+<tr><td class="mono">views_base</td><td>pass</td><td>1</td><td>1</td></tr>
+<tr><td class="mono">views_sections</td><td>pass</td><td>3</td><td>3</td></tr>
+<tr><td class="mono">dimensions</td><td>pass</td><td>24</td><td>-</td></tr>
+<tr><td class="mono">title_name</td><td>pass</td><td>Корпус</td><td>Корпус  Алюминиевый сплав   ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 </td></tr>
+<tr><td class="mono">title_material</td><td>pass</td><td>Алюминиевый сплав</td><td>Корпус  Алюминиевый сплав   ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 </td></tr>
+<tr><td class="mono">technical_demand_1</td><td>pass</td><td>предельные отклонения размеров</td><td>1. Неуказанные предельные отклонения размеров: H14,
+h14, ±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_2</td><td>pass</td><td>Неуказанные радиусы 2,54</td><td>1. Неуказанные предельные отклонения размеров: H14,
+h14, ±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_3</td><td>pass</td><td>Острые кромки притупить</td><td>1. Неуказанные предельные отклонения размеров: H14,
+h14, ±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr></tbody></table></details><details id="run-20261209-00daad4-1"><summary><span class="badge partial">partial</span> 1 · partial · 2026-12-09 07:35 · 00daad4b</summary><div class="meta">items: 9 / 11</div><table><thead><tr><th>items</th><th>verdict</th><th>expected</th><th>read</th></tr></thead><tbody><tr><td class="mono">sheet_format</td><td>pass</td><td>a2</td><td>a2</td></tr>
+<tr><td class="mono">sheet_orientation</td><td>pass</td><td>landscape</td><td>landscape</td></tr>
+<tr><td class="mono">scale</td><td>fail</td><td>1</td><td>[1, 1, 0.1, 1, 1, 1]</td></tr>
+<tr><td class="mono">views_base</td><td>pass</td><td>1</td><td>2</td></tr>
+<tr><td class="mono">views_sections</td><td>pass</td><td>3</td><td>3</td></tr>
+<tr><td class="mono">dimensions</td><td>fail</td><td>24</td><td>-</td></tr>
+<tr><td class="mono">title_name</td><td>pass</td><td>Корпус</td><td>Корпус  Алюминиевый сплав  0,64 ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 </td></tr>
+<tr><td class="mono">title_material</td><td>pass</td><td>Алюминиевый сплав</td><td>Корпус  Алюминиевый сплав  0,64 ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 </td></tr>
+<tr><td class="mono">technical_demand_1</td><td>pass</td><td>предельные отклонения размеров</td><td>1. Неуказанные предельные отклонения размеров: H14,
+h14, ±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_2</td><td>pass</td><td>Неуказанные радиусы 2,54</td><td>1. Неуказанные предельные отклонения размеров: H14,
+h14, ±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_3</td><td>pass</td><td>Острые кромки притупить</td><td>1. Неуказанные предельные отклонения размеров: H14,
+h14, ±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr></tbody></table></details><details id="run-20261209-af04da2-1"><summary><span class="badge partial">partial</span> 1 · partial · 2026-12-09 07:10 · af04da22</summary><div class="meta">items: 10 / 11</div><table><thead><tr><th>items</th><th>verdict</th><th>expected</th><th>read</th></tr></thead><tbody><tr><td class="mono">sheet_format</td><td>pass</td><td>a2</td><td>a2</td></tr>
+<tr><td class="mono">sheet_orientation</td><td>pass</td><td>landscape</td><td>landscape</td></tr>
+<tr><td class="mono">scale</td><td>pass</td><td>1</td><td>[1, 1, 1, 1, 1, 1]</td></tr>
+<tr><td class="mono">views_base</td><td>pass</td><td>1</td><td>2</td></tr>
+<tr><td class="mono">views_sections</td><td>pass</td><td>3</td><td>3</td></tr>
+<tr><td class="mono">dimensions</td><td>fail</td><td>24</td><td>-</td></tr>
+<tr><td class="mono">title_name</td><td>pass</td><td>Корпус</td><td>Корпус  Алюминиевый сплав  0 ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 </td></tr>
+<tr><td class="mono">title_material</td><td>pass</td><td>Алюминиевый сплав</td><td>Корпус  Алюминиевый сплав  0 ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 </td></tr>
+<tr><td class="mono">technical_demand_1</td><td>pass</td><td>предельные отклонения размеров</td><td>1. Неуказанные предельные отклонения размеров: H14, h14,
+±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_2</td><td>pass</td><td>Неуказанные радиусы 2,54</td><td>1. Неуказанные предельные отклонения размеров: H14, h14,
+±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr>
+<tr><td class="mono">technical_demand_3</td><td>pass</td><td>Острые кромки притупить</td><td>1. Неуказанные предельные отклонения размеров: H14, h14,
+±IT14/2.
+2. Неуказанные радиусы 2,54 мм.
+3. Острые кромки притупить.</td></tr></tbody></table></details><h2>Files</h2><h3>Input</h3><ul><li><a href="files/korpus-2d/korpus_meh_drawing.png">korpus_meh_drawing.png</a></li><li><a href="files/korpus-2d/korpus_fragment_1_vid_sverhu.png">korpus_fragment_1_vid_sverhu.png</a></li><li><a href="files/korpus-2d/korpus_fragment_2_razrez_A-A.png">korpus_fragment_2_razrez_A-A.png</a></li><li><a href="files/korpus-2d/korpus_fragment_3_razrez_B-B.png">korpus_fragment_3_razrez_B-B.png</a></li><li><a href="files/korpus-2d/korpus_fragment_4_razrez_V-V.png">korpus_fragment_4_razrez_V-V.png</a></li><li><a href="files/korpus-2d/korpus_fragment_5_TT_i_nadpis.png">korpus_fragment_5_TT_i_nadpis.png</a></li><li><a href="files/korpus-2d/korpus_meh_drawing.pdf">korpus_meh_drawing.pdf</a></li><li><a href="files/korpus-2d/reference.step">reference STEP</a></li><li><a href="files/korpus-2d/reference-original.step">original reference STEP</a> - Task source material: the file is recorded in inches and declares INCH, so its numbers are inch values. The verdict is given against the millimetre re-export reference.step.</li></ul><h3>Agent output</h3><ul><li><a href="files/korpus-2d/20261209-00daad4-3/korpus.cdw">korpus.cdw</a> · 3 · partial · 2026-12-09 07:57 · 00daad4b</li><li><a href="files/korpus-2d/20261209-00daad4-2/korpus.cdw">korpus.cdw</a> · 2 · pass · 2026-12-09 07:45 · 00daad4b</li><li><a href="files/korpus-2d/20261209-00daad4-1/korpus.cdw">korpus.cdw</a> · 1 · partial · 2026-12-09 07:35 · 00daad4b</li><li><a href="files/korpus-2d/20261209-af04da2-1/korpus.cdw">korpus.cdw</a> · 1 · partial · 2026-12-09 07:10 · af04da22</li></ul><footer>KompasMCP agent benchmark · <a href="https://github.com/SergeySklyarov/Kompas3D-MCP">https://github.com/SergeySklyarov/Kompas3D-MCP</a></footer></main><script type="module" src="https://unpkg.com/@google/model-viewer@4.1.0/dist/model-viewer.min.js" integrity="sha384-T4vc5AP9W2o3EVVQC6Is5mbKqFE2eysxg1XHwaZLquK0SjtY+4cLHoN3j1mK/MmB" crossorigin="anonymous"></script></body></html>

@@ -2173,3 +2173,15 @@ FAIL 0.
 `docs/decisions/bench.md#complex-only`: на сайт идёт задача уровня не ниже Advanced. Наряд `BENCH_REDESIGN_AUDIT`
 поправлен (каталог и категории - только опубликованные задачи). Опубликованный сайт меняется только новой
 выкладкой Pages - при выпуске или по «да» заказчика. Очередь не меняется.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 11.12.2026, сто пятьдесят седьмая (решение заказчика: выпуск 0.20.0 сразу после `SEMREF_0_20`).**
+
+Заказчик 11.12.2026 (живая сессия, дословно: «после SEMREF_0_20 делаем выпуск»): `RELEASE_0_20_0` идёт сразу за
+`SEMREF_0_20`, до `BENCH_VIEWER_DIFF`. Этап 4 benchmark (`BENCH_VIEWER_DIFF`) уходит в цикл 0.21.0 и стоит после
+`DEBT_REVIEW_0_20_0`. Наряд выпуска включает выкладку Pages с заменой ветки `gh-pages` целиком (`.cycle/PENDING.md`,
+запись о `loop-*`).
+
+Очередь: `DEBT_REVIEW_0_19_0` -> `BENCH_REDESIGN_AUDIT` -> `BENCH_REDESIGN_MVP` -> наряд задачи «Цилиндр» ->
+`DEBT_MATRIX_PROFILE_0_20` -> `DEBT_CATALOG_MATE_0_20` -> `DEBT_CYCLE_INSTRUMENTS_0_20` -> `DEBT_TIMING_TEST_0_20` ->
+`DEBT_BRIEF_ACCOUNTING_0_20` -> `BENCH_LEADERBOARD` -> `BENCH_3D_TO_DRAWING` -> `CP_COPY_0_20` -> `CP_ASM_0_20` ->
+`SEMREF_0_20` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `BENCH_VIEWER_DIFF`.

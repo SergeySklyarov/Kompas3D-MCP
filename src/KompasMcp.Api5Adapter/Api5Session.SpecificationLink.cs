@@ -87,15 +87,17 @@ public partial class Api5Session
         // next mutation hit REVISION_CONFLICT. A request the model already satisfies writes nothing.
         // History: docs/decisions/bom.md#spec-link
         var held = ReadSpecificationLink(document, new List<string>());
-        if (SpecificationLinkHold.Holds(held.SpecificationDocumentName, held.LinkTypeCode, path, (int)linkType))
+        if (held.SpecificationDocumentName is { } heldName && held.LinkTypeCode is { } heldCode
+            && held.LinkType is { } heldType
+            && SpecificationLinkHold.Holds(heldName, heldCode, path, (int)linkType))
         {
             notes.Add("specification_link_already_set — документ уже держит эту связь (имя файла и режим "
                 + "совпали): запись не выполнялась, документ не изменён, ревизия не поднималась");
             return new LinkSpecificationResult(
                 document.Id,
-                held.SpecificationDocumentName!,
-                held.LinkType!,
-                held.LinkTypeCode.Value,
+                heldName,
+                heldType,
+                heldCode,
                 mode,
                 Applied: true,
                 Route: SpecificationLinkRoute,

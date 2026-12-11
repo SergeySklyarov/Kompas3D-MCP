@@ -1160,6 +1160,14 @@ ksTItHyperText` (`itextitem_itemtype.html`, `kstextitemenum.html`) — ссыл�
 * порог `0,5 мм`: пересечение мельче половины поля строки не отличается от касания, и порог назван
   константой `TextOverlapRule.TouchToleranceMm`.
 
+**Проверка называет чтение, а не находку (клиентская приёмка 0.19.0, 11.12.2026).** Проверка
+`overlaps_found` с `passed = (наложений > 0)` отвечала `passed=false` на чистом листе при верном
+`overlaps = []`: ноль наложений - правильный ответ, а не провал проверки. Обе прежние проверки
+(`inscriptions_placed`, `overlaps_found`) заменены одной `inscriptions_read`: она проходит, когда лист
+прочитан и надписи размещены, а число надписей и наложений стоит в `observed`. «Не прочитано» (вид не
+отдал коллекцию, надпись не размещена) по-прежнему даёт `passed=false`,
+`verification.level = call_returned` и названный аспект.
+
 **Что ещё стоит на листе и как это читается.** `ksDrDrawText` (обозначения видов и разрезов) читаются
 через документированный обход объектов вида: `KompasObject.GetIterator` → `ksIterator.ksCreateIterator`
 (`ksDrDrawText` = 4, `objtypes.html`) → `ksMoveIterator('N')` → `ksGetObjGabaritRect`; текст обозначения

@@ -97,7 +97,7 @@ public static class OutputResultFields
                 ("documents_visible_mode", "boolean"), ("external_change_detection", "string"),
                 ("feature_count", "integer"), ("fingerprint", "string"), ("gabarit", ""), ("id", "string"),
                 ("kind", "string"), ("origin", "array"), ("path", ""), ("revision", "integer"),
-                ("unit_system", "string"), ("unverified_aspects", "array")
+                ("sheet", "object"), ("unit_system", "string"), ("unverified_aspects", "array")
             },
             ["kompas_create_drawing_views"] = new[]
             {
@@ -447,10 +447,26 @@ public static class OutputResultFields
                 ("profile_input_reason", "string"), ("revision", "integer"), ("unverified_aspects", "array"),
                 ("warnings", "array")
             },
+            ["kompas_get_bom"] = new[]
+            {
+            ("group_by", "string"), ("instances", "integer"), ("instances_walked", "integer"),
+                ("notes", "array"), ("route", "string"), ("rows", "array"), ("skipped", "object"),
+                ("unique_files", "integer"), ("verification", "object")
+            },
             ["kompas_get_color"] = new[]
             {
             ("notes", "array"), ("state", "object"), ("target", "string"), ("target_ref", "string"),
                 ("verification", "object")
+            },
+            ["kompas_get_context"] = new[]
+            {
+            ("application_id", "string"), ("body_count", "integer"), ("component_count", "integer"),
+                ("dirty", "boolean"), ("document_active_reported", "boolean"),
+                ("document_visible", "boolean"), ("documents_visible_mode", "boolean"),
+                ("external_change_detection", "string"), ("feature_count", "integer"),
+                ("fingerprint", "string"), ("gabarit", "object"), ("id", "string"), ("kind", "string"),
+                ("origin", "array"), ("path", "string"), ("revision", "integer"), ("sheet", "object"),
+                ("unit_system", "string"), ("unverified_aspects", "array"), ("verification", "object")
             },
             ["kompas_get_title_block"] = new[]
             {
@@ -480,6 +496,13 @@ public static class OutputResultFields
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("revision", "integer"), ("verification", "object")
             },
+            ["kompas_link_specification"] = new[]
+            {
+            ("applied", "boolean"), ("document_changed", "boolean"), ("document_id", "string"),
+                ("link_type", "string"), ("link_type_code", "integer"), ("link_type_requested", "string"),
+                ("notes", "array"), ("revision_after", "integer"), ("route", "string"),
+                ("specification_document_name_read_back", "string")
+            },
             ["kompas_loft"] = new[]
             {
             ("body_refs", "array"), ("body_count", "integer"), ("bounds_mm", "object"), ("building", "string"), ("closed", "boolean"),
@@ -488,6 +511,13 @@ public static class OutputResultFields
                 ("couplings", "array"), ("document_id", "string"), ("feature_ref", "object"),
                 ("notes", "array"), ("revision", "integer"), ("section_count", "integer"),
                 ("verification", "object"), ("volume_mm3", "number"), ("warnings", "")
+            },
+            ["kompas_measure_gap"] = new[]
+            {
+            ("angle_deg", "number"), ("is_angle_valid", "boolean"), ("measure_result", "string"),
+                ("min_distance_mm", "number"), ("min_points_mm", "array"), ("notes", "array"),
+                ("revision", "integer"), ("route", "string"), ("units_basis", "string"),
+                ("verification", "object")
             },
             ["kompas_move_faces"] = new[]
             {
@@ -696,6 +726,11 @@ public static class OutputResultFields
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("mode", "boolean"), ("notes", "array"), ("revision", "integer"), ("verification", "object")
+            },
+            ["kompas_set_sheet_format"] = new[]
+            {
+            ("after", "object"), ("before", "object"), ("document_changed", "boolean"),
+                ("verification", "object")
             },
             ["kompas_set_sheet_metal_unfold"] = new[]
             {

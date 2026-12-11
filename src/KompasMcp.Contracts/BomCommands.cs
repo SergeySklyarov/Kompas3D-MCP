@@ -174,6 +174,8 @@ public sealed record LinkSpecificationCommand
 /// <c>with_position_calculate</c> when the specification style recalculates positions (section 20 has
 /// <c>PutPosition = TRUE</c>). The read mode is therefore published next to the requested one, and the
 /// difference is named in <see cref="Notes"/> rather than hidden behind a refusal of a link that IS set.
+/// MEASURED: a repeat that asks for the link the model already holds still made the kernel dirty and moved
+/// the revision, so the repeat is answered WITHOUT a write; a write reports its own revision.
 /// History: docs/decisions/bom.md#spec-link</remarks>
 public sealed record LinkSpecificationResult(
     string DocumentId,
@@ -183,6 +185,8 @@ public sealed record LinkSpecificationResult(
     string LinkTypeRequested,
     bool Applied,
     string Route,
+    bool DocumentChanged,
+    long RevisionAfter,
     IReadOnlyList<string> Notes);
 
 /// <summary>The document the rows came from, its server identifier and who opened it.</summary>

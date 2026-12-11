@@ -114,7 +114,10 @@ public partial class Api5Session
         "specification_objects_null",
         "specification_objects_unexpected",
         "specification_objects_failed",
-        "specification_object_",
+        "specification_object_number_unread",
+        "specification_object_pointer_absent",
+        "specification_object_pointer_mismatch",
+        "specification_object_unclassified",
     };
 
     /// <summary>The description the document shows, or null when it has none.</summary>

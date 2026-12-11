@@ -391,7 +391,8 @@ public sealed class HostSession : IAsyncDisposable
         {
             return Refusal(
                 ErrorCodes.InvalidArgument,
-                $"Операции '{id}' нет в каталоге этого сервера.",
+                $"Операции '{id}' нет в каталоге этого сервера. Имя инструмента из tools/list здесь тоже "
+                + "не годится: это разные пути вызова.",
                 RetryPolicy.Never,
                 new JsonObject
                 {
@@ -399,7 +400,8 @@ public sealed class HostSession : IAsyncDisposable
                     ["nearest_ids"] = new JsonArray(
                         CompactCatalog.NearestIds(id ?? string.Empty).Select(n => (JsonNode)JsonValue.Create(n)).ToArray()),
                 },
-                remedy: "Возьмите точный id из kompas_find_operations.");
+                remedy: "Возьмите точный id из kompas_find_operations. Если имя есть в tools/list, "
+                    + "вызовите его прямым инструментом; операция вызывается только через kompas_run.");
         }
 
         var result = new JsonObject

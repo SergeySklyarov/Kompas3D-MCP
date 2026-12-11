@@ -79,21 +79,56 @@ public partial class Api5Session
         }
 
         var notes = new List<string>();
+        var linkType = LinkTypeOf(mode);
+
+        // INVARIANT: the link the model ALREADY holds is read before any write. MEASURED: a repeat with the
+        // same name and mode still made the document dirty and moved the revision (Update() answers FALSE
+        // while the kernel applies it), so the repeat answered nothing about the change and the client's
+        // next mutation hit REVISION_CONFLICT. A request the model already satisfies writes nothing.
+        // History: docs/decisions/bom.md#spec-link
+        var held = ReadSpecificationLink(document, new List<string>());
+        if (SpecificationLinkHold.Holds(held.SpecificationDocumentName, held.LinkTypeCode, path, (int)linkType))
+        {
+            notes.Add("specification_link_already_set — документ уже держит эту связь (имя файла и режим "
+                + "совпали): запись не выполнялась, документ не изменён, ревизия не поднималась");
+            return new LinkSpecificationResult(
+                document.Id,
+                held.SpecificationDocumentName!,
+                held.LinkType!,
+                held.LinkTypeCode.Value,
+                mode,
+                Applied: true,
+                Route: SpecificationLinkRoute,
+                DocumentChanged: false,
+                RevisionAfter: document.Revision,
+                Notes: notes);
+        }
+
         var description = SpecificationDescriptionForWrite(document, notes, out var descriptionCreated);
 
-        var linkType = LinkTypeOf(mode);
+        var nameWritten = false;
         try
         {
             description.SpecificationDocumentName = path;
+            nameWritten = true;
             var tuning = description.SpecificationTuning;
             if (tuning is null)
             {
+                // The name may already be written: the revision moves BEFORE the refusal so no live
+                // reference addresses a possibly changed model (the colour rule, adapter-core.md).
+                BumpRevision(document, "specification.link");
                 throw new KompasContractException(
                     ErrorCodes.CapabilityUnavailable,
                     "ISpecificationDescription.SpecificationTuning вернул null: режим связи не "
-                    + "записывается документированным членом.",
+                    + "записывается документированным членом; имя файла могло быть записано. Состояние "
+                    + "модели названо полем revision_after.",
                     RetryPolicy.Never,
-                    partialEffects: true);
+                    partialEffects: true,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["document_id"] = document.Id,
+                        ["revision_after"] = document.Revision,
+                    });
             }
 
             tuning.LinkType = linkType;
@@ -103,22 +138,30 @@ public partial class Api5Session
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
+            if (nameWritten)
+            {
+                BumpRevision(document, "specification.link");
+            }
+
             throw new KompasContractException(
                 ErrorCodes.CapabilityUnavailable,
                 "Связь со спецификацией не записана: " + ex.Message,
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
                 hresult: ex.HResult,
-                details: new Dictionary<string, object?> { ["path"] = path });
+                details: new Dictionary<string, object?>
+                {
+                    ["path"] = path,
+                    ["document_id"] = document.Id,
+                    ["revision_after"] = document.Revision,
+                });
         }
 
         BumpRevision(document, "specification.link");
 
         // Success is the link READ BACK: the setters' returns say nothing about what the document kept.
         var read = ReadSpecificationLink(document, notes);
-        var nameMatches = read.SpecificationDocumentName is { } readName
-                          && string.Equals(Path.GetFullPath(readName), Path.GetFullPath(path),
-                              StringComparison.OrdinalIgnoreCase);
+        var nameMatches = SpecificationLinkHold.SameFile(read.SpecificationDocumentName, path);
         var modeRead = read.LinkTypeCode is { } code && LinkTypeName((ksSpecificationLinkTypeEnum)code) is not null;
         if (!nameMatches || !modeRead)
         {
@@ -136,6 +179,8 @@ public partial class Api5Session
                     ["requested_link_type"] = mode,
                     ["read"] = read,
                     ["notes"] = notes.ToArray(),
+                    ["document_changed"] = true,
+                    ["revision_after"] = document.Revision,
                 });
         }
 
@@ -157,6 +202,8 @@ public partial class Api5Session
             LinkTypeRequested: mode,
             Applied: true,
             Route: SpecificationLinkRoute,
+            DocumentChanged: true,
+            RevisionAfter: document.Revision,
             Notes: notes);
     }
 

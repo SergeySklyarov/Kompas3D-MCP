@@ -62,12 +62,14 @@ public sealed partial class Api5Session
             "lines_not_compared — сравниваются ТОЛЬКО надписи; выносные и размерные линии с геометрией и "
             + "между собой не сравниваются, поэтому вложенные размеры наложением не считаются");
 
+        // INVARIANT: the check is about the READ, not about a find: zero overlaps on a sheet that was read is
+        // a correct answer, not a failed check (the false negative the client acceptance reported).
+        // History: docs/decisions/drawings.md#text-overlap
         var checks = new List<NamedCheck>
         {
-            new("inscriptions_placed", texts.Count > 0,
-                texts.Count.ToString(CultureInfo.InvariantCulture), "> 0"),
-            new("overlaps_found", overlaps.Count > 0, overlaps.Count.ToString(CultureInfo.InvariantCulture),
-                "перечень назван"),
+            new("inscriptions_read", texts.Count > 0,
+                string.Format(CultureInfo.InvariantCulture, "надписей {0}, наложений {1}", texts.Count,
+                    overlaps.Count), "> 0 надписей"),
         };
         return new CheckTextOverlapResult(overlaps.Select(ToOverlapDto).ToList(), texts.Count, notes)
         {

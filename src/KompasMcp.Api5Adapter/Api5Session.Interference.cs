@@ -408,7 +408,7 @@ public sealed partial class Api5Session
                     details: new Dictionary<string, object?> { ["measure_result"] = "ksMResUnknown" });
             }
 
-            var measureName = measureResult.ToString();
+            var measureName = MeasureResultName(measureResult);
             var minDistance = TryDouble(() => measurement.get_Lmin());
             var angle = TryDouble(() => measurement.get_Angle());
             var angleValid = TryBool(() => measurement.get_IsAngleValid());
@@ -499,6 +499,21 @@ public sealed partial class Api5Session
                 [GapFaultSnapshot.DetailKey] = snapshot,
             });
     }
+
+    /// <summary>The measurement result named by the help page, not by the installed interop.</summary>
+    /// <remarks>DOC: <c>ksmeasureresultenum.html</c> — <c>ksMResCalculate</c> is −1, «Расчет выполнен».
+    /// The installed v24 <c>Interop.Kompas6Constants3D</c> does not declare that member, so
+    /// <c>ToString()</c> printed the bare <c>-1</c> for a successful measurement.
+    /// History: docs/decisions/assembly.md#interference-contracts</remarks>
+    private static string MeasureResultName(ksMeasureResultEnum result) => (int)result switch
+    {
+        -1 => "ksMResCalculate (расчёт выполнен)",
+        0 => "ksMResUnknown (не определён)",
+        _ => Enum.IsDefined(typeof(ksMeasureResultEnum), result)
+            ? result.ToString()
+            : "значение " + ((int)result).ToString(CultureInfo.InvariantCulture)
+              + " (страница справки его не называет)",
+    };
 
     /// <summary>The API7 measurement service of the assembly's top part.</summary>
     /// <remarks>MEASURED: the shipped <c>Interop.KompasAPI7.dll</c> does not declare

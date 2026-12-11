@@ -853,7 +853,9 @@ public static class ToolCatalog
                 + "запрос only_objects перечитывается как with_position_calculate, когда у раздела стиля "
                 + "включён пересчёт позиций (PutPosition = TRUE); связь при этом установлена, поэтому ответ "
                 + "несёт link_type (прочитанный) рядом с link_type_requested, а разница названа в notes. "
-                + "Связь модели читается полем link у kompas_get_specification. "
+                + "Повтор с тем же именем и режимом, которые документ УЖЕ держит, не пишется: ответ несёт "
+                + "document_changed=false, revision_after не растёт. Запись отвечает document_changed=true и "
+                + "фактической revision_after. Связь модели читается полем link у kompas_get_specification. "
                 + "Синхронизация документов этим вызовом НЕ выполняется (IDocuments.DocumentSynchronize не "
                 + "трогается): передача идёт сохранением модели.",
                 Sch.Props(

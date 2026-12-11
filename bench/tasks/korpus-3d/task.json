@@ -16,7 +16,9 @@
     "kind": "step",
     "path": "../../../task-drawings/cnc-code-lesson3-korpus/korpus_meh.step",
     "units": "mm",
-    "why_units": "Файл эталона записан в дюймах (радиус 2,0) и объявляет INCH; читатель OCCT пересчитывает его в 101,6 мм. Копия перевыпущена писателем OCCT: те же 152 грани, числа в миллиметрах и объявленная единица - миллиметр, поэтому сверка не масштабирует дважды."
+    "why_units": "Файл эталона записан в дюймах (радиус 2,0) и объявляет INCH; читатель OCCT пересчитывает его в 101,6 мм. Копия перевыпущена писателем OCCT: те же 152 грани, числа в миллиметрах и объявленная единица - миллиметр, поэтому сверка не масштабирует дважды.",
+    "original_note": "Исходный материал задачи: файл записан в дюймах и объявляет INCH, поэтому числа в нём дюймовые. Сверка идёт по миллиметровому перевыпуску reference.step.",
+    "original_note_en": "Task source material: the file is recorded in inches and declares INCH, so its numbers are inch values. The verdict is given against the millimetre re-export reference.step."
   },
   "verify": {"kind": "geom", "tol_mm": 1.1, "align": "principal", "samples": 600},
   "export": "out/model.step",

@@ -105,6 +105,9 @@ TEXT = {
         "no_runs": "Прогонов этой задачи пока нет.",
         "no_models": "У прогонов этой задачи нет выгруженной модели.",
         "reference_step": "STEP эталона", "back": "Все задачи",
+        "reference_original": "исходный STEP эталона",
+        "reference_units_note": "единицы объявлены в самом файле; сверка идёт по миллиметровому "
+                                "перевыпуску.",
         "source": "источник", "license": "лицензия", "kind": "вид",
         "expected": "ожидалось", "read": "прочитано", "model": "модель",
         "reference": "эталон", "deviation": "отклонение",
@@ -138,6 +141,9 @@ TEXT = {
         "no_runs": "This task has no runs yet.",
         "no_models": "The runs of this task have no exported model.",
         "reference_step": "reference STEP", "back": "All tasks",
+        "reference_original": "original reference STEP",
+        "reference_units_note": "units are declared inside the file; the verdict is given against "
+                                "the millimetre re-export.",
         "source": "source", "license": "license", "kind": "kind",
         "expected": "expected", "read": "read", "model": "model",
         "reference": "reference", "deviation": "deviation",
@@ -387,6 +393,24 @@ def reference_step(task, base, occt):
     return source if os.path.isfile(source) else None
 
 
+def original_reference(task, compared):
+    """The declared reference file when the verdict was given against a re-export of it.
+
+    MEASURED: the korpus reference declares INCH over inch numbers, so `bench-run.py` judges against
+    a millimetre re-export; publishing only that copy would hide the task's source material. The
+    units are stated by the task's own note, because only the task knows what its file declares.
+    """
+    declared = task["reference"]
+    if declared.get("kind") != "step" or not declared.get("path"):
+        return None
+    source = os.path.abspath(os.path.join(TASKS, task["id"], declared["path"]))
+    if not os.path.isfile(source) or not compared or not os.path.isfile(compared):
+        return None
+    if os.path.samefile(source, compared):
+        return None
+    return source
+
+
 def collect(task, runs, artifacts, base):
     """Copy the published files of one task and build its GLB; return what the page links to."""
     entry = {"inputs": [], "reference": None, "runs": {}}
@@ -401,7 +425,13 @@ def collect(task, runs, artifacts, base):
     if source and os.path.isfile(source):
         relative = artifacts.copy(source, os.path.join("files", task["id"], "reference.step"))
         entry["reference"] = {"step": relative,
-                              "glb": artifacts.glb(relative, "reference.glb")}
+                              "glb": artifacts.glb(relative, "reference.glb"),
+                              "note": task["reference"].get("original_note"),
+                              "note_en": task["reference"].get("original_note_en")}
+        original = original_reference(task, source)
+        if original:
+            entry["reference"]["original"] = artifacts.copy(
+                original, os.path.join("files", task["id"], "reference-original.step"))
     for current in runs:
         mine = {"files": [], "glb": None, "step": None}
         for name in current.get("artifacts_copied") or []:
@@ -628,6 +658,12 @@ def task_page(text, task, runs, entry, built, version):
     if entry.get("reference"):
         links.append('<li><a href="%s">%s</a></li>'
                      % (esc(entry["reference"]["step"]), esc(text["reference_step"])))
+        if entry["reference"].get("original"):
+            note = (entry["reference"].get("note_en" if text["lang"] == "en" else "note")
+                    or text["reference_units_note"])
+            links.append('<li><a href="%s">%s</a> - %s</li>'
+                         % (esc(entry["reference"]["original"]),
+                            esc(text["reference_original"]), esc(note)))
     if links:
         body += "<h3>%s</h3><ul>%s</ul>" % (esc(text["input"]), "".join(links))
     outputs = []

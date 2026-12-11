@@ -11,6 +11,7 @@
   "models": [
     {
       "id": "google/gemini-4-hydrogen",
+      "displayName": "Gemini 4 Hydrogen",
       "provider": "google-ai-studio",
       "allowFallbacks": false,
       "parallelToolCalls": false,
@@ -20,6 +21,7 @@
     },
     {
       "id": "anthropic/claude-sonnet-5.5",
+      "displayName": "Claude Sonnet 5.5",
       "provider": "anthropic",
       "allowFallbacks": false,
       "parallelToolCalls": false,
@@ -28,6 +30,7 @@
     },
     {
       "id": "openai/gpt-6.2-sol",
+      "displayName": "GPT-6.2 Sol",
       "provider": "openai",
       "allowFallbacks": false,
       "parallelToolCalls": false,

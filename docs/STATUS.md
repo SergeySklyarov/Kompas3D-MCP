@@ -35,7 +35,7 @@
   `loop-*` в выводе нет. (6) `bench/README.md` - про IoU, три статуса и одну попытку.
   Проверки: `bench-site.py --self-test` 49/49, `bench-run.py --self-test` 67/67, `geom-verify.py
   --self-test` 21/21 (+4), `bench-site-preview.py --self-test` 5/5; сборка сайта - 7 страниц, 12 GLB,
-  12 превью; снимки RU/EN в `docs/acceptance/evidence/20261211-bench-mvp-<коммит>/`. Отчёт -
+  12 превью; снимки RU/EN в `docs/acceptance/evidence/20261211-bench-mvp-b0b43a25/`. Отчёт -
   `BENCH_REDESIGN_MVP_REPORT_20261211.md`.
 - **Наряд `BENCH_REDESIGN_AUDIT` (11.12.2026): этап 0 редизайна benchmark - методика v1 предложением, IoU в
   одном месте, инвентаризация данных.** `src/` не менялся, `--all` не нужен. Сделано: (1) методика v1 -

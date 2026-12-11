@@ -69,7 +69,7 @@ try:
     from OCP.BRep import BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex, BRepBuilderAPI_Transform
     from OCP.BRep import BRep_Builder
@@ -80,10 +80,10 @@ try:
     from OCP.GeomAbs import (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere,
                              GeomAbs_Torus, GeomAbs_BezierSurface, GeomAbs_BSplineSurface,
                              GeomAbs_SurfaceOfRevolution, GeomAbs_SurfaceOfExtrusion)
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf
     from OCP.IFSelect import IFSelect_RetDone
-    from OCP.STEPControl import STEPControl_Reader
+    from OCP.STEPControl import STEPControl_Reader, STEPControl_Writer, STEPControl_AsIs
     from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SOLID
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
@@ -772,6 +772,84 @@ def symdiff_order_check(model_path, reference_path):
     return None
 
 
+def iou_geometry_check(workdir):
+    """The metric on real bodies: (ok, detail) pairs for the geometric half of the metric's tests.
+
+    INVARIANT: the metric reads only rows this judge produces, so the bodies are built, compared and
+    passed to the ONE function that computes IoU (`bench-run.py iou`); a change of the row shape
+    breaks here rather than on a page. LIMIT: a form difference in a region smaller than the sample
+    spacing is not a failed row - see the missing-hole case.
+    """
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("bench_run_iou", os.path.join(here, "bench-run.py"))
+    metric = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(metric)
+
+    def write(shape, name):
+        path = os.path.join(workdir, name + ".step")
+        writer = STEPControl_Writer()
+        writer.Transfer(shape, STEPControl_AsIs)
+        if writer.Write(path) != 1:
+            raise Refused("step_write_failed", path)
+        return path
+
+    def pocket(shape, x0, y0):
+        tool = BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, -1.0), 20.0, 20.0, 12.0).Shape()
+        return BRepAlgoAPI_Cut(shape, tool).Shape()
+
+    def hole(shape, radius):
+        # MEASURED: a hole at the centre of the face sits exactly on a sample of the coarse mesh, so
+        # the distance row sees it at any radius; the hole is placed off the diagonal on purpose.
+        axis = gp_Ax2(gp_Pnt(30.0, 20.0, -1.0), gp_Dir(0.0, 0.0, 1.0))
+        tool = BRepPrimAPI_MakeCylinder(axis, radius, 12.0).Shape()
+        return BRepAlgoAPI_Cut(shape, tool).Shape()
+
+    plate = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 100.0, 60.0, 10.0).Shape()
+    cases = [
+        ("identical bodies", plate, plate),
+        ("equal volume, another form", pocket(plate, 60.0, 30.0), pocket(plate, 10.0, 10.0)),
+        ("missing hole r1.0", plate, hole(plate, 1.0)),
+        ("missing hole r7.0", plate, hole(plate, 7.0)),
+    ]
+    found = []
+    for index, (label, model, reference) in enumerate(cases):
+        verify = compare(write(model, "iou-model-%d" % index),
+                         write(reference, "iou-reference-%d" % index), 0.1, "none", 100)
+        value = metric.iou(verify)
+        statuses = {entry["id"]: entry["status"] for entry in verify["rows"]}
+        found.append((label, verify["verdict"], value, statuses))
+    checks = []
+
+    def check(ok, detail):
+        checks.append((ok, detail))
+
+    identical = found[0][2]
+    check(identical["reason"] is None and identical["percent"] >= 99.999,
+          "IoU of identical bodies is 100: %r" % identical["percent"])
+    other = found[1]
+    check(other[3].get("volume") == "passed" and other[3].get("symdiff") == "failed",
+          "equal volume and another form: the volume row passes, the symdiff row fails")
+    check(other[2]["reason"] is None and other[2]["percent"] < 100.0,
+          "IoU of equal volumes with another form is below 100: %r" % other[2]["percent"])
+    # LIMIT: the judge has no rule for a critical element. MEASURED: at 0.1 mm the symdiff tolerance
+    # is the tolerance times the reference area (1520 mm3 on this plate), so a hole of 31 mm3 fails no
+    # row by arithmetic and only the distance row can see it - when a sample lands in the hole. The
+    # task rule for critical elements is what must turn this into a FAIL, and the IoU stays high.
+    small = found[2]
+    check(small[3].get("volume") == "passed" and small[3].get("symdiff") == "passed"
+          and small[2]["percent"] > 99.0,
+          "a missing hole of r1.0 passes the volume rows at a high IoU: %r, %s"
+          % (small[2]["percent"], small[3]))
+    print("note: a missing r1.0 hole at 0.1 mm, 100 samples: verdict %s" % small[1])
+    big = found[3]
+    check(big[3].get("volume") == "failed" and big[3].get("symdiff") == "failed"
+          and big[2]["percent"] < 98.0,
+          "a missing hole of r7.0 fails the volume rows by their own tolerance: %r"
+          % big[2]["percent"])
+    return checks
+
+
 def self_test():
     """Build the CadQuery families and check every expected verdict of every pair.
 
@@ -826,6 +904,11 @@ def self_test():
     checks.append(reflected is None)
     if reflected:
         failures.append("affine_reflection")
+    for ok, detail in iou_geometry_check(workdir):
+        print(("PASS " if ok else "FAIL ") + detail)
+        checks.append(ok)
+        if not ok:
+            failures.append(detail)
     print(f"SELF-TEST {'PASS' if not failures else 'FAIL'} {sum(checks)}/{len(checks)}")
     return 0 if not failures else 1
 

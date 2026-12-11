@@ -43,6 +43,7 @@ import datetime
 import glob
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -1813,12 +1814,76 @@ def results_of(day_dir):
     return found
 
 
+# INVARIANT: the published 3D metric is computed from the judge's own `volume` and `symdiff` rows and
+# from nothing else; a measurement that cannot be trusted is N/A with a code, never a zero.
+# DOC: docs/decisions/bench.md#iou - the formula, the inequality and the meaning of every code.
+# TEST: `--self-test` holds the formula, its bounds and every code without KOMPAS and without OCCT;
+# the geometric half is `geom-verify.py --self-test`.
+# History: docs/decisions/bench.md#iou
+IOU_NA_CODES = ("no_export", "no_solid", "not_3d", "no_measurement", "symdiff_inconclusive",
+                "not_numeric", "volume_inequality", "zero_union")
+# MEASURED: |Vr-Va| <= Vd <= Vr+Va holds exactly in real arithmetic, and the three numbers come from
+# one kernel on one pair of solids, so this relative bound covers its rounding, not a disagreement.
+IOU_TOLERANCE = 1e-6
+
+
+def iou(verify):
+    """Volumetric IoU of one run in percent, or `percent: None` with one code of `IOU_NA_CODES`.
+
+    Vd is read from the `model` field of the `symdiff` row, where it is the difference by
+    construction (that row's `reference` is the constant 0); Vr and Va are the `volume` row.
+    """
+    # INVARIANT: `verify` is None when the judge never ran (time limit, call limit, the agent died),
+    # which is `no_measurement` and not a missing export: the export may exist and stay unjudged.
+    if verify is None:
+        return {"percent": None, "reason": "no_measurement"}
+    verify = verify or {}
+    rows = {entry.get("id"): entry for entry in verify.get("rows") or []}
+    refused = verify.get("reason")
+
+    def missing(code):
+        return {"percent": None, "reason": code}
+
+    # INVARIANT: a 2D task has a drawing verdict, not a body, so its IoU is `not_3d` and not a failure
+    # of measurement. The verify block itself names which judge ran.
+    if verify.get("items"):
+        return missing("not_3d")
+    difference = rows.get("symdiff")
+    if (difference or {}).get("status") == "inconclusive" or refused == "symdiff":
+        return missing("symdiff_inconclusive")
+    if refused in ("no_solid", "no_shape", "file_empty", "file_not_read", "model_not_readable"):
+        return missing("no_solid")
+    if refused == "file_missing":
+        return missing("no_export")
+    volume = rows.get("volume")
+    if volume is None:
+        return missing("no_measurement" if refused or rows else "no_export")
+    if difference is None:
+        return missing("symdiff_inconclusive")
+    if refused:
+        return missing("no_measurement")
+    numbers = [volume.get("reference"), volume.get("model"), difference.get("model")]
+    if not all(isinstance(value, (int, float)) and not isinstance(value, bool)
+               and math.isfinite(value) and value >= 0.0 for value in numbers):
+        return missing("not_numeric")
+    reference, model, symmetric = numbers
+    scale = reference + model
+    if not (abs(reference - model) - IOU_TOLERANCE * scale <= symmetric
+            <= scale + IOU_TOLERANCE * scale):
+        return missing("volume_inequality")
+    union = scale + symmetric
+    if union <= 0.0:
+        return missing("zero_union")
+    # The subtraction can land a hair below zero for two disjoint solids, where Vd is Vr+Va.
+    return {"percent": 100.0 * max(0.0, scale - symmetric) / union, "reason": None}
+
+
 def summarize(day_dir):
     """Aggregate every result.json of one day directory into summary.json and summary.md."""
     rows = results_of(day_dir)
     if not rows:
         return None
-    tasks = {}
+    tasks, measured = {}, {}
     for row in rows:
         group = tasks.setdefault(row["task"], {"runs": 0, "pass": 0, "fail": 0, "partial": 0,
                                                "error": 0, "timeout": 0, "limit": 0,
@@ -1828,6 +1893,20 @@ def summarize(day_dir):
         group["calls"] += row["calls"]["mcp_calls"]
         group["tokens"] += row["tokens"]["total"]
         group["seconds"] += row["elapsed_s"]
+        value = iou(row.get("verify"))
+        row["_iou"] = value
+        bucket = measured.setdefault(row["task"], [])
+        bucket.append(value["percent"] if value["percent"] is not None else value["reason"])
+    for name, group in tasks.items():
+        # INVARIANT: the mean is taken over measured runs only, and the count of N/A stays visible; a
+        # run without a trustworthy measurement does not enter the number and is never counted as 0.
+        numbers = [value for value in measured[name] if isinstance(value, float)]
+        group["iou"] = {
+            "measured": len(numbers),
+            "na": len(measured[name]) - len(numbers),
+            "mean": round(sum(numbers) / len(numbers), 4) if numbers else None,
+            "na_codes": sorted(str(value) for value in measured[name] if not isinstance(value, float)),
+        }
     agents = {}
     for row in rows:
         agent = row.get("agent") or {}
@@ -1854,22 +1933,27 @@ def summarize(day_dir):
                                    for item in summary["agents"]), "",
              "audit: runs audited %d, defect candidates %d"
              % (summary["audit"]["runs"], summary["audit"]["candidates"]), "",
-             "| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |"
+             " IoU mean (n) |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in sorted(tasks):
         group = tasks[name]
-        lines.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.1f |" % (
+        lines.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.1f | %s |" % (
             name, group["runs"], group.get("pass", 0), group.get("fail", 0),
             group.get("partial", 0), group.get("error", 0), group.get("timeout", 0),
-            group.get("limit", 0), group["calls"], group["tokens"], group["seconds"]))
-    lines += ["", "| task | repeat | verdict | calls | tokens | s | agent |",
-              "|---|---|---|---|---|---|---|"]
+            group.get("limit", 0), group["calls"], group["tokens"], group["seconds"],
+            "-" if group["iou"]["mean"] is None
+            else "%.4f (%d)" % (group["iou"]["mean"], group["iou"]["measured"])))
+    lines += ["", "| task | repeat | verdict | calls | tokens | s | agent | IoU |",
+              "|---|---|---|---|---|---|---|---|"]
     for row in sorted(rows, key=lambda item: (item["task"], item["repeat"])):
         agent = row.get("agent") or {}
-        lines.append("| %s | %s | %s | %d | %d | %.1f | %s/%s |" % (
+        lines.append("| %s | %s | %s | %d | %d | %.1f | %s/%s | %s |" % (
             row["task"], row["repeat"], row["verdict"], row["calls"]["mcp_calls"],
             row["tokens"]["total"], row["elapsed_s"],
-            agent.get("provider") or "unknown", agent.get("model") or "unknown"))
+            agent.get("provider") or "unknown", agent.get("model") or "unknown",
+            "%.4f" % row["_iou"]["percent"] if row["_iou"]["percent"] is not None
+            else "N/A " + str(row["_iou"]["reason"])))
     with open(os.path.join(day_dir, "summary.md"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
     return summary
@@ -2037,6 +2121,73 @@ def self_test():
     check([item["id"] for item in items if not item["passed"]]
           == ["sheet_format", "views_sections", "dimensions"] and coverage["missing"] == [76.2],
           "2D scoring names every failed item")
+
+    # TEST: the seven cases of the metric - the formula, its bounds and every N/A code - with no
+    # KOMPAS and no OCCT; the geometric half is `geom-verify.py --self-test`.
+    # History: docs/decisions/bench.md#iou
+    def metric_rows(reference, model, difference, difference_status="passed"):
+        return [{"id": "volume", "status": "passed", "model": model, "reference": reference},
+                {"id": "symdiff", "status": difference_status, "model": difference,
+                 "reference": 0.0}]
+
+    for expected, reference, model, difference in ((100.0, 100, 100, 0),
+                                                   (0.0, 100, 100, 200),
+                                                   (50.0, 100, 50, 50),
+                                                   (60.0, 100, 100, 50)):
+        value = iou({"rows": metric_rows(reference, model, difference)})
+        check(value["reason"] is None and abs(value["percent"] - expected) < 1e-9,
+              "IoU Vr=%s Va=%s Vd=%s is %s (got %r)"
+              % (reference, model, difference, expected, value["percent"]))
+    nearly = iou({"rows": metric_rows(100, 100, 1e-9)})
+    check(nearly["reason"] is None and nearly["percent"] > 99.9999,
+          "a roundoff difference stays below 100: %r" % nearly["percent"])
+    na_cases = [
+        ("no_measurement", None),
+        ("no_export", {}),
+        ("no_export", {"reason": "file_missing", "rows": [{"id": "file", "status": "inconclusive"}]}),
+        ("no_solid", {"reason": "no_solid", "rows": [{"id": "file", "status": "inconclusive"}]}),
+        ("no_measurement", {"reason": "principal_frame_ambiguous",
+                            "rows": [{"id": "units", "status": "passed"}]}),
+        ("not_3d", {"verdict": "partial", "items": [{"id": "sheet_format", "passed": True}]}),
+        ("symdiff_inconclusive", {"rows": metric_rows(100, 100, None, "inconclusive")}),
+        ("symdiff_inconclusive", {"reason": "symdiff", "rows": metric_rows(100, 100, None)}),
+        ("not_numeric", {"rows": metric_rows(100, None, 50)}),
+        ("not_numeric", {"rows": metric_rows(100, "100", 50)}),
+        ("volume_inequality", {"rows": metric_rows(100, 100, 250)}),
+        ("volume_inequality", {"rows": metric_rows(100, 40, 50)}),
+        ("zero_union", {"rows": metric_rows(0, 0, 0)}),
+    ]
+    for code, verify in na_cases:
+        value = iou(verify)
+        check(value["percent"] is None and value["reason"] == code,
+              "N/A %s (got %r)" % (code, value["reason"]))
+    check(all(code in IOU_NA_CODES for code in [case[0] for case in na_cases]),
+          "every N/A code is declared in IOU_NA_CODES")
+    # TEST: `--summary` carries the metric per run and its mean over MEASURED runs only, so a run
+    # without a trustworthy measurement neither disappears nor lands in the mean as a zero.
+    with tempfile.TemporaryDirectory(prefix="bench-summary-") as temp:
+        day = os.path.join(temp, "20261201-abcdef1")
+        for repeat, verify in ((1, {"rows": metric_rows(100, 100, 50)}),
+                               (2, {"rows": metric_rows(50, 50, 0)}),
+                               (3, {"items": [{"id": "sheet_format", "passed": True}]}),
+                               (4, {})):
+            run_dir = os.path.join(day, "korpus-3d", str(repeat))
+            os.makedirs(run_dir)
+            with open(os.path.join(run_dir, "result.json"), "w", encoding="utf-8",
+                      newline="\n") as handle:
+                handle.write(json.dumps({"task": "korpus-3d", "repeat": repeat, "verdict": "pass",
+                                         "calls": {"mcp_calls": 1}, "tokens": {"total": 1},
+                                         "elapsed_s": 1.0, "verify": verify}, ensure_ascii=False))
+        summary = summarize(day)
+        group = summary["tasks"]["korpus-3d"]["iou"]
+        check(group["measured"] == 2 and group["na"] == 2 and abs(group["mean"] - 80.0) < 1e-9,
+              "summary counts only measured runs: %r" % (group,))
+        check(group["na_codes"] == ["no_export", "not_3d"],
+              "summary names every N/A run by its code: %r" % (group["na_codes"],))
+        with open(os.path.join(day, "summary.md"), encoding="utf-8") as handle:
+            written = handle.read()
+        check("N/A not_3d" in written and "N/A no_export" in written and "80.0000 (2)" in written,
+              "summary.md carries the metric per run and its mean")
 
     # INVARIANT: the reference mode refuses a task that declares no script, and its result lands where
     # the agent series is not read: `results_of` (and so `--summary`) must not see it.

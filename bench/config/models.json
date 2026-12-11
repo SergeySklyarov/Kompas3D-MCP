@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "source": "coverage/solid-v24/implementation-plan.md, amendment 159",
+  "baseUrl": "https://openrouter.ai/api/v1",
+  "apiKeyEnv": "OPENROUTER_API_KEY",
+  "verified": "2026-12-11",
+  "models": [
+    {
+      "id": "google/gemini-4-hydrogen",
+      "provider": "google-ai-studio",
+      "allowFallbacks": false,
+      "parallelToolCalls": false,
+      "enabled": true
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.5",
+      "provider": "anthropic",
+      "allowFallbacks": false,
+      "parallelToolCalls": false,
+      "enabled": true
+    },
+    {
+      "id": "openai/gpt-6.2-sol",
+      "provider": "openai",
+      "allowFallbacks": false,
+      "parallelToolCalls": false,
+      "enabled": true
+    }
+  ]
+}

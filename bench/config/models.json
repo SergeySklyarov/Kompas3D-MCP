@@ -17,14 +17,14 @@
       "provider": "anthropic",
       "allowFallbacks": false,
       "parallelToolCalls": false,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "openai/gpt-6.2-sol",
       "provider": "openai",
       "allowFallbacks": false,
       "parallelToolCalls": false,
-      "enabled": true
+      "enabled": false
     }
   ]
 }

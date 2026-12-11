@@ -2185,3 +2185,15 @@ FAIL 0.
 `DEBT_MATRIX_PROFILE_0_20` -> `DEBT_CATALOG_MATE_0_20` -> `DEBT_CYCLE_INSTRUMENTS_0_20` -> `DEBT_TIMING_TEST_0_20` ->
 `DEBT_BRIEF_ACCOUNTING_0_20` -> `BENCH_LEADERBOARD` -> `BENCH_3D_TO_DRAWING` -> `CP_COPY_0_20` -> `CP_ASM_0_20` ->
 `SEMREF_0_20` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `BENCH_VIEWER_DIFF`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 11.12.2026, сто пятьдесят восьмая (решение заказчика: выпуск 0.20.0 после всех нарядов benchmark; заменяет поправку 157).**
+
+Заказчик 11.12.2026 (живая сессия, дословно: «давай выпуск 0.20.0 перенесем сразу после всех задач по BENCH»; на
+вопрос о `CP_*` - «оставить в 0.20.0»): `RELEASE_0_20_0` идёт сразу за последним нарядом benchmark,
+`BENCH_VIEWER_DIFF`; `CP_COPY_0_20`, `CP_ASM_0_20`, `SEMREF_0_20` остаются в цикле 0.20.0 на прежнем месте. Перенос
+`BENCH_VIEWER_DIFF` в цикл 0.21.0 из поправки 157 отменён.
+
+Очередь: `DEBT_REVIEW_0_19_0` -> `BENCH_REDESIGN_AUDIT` -> `BENCH_REDESIGN_MVP` -> наряд задачи «Цилиндр» ->
+`DEBT_MATRIX_PROFILE_0_20` -> `DEBT_CATALOG_MATE_0_20` -> `DEBT_CYCLE_INSTRUMENTS_0_20` -> `DEBT_TIMING_TEST_0_20` ->
+`DEBT_BRIEF_ACCOUNTING_0_20` -> `BENCH_LEADERBOARD` -> `BENCH_3D_TO_DRAWING` -> `CP_COPY_0_20` -> `CP_ASM_0_20` ->
+`SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0`.

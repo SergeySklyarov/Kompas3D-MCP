@@ -296,8 +296,9 @@ def task_dir(task_id):
     return os.path.join(TASKS, task_id)
 
 
-def resolve(task_id, relative):
-    return os.path.abspath(os.path.join(task_dir(task_id), relative))
+def resolve(task_id, relative, tasks_root=None):
+    """Absolute path of a task-relative file; `tasks_root` lets a caller judge a fixture tree."""
+    return os.path.abspath(os.path.join(tasks_root or TASKS, task_id, relative))
 
 
 def reference_script(task_id, task):
@@ -360,7 +361,22 @@ def publish_problems(task):
     return problems
 
 
-def task_problems(task_id, task):
+def pending_reason(task):
+    """Why a task cannot be prepared, run or published yet, or None when it is complete.
+
+    INVARIANT: a task whose reference or judge is a `pending` stub has a valid schema but is not a run;
+    every caller refuses it with the task's own reason instead of inventing a reference or a tolerance.
+    History: docs/decisions/bench.md#tsilindr
+    """
+    for key in ("reference", "verify"):
+        block = task.get(key) or {}
+        if isinstance(block, dict) and block.get("kind") == "pending":
+            why = str(block.get("why") or "").strip()
+            return why or "%s is pending" % key
+    return None
+
+
+def task_problems(task_id, task, tasks_root=None):
     """Every structural problem of one task, so `--self-test` reports all of them at once."""
     problems = []
     for key in ("id", "kind", "title", "prompt", "inputs", "reference", "verify", "export", "limits"):
@@ -372,7 +388,7 @@ def task_problems(task_id, task):
         problems.append("id %r does not match its directory" % task["id"])
     if task["kind"] not in ("3d", "2d", "loop"):
         problems.append("unknown kind %r" % task["kind"])
-    prompt = resolve(task_id, task["prompt"])
+    prompt = resolve(task_id, task["prompt"], tasks_root)
     if not os.path.isfile(prompt):
         problems.append("no prompt file %s" % task["prompt"])
     generated = (task.get("drawing") or {}).get("png")
@@ -385,7 +401,7 @@ def task_problems(task_id, task):
     for item in task["inputs"]:
         if item == generated or item in prepared:
             continue
-        if not os.path.isfile(resolve(task_id, item)):
+        if not os.path.isfile(resolve(task_id, item, tasks_root)):
             problems.append("no input %s" % item)
     publish = task.get("publish")
     if publish is not None:
@@ -403,8 +419,10 @@ def task_problems(task_id, task):
         if generated and generated not in task["inputs"]:
             problems.append("drawing.png must be one of the inputs")
     reference = task["reference"]
-    if reference.get("kind") == "step":
-        if not os.path.isfile(resolve(task_id, reference.get("path", ""))):
+    if reference.get("kind") == "pending":
+        pass
+    elif reference.get("kind") == "step":
+        if not os.path.isfile(resolve(task_id, reference.get("path", ""), tasks_root)):
             problems.append("no reference STEP %s" % reference.get("path"))
     elif reference.get("kind") == "geom_family":
         if not reference.get("family") or not reference.get("part"):
@@ -412,7 +430,9 @@ def task_problems(task_id, task):
     else:
         problems.append("unknown reference kind %r" % reference.get("kind"))
     verify = task["verify"]
-    if verify.get("kind") == "geom":
+    if verify.get("kind") == "pending":
+        pass
+    elif verify.get("kind") == "geom":
         if not isinstance(verify.get("tol_mm"), (int, float)) or verify["tol_mm"] <= 0:
             problems.append("geom verify needs a positive tol_mm")
         if verify.get("align", "none") not in ("none", "bbox", "principal"):
@@ -735,6 +755,9 @@ def prepare(task_id, base, occt):
     global BASE_ACTIVE
     BASE_ACTIVE = base
     task = load_task(task_id)
+    pending = pending_reason(task)
+    if pending:
+        raise SystemExit("bench: task %s is pending: %s" % (task_id, pending))
     os.makedirs(base, exist_ok=True)
     done = []
     for item in task["inputs"]:
@@ -1247,7 +1270,11 @@ def drawing_items(task, reading):
     # coordinate system, not an image of the part, so a base view must also have a model source.
     plain = [view for view in views
              if view.get("kind") not in ("cut", "section") and view.get("source_path")]
-    scales = [view.get("scale") for view in views if isinstance(view.get("scale"), (int, float))]
+    # MEASURED: the sheet's own `vt_System` view carries scale 1, not the views' scale; counting it
+    # would fail every drawing not drawn at 1:1.
+    scales = [view.get("scale") for view in views
+              if view.get("view_type") != "vt_System"
+              and isinstance(view.get("scale"), (int, float))]
     expected = [float(value) for value in verify["dimensions"]]
 
     def found(value):
@@ -1448,6 +1475,9 @@ def set_reference_path(task_id, task, base, occt):
 
 def execute(task_id, repeat, base, occt, again=False):
     task = load_task(task_id)
+    pending = pending_reason(task)
+    if pending:
+        raise SystemExit("bench: task %s is pending: %s" % (task_id, pending))
     state = git_state()
     stamp = build_stamp()
     if not stamp:
@@ -1621,6 +1651,10 @@ def execute_reference(task_id, repeat, base, occt, again=False):
     History: docs/decisions/bench.md#reference-run
     """
     task = load_task(task_id)
+    pending = pending_reason(task)
+    if pending:
+        say("REFUSE task %s is pending: %s" % (task_id, pending))
+        return 2
     script = reference_script(task_id, task)
     if not script:
         say("REFUSE task %s declares no reference_script in its task.json" % task_id)
@@ -2030,6 +2064,16 @@ def self_test():
         clean = json.loads(json.dumps(sample_task))
         clean.pop("publish", None)
         check(not task_problems(ids[0], clean), "a task without publish stays valid")
+        # TEST: `pending` is a valid schema state that no caller may run: the reason is the task's own.
+        pending = json.loads(json.dumps(clean))
+        pending["reference"] = {"kind": "pending", "why": "the reference is built later"}
+        check(not task_problems(ids[0], pending), "a pending reference stays a valid schema")
+        check(pending_reason(pending) == "the reference is built later",
+              "a pending task names why it cannot run")
+        pending_verify = json.loads(json.dumps(clean))
+        pending_verify["verify"] = {"kind": "pending", "why": "the tolerance is set with the reference"}
+        check(pending_reason(pending_verify) == "the tolerance is set with the reference",
+              "a pending judge names why it cannot run")
 
     sample = [
         {"type": "session", "sessionId": "s", "cwd": "."},
@@ -2151,6 +2195,11 @@ def self_test():
     items, coverage = drawing_items(drawing_task, complete)
     check(all(item["passed"] for item in items) and coverage["matched"] == 2,
           "2D scoring passes a complete reading")
+    system_view = json.loads(json.dumps(complete))
+    system_view["views"].append({"view_type": "vt_System", "scale": 1.0})
+    items, _coverage = drawing_items(drawing_task, system_view)
+    check(all(item["passed"] for item in items),
+          "a system view at 1:1 does not fail the views' scale")
     partial_reading = json.loads(json.dumps(complete))
     partial_reading["sheet"]["format"] = "a3"
     partial_reading["dimensions"] = [{"nominal_mm": 63.5}]

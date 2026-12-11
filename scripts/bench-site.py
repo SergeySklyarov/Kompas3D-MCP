@@ -502,9 +502,12 @@ def load_tasks(tasks_dir):
         task = json.loads(read_text(path))
         if not task.get("publish"):
             continue
-        problems = bench.publish_problems(task)
+        problems = bench.publish_problems(task) + bench.task_problems(name, task, tasks_dir)
         if problems:
             raise SystemExit("site: task %s is invalid: %s" % (name, "; ".join(problems)))
+        pending = bench.pending_reason(task)
+        if pending:
+            raise SystemExit("site: task %s is pending: %s" % (name, pending))
         published.append(task)
     published.sort(key=lambda item: (item["publish"].get("order", 99), item["id"]))
     return published
@@ -1681,6 +1684,14 @@ def self_test():
                                        previewer=stub_previewer),
                       "advanced or expert"),
               "a published task below advanced stops the build")
+        pending = json.loads(original)
+        pending["reference"] = {"kind": "pending", "why": "the reference is built later"}
+        write_text(task_path, json.dumps(pending, ensure_ascii=False, indent=2))
+        check(refused(lambda: generate(os.path.join(root, "pending"), tasks_dir, results_dir,
+                                       base=os.path.join(root, "base"), occt=None, verbose=False,
+                                       previewer=stub_previewer),
+                      "pending"),
+              "a published task with a pending reference stops the build")
         write_text(task_path, original)
     finally:
         shutil.rmtree(root, ignore_errors=True)

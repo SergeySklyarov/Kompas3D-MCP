@@ -1,0 +1,101 @@
+#1 kompas_acquire_session succeeded 63ms rev=None argument_validated
+   warnings: ["Это новый сеанс: document_id, revision и ссылки прежнего владельца недействительны."]
+#2 kompas_connect succeeded 8218ms rev=None call_returned
+#3 kompas_create_document succeeded 235ms rev=1 call_returned
+== STEP outer
+#4 kompas_create_sketch succeeded 110ms rev=2 call_returned
+#5 kompas_edit_sketch succeeded 171ms rev=3 call_returned
+#6 kompas_finish_sketch succeeded 62ms rev=4 call_returned
+#7 kompas_rotated succeeded 656ms rev=5 geometry_checked
+#8 kompas_get_context succeeded 46ms rev=5 structure_checked
+   gabarit: {"full": {"scope": "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками (ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше точной оболочки — это габарит метода, а не доказательство неизменности", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "bodies": {"scope": "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false)); у обрезанных аналитических поверхностей габарит может быть БОЛЬШЕ точной оболочки (измерено: 23,0000 мм против сетки 22,98238 мм), поэтому совпадение габаритов не доказывает совпадения геометрии", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "excluded_components": [], "warnings": []} bodies 1 features 1
+== STEP pads
+#9 kompas_create_sketch succeeded 46ms rev=6 call_returned
+#10 kompas_edit_sketch succeeded 78ms rev=7 call_returned
+#11 kompas_finish_sketch succeeded 31ms rev=8 call_returned
+#12 kompas_rotated succeeded 515ms rev=9 geometry_checked
+#13 kompas_get_context succeeded 16ms rev=9 structure_checked
+   gabarit: {"full": {"scope": "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками (ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше точной оболочки — это габарит метода, а не доказательство неизменности", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "bodies": {"scope": "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false)); у обрезанных аналитических поверхностей габарит может быть БОЛЬШЕ точной оболочки (измерено: 23,0000 мм против сетки 22,98238 мм), поэтому совпадение габаритов не доказывает совпадения геометрии", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "excluded_components": [], "warnings": []} bodies 1 features 2
+== STEP lug
+#14 kompas_create_sketch succeeded 46ms rev=10 call_returned
+#15 kompas_edit_sketch succeeded 156ms rev=11 call_returned
+#16 kompas_finish_sketch succeeded 14ms rev=12 call_returned
+#17 kompas_extrude succeeded 281ms rev=13 call_returned
+#18 kompas_get_context succeeded 31ms rev=13 structure_checked
+   gabarit: {"full": {"scope": "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками (ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше точной оболочки — это габарит метода, а не доказательство неизменности", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "bodies": {"scope": "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false)); у обрезанных аналитических поверхностей габарит может быть БОЛЬШЕ точной оболочки (измерено: 23,0000 мм против сетки 22,98238 мм), поэтому совпадение габаритов не доказывает совпадения геометрии", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "excluded_components": [], "warnings": []} bodies 1 features 3
+== STEP cavity
+#19 kompas_create_sketch succeeded 14ms rev=14 call_returned
+#20 kompas_edit_sketch succeeded 155ms rev=15 call_returned
+#21 kompas_finish_sketch succeeded 31ms rev=16 call_returned
+#22 kompas_rotated succeeded 671ms rev=17 geometry_checked
+#23 kompas_get_context succeeded 16ms rev=17 structure_checked
+   gabarit: {"full": {"scope": "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками (ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше точной оболочки — это габарит метода, а не доказательство неизменности", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "bodies": {"scope": "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false)); у обрезанных аналитических поверхностей габарит может быть БОЛЬШЕ точной оболочки (измерено: 23,0000 мм против сетки 22,98238 мм), поэтому совпадение габаритов не доказывает совпадения геометрии", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "excluded_components": [], "warnings": []} bodies 1 features 4
+== STEP pad_holes
+#24 kompas_create_sketch succeeded 46ms rev=18 call_returned
+#25 kompas_edit_sketch succeeded 218ms rev=19 call_returned
+#26 kompas_finish_sketch succeeded 15ms rev=20 call_returned
+#27 kompas_rotated succeeded 688ms rev=21 geometry_checked
+== STEP lug_hole
+#28 kompas_create_sketch succeeded 46ms rev=22 call_returned
+#29 kompas_edit_sketch succeeded 218ms rev=23 call_returned
+#30 kompas_finish_sketch succeeded 31ms rev=24 call_returned
+#31 kompas_rotated succeeded 687ms rev=25 geometry_checked
+== STEP flange_holes
+#32 kompas_create_sketch succeeded 31ms rev=26 call_returned
+#33 kompas_edit_sketch succeeded 250ms rev=27 call_returned
+#34 kompas_finish_sketch succeeded 16ms rev=28 call_returned
+#35 kompas_extrude succeeded 280ms rev=29 geometry_checked
+== STEP top_holes
+#36 kompas_create_sketch succeeded 46ms rev=30 call_returned
+#37 kompas_edit_sketch succeeded 203ms rev=31 call_returned
+#38 kompas_finish_sketch succeeded 31ms rev=32 call_returned
+#39 kompas_extrude succeeded 265ms rev=33 call_returned
+#40 kompas_get_context succeeded 16ms rev=33 structure_checked
+   gabarit: {"full": {"scope": "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками (ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше точной оболочки — это габарит метода, а не доказательство неизменности", "min_mm": [-50.8, -60, 0], "max_mm": [50.8, 60, 63.5], "size_mm": [101.6, 120, 63.5]}, "bodies": {"scope": "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false)); у обрезанных аналитических поверхностей габарит может быть БОЛЬШЕ точной оболочки (измерено: 23,0000 мм против сетки 22,98238 мм), поэтому совпадение габаритов не доказывает совпадения геометрии", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "excluded_components": [], "warnings": []} bodies 1 features 8
+== STEP export_unfilleted
+#41 kompas_export_step succeeded 188ms rev=33 syntax_checked
+== STEP fillet_pad_x_body
+#42 kompas_read_topology succeeded 796ms rev=33 structure_checked
+   pad_x_body: 5 edges [('other', 11.04), ('other', 11.04), ('other', 67.91), ('arc', 89.74), ('other', 67.91)]
+#43 kompas_fillet succeeded 1327ms rev=34 geometry_checked
+== STEP fillet_pad_end
+#44 kompas_read_topology succeeded 828ms rev=34 structure_checked
+   pad_end: 2 edges [('circle', 112.03), ('circle', 112.03)]
+#45 kompas_fillet succeeded 921ms rev=35 geometry_checked
+== STEP fillet_pad_x_shoulder
+#46 kompas_read_topology succeeded 703ms rev=35 structure_checked
+   pad_x_shoulder: 6 edges [('arc', 41.33), ('arc', 41.33), ('line', 15.66), ('line', 15.66), ('line', 15.66), ('line', 15.66)]
+#47 kompas_fillet GEOMETRY_FAILED 250ms rev=35 none
+#48 kompas_read_topology succeeded 1203ms rev=35 structure_checked
+#49 kompas_fillet GEOMETRY_FAILED 46ms rev=35 none
+#50 kompas_read_topology succeeded 655ms rev=35 structure_checked
+#51 kompas_fillet GEOMETRY_FAILED 47ms rev=35 none
+#52 kompas_read_topology succeeded 655ms rev=35 structure_checked
+#53 kompas_fillet GEOMETRY_FAILED 188ms rev=35 none
+#54 kompas_read_topology succeeded 639ms rev=35 structure_checked
+#55 kompas_fillet GEOMETRY_FAILED 93ms rev=35 none
+#56 kompas_read_topology succeeded 609ms rev=35 structure_checked
+#57 kompas_fillet GEOMETRY_FAILED 140ms rev=35 none
+#58 kompas_read_topology succeeded 608ms rev=35 structure_checked
+#59 kompas_fillet GEOMETRY_FAILED 109ms rev=35 none
+== STEP fillet_pad_x_boss
+#60 kompas_read_topology succeeded 625ms rev=35 structure_checked
+   pad_x_boss: 3 edges [('arc', 40.82), ('other', 19.87), ('other', 19.87)]
+#61 kompas_fillet succeeded 1188ms rev=36 geometry_checked
+== STEP fillet_lug_face
+#62 kompas_read_topology succeeded 561ms rev=36 structure_checked
+   lug_face: 4 edges [('line', 19.05), ('line', 19.05), ('line', 22.01), ('line', 22.01)]
+#63 kompas_fillet succeeded 985ms rev=37 geometry_checked
+== STEP fillet_lug_x_body_sides
+#64 kompas_read_topology succeeded 608ms rev=37 structure_checked
+   lug_x_body_sides: 2 edges [('line', 22.01), ('line', 22.01)]
+#65 kompas_fillet succeeded 1046ms rev=38 geometry_checked
+== STEP fillet_lug_x_body_top_bottom
+#66 kompas_read_topology succeeded 797ms rev=38 structure_checked
+   lug_x_body_top_bottom: 2 edges [('arc', 22.97), ('arc', 22.97)]
+#67 kompas_fillet succeeded 1078ms rev=39 geometry_checked
+#68 kompas_get_context succeeded 31ms rev=39 structure_checked
+   gabarit: {"full": {"scope": "весь документ-модель: сплошные тела, эскизы и вспомогательная геометрия, включая ОСИ, созданные самим сервером (поворот по двум точкам) и лежащие между заданными точками (ksPart.GetGabarit(full=true)); у обрезанных аналитических поверхностей габарит может быть больше точной оболочки — это габарит метода, а не доказательство неизменности", "min_mm": [-50.8, -60, 0], "max_mm": [50.8, 60, 63.5], "size_mm": [101.6, 120, 63.5]}, "bodies": {"scope": "только сплошные тела, без эскизов и вспомогательной геометрии (ksPart.GetGabarit(full=false)); у обрезанных аналитических поверхностей габарит может быть БОЛЬШЕ точной оболочки (измерено: 23,0000 мм против сетки 22,98238 мм), поэтому совпадение габаритов не доказывает совпадения геометрии", "min_mm": [-50.8, -50.8, 0], "max_mm": [50.8, 50.8, 63.5], "size_mm": [101.6, 101.6, 63.5]}, "excluded_components": [], "warnings": []} bodies 1 features 14
+== STEP export
+#69 kompas_export_step succeeded 264ms rev=39 syntax_checked
+#70 kompas_save_document succeeded 437ms rev=40 syntax_checked

@@ -1,0 +1,382 @@
+{
+  "task": "korpus-3d",
+  "repeat": 1,
+  "role": "reference",
+  "verdict": "pass",
+  "reason": null,
+  "started_utc": "2026-12-11T20:26:17Z",
+  "elapsed_s": 37.39,
+  "commit": "1fc82dd786ba970c3f6a7d59797d3a1374606793",
+  "version": "0.19.0",
+  "tree_dirty": false,
+  "build_stamp": "0.19.0+1fc82dd786ba970c3f6a7d59797d3a1374606793",
+  "host_sha256": "0081d4623576a61223c069f61c213aaeab15a38bb2a1f72bad04d393affdbb2d",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "script",
+    "script": "bench/examples/korpus-selfbuild/korpus_build.py",
+    "provider": null,
+    "model": null
+  },
+  "profile": null,
+  "permission_mode": null,
+  "limits": {
+    "max_calls": 250,
+    "max_seconds": 2400
+  },
+  "calls": {
+    "mcp_calls": 70,
+    "mcp_by_tool": {
+      "kompas_acquire_session": 1,
+      "kompas_connect": 1,
+      "kompas_create_document": 1,
+      "kompas_create_sketch": 8,
+      "kompas_edit_sketch": 8,
+      "kompas_finish_sketch": 8,
+      "kompas_rotated": 5,
+      "kompas_get_context": 6,
+      "kompas_extrude": 3,
+      "kompas_export_step": 2,
+      "kompas_read_topology": 13,
+      "kompas_fillet": 13,
+      "kompas_save_document": 1
+    },
+    "tool_calls": null,
+    "refused": null,
+    "errors": null,
+    "texts": null
+  },
+  "tokens": {
+    "input": null,
+    "output": null,
+    "cache_read": null,
+    "cache_write": null,
+    "total": null
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 367931,
+    "sha256": "f191dbc84163a498df85c5dab40e6aa1db7aefa128a7cc414d2cbd85f1d03452"
+  },
+  "journal": null,
+  "calls_journal": {
+    "source": "kdrive_script",
+    "transcript": null,
+    "calls": 70,
+    "timed": true
+  },
+  "reference_log": {
+    "bytes": 13838,
+    "sha256": "9df5dc10109ad624bc9f4369151bb510318af0e3910be21376be9069b5f82aed"
+  },
+  "reference_facts": {
+    "steps": [
+      "outer",
+      "pads",
+      "lug",
+      "cavity",
+      "pad_holes",
+      "lug_hole",
+      "flange_holes",
+      "top_holes",
+      "export_unfilleted",
+      "fillet_pad_x_body",
+      "fillet_pad_end",
+      "fillet_pad_x_shoulder",
+      "fillet_pad_x_boss",
+      "fillet_lug_face",
+      "fillet_lug_x_body_sides",
+      "fillet_lug_x_body_top_bottom",
+      "export"
+    ],
+    "body": "body:f8b8828687c24dc7a2646d1ce9f84f42",
+    "fillets": {
+      "pad_x_body": "ok 5",
+      "pad_end": "ok 2",
+      "pad_x_shoulder": "refused GEOMETRY_FAILED; single ok 0/6",
+      "pad_x_boss": "ok 3",
+      "lug_face": "ok 4",
+      "lug_x_body_sides": "ok 2",
+      "lug_x_body_top_bottom": "ok 2"
+    },
+    "edge_filters": {
+      "pad_x_body": {
+        "region_mm": {
+          "min_mm": [
+            -19.029999999999998,
+            -39.1,
+            12.840000000000003
+          ],
+          "max_mm": [
+            19.029999999999998,
+            39.1,
+            50.5
+          ]
+        }
+      },
+      "pad_end": {
+        "curve_types": [
+          "circle"
+        ],
+        "radius_range_mm": [
+          17.819999999999997,
+          17.84
+        ]
+      },
+      "pad_x_shoulder": {
+        "region_mm": {
+          "min_mm": [
+            -19.029999999999998,
+            -49.26,
+            43.45
+          ],
+          "max_mm": [
+            19.029999999999998,
+            49.26,
+            45.45
+          ]
+        }
+      },
+      "pad_x_boss": {
+        "region_mm": {
+          "min_mm": [
+            -19.029999999999998,
+            -20.05,
+            12.840000000000003
+          ],
+          "max_mm": [
+            19.029999999999998,
+            20.05,
+            50.5
+          ]
+        }
+      },
+      "lug_face": {
+        "curve_types": [
+          "line"
+        ],
+        "region_mm": {
+          "min_mm": [
+            16.345762113533162,
+            1.5302715509881875,
+            9.923
+          ],
+          "max_mm": [
+            47.28497693541206,
+            34.61805549308174,
+            41.936
+          ]
+        }
+      },
+      "lug_x_body_sides": {
+        "curve_types": [
+          "line"
+        ],
+        "region_mm": {
+          "min_mm": [
+            16.345762113533162,
+            1.5302715509881875,
+            9.923
+          ],
+          "max_mm": [
+            47.28497693541206,
+            34.61805549308174,
+            41.936
+          ]
+        }
+      },
+      "lug_x_body_top_bottom": {
+        "curve_types": [
+          "arc",
+          "circle",
+          "other"
+        ],
+        "region_mm": {
+          "min_mm": [
+            16.345762113533162,
+            1.5302715509881875,
+            9.923
+          ],
+          "max_mm": [
+            47.28497693541206,
+            34.61805549308174,
+            41.936
+          ]
+        }
+      }
+    },
+    "ok": true
+  },
+  "audit": {
+    "candidates": 0,
+    "calls": 70,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    }
+  },
+  "artifacts_copied": [
+    "model.step",
+    "calls.jsonl",
+    "audit.json",
+    "reference.log"
+  ],
+  "verify": {
+    "verdict": "pass",
+    "detail": "passed",
+    "reason": null,
+    "rows": [
+      {
+        "id": "units",
+        "status": "passed",
+        "model": "mm x1.0",
+        "reference": "mm x1.0",
+        "deviation": null,
+        "tolerance": null,
+        "note": "declared unit read from each file and applied to millimetres"
+      },
+      {
+        "id": "align",
+        "status": "passed",
+        "model": "principal",
+        "reference": "principal",
+        "deviation": null,
+        "tolerance": null,
+        "note": "principal frames: axes by eigenvalue, sign by the dominant component"
+      },
+      {
+        "id": "topology",
+        "status": "passed",
+        "model": {
+          "solids": 1,
+          "faces": 83,
+          "face_kinds": {
+            "plane": 26,
+            "cylinder": 31,
+            "torus": 18,
+            "bspline": 8
+          },
+          "dropped_non_solids": 0
+        },
+        "reference": {
+          "solids": 1,
+          "faces": 152,
+          "face_kinds": {
+            "cone": 22,
+            "cylinder": 63,
+            "torus": 32,
+            "sphere": 7,
+            "plane": 17,
+            "bspline": 11
+          },
+          "dropped_non_solids": 0
+        },
+        "deviation": null,
+        "tolerance": null,
+        "note": "the solid count is judged; faces by surface type and dropped non-solid roots are reported, not judged"
+      },
+      {
+        "id": "volume",
+        "status": "passed",
+        "model": 80668.76835379409,
+        "reference": 80343.25127462819,
+        "deviation": 325.51707916590385,
+        "tolerance": 46818.49799139967,
+        "note": "tolerance is the tolerance of form times the reference surface area"
+      },
+      {
+        "id": "area",
+        "status": "passed",
+        "model": 42695.24925335489,
+        "reference": 42562.27090127242,
+        "deviation": 132.97835208246397,
+        "tolerance": 15336.902055116587,
+        "note": "tolerance is a boundary-sweep estimate, not a proof of form"
+      },
+      {
+        "id": "bbox",
+        "status": "passed",
+        "model": [
+          -51.005169899491676,
+          -50.8839759239833,
+          -0.22680020374594204,
+          50.60927548868659,
+          50.71944610729533,
+          63.51385497055798
+        ],
+        "reference": [
+          -50.8000001,
+          -50.8,
+          -1.5543122344752192e-15,
+          50.8,
+          50.8,
+          63.5
+        ],
+        "deviation": 0.22680020374594048,
+        "tolerance": 1.1,
+        "note": "the largest absolute difference of the six bounding numbers"
+      },
+      {
+        "id": "centroid",
+        "status": "passed",
+        "model": [
+          0.4925052441396906,
+          0.28015884848121364,
+          24.504471987043555
+        ],
+        "reference": [
+          0.4925052441396926,
+          0.28015884848119993,
+          24.50447198704354
+        ],
+        "deviation": 1.984793430139907e-14,
+        "tolerance": 1.1,
+        "note": "distance between centres of mass"
+      },
+      {
+        "id": "moments",
+        "status": "passed",
+        "model": [
+          117459192.10392042,
+          97802520.03593618,
+          72596258.55453114
+        ],
+        "reference": [
+          116924882.87543125,
+          97554875.84666128,
+          72172050.69825399
+        ],
+        "deviation": 0.005877730398028104,
+        "tolerance": 0.05196850393700788,
+        "note": "largest relative difference of the principal moments about the centroid"
+      },
+      {
+        "id": "hausdorff",
+        "status": "passed",
+        "model": 0.495528534542361,
+        "reference": null,
+        "deviation": 0.495528534542361,
+        "tolerance": 1.1,
+        "note": "two-sided distance between the surfaces, measured on surface samples"
+      },
+      {
+        "id": "symdiff",
+        "status": "passed",
+        "model": 641.057901722088,
+        "reference": 0.0,
+        "deviation": 641.057901722088,
+        "tolerance": 46818.49799139967,
+        "note": "volume of the symmetric difference, by a boolean operation"
+      }
+    ],
+    "instrument_detail": null,
+    "tolerance_mm": 1.1
+  },
+  "run_dir": "runs\\20261211-212612-korpus-3d-reference\\1"
+}

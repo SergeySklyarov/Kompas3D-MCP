@@ -4,6 +4,10 @@
   "baseUrl": "https://openrouter.ai/api/v1",
   "apiKeyEnv": "OPENROUTER_API_KEY",
   "verified": "2026-12-11",
+  "requirePromptCache": true,
+  "firstTrialTasks": [
+    "cylinder"
+  ],
   "models": [
     {
       "id": "google/gemini-4-hydrogen",

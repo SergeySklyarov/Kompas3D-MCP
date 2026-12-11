@@ -480,6 +480,20 @@ def page_meta(text, built, version):
                                                   esc(text["built"]), esc(built))
 
 
+def landing_page(text):
+    """The site root: GitHub Pages answers `/` with `index.html` only, and the site has a page per
+    language, so the root points at the Russian home page and offers the English one.
+
+    INVARIANT: the root URL opens the site. The README links there, so a 404 at `/` would make the
+    link dead for every reader.
+    """
+    return ('<!DOCTYPE html>\n<html lang="ru"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<meta http-equiv="refresh" content="0; url=index.ru.html">'
+            '<title>%s</title></head><body><p><a href="index.ru.html">Русский</a> · '
+            '<a href="index.en.html">English</a></p></body></html>\n' % esc(text["site_title"]))
+
+
 def home_page(text, tasks, runs_by_task, built, version):
     rows = []
     for task in tasks:
@@ -694,6 +708,8 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
             say("task %s: %d runs" % (task["id"], len(runs_by_task[task["id"]])))
         entries[task["id"]] = collect(task, runs_by_task[task["id"]], artifacts, base)
     written = []
+    write_text(os.path.join(out_dir, "index.html"), landing_page(TEXT["ru"]))
+    written.append("index.html")
     for lang in ("ru", "en"):
         text = TEXT[lang]
         name = "index.%s.html" % lang
@@ -807,7 +823,10 @@ def self_test():
         out = os.path.join(root, "site")
         names = generate(out, os.path.join(root, "tasks"), os.path.join(root, "results"),
                          base=os.path.join(root, "base"), occt=None, verbose=False)
-        check(len(names) == 6, "pages written: %s" % ", ".join(names))
+        check(len(names) == 7, "pages written: %s" % ", ".join(names))
+        landing = read_text(os.path.join(out, "index.html"))
+        check("index.ru.html" in landing and "index.en.html" in landing,
+              "the site root points at both language home pages")
         home = read_text(os.path.join(out, "index.ru.html"))
         task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
         check("Корпус: модель" in home and "Плита" in home, "home lists the published tasks")

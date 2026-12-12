@@ -207,6 +207,11 @@ TEXT = {
         "no_data": "нет данных", "no_preview": "превью нет",
         "no_preview_2d": "превью нет: результат задачи - чертёж",
         "all_attempts": "Все попытки",
+        "one_attempt": "одна попытка",
+        "one_attempt_note": "Зачётная попытка пары «модель + задание» - одна; повтор разрешён только "
+                            "после сбоя среды и остаётся в таблице со своей причиной.",
+        "retries": "повторов из-за сбоя", "pair_cost": "итого по паре",
+        "run_route": "маршрут", "run_mcp_version": "версия MCP", "run_reasoning": "рассуждения",
         "drawing": "Чертёж (растр листа)", "reference_3d": "Эталон",
         "input_images": "Фрагменты листа",
         "preview_note": "Превью снято той же камерой, что и остальные модели задачи: общий масштаб "
@@ -332,6 +337,11 @@ TEXT = {
         "no_data": "no data", "no_preview": "no preview",
         "no_preview_2d": "no preview: the result of this task is a drawing",
         "all_attempts": "All attempts",
+        "one_attempt": "one attempt",
+        "one_attempt_note": "A model + task pair has ONE scored attempt; a retry is allowed only "
+                            "after an environment failure and stays in the table with its reason.",
+        "retries": "retries after a failure", "pair_cost": "pair total",
+        "run_route": "route", "run_mcp_version": "MCP version", "run_reasoning": "reasoning",
         "drawing": "Drawing (sheet raster)", "reference_3d": "Reference",
         "input_images": "Sheet fragments",
         "preview_note": "The preview is taken with the same camera as every other model of the task: "
@@ -509,12 +519,31 @@ def model_key(run):
 def attempt_for(runs):
     """The shown attempt of one model + task pair, and how many attempts that pair has.
 
-    INVARIANT: a pair has one scored attempt (bench.md#methodology-v1 п. 4); the legacy series holds
-    several scored attempts of the same pair, so the newest scored one is shown and the page says how
-    many there are. Every attempt stays in the table below, none is dropped.
+    INVARIANT: the shown attempt is the pair's `official` one when the instrument marked it, and the
+    newest scored attempt otherwise; a pair has one scored attempt (bench.md#methodology-v1 п.4), and
+    the legacy series holds several, so the page says how many there are and keeps every one below.
     """
+    official = [run for run in runs if run.get("official") is True]
+    if official:
+        return official[-1], len(runs)
     counted = [run for run in runs if scored(run)] or runs
     return counted[-1], len(runs)
+
+
+def pair_facts(runs):
+    """What a model + task pair cost and how many retries a failure of the environment forced.
+
+    INVARIANT: the money is the sum over EVERY attempt of the pair, interrupted ones included, and a
+    retry is counted only when an attempt ended in an environment failure.
+    """
+    total, known = 0.0, False
+    for run in runs:
+        cost = (run.get("cost") or {}).get("usd")
+        if isinstance(cost, (int, float)):
+            total += cost
+            known = True
+    retries = [run for run in runs if run.get("status") == "infrastructure_error"]
+    return {"attempts": len(runs), "retries": len(retries), "usd": total if known else None}
 
 
 def run_percent(task, run):
@@ -1179,8 +1208,8 @@ def catalog(text, tasks, runs_by_task, entries):
     return "".join(groups)
 
 
-def result_card(text, task, run, entry, attempts):
-    """One model's card: preview, the published metric, the engineering verdict and the run's facts."""
+def result_card(text, task, run, entry, pair):
+    """One model's card: preview, the published metric, the verdict, the run's and the pair's facts."""
     provider, model = model_key(run)
     mine = entry["runs"].get(run["_key"]) or {}
     label, value = metric_of(task, run)
@@ -1194,9 +1223,17 @@ def result_card(text, task, run, entry, attempts):
     if isinstance(tokens, int):
         parts.append("%s %s" % (esc(text["tokens"]), esc(tokens)))
     parts.append("%s %s" % (esc(text["cost"]), esc(cost_text(run) or text["no_data"])))
-    attempt = ("" if attempts <= 1 else
-               '<div class="meta">%s %s %s %s</div>'
-               % (esc(text["attempt"]), esc(run["_repeat"]), esc(text["attempt_of"]), esc(attempts)))
+    if pair["attempts"] <= 1:
+        attempt = ('<div class="meta" title="%s">%s</div>'
+                   % (esc(text["one_attempt_note"]), esc(text["one_attempt"])))
+    else:
+        attempt = ('<div class="meta">%s %s %s %s</div>'
+                   % (esc(text["attempt"]), esc(run["_repeat"]), esc(text["attempt_of"]),
+                      esc(pair["attempts"])))
+    if pair["retries"]:
+        attempt += '<div class="meta">%s %s</div>' % (esc(text["retries"]), esc(pair["retries"]))
+    if isinstance(pair["usd"], float) and pair["usd"] > 0:
+        attempt += '<div class="meta">%s %.2f USD</div>' % (esc(text["pair_cost"]), pair["usd"])
     return ('<div class="result"><div class="meta">%s/%s</div>%s'
             '<div class="metric">%s</div><div class="meta">%s</div>'
             '<div class="meta">%s: %s</div><div class="meta">%s</div>%s'
@@ -1214,7 +1251,7 @@ def result_card(text, task, run, entry, attempts):
 
 
 def result_cards(text, task, runs, entry):
-    """One card per model + task pair, the pair's scored attempt shown, all attempts kept below."""
+    """One card per model + task pair, the pair's official attempt shown, all attempts kept below."""
     if not runs:
         return '<p class="meta">%s</p>' % esc(text["no_runs"])
     groups = {}
@@ -1222,8 +1259,8 @@ def result_cards(text, task, runs, entry):
         groups.setdefault(model_key(run), []).append(run)
     cards = []
     for key in sorted(groups):
-        chosen, attempts = attempt_for(groups[key])
-        cards.append(result_card(text, task, chosen, entry, attempts))
+        chosen, _attempts = attempt_for(groups[key])
+        cards.append(result_card(text, task, chosen, entry, pair_facts(groups[key])))
     return '<div class="results">%s</div>' % "".join(cards)
 
 
@@ -1290,6 +1327,16 @@ def run_details(text, run, mine=None):
         extra += '<div class="meta">%s: %s / %s</div>' % (esc(text["items"]),
                                                           esc(verify.get("items_passed")),
                                                           esc(verify.get("items_total")))
+    # INVARIANT: a compared run names the route that ANSWERED, not the one that was requested: the
+    # display name is on the card, the id, provider, reasoning and MCP version are here.
+    agent = run.get("agent") or {}
+    if run.get("runner") == "openrouter":
+        extra += ('<div class="meta">%s: %s / %s · %s: %s · %s: %s</div>'
+                  % (esc(text["run_route"]),
+                     esc(agent.get("provider_resolved") or agent.get("provider") or "-"),
+                     esc(agent.get("model_resolved") or agent.get("model_id") or "-"),
+                     esc(text["run_mcp_version"]), esc(run.get("mcp_version") or "-"),
+                     esc(text["run_reasoning"]), esc(agent.get("reasoning_effort") or "-")))
     extra += '<h3>%s</h3><p class="meta">%s</p>' % (esc(text["mcp_work"]),
                                                     esc(text["mcp_work_note"]))
     extra += findings_table(text, data)
@@ -1955,6 +2002,21 @@ def self_test():
         write_text(task_path, original)
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+    # TEST: a pair shows its official attempt, and the page's money is the sum over every attempt.
+    # History: docs/decisions/bench.md#openrouter
+    runs = [{"_repeat": "1", "status": "infrastructure_error", "tree_dirty": False,
+             "commit": "a" * 40, "build_stamp": "x+" + "a" * 40, "cost": {"usd": 0.4}},
+            {"_repeat": "2", "official": True, "verdict": "fail", "tree_dirty": True,
+             "cost": {"usd": 1.6}}]
+    chosen, attempts = attempt_for(runs)
+    facts = pair_facts(runs)
+    check(chosen["_repeat"] == "2" and attempts == 2,
+          "the shown attempt of a pair is its official one, not the newest scored one")
+    check(facts["retries"] == 1 and abs(facts["usd"] - 2.0) < 1e-9,
+          "a pair counts its environment retries and the money of every attempt")
+    check(pair_facts([{"cost": {"usd": None}}])["usd"] is None,
+          "a pair without a single known cost stays without a number, not at zero")
     say("%d checks, %d failed" % (len(checks), len(checks) - sum(checks)))
     return 0 if all(checks) else 1
 

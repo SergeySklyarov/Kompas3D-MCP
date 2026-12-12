@@ -1614,16 +1614,25 @@ def openrouter_pricing(base, model_id):
             continue
         pricing = item.get("pricing") or {}
         try:
-            return {"prompt": float(pricing["prompt"]), "completion": float(pricing["completion"])}
+            return {"prompt": float(pricing["prompt"]),
+                    "completion": float(pricing["completion"]),
+                    # DOC: a cached input token is priced separately (`input_cache_read`); when the
+                    # field is absent the prompt price is used, which can only overstate the bill.
+                    "cache_read": float(pricing.get("input_cache_read") or pricing["prompt"])}
         except (KeyError, TypeError, ValueError):
             return None
     return None
 
 
 def usage_cost(usage, pricing):
+    """USD of the accumulated usage at a published tariff; cached input priced as such."""
     if not pricing:
         return None
-    return round(usage["input"] * pricing["prompt"] + usage["output"] * pricing["completion"], 6)
+    cached = min(usage.get("cache_read") or 0, usage["input"])
+    fresh = max(0, usage["input"] - cached)
+    return round(fresh * pricing["prompt"]
+                 + cached * pricing.get("cache_read", pricing["prompt"])
+                 + usage["output"] * pricing["completion"], 6)
 
 
 def openrouter_attempts(task_id, model_id):
@@ -1773,10 +1782,11 @@ class OpenRouter:
             "model": model["id"],
             "messages": messages,
             "tool_choice": "auto",
-            # DOC: provider order plus `allow_fallbacks: false` is the documented pin; `require_
-            # parameters` refuses an endpoint that would drop tools or reasoning silently.
-            "provider": {"order": [model["provider"]], "allow_fallbacks": False,
-                         "require_parameters": True},
+            # DOC: provider order plus `allow_fallbacks: false` is the documented pin (bench.md#
+            # openrouter). `require_parameters` is deliberately NOT sent: MEASURED, the pinned
+            # provider of the first trial does not list `parallel_tool_calls`, and requiring every
+            # parameter turned the whole request into 404 "no endpoints".
+            "provider": {"order": [model["provider"]], "allow_fallbacks": False},
             "parallel_tool_calls": bool(model.get("parallelToolCalls")),
         }
         if tools:
@@ -1817,16 +1827,34 @@ class OpenRouter:
         generation = reply.get("id")
         if generation:
             self.generations.append(generation)
-            cost = self.generation_cost(generation)
-            if cost is not None:
-                self.actual += cost
-                self.actual_turns += 1
+
+    def resolve_actual(self, rounds=4):
+        """The cost of every generation from OpenRouter's own metadata, once the run is over.
+
+        MEASURED: a generation id is indexed about ten seconds after the answer, so the ids are asked
+        at the END of the run in a few rounds; an id that never resolves keeps the cost an estimate.
+        DOC: /generations/get-generation, `data.total_cost`.
+        """
+        self.actual, self.actual_turns = 0.0, 0
+        pending, costs = list(self.generations), {}
+        for index in range(rounds):
+            if not pending:
+                break
+            if index:
+                time.sleep(3)
+            still = []
+            for generation in pending:
+                cost = self.generation_cost(generation)
+                if cost is None:
+                    still.append(generation)
+                else:
+                    costs[generation] = cost
+            pending = still
+        self.actual = round(sum(costs.values()), 6)
+        self.actual_turns = len(costs)
+        return self.actual_turns
 
     def generation_cost(self, generation):
-        """Actual USD of one generation from OpenRouter's metadata, or None when it is not there.
-
-        DOC: /api-reference/generations/get-generation reports `data.total_cost` in USD.
-        """
         status, reply = http_json(self.base + "/generation?id="
                                   + urllib.parse.quote(generation), None, self.headers(),
                                   timeout=60)
@@ -1921,6 +1949,11 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
                 assistant = {"role": "assistant", "content": message.get("content") or ""}
                 if calls:
                     assistant["tool_calls"] = calls
+                # DOC: a reasoning model's assistant message is replayed as it came, opaque reasoning
+                # metadata included; a retold history changes what the next turn is answering.
+                for field in ("reasoning", "reasoning_details"):
+                    if message.get(field):
+                        assistant[field] = message[field]
                 messages.append(assistant)
                 text = (message.get("content") or "").strip()
                 if text:
@@ -1938,7 +1971,7 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
                     break
                 for call in calls:
                     rows.append(openrouter_call(events, client, call, len(rows) + 1, messages,
-                                                max(1, deadline - time.time())))
+                                                min(600, max(1, deadline - time.time()))))
                 if outcome["turns"] >= CACHE_HITS_AFTER_TURN and api.usage["cache_read"] == 0:
                     outcome["status"], outcome["reason"] = "infrastructure_error", "no_cache"
                     break
@@ -1956,6 +1989,7 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
         outcome["elapsed"] = round(time.time() - started, 2)
         outcome["calls"] = len(rows)
         outcome["usage"] = api.usage
+        api.resolve_actual()
         outcome["cost"] = api.cost()
         outcome["generations"] = len(api.generations)
         outcome["api_requests"] = api.requests
@@ -2043,15 +2077,20 @@ def openrouter_probe(model_id=None, lines=400):
                      "output": int(usage.get("completion_tokens") or 0),
                      "cached": int((usage.get("prompt_tokens_details") or {})
                                    .get("cached_tokens") or 0)})
-        messages = messages + [{"role": "assistant",
-                                "content": (reply["choices"][0].get("message") or {})
-                                .get("content") or ""}]
+        # MEASURED: the pinned Gemini route refuses an assistant prefill ("the last message must be a
+        # user or tool message"), so the second request repeats the prefix and asks again.
+        messages = messages + [
+            {"role": "assistant", "content": (reply["choices"][0].get("message") or {})
+             .get("content") or ""},
+            {"role": "user", "content": [{"type": "text", "text": "Повтори ответ."}]}]
     cost = api.cost()
     say("PROBE %s: provider %s, model %s, reasoning %s"
         % (model["id"], api.provider_resolved, api.model_resolved, model.get("reasoningEffort")))
     for row in rows:
         say("  request %d: input %d, output %d, cached %d"
             % (row["request"], row["input"], row["output"], row["cached"]))
+    api.resolve_actual()
+    cost = api.cost()
     say("  cost %s %s" % (cost.get("status"), cost.get("usd")))
     if not rows[-1]["cached"]:
         say("  CACHE none on the second request; a run with no hit by turn %d stops as no_cache"

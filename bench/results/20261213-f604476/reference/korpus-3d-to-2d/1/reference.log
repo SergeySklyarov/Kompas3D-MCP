@@ -1,0 +1,205 @@
+#1 kompas_acquire_session succeeded 46ms rev=None argument_validated
+   warnings: ["Это новый сеанс: document_id, revision и ссылки прежнего владельца недействительны."]
+#2 kompas_connect succeeded 8266ms rev=None call_returned
+#3 kompas_create_document succeeded 421ms rev=1 call_returned
+#4 kompas_create_drawing_views succeeded 5608ms rev=2 structure_checked
+   views: {"views": [{"view_ref": "view:b4f9ac0a04d04694a92a04f8ea7fcc39", "number": 0, "name": "Системный вид", "view_type": "vt_System", "scale": 1, "x": 0, "y": 0, "source_path": null, "projection_name": null, "hidden_lines_visible": null, "center_lines_visible": null, "object_count": 1, "kind": null, "gabarit_min": null, "gabarit_max": null}, {"view_ref": "view:f3f5ba74af2642f8850dacc8e7a9d204", "number": 1, "name": "Спереди 1", "view_type": "vt_Arbitrary", "scale": 1, "x": 130, "y": 130, "source_path": "<bench-base>\\runs\\20261213-001341-korpus-3d-to-2d-reference\\1\\korpus_meh.m3d", "projection_name": "#Спереди", "hidden_lines_visible": false, "center_lines_visible": false, "object_count": 69, "kind": null, "gabarit_min": [77.2, 77.2], "gabarit_max": [182.8, 182.8]}, {"view_ref": "view:8eb2d7a56a2744108f919d0ee32474bb", "number": 2, "name": "Проекционный вид 2", "view_type": "vt_Standart", "scale": 1, "x": 130, "y": 69.1999999999994, "source_path": "<bench-base>\\runs\\20261213-001341-korpus-3d-to-2d-reference\\1\\korpus_meh.m3d", "projection_name": "", "hidden_lines_visible": false, "center_lines_visible": false, "object_count": 55, "kind": null, "gabarit_min": [79.2, 3.699999999999406], "gabarit_max": [180.8, 71.20000000999941]}], "created_count": 2, "verification": {"level": "structure_checked", "checks": [{"name": "views_created", "passed": true, "observed": "2", "expected": "> 0"}, {"name": "views_re_read", "passed":
+#5 kompas_create_section_view succeeded 437ms rev=3 structure_checked
+   section A: {"view_ref": "view:89e5194275084a56b12108d90e0bcc60", "letter": "А", "trace_view": [-60, 0, 60, 0], "look_left": false}
+#6 kompas_create_section_view succeeded 328ms rev=4 structure_checked
+   section B: {"view_ref": "view:08759f4d62574979a1643b6a555426ed", "letter": "Б", "trace_view": [0, 60, 0, -60], "look_left": false}
+#7 kompas_create_section_view succeeded 297ms rev=5 structure_checked
+   section V: {"view_ref": "view:5a1f3ed9d4b940c390ae1bccad27b6fd", "letter": "В", "trace_view": [-51.96152422706632, -29.999999999999996, 51.96152422706632, 29.999999999999996], "look_left": false}
+#8 kompas_list_drawing_views succeeded 139ms rev=5 structure_checked
+   list views: {"views": [{"view_ref": "view:ff848ab0cf6149c5b0a8a22e72475a54", "number": 0, "name": "Системный вид", "view_type": "vt_System", "scale": 1, "x": 0, "y": 0, "source_path": null, "projection_name": null, "hidden_lines_visible": null, "center_lines_visible": null, "object_count": 1, "kind": null, "gabarit_min": null, "gabarit_max": null}, {"view_ref": "view:2c1335d8575d4f35aafafd75c5de2359", "number": 1, "name": "Спереди 1", "view_type": "vt_Arbitrary", "scale": 1, "x": 130, "y": 130, "source_path": "<bench-base>\\runs\\20261213-001341-korpus-3d-to-2d-reference\\1\\korpus_meh.m3d", "projection_name": "#Спереди", "hidden_lines_visible": false, "center_lines_visible": false, "object_count": 69, "kind": null, "gabarit_min": [51.856250286102295, 49.41124987602234], "gabarit_max": [208.1437497138977, 216.93874979019165]}, {"view_ref": "view:c573dce2c7a4402ea3197a279475389c", "number": 2, "name": "Проекционный вид 2", "view_type": "vt_Standart", "scale": 1, "x": 130, "y": 69.1999999999994, "source_path": "<bench-base>\\runs\\20261213-001341-korpus-3d-to-2d-reference\\1\\korpus_meh.m3d", "projection_name": "", "hidden_lines_visible": false, "center_lines_visible": false, "object_count": 55, "kind": null, "gabarit_min": [79.2, 3.699999999999406], "gabarit_max": [180.8, 71.20000000999941]}, {"view_ref": "view:00c8ed0f59c247d794089555ae5abbdb", "number": 3, "name": "Разрез А-А", "view_type": "vt_Section", "scale": 1, "x": 130, "y"
+#9 kompas_add_dimension succeeded 687ms rev=6 structure_checked
+#10 kompas_add_dimension succeeded 421ms rev=7 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «88,9» пересекается с «101,6» (диаметральный размер) на 5.00 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#11 kompas_add_dimension succeeded 469ms rev=8 structure_checked
+#12 kompas_add_dimension succeeded 546ms rev=9 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «6,35» пересекается с «101,6» (диаметральный размер) на 3.23 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа.", "caption_overlaps — надпись нового размера «6,35» пересекается с «88,9» (диаметральный размер) на 2.64 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#13 kompas_add_dimension succeeded 578ms rev=10 structure_checked
+#14 kompas_add_dimension succeeded 750ms rev=11 structure_checked
+#15 kompas_add_dimension succeeded 702ms rev=12 structure_checked
+#16 kompas_add_dimension succeeded 844ms rev=13 structure_checked
+#17 kompas_add_dimension succeeded 890ms rev=14 structure_checked
+#18 kompas_add_dimension succeeded 922ms rev=15 structure_checked
+#19 kompas_add_dimension succeeded 967ms rev=16 structure_checked
+#20 kompas_add_dimension succeeded 1046ms rev=17 structure_checked
+#21 kompas_add_dimension succeeded 1110ms rev=18 structure_checked
+#22 kompas_add_dimension succeeded 1171ms rev=19 structure_checked
+#23 kompas_add_dimension succeeded 1250ms rev=20 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «38,1» пересекается с «А-А(1:1)» (надпись) на 5.00 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#24 kompas_add_dimension succeeded 1296ms rev=21 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «19,05» пересекается с «А-А(1:1)» (надпись) на 5.00 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа.", "caption_overlaps — надпись нового размера «19,05» пересекается с «38,1» (линейный размер) на 1.00 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#25 kompas_add_dimension succeeded 1344ms rev=22 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «1,52» пересекается с «А-А(1:1)» (надпись) на 1.67 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#26 kompas_add_dimension succeeded 1437ms rev=23 structure_checked
+#27 kompas_add_dimension succeeded 1530ms rev=24 structure_checked
+#28 kompas_add_dimension succeeded 1594ms rev=25 structure_checked
+#29 kompas_add_dimension succeeded 1639ms rev=26 structure_checked
+#30 kompas_add_dimension succeeded 1687ms rev=27 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «12,54» пересекается с «Б-Б(1:1)» (надпись) на 5.00 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#31 kompas_add_dimension succeeded 1687ms rev=28 structure_checked
+#32 kompas_add_dimension succeeded 1765ms rev=29 structure_checked
+   warnings: ["caption_overlaps — надпись нового размера «31,67» пересекается с «Б-Б(1:1)» (надпись) на 1.37 мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) так, чтобы надпись встала в свободное место листа."]
+#33 kompas_add_dimension succeeded 1827ms rev=30 structure_checked
+#34 kompas_add_dimension succeeded 2235ms rev=31 structure_checked
+#35 kompas_add_dimension succeeded 2171ms rev=32 structure_checked
+#36 kompas_add_dimension succeeded 2015ms rev=33 structure_checked
+#37 kompas_add_dimension succeeded 2156ms rev=34 structure_checked
+#38 kompas_set_title_block succeeded 250ms rev=35 structure_checked
+#39 kompas_set_technical_demand succeeded 93ms rev=36 structure_checked
+#40 kompas_export_image succeeded 578ms rev=36 syntax_checked
+#41 kompas_save_document succeeded 202ms rev=37 syntax_checked
+{
+ "dims": [
+  {
+   "label": "101.6",
+   "value": 50.8,
+   "read_back": 50.8
+  },
+  {
+   "label": "88.9",
+   "value": 44.45,
+   "read_back": 44.45
+  },
+  {
+   "label": "4.76",
+   "value": 2.38,
+   "read_back": 2.38
+  },
+  {
+   "label": "6.35",
+   "value": 3.175,
+   "read_back": 3.175
+  },
+  {
+   "label": "R1.52",
+   "value": 1.52,
+   "read_back": 1.52
+  },
+  {
+   "label": "57.15",
+   "value": 57.15,
+   "read_back": 57.15
+  },
+  {
+   "label": "63.5",
+   "value": 63.5,
+   "read_back": 63.5
+  },
+  {
+   "label": "57.15",
+   "value": 57.15,
+   "read_back": 57.15
+  },
+  {
+   "label": "44.45",
+   "value": 44.45,
+   "read_back": 44.45
+  },
+  {
+   "label": "6.35",
+   "value": 6.35,
+   "read_back": 6.35
+  },
+  {
+   "label": "41.91",
+   "value": 41.91,
+   "read_back": 41.91
+  },
+  {
+   "label": "54.61",
+   "value": 54.61,
+   "read_back": 54.61
+  },
+  {
+   "label": "60.96",
+   "value": 60.96,
+   "read_back": 60.96
+  },
+  {
+   "label": "76.2",
+   "value": 76.2,
+   "read_back": 76.2
+  },
+  {
+   "label": "38.1",
+   "value": 38.1,
+   "read_back": 38.1
+  },
+  {
+   "label": "19.05",
+   "value": 19.05,
+   "read_back": 19.05
+  },
+  {
+   "label": "R1.52 A",
+   "value": 1.52,
+   "read_back": 1.52
+  },
+  {
+   "label": "13.97",
+   "value": 13.97,
+   "read_back": 13.97
+  },
+  {
+   "label": "6.35",
+   "value": 6.35,
+   "read_back": 6.35
+  },
+  {
+   "label": "33.02",
+   "value": 33.02,
+   "read_back": 33.02
+  },
+  {
+   "label": "25.24",
+   "value": 25.24,
+   "read_back": 25.239999999999995
+  },
+  {
+   "label": "12.54",
+   "value": 12.54,
+   "read_back": 12.539999999999996
+  },
+  {
+   "label": "6.35 B",
+   "value": 6.35,
+   "read_back": 6.350000000000001
+  },
+  {
+   "label": "31.67",
+   "value": 31.67,
+   "read_back": 31.67
+  },
+  {
+   "label": "71.12",
+   "value": 71.12,
+   "read_back": 71.12
+  },
+  {
+   "label": "96.52",
+   "value": 96.52,
+   "read_back": 96.52
+  },
+  {
+   "label": "12.51",
+   "value": 12.51,
+   "read_back": 12.510000000000002
+  },
+  {
+   "label": "27.43",
+   "value": 27.43,
+   "read_back": 27.43
+  },
+  {
+   "label": "43.18",
+   "value": 43.18,
+   "read_back": 43.18
+  }
+ ],
+ "refused": [],
+ "ok": true
+}

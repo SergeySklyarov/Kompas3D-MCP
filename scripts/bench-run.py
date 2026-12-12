@@ -2153,6 +2153,11 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
     for item in task["inputs"]:
         source = prepared_path(base, task_id, item) if item in prepared else resolve(task_id, item)
         shutil.copy2(source, os.path.join(run_dir, os.path.basename(item)))
+    # INVARIANT: the export's directory exists before the agent starts. MEASURED: a compared model has
+    # no filesystem, so a save into a missing `out/` failed with `target_missing` after many calls; the
+    # directory is the run's business, not the model's.
+    os.makedirs(os.path.dirname(os.path.join(run_dir, task["export"].replace("/", os.sep))),
+                exist_ok=True)
     journal = os.path.join(run_dir, "journal.ndjson")
     started_utc = utc_now()
     say("RUN %s repeat %d %s dir %s"

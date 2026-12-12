@@ -2260,3 +2260,24 @@ FAIL 0.
 `DEBT_CYCLE_INSTRUMENTS_0_20` -> `DEBT_TIMING_TEST_0_20` -> `DEBT_BRIEF_ACCOUNTING_0_20` -> `TOOLS_DRAWING_GAPS` ->
 `BENCH_GUIDED_TASKS` -> `BENCH_OPENROUTER` -> `BENCH_LEADERBOARD` -> `BENCH_3D_TO_DRAWING` -> `CP_COPY_0_20` ->
 `CP_ASM_0_20` -> `SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 12.12.2026, сто шестьдесят первая (решение заказчика: «Цилиндр» отложен, benchmark - только «Корпус»).**
+
+Заказчик 12.12.2026 после приёмки `BENCH_TSILINDR`: «Цилиндр» - очень сложная деталь, для чертежа, полностью
+соответствующего исходному листу, у MCP сейчас не хватает возможностей (`bench.md#tsilindr-reference`, «Что
+мешало»). Чтобы не задерживать выпуск 0.20.0, задача отложена; к ней вернутся позже. Решено:
+
+1. Задачи `tsilindr-3d` и `tsilindr-2d` - на удержании (`bench.md#tsilindr-hold`): в прогоны, разбор и на сайт
+   выпуска 0.20.0 не входят, не публикуются; эталон, данные листа и лист проверки остаются как есть. Проверка листа
+   глазами заказчика и его «да» - при возврате, а не сейчас.
+2. Benchmark цикла 0.20.0 (`BENCH_GUIDED_TASKS`, `BENCH_OPENROUTER`, `BENCH_LEADERBOARD`, `BENCH_3D_TO_DRAWING`) -
+   только деталь «Корпус»: `korpus-3d` и `korpus-2d`. Задачи замкнутого цикла (`basic`) остаются приборными, как
+   раньше (`bench.md#complex-only`).
+3. `TOOLS_DRAWING_GAPS` уходит из очереди 0.20.0 вместе с «Цилиндром» (решение техлида: его строки нужны для
+   чертежа «Цилиндра», «Корпус» ими не ограничен) - в следующий цикл, после `DEBT_REVIEW_0_20_0`; там же - возврат
+   задачи «Цилиндр» (строки G1-G10 наряда, затем сверка листа заказчиком).
+
+Очередь: `DEBT_MATRIX_PROFILE_0_20` -> `DEBT_CATALOG_MATE_0_20` -> `DEBT_CYCLE_INSTRUMENTS_0_20` ->
+`DEBT_TIMING_TEST_0_20` -> `DEBT_BRIEF_ACCOUNTING_0_20` -> `BENCH_GUIDED_TASKS` -> `BENCH_OPENROUTER` ->
+`BENCH_LEADERBOARD` -> `BENCH_3D_TO_DRAWING` -> `CP_COPY_0_20` -> `CP_ASM_0_20` -> `SEMREF_0_20` ->
+`BENCH_VIEWER_DIFF` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».

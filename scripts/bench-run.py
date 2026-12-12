@@ -1370,15 +1370,23 @@ def view_model_name(path):
     return os.path.basename(str(path or "").replace("\\", "/")).lower()
 
 
-def projection_is(name, declared):
-    """Whether a view's projection caption is the declared orientation, across the kernel's language."""
-    got = normalized_text(name).lstrip("#")
-    want = normalized_text(declared).lstrip("#")
-    return bool(want) and got in PROJECTION_ALIASES.get(want, {want})
+def projection_plane(declared):
+    """The two model axes a DECLARED projection shows; its caption, not a view's own name.
+
+    INVARIANT: a view's own `ProjectionName` is the caption the client passed, not the type
+    (MEASURED: a top projection built through the standard views comes back captioned «#СпередИ»),
+    so the plane comes from the declaration of the task.
+    """
+    got = normalized_text(declared).lstrip("#")
+    if got in ("сверху", "снизу", "top", "bottom"):
+        return "xy"
+    if got in ("слева", "справа", "left", "right"):
+        return "yz"
+    return "xz"
 
 
-def projection_size(size, angle_deg):
-    """The model's extent in the view's plane: both sides where the box gives them, one otherwise.
+def projection_size(size, angle_deg=None, plane="xy"):
+    """The model's extent in a view's plane: both sides where the box gives them, one otherwise.
 
     INVARIANT: the box of the SOLID BODIES is exact along its own axes, so an axis-aligned view gets
     both sides. LIMIT: the extent along a non-axis trace cannot be derived from that box, so a cut at
@@ -1386,12 +1394,18 @@ def projection_size(size, angle_deg):
     """
     x, y, z = [float(value) for value in size]
     if angle_deg is None:
-        return [x, y]
+        return {"xy": [x, y], "xz": [x, z], "yz": [y, z]}[plane]
     if abs(angle_deg) < 1e-9:
         return [x, z]
     if abs(abs(angle_deg) - 90.0) < 1e-9:
         return [y, z]
     return [z]
+
+
+def standard_projection_sizes(size):
+    """The three extents a standard projection of the model can have, whatever its direction."""
+    x, y, z = [float(value) for value in size]
+    return [[x, y], [x, z], [y, z]]
 
 
 def view_size_missing(gabarit, expected, scale):
@@ -1460,21 +1474,14 @@ def drawing_score_items(task, reading):
 
     # 1. Geometry of the projections: the views ARE projections of the task's model.
     share = (len(assoc) / len(part)) if part else 0.0
-    add("projections", "views_from_model", 18.0 * share, 18.0,
+    add("projections", "views_from_model", 20.0 * share, 20.0,
         bool(part) and len(assoc) == len(part),
         expected="каждый вид построен по модели задачи",
         read="%d из %d" % (len(assoc), len(part)))
-    declared_projection = verify["views"].get("base_projection") or ""
-    base = assoc[0] if assoc else None
-    orientation_ok = bool(base) and projection_is((base or {}).get("projection_name"),
-                                                  declared_projection)
-    add("projections", "base_orientation", 6.0 if orientation_ok else 0.0, 6.0, orientation_ok,
-        expected=declared_projection,
-        read=(base or {}).get("projection_name"))
     sized, sized_ok, size_notes = 0, 0, []
     for view in assoc:
         angle = None
-        if view.get("kind") in ("cut", "section"):
+        if view.get("kind") == "cut":
             row = section_by_number.get(view.get("number")) or {}
             angle = angles.get(str(row.get("letter") or "").strip().upper())
             if angle is None:
@@ -1483,15 +1490,25 @@ def drawing_score_items(task, reading):
             size_notes.append("габарит модели не прочитан")
             break
         sized += 1
-        problems = view_size_missing(
-            [*(view.get("gabarit_min") or []), *(view.get("gabarit_max") or [])],
-            projection_size(box, angle), view.get("scale") or verify["scale"])
+        gabarit = [*(view.get("gabarit_min") or []), *(view.get("gabarit_max") or [])]
+        scale = view.get("scale") or verify["scale"]
+        # INVARIANT: a plain view may be any standard projection, so it must hold ONE of the three
+        # extents; a wrong scale or a foreign shape is smaller than all of them.
+        candidates = ([projection_size(box, angle)] if angle is not None
+                      else standard_projection_sizes(box))
+        problems = ["ни одна стандартная проекция не помещается"]
+        for expected_size in candidates:
+            candidate = view_size_missing(gabarit, expected_size, scale)
+            if not candidate:
+                problems = []
+                break
+            problems = candidate
         if problems:
             size_notes.extend("%s: %s" % (view.get("name") or view.get("number"), text)
                               for text in problems)
         else:
             sized_ok += 1
-    add("projections", "projection_size", 6.0 * (sized_ok / sized if sized else 0.0), 6.0,
+    add("projections", "projection_size", 10.0 * (sized_ok / sized if sized else 0.0), 10.0,
         bool(sized) and sized_ok == sized,
         expected="габарит вида вмещает проекцию модели в масштабе листа, допуск %s мм"
                  % VIEW_SIZE_TOL_MM,
@@ -1514,13 +1531,32 @@ def drawing_score_items(task, reading):
         len(matched) == len(expected),
         expected="%d чисел" % len(expected), read="%d из %d" % (len(matched), len(expected)))
 
-    # 3. Views and sections: presence, type and where the cutting plane goes.
-    base_ok = bool([view for view in plain
-                    if view_model_name(view.get("source_path")) == model_name])
-    add("views_sections", "base_view", 6.0 if base_ok else 0.0, 6.0, base_ok,
+    # 3. Views and sections: presence, the base view's orientation and where the cutting plane goes.
+    base_plain = [view for view in plain if view_model_name(view.get("source_path")) == model_name]
+    base_ok = bool(base_plain)
+    add("views_sections", "base_view", 5.0 if base_ok else 0.0, 5.0, base_ok,
         expected="главный вид по модели задачи", read=len(plain))
+    # INVARIANT: the base view is the FIRST one drawn; its gabarit must hold the declared projection.
+    # The caption is not used: a top projection comes back captioned «#СпередИ» (MEASURED), so the
+    # orientation is measured by the extents the declared plane shows. LIMIT: a cube-like part has the
+    # same extents in every direction, and then this check cannot tell two orientations apart.
+    base = base_plain[0] if base_plain else None
+    orientation_ok = False
+    orientation_note = None
+    if base is not None and box:
+        problems = view_size_missing(
+            [*(base.get("gabarit_min") or []), *(base.get("gabarit_max") or [])],
+            projection_size(box, None, projection_plane(verify["views"].get("base_projection"))),
+            base.get("scale") or verify["scale"])
+        orientation_ok = not problems
+        orientation_note = "; ".join(problems) or None
+    add("views_sections", "base_orientation", 5.0 if orientation_ok else 0.0, 5.0, orientation_ok,
+        expected="вид сверху: габарит вмещает проекцию %.1f x %.1f мм" % tuple(
+            projection_size(box or [0, 0, 0], None,
+                            projection_plane(verify["views"].get("base_projection")))),
+        read=orientation_note or (base or {}).get("name"))
     present = bool(declared) and len(cuts) >= len(declared)
-    add("views_sections", "sections_present", 8.0 if present else 0.0, 8.0, present,
+    add("views_sections", "sections_present", 6.0 if present else 0.0, 6.0, present,
         expected="%d разреза" % len(declared), read=len(cuts))
     positioned, position_notes = 0, []
     for item in declared:
@@ -1542,7 +1578,7 @@ def drawing_score_items(task, reading):
             position_notes.append("%s: угол %.1f° при %.1f°, от оси %.2f мм"
                                   % (letter, geometry["angle_deg"], float(item["angle_deg"]),
                                      geometry["axis_distance_mm"]))
-    add("views_sections", "sections_position", 6.0 * positioned / len(declared), 6.0,
+    add("views_sections", "sections_position", 4.0 * positioned / len(declared), 4.0,
         positioned == len(declared),
         expected="плоскость через ось под " + ", ".join(
             "%s %.0f°" % (key, value) for key, value in angles.items()),
@@ -1703,7 +1739,7 @@ def export_sheet_preview(client, document, run_dir):
     target = os.path.join(run_dir, "sheet.png")
     try:
         envelope = mcp_call(client, "kompas_export_image", {
-            "document_id": document, "format": "png", "long_side_px": 2400,
+            "document_id": document, "format": "png", "long_side_px": 1600,
             "save_path": target, "return_image_content": False}, timeout=900)
     except Exception as failure:  # the export is auxiliary: no verdict depends on it
         return {"path": None, "note": str(failure)[-200:]}
@@ -1778,8 +1814,10 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
             for view in views.get("views") or []:
                 if view.get("kind") not in ("cut", "section"):
                     continue
-                section = mcp_must("section", mcp_call(client, "kompas_get_section_view", {
+                payload = mcp_must("section", mcp_call(client, "kompas_get_section_view", {
                     "document_id": document, "view_ref": view.get("view_ref")}))
+                # The section's own fields sit under `section`; the document tag stays beside it.
+                section = payload.get("section") or payload
                 reading["sections"].append({
                     "number": view.get("number"), "name": view.get("name"),
                     "letter": section.get("letter"), "designation": section.get("designation"),
@@ -3447,6 +3485,15 @@ def self_test():
           "drawing score of a complete drawing is 100 and pass (got %r)" % full["total"])
     check(all(row["points"] == row["weight"] for row in full["criteria"]),
           "every criterion of a complete drawing takes its whole weight")
+    front = score_reading()
+    front["views"][1]["gabarit_max"] = [101.6, 63.5]
+    orientation = [check_row for check_row in score_of(front)["checks"]
+                   if check_row["id"] == "base_orientation"][0]
+    check(not orientation["passed"],
+          "a base view of another orientation fails the orientation check")
+    scaled = score_reading()
+    scaled["views"][1]["scale"] = 0.5
+    check(score_of(scaled)["total"] < full["total"], "a view at another scale loses points")
     empty = score_of({"sheet": {"format": "a2", "orientation": "landscape"}, "views": [],
                       "sections": [], "dimensions": [], "cells": [],
                       "technical_demand": {"text": ""}})

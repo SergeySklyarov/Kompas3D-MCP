@@ -4365,8 +4365,13 @@ public sealed partial class Api5Session
         var rawEdgeRefs = 0;
         var matchedFaces = 0;
         var matchedEdges = 0;
+        var facesUnread = 0;
+        var facesBySurfaceType = 0;
         var facesWithoutRadius = 0;
+        var facesRadiusOutOfRange = 0;
+        var edgesByCurveType = 0;
         var edgesWithoutRadius = 0;
+        var edgesRadiusOutOfRange = 0;
         var edgesOutsideRegion = 0;
         var edgesWithoutPoints = 0;
         var edgeLimit = filter.Limit ?? int.MaxValue;
@@ -4380,11 +4385,20 @@ public sealed partial class Api5Session
         {
             if (AsInterface<ksFaceDefinition>(faceCollection.GetByIndex(f)) is not ksFaceDefinition face)
             {
+                if (includeFaces)
+                {
+                    facesUnread++;
+                }
+
                 continue;
             }
 
             var surfaceType = SurfaceTypeName(face);
-            if (includeFaces && filter.KeepsSurfaceType(surfaceType))
+            if (includeFaces && !filter.KeepsSurfaceType(surfaceType))
+            {
+                facesBySurfaceType++;
+            }
+            else if (includeFaces)
             {
                 // MEASURED: the radius of a cylindrical face is one COM call, and it is the quantity a
                 // narrowing query picks a cylinder by. It is read only when the row or the filter needs it.
@@ -4400,6 +4414,10 @@ public sealed partial class Api5Session
                 else if (faceRadius is null)
                 {
                     facesWithoutRadius++;
+                }
+                else
+                {
+                    facesRadiusOutOfRange++;
                 }
             }
 
@@ -4428,6 +4446,7 @@ public sealed partial class Api5Session
                 var curveType = CurveTypeName(edge);
                 if (!filter.KeepsCurveType(curveType))
                 {
+                    edgesByCurveType++;
                     continue;
                 }
 
@@ -4457,7 +4476,15 @@ public sealed partial class Api5Session
 
                 if (!filter.KeepsRadius(radius))
                 {
-                    edgesWithoutRadius++;
+                    if (radius is null)
+                    {
+                        edgesWithoutRadius++;
+                    }
+                    else
+                    {
+                        edgesRadiusOutOfRange++;
+                    }
+
                     continue;
                 }
 
@@ -4474,9 +4501,29 @@ public sealed partial class Api5Session
         // same. History: docs/decisions/adapter-core.md#topology-filter
         var truncated = (includeFaces && matchedFaces > faces.Count)
             || (includeEdges && matchedEdges > edges.Count);
-        AppendTopologyNotes(
-            notes, filter, includeFaces, includeEdges, matchedFaces, faces.Count, matchedEdges, edges.Count,
-            edgesOutsideRegion, edgesWithoutPoints, facesWithoutRadius + edgesWithoutRadius);
+        TopologyNotes.Append(
+            notes,
+            filter,
+            new TopologyReadCounts
+            {
+                FacesRequested = includeFaces,
+                EdgesRequested = includeEdges,
+                FaceCount = faceCount,
+                UniqueEdgeCount = seenEdges.Count,
+                MatchedFaces = matchedFaces,
+                FaceRows = faces.Count,
+                MatchedEdges = matchedEdges,
+                EdgeRows = edges.Count,
+                FacesUnread = facesUnread,
+                FacesBySurfaceType = facesBySurfaceType,
+                FacesWithoutRadius = facesWithoutRadius,
+                FacesRadiusOutOfRange = facesRadiusOutOfRange,
+                EdgesByCurveType = edgesByCurveType,
+                EdgesOutsideRegion = edgesOutsideRegion,
+                EdgesWithoutPoints = edgesWithoutPoints,
+                EdgesWithoutRadius = edgesWithoutRadius,
+                EdgesRadiusOutOfRange = edgesRadiusOutOfRange,
+            });
 
         return new TopologyReadResult(faceCount, rawEdgeRefs, seenEdges.Count, faces, edges, notes)
         {
@@ -4495,52 +4542,6 @@ public sealed partial class Api5Session
                 + (filter.Narrows ? $", по фильтру граней {matchedFaces}, рёбер {matchedEdges}" : string.Empty),
                 notes),
         };
-    }
-
-    /// <summary>Name what a narrowing query left out of the answer, element by element.</summary>
-    /// <remarks>INVARIANT: every filter that DROPS an element says so, with a number; an element whose
-    /// shape or position could not be read is named apart from one that simply did not match, because the
-    /// client can re-ask for the first and cannot for the second.
-    /// History: docs/decisions/adapter-core.md#topology-filter</remarks>
-    private static void AppendTopologyNotes(
-        List<string> notes, TopologyFilter filter, bool includeFaces, bool includeEdges,
-        int matchedFaces, int faces, int matchedEdges, int edges,
-        int edgesOutsideRegion, int edgesWithoutPoints, int withoutRadius)
-    {
-        if (filter.Brief)
-        {
-            notes.Add("detail_brief — строка несёт ТОЛЬКО адрес и вид элемента: числа не читались, "
-                + "направьте detail=full, если для выбора нужна геометрия");
-        }
-
-        if (filter.HasRegion)
-        {
-            notes.Add($"region_mm — вне области оставлено рёбер {edgesOutsideRegion}; "
-                + $"без читаемых концов (в область не доказаны) {edgesWithoutPoints}");
-        }
-
-        if (filter.RadiusMinMm is not null)
-        {
-            notes.Add($"radius_range_mm — радиус не прочитан и потому не проверен у элементов: {withoutRadius}");
-        }
-
-        if ((includeFaces && matchedFaces > faces) || (includeEdges && matchedEdges > edges))
-        {
-            // Only the kinds that were ASKED for are named: "граней 0 из 0" on an edges-only read says
-            // nothing and reads like a measurement.
-            var rows = new List<string>();
-            if (includeFaces && matchedFaces > faces)
-            {
-                rows.Add($"граней {faces} из {matchedFaces}");
-            }
-
-            if (includeEdges && matchedEdges > edges)
-            {
-                rows.Add($"рёбер {edges} из {matchedEdges}");
-            }
-
-            notes.Add($"row_limit — список НЕ ПОЛНЫЙ: {string.Join(", ", rows)} (предел {filter.Limit})");
-        }
     }
 
     /// <summary>The body whose topology is read: a <c>body:</c> of this document, or the FIRST body of an

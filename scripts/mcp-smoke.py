@@ -34967,6 +34967,59 @@ def topology_narrow_checks(client, rep, app_id, workdir):
                 f"символов строк full={len(json.dumps(full_rows, ensure_ascii=False))} "
                 f"brief={len(json.dumps(brief_rows, ensure_ascii=False))} "
                 f"err={error_code(env_sk_brief)}")
+
+        # СОСТАВ И ФИЛЬТР СЧИТАЮТСЯ ВМЕСТЕ: тело с отверстиями R5 и R8 - при диапазоне 4,9…5,1 цилиндр R5
+        # проходит, цилиндр R8 прочитан и вне диапазона. Сумма matched и чисел notes обязана равняться
+        # прочитанному составу того же тела в detail=full: иначе элемент пропадает из обоих счётов.
+        doc_acc, rev_acc = new_doc("TN_topology_accounting")
+        try:
+            sk_acc, rev_acc = build_sketch(doc_acc, rev_acc, {"base": "xy"}, [plate], "tn_acc_plate")
+            env_acc, ex_acc = call("kompas_extrude", {
+                "sketch_ref": sk_acc, "expected_revision": rev_acc, "operation": "base",
+                "depth_mm": 10, "material_toward": "+z", "operation_id": str(uuid.uuid4())})
+            rev_acc = env_acc.get("revision_after") or rev_acc
+            body_acc = ((ex_acc or {}).get("body_refs") or [None])[0]
+            for index, radius_mm in enumerate((5, 8)):
+                sk_hole, rev_acc = build_sketch(
+                    doc_acc, rev_acc, {"base": "xy", "offset_mm": 10},
+                    [{"kind": "circle", "center_mm": [index * 15, 0], "radius_mm": radius_mm}],
+                    f"tn_acc_hole{index}")
+                env_cut_acc, cut_acc = call("kompas_extrude", {
+                    "sketch_ref": sk_hole, "expected_revision": rev_acc, "operation": "cut",
+                    "depth_mm": 10, "material_toward": "-z", "target_body_ref": body_acc,
+                    "operation_id": str(uuid.uuid4())})
+                rev_acc = env_cut_acc.get("revision_after") or rev_acc
+                body_acc = ((cut_acc or {}).get("body_refs") or [body_acc])[0]
+
+            _e, env_acc_full, _r = client.tool("kompas_read_topology", {
+                "document_id": doc_acc, "body_ref": body_acc, "include": "both"}, timeout=240)
+            _e, env_acc_brief, _r = client.tool("kompas_read_topology", {
+                "document_id": doc_acc, "body_ref": body_acc, "include": "both",
+                "detail": "brief", "radius_range_mm": [4.9, 5.1]}, timeout=240)
+            full_acc = (env_acc_full or {}).get("result") or {}
+            brief_acc = (env_acc_brief or {}).get("result") or {}
+
+            def radius_numbers(result, kind, only_outside=False):
+                return sum(int(x) for note in (result.get("notes") or [])
+                           if note.startswith("radius_range_mm")
+                           and (not only_outside or "вне диапазона" in note)
+                           for x in re.findall(kind + r" (\d+)", note))
+
+            faces_full = full_acc.get("face_count")
+            edges_full = full_acc.get("unique_edge_count")
+            faces_sum = (brief_acc.get("matched_face_count") or 0) + radius_numbers(brief_acc, "граней")
+            edges_sum = (brief_acc.get("matched_edge_count") or 0) + radius_numbers(brief_acc, "рёбер")
+            outside_faces = radius_numbers(brief_acc, "граней", only_outside=True)
+            rep.add("TN.09.accounting", "detail=brief с radius_range_mm: matched плюс числа notes равны "
+                    "прочитанному составу из detail=full (грани и рёбра), и цилиндр вне диапазона назван",
+                    "PASS" if faces_full and edges_full and faces_sum == faces_full
+                    and edges_sum == edges_full and outside_faces == 1 else "FAIL",
+                    f"состав: граней {faces_full}, рёбер {edges_full}; brief: matched "
+                    f"{brief_acc.get('matched_face_count')}/{brief_acc.get('matched_edge_count')}, "
+                    f"сумма {faces_sum}/{edges_sum}, вне диапазона граней {outside_faces}; "
+                    f"notes={brief_acc.get('notes')} err={error_code(env_acc_brief)}")
+        finally:
+            close(doc_acc)
     finally:
         close(doc)
 

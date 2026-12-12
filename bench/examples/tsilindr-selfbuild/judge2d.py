@@ -96,8 +96,11 @@ def audit(rows, reading):
             read = sheet.get("orientation")
             passed = str(read or "").lower() == str(row["check_text"]).lower()
         elif check == "view_scale":
+            # MEASURED: every drawing carries the sheet's own `vt_System` view with scale 1; counting
+            # it makes the row fail on every drawing not drawn at 1:1. `verify_drawing` skips it too.
             read = [view.get("scale") for view in views
-                    if isinstance(view.get("scale"), (int, float))]
+                    if view.get("view_type") != "vt_System"
+                    and isinstance(view.get("scale"), (int, float))]
             passed = bool(read) and all(abs(value - float(row["value"])) <= 1e-9
                                         for value in read)
         items.append({"id": row["id"], "status": "passed" if passed else "missed",
@@ -125,7 +128,8 @@ def synthetic_reading(rows):
     cells = [{"cell_id": str(index), "read_back": row["text"]}
              for index, row in enumerate(rows, 1) if row["check"] == "title"]
     return {"sheet": {"format": "a1", "orientation": "landscape"},
-            "views": [{"number": 1, "kind": "base", "scale": 0.2, "source_path": "part.m3d"},
+            "views": [{"number": 0, "view_type": "vt_System", "scale": 1.0},
+                      {"number": 1, "kind": "base", "scale": 0.2, "source_path": "part.m3d"},
                       {"number": 2, "kind": "base", "scale": 0.2, "source_path": "part.m3d"},
                       {"number": 3, "kind": "base", "scale": 0.2, "source_path": "part.m3d"},
                       {"number": 4, "kind": "cut", "scale": 0.2},
@@ -194,6 +198,12 @@ def self_test():
 
     unreadable = [item for item in full["items"] if item["status"] == "not_readable"]
     check(len(unreadable) == 11, "the known reader limits are counted: %d" % len(unreadable))
+
+    only_system = synthetic_reading(rows)
+    only_system["views"] = [{"number": 0, "view_type": "vt_System", "scale": 1.0}]
+    result = audit(rows, only_system)
+    check(any(item["id"] == "view_scale" and item["status"] == "missed"
+              for item in result["items"]), "the sheet's system view is not a view scale")
     print("%d checks, %d failed" % (len(checks), len(checks) - sum(checks)))
     return 0 if all(checks) else 1
 

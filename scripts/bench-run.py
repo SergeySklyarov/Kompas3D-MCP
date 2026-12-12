@@ -73,6 +73,10 @@ REFERENCE_ROLE = "reference"
 # what makes "not below advanced" checkable. History: docs/decisions/bench.md#methodology-v1
 DIRECTIONS = ("drawing_to_3d", "drawing_reproduction", "3d_to_drawing")
 LEVELS = ("basic", "intermediate", "advanced", "expert")
+# INVARIANT: the review the task asks of the model lives in its own file of the run directory, so the
+# run records it and the audit's table attributes its lines to a tool.
+# History: docs/decisions/bench.md#methodology-v2
+REVIEW_RELATIVE = os.path.join("out", "mcp_review.json")
 
 
 def say(text=""):
@@ -1425,19 +1429,32 @@ def result_paths(base, commit, task_id, repeat, role="agent"):
         os.path.join(base, "runs", local_stamp() + "-" + task_id, str(repeat))
 
 
-def audit_run(calls_path):
-    """Run `bench-audit.py` on the run's calls journal; return its counts, or None."""
+def audit_run(calls_path, judge=None, review=None):
+    """Run `bench-audit.py` on the run's calls journal; return its counts, or None.
+
+    INVARIANT: the judge block and the model's review go in as FILES of the run, so the per-tool table
+    can name a false success and the model's own lines; a missing review is the audit's fact, never a
+    guess of this instrument.
+    History: docs/decisions/bench.md#methodology-v2
+    """
     script = os.path.join(ROOT, "scripts", "bench-audit.py")
     if not os.path.isfile(calls_path) or not os.path.isfile(script):
         return None
-    code, out, err = run([sys.executable, "-I", script, calls_path])
+    argv = [sys.executable, "-I", script, calls_path]
+    if judge:
+        argv += ["--judge", judge]
+    if review:
+        argv += ["--review", review]
+    code, out, err = run(argv)
     target = os.path.join(os.path.dirname(calls_path), "audit.json")
     if code != 0 or not os.path.isfile(target):
         return {"error": (out + err)[-400:]}
     with open(target, encoding="utf-8") as handle:
         report = json.load(handle)
     return {"candidates": report.get("candidates"), "calls": report.get("calls"),
-            "checks": {item["id"]: item["status"] for item in report.get("checks") or []}}
+            "table_findings": report.get("table_findings"),
+            "checks": {item["id"]: item["status"] for item in report.get("checks") or []},
+            "review": report.get("review")}
 
 
 def copy_artifacts(run_dir, target, task, export, calls_path=None, limit_bytes=5 * 1024 * 1024):
@@ -1535,7 +1552,6 @@ def execute(task_id, repeat, base, occt, again=False):
         "timed": timed,
         "secret_redacted": redacted,
     }
-    audit = audit_run(calls_path)
     verify = None
     if timed_out:
         verdict, reason = "timeout", "limit_seconds"
@@ -1548,6 +1564,12 @@ def execute(task_id, repeat, base, occt, again=False):
         verdict, reason = verify.get("verdict"), verify.get("reason")
         if verdict == "error":
             verdict = "fail" if reason == "no_export" else "error"
+    # The audit runs AFTER the judge: its false-success rows name a tool only where the judge named the
+    # part, and the model's review is a file of the run directory.
+    judge_path = os.path.join(run_dir, "judge.json")
+    with open(judge_path, "w", encoding="utf-8") as handle:
+        json.dump(verify if isinstance(verify, dict) else {}, handle, ensure_ascii=False, indent=2)
+    audit = audit_run(calls_path, judge_path, os.path.join(run_dir, REVIEW_RELATIVE))
     artifacts = copy_artifacts(run_dir, result_dir, task, export, calls_path)
     if artifacts["calls"]:
         calls_journal.update(artifacts["calls"])
@@ -1559,6 +1581,7 @@ def execute(task_id, repeat, base, occt, again=False):
     result = {
         "task": task_id,
         "repeat": repeat,
+        "task_version": task.get("task_version"),
         "verdict": verdict,
         "reason": reason,
         "started_utc": started_utc,
@@ -1580,6 +1603,9 @@ def execute(task_id, repeat, base, occt, again=False):
         "journal": artifacts["journal"],
         "calls_journal": calls_journal,
         "audit": audit,
+        # The model's review as the audit parsed it: one field of the result, shown on the site.
+        # History: docs/decisions/bench.md#methodology-v2
+        "mcp_review": (audit or {}).get("review"),
         "artifacts_copied": artifacts["copied"],
         "verify": verify,
         # Relative to the bench base: the result is published, and `--backfill` resolves it against the
@@ -1702,7 +1728,6 @@ def execute_reference(task_id, repeat, base, occt, again=False):
                 facts = json.load(handle)
         except ValueError:
             facts = {}
-    audit = audit_run(calls_path)
     export = find_export(run_dir, task["export"])
     verify = None
     if timed_out:
@@ -1716,6 +1741,12 @@ def execute_reference(task_id, repeat, base, occt, again=False):
         verdict, reason = verify.get("verdict"), verify.get("reason")
         if verdict == "error":
             verdict = "fail" if reason == "no_export" else "error"
+    # The judge runs first, so the audit's table can name a part the script produced and the judge
+    # failed; a reference run has no model and therefore no review file.
+    judge_path = os.path.join(run_dir, "judge.json")
+    with open(judge_path, "w", encoding="utf-8") as handle:
+        json.dump(verify if isinstance(verify, dict) else {}, handle, ensure_ascii=False, indent=2)
+    audit = audit_run(calls_path, judge_path)
     artifacts = copy_artifacts(run_dir, result_dir, task, export, calls_path)
     audit_source = os.path.join(run_dir, "audit.json")
     if os.path.isfile(audit_source):
@@ -1733,6 +1764,7 @@ def execute_reference(task_id, repeat, base, occt, again=False):
         "task": task_id,
         "repeat": repeat,
         "role": REFERENCE_ROLE,
+        "task_version": task.get("task_version"),
         "verdict": verdict,
         "reason": reason,
         "started_utc": started_utc,

@@ -19,12 +19,22 @@ CHECKS (each one is a list of calls, never a bare count):
  7. `\\uXXXX` in the text block, or an answer longer than 100 000 characters;
  8. a server warning, after which the agent's next call failed.
 
+THE PER-TOOL TABLE. Besides the checks the audit builds one row per operation: calls, refusals by the
+codes they carry, refusals of the SCHEMA (`INVALID_ARGUMENT`), calls repeated back to back, calls that
+carried a warning, "success" answers on a part the judge then failed, and the model's own review lines.
+Every finding carries a SUGGESTED class of the methodology (tool defect, description defect, capability
+gap, environment failure); the final class is given by the run analysis.
+
 LIMIT: checks 3 and 4 judge by the document revision the envelope reports. A tool that changes the
 document without bumping the revision is invisible to them; the executor reads the candidates, and
 the absence of a candidate is not a proof of absence of the defect.
 
+LIMIT: a model mistake is never assigned automatically - the journal of a wrong but successful build
+looks like a tool defect, so `model_error` is left to the run analysis.
+
 Usage:
   PY -I scripts/bench-audit.py <run dir or calls.jsonl> [--out audit.json]
+                              [--judge verify.json] [--review mcp_review.json]
   PY -I scripts/bench-audit.py --self-test
 
 Exit code 0 - the audit ran; 2 - the instrument refused.
@@ -53,6 +63,47 @@ INTERNAL_MARKERS = ("unhandled exception", "stacktrace", "stack trace", "system.
                     "internal server error", "internal_error")
 TEXT_ESCAPE = re.compile(r"\\u[0-9a-fA-F]{4}")
 LONG_ANSWER = 100000
+
+# The model's own review lives in the run directory; the runner also records it in `result.json`.
+REVIEW_RELATIVE = os.path.join("out", "mcp_review.json")
+REVIEW_FINDINGS_LIMIT = 50
+REVIEW_FIELD_LIMIT = 2000
+
+# INVARIANT: a class is a SUGGESTION of the methodology; the run analysis gives the final one.
+# History: docs/decisions/bench.md#methodology-v2
+CLASS_TOOL = "tool_defect"
+CLASS_DESCRIPTION = "description_defect"
+CLASS_CAPABILITY = "capability_gap"
+CLASS_ENVIRONMENT = "environment_failure"
+CLASSES = (CLASS_TOOL, CLASS_DESCRIPTION, CLASS_CAPABILITY, CLASS_ENVIRONMENT)
+# INVARIANT: a schema refusal means the model read a field differently, which is a description defect.
+# History: docs/decisions/bench.md#methodology-v2
+CODE_CLASS = {
+    "INVALID_ARGUMENT": CLASS_DESCRIPTION,
+    "STALE_REFERENCE": CLASS_DESCRIPTION,
+    "REVISION_CONFLICT": CLASS_DESCRIPTION,
+    "OPERATION_ID_CONFLICT": CLASS_DESCRIPTION,
+    "AMBIGUOUS_SELECTION": CLASS_DESCRIPTION,
+    "NOT_SUPPORTED": CLASS_CAPABILITY,
+    "UNSUPPORTED": CLASS_CAPABILITY,
+    "NOT_IMPLEMENTED": CLASS_CAPABILITY,
+    "APPLICATION_DISCONNECTED": CLASS_ENVIRONMENT,
+    "SESSION_NOT_ACQUIRED": CLASS_ENVIRONMENT,
+    "SESSION_OWNER_ACTIVE": CLASS_ENVIRONMENT,
+    "TIMEOUT": CLASS_ENVIRONMENT,
+    "DOCUMENT_STATE_UNKNOWN": CLASS_ENVIRONMENT,
+}
+# A judge item names a part of the drawing, and the part names the tool that produced it: a "success"
+# from that tool against a failed item is a false-success candidate. 3D rows measure the whole body.
+JUDGE_PARTS = {
+    "kompas_set_sheet_format": ("sheet_format", "sheet_orientation"),
+    "kompas_create_drawing_views": ("views_base", "scale"),
+    "kompas_create_section_view": ("views_sections",),
+    "kompas_add_dimension": ("dimensions",),
+    "kompas_set_title_block": ("title_name", "title_material"),
+    "kompas_set_technical_demand": ("technical_demand_",),
+}
+REFUSAL_STATUSES = ("failed", "outcome_unknown")
 
 # TEST: only the self-test sets this; a real audit reads `schemas/output/` and never guesses.
 SCHEMA_OVERRIDE = None
@@ -419,45 +470,227 @@ def check_warning_then_error(rows):
 
 
 CHECKS = (
-    ("1", "answer against its published outputSchema", check_schema),
-    ("2", "internal error, exception, broken answer", check_internal),
-    ("3", "success without a change of the revision", check_no_change),
-    ("4", "a change the last mutation did not name", check_unnamed_change),
-    ("5", "the answer contradicts itself", check_contradiction),
-    ("6", "a refusal on a valid input", check_refusal_then_success),
-    ("7", "escaped characters or a very long answer", check_text),
-    ("8", "a warning, then a failed call", check_warning_then_error),
+    ("1", "answer against its published outputSchema", check_schema, CLASS_TOOL),
+    ("2", "internal error, exception, broken answer", check_internal, CLASS_TOOL),
+    ("3", "success without a change of the revision", check_no_change, CLASS_TOOL),
+    ("4", "a change the last mutation did not name", check_unnamed_change, CLASS_TOOL),
+    ("5", "the answer contradicts itself", check_contradiction, CLASS_TOOL),
+    ("6", "a refusal on a valid input", check_refusal_then_success, CLASS_TOOL),
+    ("7", "escaped characters or a very long answer", check_text, CLASS_TOOL),
+    ("8", "a warning, then a failed call", check_warning_then_error, CLASS_DESCRIPTION),
 )
 
 
-def audit(rows):
+def review_path(path):
+    """The model's review file of a run: `out/mcp_review.json` beside `calls.jsonl`, or in the run dir."""
+    base = path if os.path.isdir(path) else os.path.dirname(os.path.abspath(path))
+    for candidate in (os.path.join(base, REVIEW_RELATIVE), os.path.join(base, "mcp_review.json")):
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def read_review(path):
+    """The model's own account of the tools that behaved unlike it expected: parsed, never repaired.
+
+    INVARIANT: the review is recorded as written and never changes a verdict; a missing or unparsed
+    file is a fact of the run (`read: false`, `error`), and the page shows that instead of nothing.
+    History: docs/decisions/bench.md#methodology-v2
+    """
+    found = review_path(path) if path else None
+    facts = {"file": (found or "").replace(os.sep, "/"), "read": False, "error": None,
+             "findings": []}
+    if not found:
+        facts["error"] = "no_file"
+        return facts
+    try:
+        with open(found, encoding="utf-8-sig") as handle:
+            payload = json.load(handle)
+    except ValueError as trouble:
+        facts["error"] = "not_json: %s" % str(trouble)[-160:]
+        return facts
+    findings = payload.get("findings") if isinstance(payload, dict) else None
+    if not isinstance(findings, list):
+        facts["error"] = "no_findings_list"
+        return facts
+    facts["read"] = True
+    for item in findings[:REVIEW_FINDINGS_LIMIT]:
+        if not isinstance(item, dict):
+            facts["error"] = "a finding is not an object"
+            continue
+        facts["findings"].append({key: str(item.get(key) or "").strip()[:REVIEW_FIELD_LIMIT]
+                                  for key in ("tool", "expected", "got")})
+    if len(findings) > REVIEW_FINDINGS_LIMIT:
+        facts["error"] = "only the first %d findings are kept" % REVIEW_FINDINGS_LIMIT
+    return facts
+
+
+def new_tool_row(tool):
+    return {"tool": tool, "calls": 0, "refused": {}, "schema_refusals": 0, "repeats": 0,
+            "warnings": 0, "false_success": 0, "review": 0, "classes": {}, "findings": []}
+
+
+def add_finding(row, kind, suggested, seq=None, why=None):
+    """One finding of a tool: what was seen, where, and the class the instrument suggests."""
+    row["classes"][suggested] = row["classes"].get(suggested, 0) + 1
+    row["findings"].append({"kind": kind, "class": suggested, "seq": seq, "why": why})
+
+
+def tool_table(rows, judge=None, review=None):
+    """One row per operation: calls, refusals, schema refusals, repeats, warnings, false successes.
+
+    INVARIANT: a repeat is counted when the same operation is called again right after itself; the
+    same call with the same answer already given is a finding, because it says the model did not
+    believe a success. A repeat after a refusal is check 6 and is not counted here twice.
+    """
+    table, previous = {}, None
+    for row in rows:
+        tool = operation_of(row)
+        item = table.setdefault(tool, new_tool_row(tool))
+        item["calls"] += 1
+        envelope = row_envelope(row)
+        status = envelope.get("status") if isinstance(envelope, dict) else None
+        code = error_code(envelope)
+        if status in REFUSAL_STATUSES:
+            item["refused"][str(code or "no_code")] = item["refused"].get(str(code or "no_code"), 0) + 1
+            if code == "INVALID_ARGUMENT":
+                item["schema_refusals"] += 1
+            # MEASURED: a code that names its kind is a candidate by itself; a geometry refusal of the
+            # kernel is a column count only, because the run analysis reads it with its snapshot.
+            suggested = CODE_CLASS.get(str(code or ""))
+            if suggested:
+                add_finding(item, "refusal", suggested, row.get("seq"), "refusal %s" % code)
+        if isinstance(envelope, dict) and envelope.get("warnings"):
+            item["warnings"] += 1
+        signature = (tool, json.dumps(comparable_arguments(row), sort_keys=True, default=str))
+        if previous is not None and previous[0] == tool:
+            item["repeats"] += 1
+            if previous[1] == signature and status == "succeeded" and previous[2] == "succeeded":
+                add_finding(item, "repeat", CLASS_DESCRIPTION, row.get("seq"),
+                            "the same call repeated after a success")
+        previous = (tool, signature, status)
+    for tool, found in false_success(rows, judge).items():
+        item = table.setdefault(tool, new_tool_row(tool))
+        for finding in found:
+            item["false_success"] += 1
+            add_finding(item, finding["kind"], finding["class"], finding["seq"], finding["why"])
+    for finding in (review or {}).get("findings") or []:
+        tool = finding.get("tool") or "?"
+        item = table.setdefault(tool, new_tool_row(tool))
+        item["review"] += 1
+        add_finding(item, "review", CLASS_DESCRIPTION, None, "the model's own report")
+    ordered = sorted(table.values(), key=lambda item: (-item["calls"], item["tool"]))
+    for item in ordered:
+        item["refused"] = dict(sorted(item["refused"].items()))
+    return ordered
+
+
+def false_success(rows, judge):
+    """Tools that answered success on a part of the drawing the judge then failed.
+
+    INVARIANT: only a judge that names its parts can be matched to a tool (`items` of the 2D judge);
+    the 3D rows measure the whole body, so no tool is named there and the table says nothing rather
+    than guessing. History: docs/decisions/bench.md#methodology-v2
+    """
+    failed_parts = [str(item.get("id") or "") for item in (judge or {}).get("items") or []
+                    if item.get("passed") is False]
+    if not failed_parts:
+        return {}
+    blamed = set()
+    for tool, parts in JUDGE_PARTS.items():
+        if any(prefix == part or part.startswith(prefix)
+               for part in failed_parts for prefix in parts):
+            blamed.add(tool)
+    found = {}
+    for row in rows:
+        tool = operation_of(row)
+        envelope = row_envelope(row)
+        if tool not in blamed or not isinstance(envelope, dict):
+            continue
+        if envelope.get("status") != "succeeded":
+            continue
+        found.setdefault(tool, []).append(
+            {"kind": "false_success", "class": CLASS_TOOL, "seq": row.get("seq"),
+             "why": "success while the judge failed the same part"})
+    return found
+
+
+def audit(rows, judge=None, review=None):
     checks, total = [], 0
-    for number, title, function in CHECKS:
+    for number, title, function, suggested in CHECKS:
         candidates, facts, note = function(rows)
+        for item in candidates:
+            item.setdefault("class", suggested)
         total += len(candidates)
         checks.append({"id": number, "title": title,
                        "status": "candidates" if candidates else "clean",
                        "facts": facts, "note": note, "candidates": candidates})
-    return {"generated_utc": utc_now(), "calls": len(rows), "candidates": total, "checks": checks}
+    tools = tool_table(rows, judge, review)
+    # INVARIANT: one call is reported once. A table finding that a check already names keeps its row in
+    # the tool's counters and is marked as seen, but it does not raise the candidate count again.
+    reported = {item.get("seq") for record in checks for item in record["candidates"]}
+    table_findings = 0
+    for item in tools:
+        kept = [finding for finding in item["findings"]
+                if finding.get("seq") is None or finding["seq"] not in reported]
+        item["reported_by_check"] = len(item["findings"]) - len(kept)
+        item["findings"] = kept
+        table_findings += len(kept)
+        item["classes"] = {}
+        for finding in kept:
+            item["classes"][finding["class"]] = item["classes"].get(finding["class"], 0) + 1
+    review = review or {"file": "", "read": False, "error": "no_file", "findings": []}
+    return {"generated_utc": utc_now(), "calls": len(rows),
+            "candidates": total + table_findings,
+            "checks_candidates": total, "table_findings": table_findings,
+            "checks": checks, "tools": tools, "review": review,
+            "classes": class_counts(tools)}
 
 
-def run_audit(path, out=None):
+def class_counts(tools):
+    """How many findings of the table carry each suggested class: what the page's first table says."""
+    counts = {}
+    for item in tools:
+        for name, value in item["classes"].items():
+            counts[name] = counts.get(name, 0) + value
+    return dict(sorted(counts.items()))
+
+
+def run_audit(path, out=None, judge=None, review=None):
     rows, calls_path = load_calls(path)
-    report = audit(rows)
+    report = audit(rows, load_judge(judge), read_review(review or path))
     report["source"] = calls_path
     target = out or os.path.join(os.path.dirname(calls_path), "audit.json")
     os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(report, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
-    say("AUDIT calls=%d candidates=%d" % (report["calls"], report["candidates"]))
+    say("AUDIT calls=%d candidates=%d (checks %d, table %d)"
+        % (report["calls"], report["candidates"], report["checks_candidates"],
+           report["table_findings"]))
     for check in report["checks"]:
         say("  %s %-46s %s" % (check["id"], check["title"], check["status"]))
         for candidate in check["candidates"][:5]:
             say("      seq=%s %s %s" % (candidate.get("seq"), candidate.get("tool"),
                                         candidate.get("why") or candidate.get("rule")))
+    for item in report["tools"]:
+        if item["findings"]:
+            say("  tool %-32s calls=%d findings=%d" % (item["tool"], item["calls"],
+                                                      len(item["findings"])))
+    if not report["review"]["read"]:
+        say("  review %s" % report["review"]["error"])
     say("AUDIT_OUT " + os.path.abspath(target))
     return 0
+
+
+def load_judge(path):
+    """The judge's block of a run, given as a file: the parts of a drawing the verdict names."""
+    if not path:
+        return None
+    if not os.path.isfile(path):
+        raise SystemExit("audit: no judge file at %s" % path)
+    with open(path, encoding="utf-8-sig") as handle:
+        return json.load(handle)
 
 
 def sample_rows():
@@ -501,7 +734,7 @@ def sample_rows():
     for index, row in enumerate(green, 1):
         row["seq"] = index
     planted = []
-    for number, _title, _function in CHECKS:
+    for number, _title, _function, _suggested in CHECKS:
         rows = json.loads(json.dumps(green))
         last = len(rows) - 1
         if number == "1":
@@ -534,6 +767,64 @@ def sample_rows():
     return green, planted, sample_schema
 
 
+def make_row(tool, arguments, envelope, sample_schema):
+    """One journal row of a fixture: the shape `calls.jsonl` really has."""
+    row = {"tool": tool, "arguments": arguments, "is_error": envelope.get("status") != "succeeded",
+           "structured": envelope}
+    row["text"] = "%s: %s\n%s" % (tool, envelope.get("status"),
+                                  json.dumps(envelope, ensure_ascii=False))
+    return row
+
+
+def table_fixtures(sample_schema):
+    """One fixture per finding kind of the per-tool table, with the class it must be given.
+
+    INVARIANT: every class the instrument suggests has a fixture, so a class that stops being
+    assigned fails the self-test instead of vanishing silently.
+    """
+    envelope = {"contract_version": "1.0", "operation_id": None, "status": "succeeded",
+                "application_id": None, "document_id": "d" * 32, "revision_before": 0,
+                "revision_after": 1, "result": {"document_id": "d" * 32}, "verification": {},
+                "warnings": [], "artifacts": [], "error": None}
+
+    def rows_of(*items):
+        found = []
+        for index, item in enumerate(items, 1):
+            item["seq"] = index
+            found.append(item)
+        return found
+
+    def refused(tool, code):
+        return make_row(tool, {"document_id": "d" * 32},
+                        dict(envelope, status="failed", error={"code": code}), sample_schema)
+
+    repeat = rows_of(make_row("kompas_extrude", {"document_id": "d" * 32}, dict(envelope),
+                              sample_schema),
+                     make_row("kompas_extrude", {"document_id": "d" * 32},
+                              dict(envelope, revision_before=1, revision_after=2), sample_schema))
+    return {
+        "repeat": (repeat, None, None, "repeat", CLASS_DESCRIPTION),
+        "schema_refusal": (rows_of(refused("kompas_extrude", "INVALID_ARGUMENT")), None, None,
+                           "refusal", CLASS_DESCRIPTION),
+        "capability": (rows_of(refused("kompas_boolean", "NOT_SUPPORTED")), None, None,
+                       "refusal", CLASS_CAPABILITY),
+        "environment": (rows_of(refused("kompas_connect", "APPLICATION_DISCONNECTED")), None, None,
+                        "refusal", CLASS_ENVIRONMENT),
+        "false_success": (rows_of(make_row("kompas_add_dimension", {"document_id": "d" * 32},
+                                           dict(envelope), sample_schema)),
+                          {"verdict": "partial",
+                           "items": [{"id": "dimensions", "passed": False},
+                                     {"id": "sheet_format", "passed": True}]},
+                          None, "false_success", CLASS_TOOL),
+        "review": (rows_of(make_row("kompas_fillet", {"document_id": "d" * 32}, dict(envelope),
+                                    sample_schema)),
+                   None, {"file": "out/mcp_review.json", "read": True, "error": None,
+                          "findings": [{"tool": "kompas_fillet", "expected": "скругление",
+                                        "got": "отказ"}]},
+                   "review", CLASS_DESCRIPTION),
+    }
+
+
 def self_test():
     """No KOMPAS, no API: a green journal gives no candidate, each planted defect gives one."""
     rows, failures = [], []
@@ -552,11 +843,32 @@ def self_test():
         clean = audit(green)
         check(clean["candidates"] == 0, "green journal gives no candidate (%d)"
               % clean["candidates"])
-        for (number, title, _function), rows_sample in zip(CHECKS, planted):
+        check(bool(clean["tools"]) and not any(item["findings"] for item in clean["tools"]),
+              "green journal gives a row per tool and no finding")
+        check(clean["review"]["error"] == "no_file", "no review file is a named fact")
+        for (number, title, _function, suggested), rows_sample in zip(CHECKS, planted):
             report = audit(rows_sample)
-            found = [item for check_result in report["checks"] if check_result["id"] == number
-                     for item in check_result["candidates"]]
+            found = [item for record in report["checks"] if record["id"] == number
+                     for item in record["candidates"]]
             check(bool(found), "check %s catches its defect: %s" % (number, title))
+            check(all(item.get("class") == suggested for item in found),
+                  "check %s suggests %s" % (number, suggested))
+        for name, (rows_sample, judge, review, kind, suggested) in table_fixtures(schema).items():
+            report = audit(rows_sample, judge, review)
+            findings = [finding for item in report["tools"] for finding in item["findings"]]
+            check(any(finding["kind"] == kind for finding in findings),
+                  "table fixture %s gives a %s finding" % (name, kind))
+            check(any(finding["class"] == suggested for finding in findings),
+                  "table fixture %s suggests %s" % (name, suggested))
+            check(report["candidates"] >= 1, "table fixture %s raises the candidate count" % name)
+        body_judge = {"verdict": "fail",
+                      "rows": [{"id": "hausdorff", "status": "failed"},
+                               {"id": "symdiff", "status": "failed"}]}
+        check(not [item for item in audit(green, body_judge)["tools"] if item["false_success"]],
+              "a whole-body judge blames no tool: the mapping does not exist")
+        empty = audit(green, None, {"file": "out/mcp_review.json", "read": True, "error": None,
+                                    "findings": []})
+        check(empty["candidates"] == 0, "a review with no finding adds no candidate")
     finally:
         SCHEMA_OVERRIDE = None
     broken = violations({"type": "object", "required": ["a"],
@@ -566,6 +878,8 @@ def self_test():
     check("required" in rules and "additional_field" in rules, "schema validator: required+extra")
     check(bool(violations({"anyOf": [{"type": "string"}, {"type": "null"}]}, None)) is False,
           "schema validator: anyOf accepts a branch")
+    check(CLASSES == (CLASS_TOOL, CLASS_DESCRIPTION, CLASS_CAPABILITY, CLASS_ENVIRONMENT),
+          "every class of the methodology has a name")
     say("SELF-TEST %s %d/%d" % ("PASS" if not failures else "FAIL", sum(rows), len(rows)))
     return 0 if not failures else 1
 
@@ -574,6 +888,8 @@ def main(argv):
     parser = argparse.ArgumentParser(description="Audit a bench run's MCP calls for defects.")
     parser.add_argument("path", nargs="?", help="run directory or calls.jsonl")
     parser.add_argument("--out", help="audit.json path (default: next to calls.jsonl)")
+    parser.add_argument("--judge", help="the run's judge block, so a failed part can name a tool")
+    parser.add_argument("--review", help="the model's review file (default: out/mcp_review.json)")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
@@ -586,7 +902,7 @@ def main(argv):
     if not args.path:
         say("audit: a run directory or calls.jsonl is required")
         return 2
-    return run_audit(args.path, args.out)
+    return run_audit(args.path, args.out, args.judge, args.review)
 
 
 if __name__ == "__main__":

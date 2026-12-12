@@ -3,7 +3,7 @@
   "kind": "3d",
   "direction": "drawing_to_3d",
   "level": "advanced",
-  "task_version": 1,
+  "task_version": 2,
   "title": "Корпус: модель по чертежу и STEP",
   "prompt": "task.md",
   "inputs": [

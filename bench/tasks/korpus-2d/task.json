@@ -3,7 +3,7 @@
   "kind": "2d",
   "direction": "drawing_reproduction",
   "level": "advanced",
-  "task_version": 1,
+  "task_version": 2,
   "title": "Корпус: чертёж по растру листа и эталонной модели",
   "prompt": "task.md",
   "inputs": [

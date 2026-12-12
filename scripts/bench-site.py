@@ -215,6 +215,42 @@ TEXT = {
         "viewer_note": "Интерактивный просмотр показывает форму, а не размер: каждый просмотрщик "
                        "кадрирует свою модель сам. Общий масштаб и ракурс задают статические "
                        "превью выше - по ним и сравнивайте размеры.",
+        "methodology_note": "Задание с подсказками: проверяется MCP, а не ум модели. Все данные для "
+                            "построения даны в задании; инструменты модель выбирает сама по их "
+                            "описаниям.",
+        "mcp_work": "Работа MCP: находки по инструментам",
+        "mcp_work_note": "Главный показатель прогона. Каждая строка - инструмент: сколько раз его "
+                         "вызвали, сколько отказов и с какими кодами, сколько раз повторяли подряд, "
+                         "были ли предупреждения, ответил ли он «успехом» там, где судья потом "
+                         "нашёл ошибку, и что о нём написала сама модель.",
+        "tool": "инструмент", "refusals": "отказы", "schema_refusals": "отказы схемы",
+        "repeats": "повторы подряд", "warnings": "предупреждения", "review_lines": "строки отзыва",
+        "false_success": "успех при провале судьи", "classes": "классы находок",
+        "class_names": {"tool_defect": "дефект инструмента",
+                        "description_defect": "дефект описания",
+                        "capability_gap": "нехватка возможности",
+                        "environment_failure": "сбой среды"},
+        "class_note": "Класс - предложение прибора; окончательный класс ставит разбор прогона.",
+        "findings_total": "находок в таблице",
+        "review_title": "Отзыв модели о работе инструментов",
+        "review_note": "Модель пишет его сама в конце прогона: где инструмент вёл себя не так, как "
+                       "она ожидала.",
+        "review_expected": "ожидала", "review_got": "получила",
+        "review_empty": "Замечаний нет: модель не назвала расхождений в работе инструментов.",
+        "review_missing": "Отзыв не записан",
+        "review_missing_note": "Прогон сделал до того, как задание стало требовать отзыв, или модель "
+                               "его не написала - это находка прогона, а не повод его не считать.",
+        "judge_result": "Результат судьи: подтверждение",
+        "judge_result_note": "Судья доказывает, что «успех» инструментов дал верную геометрию. Он "
+                             "стоит рядом с находками как подтверждение, а не как главный показатель.",
+        "no_findings_table": "Прогон сделан до появления таблицы находок: в его записи нет разбора по "
+                             "инструментам.",
+        "task_version_note": "Версия задания записана прогоном. У прежних прогонов поля нет - они "
+                             "сделаны на версии 1, и до неё текст задания не менялся.",
+        "runs_findings": "находки прогонов",
+        "findings_by_tool": "Находки по инструментам",
+        "home_mcp_note": "Что показали инструменты MCP на опубликованных прогонах: находки по "
+                         "инструментам и классам. Результат судьи и рейтинг моделей - ниже и вторичны.",
     },
     "en": {
         "lang": "en", "other_lang": "ru",
@@ -304,6 +340,43 @@ TEXT = {
         "viewer_note": "The interactive view shows form, not size: each viewer frames its own model. "
                        "The common scale and point of view are the static previews above - compare "
                        "sizes there.",
+        "methodology_note": "The task comes with hints on purpose: what is tested is MCP, not the "
+                            "model's wits. Every number needed to build is given in the task; the model "
+                            "picks the tools itself from their descriptions.",
+        "mcp_work": "MCP work: findings by tool",
+        "mcp_work_note": "The main indicator of a run. One row per tool: how often it was called, its "
+                         "refusals and their codes, how often it was called again back to back, whether "
+                         "it warned, whether it answered success where the judge then found an error, "
+                         "and what the model itself wrote about it.",
+        "tool": "tool", "refusals": "refusals", "schema_refusals": "schema refusals",
+        "repeats": "repeats back to back", "warnings": "warnings", "review_lines": "review lines",
+        "false_success": "success where the judge failed", "classes": "finding classes",
+        "class_names": {"tool_defect": "tool defect",
+                        "description_defect": "description defect",
+                        "capability_gap": "capability gap",
+                        "environment_failure": "environment failure"},
+        "class_note": "The class is the instrument's suggestion; the run analysis gives the final one.",
+        "findings_total": "findings in the table",
+        "review_title": "The model's review of the tools",
+        "review_note": "The model writes it at the end of the run: where a tool behaved unlike it "
+                       "expected.",
+        "review_expected": "expected", "review_got": "got",
+        "review_empty": "No remarks: the model named no mismatch in the tools.",
+        "review_missing": "Review not recorded",
+        "review_missing_note": "The run was made before the task asked for a review, or the model "
+                               "wrote none - that is a finding of the run, not a reason to drop it.",
+        "judge_result": "Judge result: the confirmation",
+        "judge_result_note": "The judge proves that the tools' success did produce the right geometry. "
+                             "It stands next to the findings as confirmation, not as the main "
+                             "indicator.",
+        "no_findings_table": "This run was made before the findings table existed: its record has no "
+                             "per-tool analysis.",
+        "task_version_note": "The task version is recorded by the run. Earlier runs have no such field "
+                             "- they were made on version 1, and the task text never changed before it.",
+        "runs_findings": "findings of the runs",
+        "findings_by_tool": "Findings by tool",
+        "home_mcp_note": "What the MCP tools did on the published runs: findings by tool and class. "
+                         "The judge's result and the model ranking come below and are secondary.",
     },
 }
 
@@ -622,6 +695,125 @@ def audit_candidates(run_dir, run):
         if isinstance(report, dict) and report.get("candidates") is not None:
             return report["candidates"]
     return (run.get("audit") or {}).get("candidates")
+
+
+def run_task_version(run):
+    """The task version a run was made on: recorded by the run, else 1 (the field came with v2).
+
+    INVARIANT: a page never shows the CURRENT version of a task as the version of an old run: a run of
+    another task text is not comparable with a new one.
+    History: docs/decisions/bench.md#tasks
+    """
+    value = run.get("task_version")
+    return value if isinstance(value, int) else 1
+
+
+def findings_of(run_dir, run):
+    """The run's per-tool table and its review: from `audit.json`, falling back to the result's copy."""
+    report = None
+    path = os.path.join(run_dir, "audit.json")
+    if os.path.isfile(path):
+        try:
+            report = json.loads(read_text(path))
+        except ValueError:
+            report = None
+    tools = report.get("tools") if isinstance(report, dict) else None
+    classes = report.get("classes") if isinstance(report, dict) else None
+    review = report.get("review") if isinstance(report, dict) else None
+    if not isinstance(review, dict):
+        review = run.get("mcp_review")
+    if not isinstance(review, dict):
+        review = {"file": "", "read": False, "error": "no_file", "findings": []}
+    return {"tools": tools or [], "classes": classes or {}, "review": review}
+
+
+def class_list(text, item):
+    """The suggested classes of one tool's findings, worded for the page."""
+    names = [text["class_names"].get(name, name) for name in (item.get("classes") or {})]
+    return ", ".join(names) if names else "-"
+
+
+def findings_table(text, data):
+    """One row per tool: calls, refusals, schema refusals, repeats, warnings, review lines, class."""
+    tools = data.get("tools") or []
+    if not tools:
+        return '<p class="meta">%s</p>' % esc(text["no_findings_table"])
+    head = ('<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th>'
+            '<th>%s</th><th>%s</th><th>%s</th></tr>'
+            % (esc(text["tool"]), esc(text["calls"]), esc(text["refusals"]),
+               esc(text["schema_refusals"]), esc(text["repeats"]), esc(text["warnings"]),
+               esc(text["false_success"]), esc(text["review_lines"]), esc(text["classes"])))
+    body = []
+    for item in tools:
+        refused = ", ".join("%s %d" % (code, count)
+                            for code, count in (item.get("refused") or {}).items())
+        body.append('<tr><td class="mono">%s</td><td class="num">%s</td><td>%s</td>'
+                    '<td class="num">%s</td><td class="num">%s</td><td class="num">%s</td>'
+                    '<td class="num">%s</td><td class="num">%s</td><td>%s</td></tr>'
+                    % (esc(item.get("tool")), esc(item.get("calls")), esc(refused or "-"),
+                       esc(item.get("schema_refusals")), esc(item.get("repeats")),
+                       esc(item.get("warnings")), esc(item.get("false_success")),
+                       esc(item.get("review")), esc(class_list(text, item))))
+    return ('<table><thead>%s</thead><tbody>%s</tbody></table>'
+            % (head, "\n".join(body)))
+
+
+def review_block(text, review):
+    """The model's own lines about the tools, or the named reason there are none."""
+    if not (review or {}).get("read"):
+        return ('<h3>%s</h3><p class="meta">%s (%s). %s</p>'
+                % (esc(text["review_title"]), esc(text["review_missing"]),
+                   esc((review or {}).get("error") or "?"), esc(text["review_missing_note"])))
+    findings = review.get("findings") or []
+    if not findings:
+        return ('<h3>%s</h3><p class="meta">%s</p>'
+                % (esc(text["review_title"]), esc(text["review_empty"])))
+    body = []
+    for item in findings:
+        body.append('<tr><td class="mono">%s</td><td>%s</td><td>%s</td></tr>'
+                    % (esc(item.get("tool") or "?"), esc(item.get("expected")),
+                       esc(item.get("got"))))
+    return ('<h3>%s</h3><p class="meta">%s</p><table><thead><tr><th>%s</th><th>%s</th>'
+            '<th>%s</th></tr></thead><tbody>%s</tbody></table>'
+            % (esc(text["review_title"]), esc(text["review_note"]), esc(text["tool"]),
+               esc(text["review_expected"]), esc(text["review_got"]), "\n".join(body)))
+
+
+def mcp_work_block(text, run_dir, run):
+    """The main indicator of a run: the per-tool table, the model's review, the class rule."""
+    data = findings_of(run_dir, run)
+    counted = ""
+    if data["tools"]:
+        total = sum(len(item.get("findings") or []) for item in data["tools"])
+        counted = '<p class="meta">%s: %d</p>' % (esc(text["findings_total"]), total)
+    return ('<h2>%s</h2><p class="meta">%s</p>%s<p class="meta">%s</p>%s%s'
+            % (esc(text["mcp_work"]), esc(text["mcp_work_note"]), counted, esc(text["class_note"]),
+               findings_table(text, data), review_block(text, data["review"])))
+
+
+def home_findings(text, tasks, runs_by_task):
+    """The published runs' findings summed by tool and class: the main indicator of the home page."""
+    tools = {}
+    for task in tasks:
+        for run in runs_by_task[task["id"]]:
+            for item in findings_of(run["_dir"], run)["tools"]:
+                name = str(item.get("tool") or "?")
+                row = tools.setdefault(name, {"tool": name, "findings": 0, "classes": {}})
+                row["findings"] += len(item.get("findings") or [])
+                for key, count in (item.get("classes") or {}).items():
+                    row["classes"][key] = row["classes"].get(key, 0) + count
+    ordered = sorted(tools.values(), key=lambda row: (-row["findings"], row["tool"]))
+    head = ('<tr><th>%s</th><th>%s</th><th>%s</th></tr>'
+            % (esc(text["tool"]), esc(text["findings_total"]), esc(text["classes"])))
+    body = ['<tr><td class="mono">%s</td><td class="num">%s</td><td>%s</td></tr>'
+            % (esc(row["tool"]), esc(row["findings"]), esc(class_list(text, row)))
+            for row in ordered]
+    total = sum(row["findings"] for row in ordered)
+    return ('<h2>%s</h2><p class="meta">%s</p><p class="meta">%s: %d</p>'
+            '<table><thead>%s</thead><tbody>%s</tbody></table><p class="meta">%s</p>'
+            % (esc(text["findings_by_tool"]), esc(text["home_mcp_note"]),
+               esc(text["findings_total"]), total, head, "\n".join(body),
+               esc(text["class_note"])))
 
 
 def scored(run):
@@ -1039,8 +1231,10 @@ def home_page(text, tasks, runs_by_task, entries, reference_runs, built, version
     body = page_meta(text, built, version)
     body += '<p class="lead"><strong>%s</strong></p>' % esc(text["tagline"])
     body += '<p class="lead">%s</p>' % esc(text["lead"])
+    body += '<p class="meta">%s</p>' % esc(text["methodology_note"])
     body += '<p class="meta">%s</p>' % esc(text["audience"])
     body += '<h2>%s</h2>%s' % (esc(text["scenarios_title"]), scenarios(text))
+    body += home_findings(text, tasks, runs_by_task)
     body += example_section(text, tasks, runs_by_task, entries)
     body += '<h2>%s</h2><p class="meta">%s</p>%s' % (
         esc(text["catalog"]), esc(text["catalog_note"]),
@@ -1086,6 +1280,7 @@ def run_details(text, run, mine=None):
     for a page that does not carry it, and an attempt is never hidden behind the representative one.
     """
     verify = run.get("verify") or {}
+    data = findings_of(run["_dir"], run)
     extra = ""
     if (mine or {}).get("preview"):
         extra = '<div class="thumbs"><figure><img src="%s" alt="%s" loading="lazy">' \
@@ -1095,6 +1290,10 @@ def run_details(text, run, mine=None):
         extra += '<div class="meta">%s: %s / %s</div>' % (esc(text["items"]),
                                                           esc(verify.get("items_passed")),
                                                           esc(verify.get("items_total")))
+    extra += '<h3>%s</h3><p class="meta">%s</p>' % (esc(text["mcp_work"]),
+                                                    esc(text["mcp_work_note"]))
+    extra += findings_table(text, data)
+    extra += review_block(text, data["review"])
     return ('<details id="run-%s"><summary>%s %s</summary>%s%s</details>'
             % (esc(run["_key"]), badge(run.get("verdict")), esc(run_line(run)), extra,
                assertion_table(text, verify)))
@@ -1223,6 +1422,27 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
                 esc(share), esc(len(runs)),
                 esc(("%s: %s" % (text["last_run"], (last.get("started_utc") or "-")[:10]))
                     if last else text["no_runs"])))
+    # INVARIANT: the main indicator of a page is the work of the MCP tools - the per-tool findings and
+    # the model's review - and the judge's rows stand right there as its confirmation.
+    # History: docs/decisions/bench.md#methodology-v2
+    body += '<p class="lead">%s</p>' % esc(text["methodology_note"])
+    if last:
+        body += mcp_work_block(text, last["_dir"], last)
+        verify = last.get("verify") or {}
+        tolerance = verify.get("tolerance_mm", (task.get("verify") or {}).get("tol_mm"))
+        body += ('<h3>%s</h3><p class="meta">%s</p>'
+                 '<p class="meta">%s · %s %s · %s %s · %s %s</p>'
+                 % (esc(text["judge_result"]), esc(text["judge_result_note"]),
+                    esc("%s: %s" % (text["assertions"], run_line(last))),
+                    esc(text["tolerance"]), esc(fmt_number(tolerance)), esc(text["agent"]),
+                    esc("%s/%s" % ((last.get("agent") or {}).get("provider") or "unknown",
+                                   (last.get("agent") or {}).get("model") or "unknown")),
+                    esc(text["calls"]), esc((last.get("calls") or {}).get("mcp_calls"))))
+        body += assertion_table(text, verify)
+        if any(row.get("id") == "centroid" for row in verify.get("rows") or []):
+            body += '<p class="meta">%s</p>' % esc(text["centroid_note"])
+    else:
+        body += '<p class="meta">%s</p>' % esc(text["no_runs"])
     # INVARIANT: the sheet, the reference and the results stand together, so the page answers "what was
     # given, what was expected, what came out" before any technical number. The previews share one
     # camera, which is what makes two results comparable by eye. History: docs/decisions/bench.md#site
@@ -1246,27 +1466,15 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
             '<figcaption>%s</figcaption></figure>'
             % (esc(item["path"]), esc(item["path"]), esc(item["name"]), esc(item["name"]))
             for item in images))
-    if last:
-        verify = last.get("verify") or {}
-        tolerance = verify.get("tolerance_mm", (task.get("verify") or {}).get("tol_mm"))
-        body += '<h2>%s</h2><p class="meta">%s · %s %s · %s %s · %s %s</p>' % (
-            esc(text["assertions"]), esc(run_line(last)), esc(text["tolerance"]),
-            esc(fmt_number(tolerance)), esc(text["agent"]),
-            esc("%s/%s" % ((last.get("agent") or {}).get("provider") or "unknown",
-                           (last.get("agent") or {}).get("model") or "unknown")),
-            esc(text["calls"]), esc((last.get("calls") or {}).get("mcp_calls")))
-        body += assertion_table(text, verify)
-        if any(row.get("id") == "centroid" for row in verify.get("rows") or []):
-            body += '<p class="meta">%s</p>' % esc(text["centroid_note"])
     body += models_block(text, runs, entry, entry.get("camera"))
     body += reference_block(text, reference_run, entry, version)
     body += ('<h2>%s</h2><table><thead><tr><th>#</th><th>%s</th><th>%s</th><th>%s</th>'
              '<th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th><th>%s</th>'
-             '<th>%s</th></tr></thead><tbody>'
+             '<th>%s</th><th>%s</th></tr></thead><tbody>'
              % (esc(text["all_attempts"]), esc(text["verdict"]), esc(text["scored"]),
-                esc(text["started"]), esc(text["commit"]), esc(text["agent"]),
-                esc(text["calls"]), esc(text["tokens"]), esc(text["seconds"]),
-                esc(text["kompas"]),
+                esc(text["task_version"]), esc(text["started"]), esc(text["commit"]),
+                esc(text["agent"]), esc(text["calls"]), esc(text["tokens"]),
+                esc(text["seconds"]), esc(text["kompas"]),
                 esc(text["iou"] if (task.get("verify") or {}).get("kind") == "geom"
                     else text["drawing_score"]),
                 esc(text["audit"])))
@@ -1276,11 +1484,12 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
         tokens = current.get("tokens") or {}
         label, value = metric_of(task, current)
         rows.append('<tr><td class="num"><a href="#run-%s">%s</a></td><td>%s</td>'
-                    '<td>%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td>'
-                    '<td class="num">%s</td><td class="num">%s</td><td class="num">%s</td>'
+                    '<td>%s</td><td class="num">%s</td><td class="num">%s</td><td class="num">%s</td>'
+                    '<td>%s</td><td class="num">%s</td><td class="num">%s</td><td class="num">%s</td>'
                     '<td>%s</td><td class="num">%s</td><td class="num">%s</td></tr>'
                     % (esc(current["_key"]), esc(current["_repeat"]), badge(current.get("verdict")),
                        esc(text["scored"] if scored(current) else text["other"]),
+                       esc(run_task_version(current)),
                        esc((current.get("started_utc") or "-")[:10]),
                        esc((current.get("commit") or "-")[:8]),
                        esc("%s/%s" % (agent.get("provider") or "unknown",
@@ -1291,7 +1500,8 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
                        esc(value or text["no_data"]),
                        esc(audit_candidates(current["_dir"], current))))
     body += "\n".join(rows) + "</tbody></table>"
-    body += '<p class="meta">%s</p>' % esc(text["scored_note"])
+    body += '<p class="meta">%s %s</p>' % (esc(text["scored_note"]),
+                                           esc(text["task_version_note"]))
     body += "".join(run_details(text, current, entry["runs"].get(current["_key"]))
                     for current in reversed(runs))
     body += '<h2>%s</h2>' % esc(text["files"])
@@ -1466,7 +1676,8 @@ def fixture(root):
     ]
     for task_id, repeat, verdict, calls, tokens, seconds, verify, copied in samples:
         run_dir = os.path.join(day, task_id, repeat)
-        result = {"task": task_id, "repeat": int(repeat), "verdict": verdict, "reason": None,
+        result = {"task": task_id, "repeat": int(repeat), "task_version": 2 if repeat == "2" else None,
+                  "verdict": verdict, "reason": None,
                   "started_utc": "2026-12-01T0%s:00:00Z" % repeat, "elapsed_s": seconds,
                   "commit": "abcdef1234567890", "version": "0.19.0", "tree_dirty": False,
                   "build_stamp": "0.19.0+abcdef1234567890",
@@ -1477,6 +1688,24 @@ def fixture(root):
                    json.dumps(result, ensure_ascii=False, indent=2))
         for name in copied:
             write_text(os.path.join(run_dir, name), "ISO-10303-21;" if name.endswith(".step") else "x")
+    # The per-tool findings and the model's review: the page's main indicator, from the run's own
+    # `audit.json`. Only one run has them here, so "a run without the table says so" is measured too.
+    write_text(os.path.join(day, "korpus-3d", "1", "audit.json"), json.dumps({
+        "generated_utc": "2026-12-01T01:00:00Z", "calls": 81, "candidates": 2,
+        "checks_candidates": 1, "table_findings": 1, "checks": [],
+        "review": {"file": "out/mcp_review.json", "read": True, "error": None,
+                   "findings": [{"tool": "kompas_extrude", "expected": "одно тело",
+                                 "got": "два тела"}]},
+        "tools": [
+            {"tool": "kompas_extrude", "calls": 4, "refused": {"INVALID_ARGUMENT": 1},
+             "schema_refusals": 1, "repeats": 2, "warnings": 0, "false_success": 0, "review": 1,
+             "classes": {"description_defect": 1, "tool_defect": 1},
+             "findings": [{"kind": "refusal", "class": "description_defect", "seq": 3},
+                          {"kind": "false_success", "class": "tool_defect", "seq": 9}]},
+            {"tool": "kompas_get_context", "calls": 2, "refused": {}, "schema_refusals": 0,
+             "repeats": 0, "warnings": 0, "false_success": 0, "review": 0, "classes": {},
+             "findings": []}],
+        "classes": {"description_defect": 1, "tool_defect": 1}}, ensure_ascii=False, indent=2))
     return day
 
 
@@ -1583,6 +1812,26 @@ def self_test():
               "the agent-failure paragraph is on the english page")
         check("docs/decisions/bench.md#reference-run" in task,
               "the paragraph names its source")
+        # The main indicator: the per-tool findings, the model's review and the class of a finding.
+        check("Работа MCP: находки по инструментам" in task,
+              "the page's main indicator is the MCP work")
+        check("kompas_extrude" in task and "INVALID_ARGUMENT 1" in task,
+              "a tool and its refused code reach the findings table")
+        check("дефект описания" in task and "дефект инструмента" in task,
+              "a finding carries its suggested class")
+        check("два тела" in task, "the model's review reaches the page")
+        check("Находки по инструментам" in home and "дефект инструмента" in home,
+              "the home page carries the findings by tool and class")
+        check("Задание с подсказками" in task and "Задание с подсказками" in home,
+              "the methodology caption is on the russian pages")
+        check("The task comes with hints on purpose" in english,
+              "the methodology caption is on the english page")
+        check("Отзыв не записан" in drawing,
+              "a run without a review says so instead of showing an empty list")
+        check("Прогон сделан до появления таблицы находок" in drawing,
+              "a run without the findings table says so")
+        check(run_task_version({"task_version": 3}) == 3 and run_task_version({}) == 1,
+              "a run's task version is its own, and a run without the field is version 1")
         # The metric: one function of the runner, the number and its N/A code on the page.
         check("60%" in task, "the volumetric IoU of the run reaches the page: 60%")
         check("Геометрическое совпадение" in task, "the 3D metric is labelled as the geometric match")
@@ -1669,6 +1918,17 @@ def self_test():
         check("8123" in task, "the mutated call count reached the page")
         check(">81<" not in task, "the old call count is gone")
         check("999999" not in task, "a number no file holds is absent from the page")
+        # The findings table is a reading of its own file: a changed review changes the page.
+        audit_path = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "1", "audit.json")
+        report = json.loads(read_text(audit_path))
+        report["review"]["findings"][0]["got"] = "три тела"
+        report["tools"][0]["calls"] = 44
+        write_text(audit_path, json.dumps(report, ensure_ascii=False, indent=2))
+        build()
+        task = read_text(os.path.join(out, "task-korpus-3d.ru.html"))
+        check("три тела" in task and "два тела" not in task,
+              "the review text comes from the audit file, not from a template")
+        check('class="num">44<' in task, "a tool's call count comes from the audit file")
         # Refusals: no renderer, and a published task that breaks the level rule.
         check(refused(lambda: generate(os.path.join(root, "no-preview"), tasks_dir, results_dir,
                                        base=os.path.join(root, "base"), occt=None, verbose=False),

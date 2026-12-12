@@ -1444,7 +1444,8 @@ def drawing_score_items(task, reading):
     section_by_number = {row.get("number"): row for row in sections}
     part = [view for view in views if view.get("view_type") != "vt_System"]
     plain = [view for view in part if view.get("kind") not in ("cut", "section")]
-    cuts = [view for view in part if view.get("kind") in ("cut", "section")]
+    # INVARIANT: the task asks for CUTS; a section (сечение) is another image and does not count.
+    cuts = [view for view in part if view.get("kind") == "cut"]
     assoc = [view for view in part if view_model_name(view.get("source_path")) == model_name]
     foreign = [view for view in part
                if view.get("source_path") and view_model_name(view.get("source_path")) != model_name]

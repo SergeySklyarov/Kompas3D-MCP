@@ -3541,7 +3541,8 @@ def self_test():
     with tempfile.TemporaryDirectory(prefix="bench-model-only-") as temp:
         for name in ("korpus_meh.m3d", "kompas-mcp.json"):
             open(os.path.join(temp, name), "w").close()
-        os.makedirs(os.path.join(temp, "out"))
+        for name in ("out", "journal", "tmp"):
+            os.makedirs(os.path.join(temp, name))
         clean_extra = model_only_problems({"inputs": ["korpus_meh.m3d"]}, temp)
         open(os.path.join(temp, "korpus_meh_drawing.png"), "w").close()
         dirty_extra = model_only_problems({"inputs": ["korpus_meh.m3d"]}, temp)

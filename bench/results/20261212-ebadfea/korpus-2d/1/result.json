@@ -1,0 +1,611 @@
+{
+  "task": "korpus-2d",
+  "repeat": 1,
+  "task_version": 2,
+  "verdict": "partial",
+  "reason": null,
+  "started_utc": "2026-12-12T19:44:41Z",
+  "elapsed_s": 338.23,
+  "commit": "ebadfea68bd795df5ea5ea3b1ec44dc20632670e",
+  "version": "0.19.0",
+  "tree_dirty": true,
+  "build_stamp": null,
+  "host_sha256": "053f161004f4301bbef05e5174660c0c0e4f1108af230b8e7e8fedb4af7c8836",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "openrouter",
+    "provider": "google-ai-studio",
+    "model": "Gemini 4 Hydrogen",
+    "model_id": "google/gemini-4-hydrogen",
+    "model_resolved": "google/gemini-4-hydrogen",
+    "provider_resolved": "Google AI Studio",
+    "reasoning_effort": "high"
+  },
+  "profile": null,
+  "permission_mode": "no_shell_no_filesystem",
+  "limits": {
+    "max_calls": 300,
+    "max_seconds": 2400,
+    "max_usd": 3
+  },
+  "calls": {
+    "mcp_calls": 86,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_session_status": 1,
+      "mcp__kompas__kompas_capabilities": 1,
+      "mcp__kompas__kompas_find_operations": 3,
+      "mcp__kompas__kompas_connect": 1,
+      "mcp__kompas__kompas_describe_operation": 15,
+      "mcp__kompas__kompas_create_document": 2,
+      "mcp__kompas__kompas_open_document": 1,
+      "mcp__kompas__kompas_get_context": 1,
+      "mcp__kompas__kompas_run": 57,
+      "mcp__kompas__kompas_close_document": 3,
+      "mcp__kompas__kompas_disconnect": 1
+    },
+    "tool_calls": 86,
+    "refused": 11,
+    "errors": 0,
+    "texts": 1
+  },
+  "tokens": {
+    "input": 2809514,
+    "output": 43181,
+    "cache_read": 2634435,
+    "cache_write": null,
+    "reasoning": 31427,
+    "total": 2852695
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 170006,
+    "sha256": "eff04cbeb0f8d0993f622fee93cb702d4ff29cd01ad254bbc27eefc85fbafb3b"
+  },
+  "journal": {
+    "bytes": 227850,
+    "sha256": "507d76e7efa5e7c0df4e90d27b463e249941e8eb8d38d4b9fe676b9334c02784"
+  },
+  "calls_journal": {
+    "source": "openrouter_loop",
+    "transcript": null,
+    "calls": 86,
+    "timed": true,
+    "secret_redacted": false,
+    "bytes": 791017,
+    "sha256": "864758bf78af09c70a896eef11cc4fec0f6b4c10364e42058752144a686d21ca"
+  },
+  "audit": {
+    "candidates": 13,
+    "calls": 86,
+    "table_findings": 13,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    },
+    "review": {
+      "file": "<bench-base>/runs/20261212-204439-korpus-2d/1/out/mcp_review.json",
+      "read": true,
+      "error": null,
+      "findings": [
+        {
+          "tool": "kompas_set_title_block",
+          "expected": "При передаче cells со строковыми числовыми ключами по схеме (например {\"1\": \"Корпус\", \"3\": \"Алюминиевый сплав\"}) ячейки основной надписи записываются и перечитываются",
+          "got": "Отказ INVALID_ARGUMENT с сообщением \"Идентификатор ячейки '\"1\"' не число: IStamp.Text(Id) принимает Int32.\" (details.cell_id = \"\\\"1\\\"\") как при прямом вызове через kompas_run, так и через kompas_run_scenario"
+        },
+        {
+          "tool": "kompas_add_dimension",
+          "expected": "Рекомендация при caption_overlaps для diametral-размера соответствует допустимым параметрам схемы или существует способ задать угол/положение размерной линии диаметра",
+          "got": "При наложении диаметральных размеров с общим центром предупреждение caption_overlaps советует \"Сдвиньте position (положение размерной линии)\", хотя position для dimension_type=\"diametral\" запрещено схемой (INVALID_ARGUMENT), а параметр угла (angle) отсутствует"
+        },
+        {
+          "tool": "kompas_save_document",
+          "expected": "Сохранение документа в путь внутри разрешённого корня (out\\korpus.cdw) создаёт недостающий подкаталог или явно сообщает об отсутствии каталога",
+          "got": "Отказ SAVE_FAILED (причина target_missing, kompas_result_code: 0) без упоминания отсутствующего каталога out; при этом после создания каталога out вызовом kompas_export_image сохранение в out\\korpus.cdw прошло успешно"
+        },
+        {
+          "tool": "kompas_create_section_view",
+          "expected": "Возможность задать угол поворота вида-разреза (как IView.Angle) при создании разреза или через kompas_edit_view, чтобы разместить разрезы Б-Б и В-В горизонтально",
+          "got": "Параметр угла поворота вида отсутствует и в kompas_create_section_view, и в kompas_edit_view; разрезы Б-Б и В-В строятся только в ориентации, перпендикулярной трассе линии разреза"
+        }
+      ]
+    }
+  },
+  "mcp_review": {
+    "file": "<bench-base>/runs/20261212-204439-korpus-2d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_set_title_block",
+        "expected": "При передаче cells со строковыми числовыми ключами по схеме (например {\"1\": \"Корпус\", \"3\": \"Алюминиевый сплав\"}) ячейки основной надписи записываются и перечитываются",
+        "got": "Отказ INVALID_ARGUMENT с сообщением \"Идентификатор ячейки '\"1\"' не число: IStamp.Text(Id) принимает Int32.\" (details.cell_id = \"\\\"1\\\"\") как при прямом вызове через kompas_run, так и через kompas_run_scenario"
+      },
+      {
+        "tool": "kompas_add_dimension",
+        "expected": "Рекомендация при caption_overlaps для diametral-размера соответствует допустимым параметрам схемы или существует способ задать угол/положение размерной линии диаметра",
+        "got": "При наложении диаметральных размеров с общим центром предупреждение caption_overlaps советует \"Сдвиньте position (положение размерной линии)\", хотя position для dimension_type=\"diametral\" запрещено схемой (INVALID_ARGUMENT), а параметр угла (angle) отсутствует"
+      },
+      {
+        "tool": "kompas_save_document",
+        "expected": "Сохранение документа в путь внутри разрешённого корня (out\\korpus.cdw) создаёт недостающий подкаталог или явно сообщает об отсутствии каталога",
+        "got": "Отказ SAVE_FAILED (причина target_missing, kompas_result_code: 0) без упоминания отсутствующего каталога out; при этом после создания каталога out вызовом kompas_export_image сохранение в out\\korpus.cdw прошло успешно"
+      },
+      {
+        "tool": "kompas_create_section_view",
+        "expected": "Возможность задать угол поворота вида-разреза (как IView.Angle) при создании разреза или через kompas_edit_view, чтобы разместить разрезы Б-Б и В-В горизонтально",
+        "got": "Параметр угла поворота вида отсутствует и в kompas_create_section_view, и в kompas_edit_view; разрезы Б-Б и В-В строятся только в ориентации, перпендикулярной трассе линии разреза"
+      }
+    ]
+  },
+  "artifacts_copied": [
+    "korpus.cdw",
+    "journal.ndjson",
+    "calls.jsonl",
+    "audit.json"
+  ],
+  "verify": {
+    "verdict": "partial",
+    "score": 0.818,
+    "items_passed": 9,
+    "items_total": 11,
+    "items": [
+      {
+        "id": "sheet_format",
+        "passed": true,
+        "expected": "a2",
+        "read": "a2"
+      },
+      {
+        "id": "sheet_orientation",
+        "passed": true,
+        "expected": "landscape",
+        "read": "landscape"
+      },
+      {
+        "id": "scale",
+        "passed": true,
+        "expected": 1.0,
+        "read": [
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "id": "views_base",
+        "passed": true,
+        "expected": 1,
+        "read": 1
+      },
+      {
+        "id": "views_sections",
+        "passed": true,
+        "expected": 3,
+        "read": 3
+      },
+      {
+        "id": "dimensions",
+        "passed": true,
+        "expected": 24,
+        "matched": 24
+      },
+      {
+        "id": "title_name",
+        "passed": false,
+        "expected": "Корпус",
+        "read": "Open CASCADE\nSTEP translator\n7.9 1 Open CASCADE STEP translator 7.9 1 Сталь 10 ГОСТ 1050-2013  0,64 ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 "
+      },
+      {
+        "id": "title_material",
+        "passed": false,
+        "expected": "Алюминиевый сплав",
+        "read": "Open CASCADE\nSTEP translator\n7.9 1 Open CASCADE STEP translator 7.9 1 Сталь 10 ГОСТ 1050-2013  0,64 ^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~  1 "
+      },
+      {
+        "id": "technical_demand_1",
+        "passed": true,
+        "expected": "предельные отклонения размеров",
+        "read": "1. Неуказанные предельные отклонения размеров: H14,\nh14, ±IT14/2.\n2. Неуказанные радиусы 2,54 мм.\n3. Острые кромки притупить."
+      },
+      {
+        "id": "technical_demand_2",
+        "passed": true,
+        "expected": "Неуказанные радиусы 2,54",
+        "read": "1. Неуказанные предельные отклонения размеров: H14,\nh14, ±IT14/2.\n2. Неуказанные радиусы 2,54 мм.\n3. Острые кромки притупить."
+      },
+      {
+        "id": "technical_demand_3",
+        "passed": true,
+        "expected": "Острые кромки притупить",
+        "read": "1. Неуказанные предельные отклонения размеров: H14,\nh14, ±IT14/2.\n2. Неуказанные радиусы 2,54 мм.\n3. Острые кромки притупить."
+      }
+    ],
+    "dimensions": {
+      "expected": 24,
+      "matched": 24,
+      "missing": [],
+      "found": [
+        1.52,
+        4.76,
+        6.35,
+        12.51,
+        12.54,
+        13.97,
+        19.05,
+        25.24,
+        27.43,
+        31.67,
+        33.02,
+        38.1,
+        41.91,
+        43.18,
+        44.45,
+        54.61,
+        57.15,
+        60.96,
+        63.5,
+        71.12,
+        76.2,
+        88.9,
+        96.52,
+        101.6
+      ],
+      "tolerance_mm": 0.05
+    },
+    "reading": {
+      "drawing": "out\\korpus.cdw",
+      "sheet": {
+        "format": "a2",
+        "orientation": "landscape",
+        "multiplicity": 1,
+        "width_mm": 594,
+        "height_mm": 420,
+        "frame_left_mm": 20,
+        "frame_top_mm": 401,
+        "frame_right_mm": 589,
+        "frame_bottom_mm": 60
+      },
+      "views": [
+        {
+          "number": 0,
+          "name": "Системный вид",
+          "view_type": "vt_System",
+          "kind": null,
+          "scale": 1,
+          "source_path": null,
+          "projection_name": null,
+          "object_count": 1
+        },
+        {
+          "number": 1,
+          "name": "Спереди 1",
+          "view_type": "vt_Arbitrary",
+          "kind": null,
+          "scale": 1,
+          "source_path": "<bench-base>\\runs\\20261212-204439-korpus-2d\\1\\korpus_meh.m3d",
+          "projection_name": "#Спереди",
+          "object_count": 69
+        },
+        {
+          "number": 2,
+          "name": "Разрез А-А",
+          "view_type": "vt_Section",
+          "kind": "cut",
+          "scale": 1,
+          "source_path": "<bench-base>\\runs\\20261212-204439-korpus-2d\\1\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 115
+        },
+        {
+          "number": 3,
+          "name": "Разрез Б-Б",
+          "view_type": "vt_Section",
+          "kind": "cut",
+          "scale": 1,
+          "source_path": "<bench-base>\\runs\\20261212-204439-korpus-2d\\1\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 121
+        },
+        {
+          "number": 4,
+          "name": "Разрез В-В",
+          "view_type": "vt_Section",
+          "kind": "cut",
+          "scale": 1,
+          "source_path": "<bench-base>\\runs\\20261212-204439-korpus-2d\\1\\korpus_meh.m3d",
+          "projection_name": "",
+          "object_count": 88
+        }
+      ],
+      "dimensions": [
+        {
+          "view": 1,
+          "kind": "linear",
+          "nominal_mm": 57.15,
+          "value_mm": 57.15,
+          "caption": "57,15"
+        },
+        {
+          "view": 1,
+          "kind": "radial",
+          "nominal_mm": 1.52,
+          "value_mm": 1.524,
+          "caption": "1,52"
+        },
+        {
+          "view": 1,
+          "kind": "diametral",
+          "nominal_mm": 4.76,
+          "value_mm": 2.38125,
+          "caption": "4,76"
+        },
+        {
+          "view": 1,
+          "kind": "diametral",
+          "nominal_mm": 101.6,
+          "value_mm": 50.8,
+          "caption": "101,6"
+        },
+        {
+          "view": 1,
+          "kind": "diametral",
+          "nominal_mm": 88.9,
+          "value_mm": 44.45,
+          "caption": "88,9"
+        },
+        {
+          "view": 1,
+          "kind": "diametral",
+          "nominal_mm": 6.35,
+          "value_mm": 3.175,
+          "caption": "6,35"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 63.5,
+          "value_mm": 63.5,
+          "caption": "63,5"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 57.15,
+          "value_mm": 57.15,
+          "caption": "57,15"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 44.45,
+          "value_mm": 44.45,
+          "caption": "44,45"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 6.35,
+          "value_mm": 6.35,
+          "caption": "6,35"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 41.91,
+          "value_mm": 41.91,
+          "caption": "41,91"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 54.61,
+          "value_mm": 54.61,
+          "caption": "54,61"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 60.96,
+          "value_mm": 60.96,
+          "caption": "60,96"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 76.2,
+          "value_mm": 76.2,
+          "caption": "76,2"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 19.05,
+          "value_mm": 19.05,
+          "caption": "19,05"
+        },
+        {
+          "view": 2,
+          "kind": "linear",
+          "nominal_mm": 38.1,
+          "value_mm": 38.1,
+          "caption": "38,1"
+        },
+        {
+          "view": 2,
+          "kind": "radial",
+          "nominal_mm": 1.52,
+          "value_mm": 1.524,
+          "caption": "1,52"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 96.52,
+          "value_mm": 96.52,
+          "caption": "96,52"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 13.97,
+          "value_mm": 13.97,
+          "caption": "13,97"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 6.35,
+          "value_mm": 6.35,
+          "caption": "6,35"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 33.02,
+          "value_mm": 33.02,
+          "caption": "33,02"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 25.24,
+          "value_mm": 25.24,
+          "caption": "25,24"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 12.54,
+          "value_mm": 12.54,
+          "caption": "12,54"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 6.35,
+          "value_mm": 6.350000000000001,
+          "caption": "6,35"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 31.67,
+          "value_mm": 31.67,
+          "caption": "31,67"
+        },
+        {
+          "view": 3,
+          "kind": "linear",
+          "nominal_mm": 71.12,
+          "value_mm": 71.12,
+          "caption": "71,12"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 43.18,
+          "value_mm": 43.18,
+          "caption": "43,18"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 12.51,
+          "value_mm": 12.51439439870316,
+          "caption": "12,51"
+        },
+        {
+          "view": 4,
+          "kind": "linear",
+          "nominal_mm": 27.43,
+          "value_mm": 27.425610022270245,
+          "caption": "27,43"
+        }
+      ],
+      "cells": [
+        {
+          "cell_id": "1",
+          "read_back": "Open CASCADE\nSTEP translator\n7.9 1",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "2",
+          "read_back": "Open CASCADE STEP translator 7.9 1",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "3",
+          "read_back": "Сталь 10 ГОСТ 1050-2013",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "4",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "5",
+          "read_back": "0,64",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "6",
+          "read_back": "^(#3~1:1)brackets=0;param=1;type=view;viewName=2;~",
+          "exists": true,
+          "linked": true
+        },
+        {
+          "cell_id": "7",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "8",
+          "read_back": "1",
+          "exists": true,
+          "linked": false
+        },
+        {
+          "cell_id": "9",
+          "read_back": "",
+          "exists": true,
+          "linked": false
+        }
+      ],
+      "technical_demand": {
+        "text": "1. Неуказанные предельные отклонения размеров: H14,\nh14, ±IT14/2.\n2. Неуказанные радиусы 2,54 мм.\n3. Острые кромки притупить.",
+        "is_created": true
+      },
+      "notes": [
+        "dimensions_empty — в виде нет ни одного размера (пустая коллекция)"
+      ]
+    }
+  },
+  "run_dir": "runs\\20261212-204439-korpus-2d\\1",
+  "runner": "openrouter",
+  "official": true,
+  "status": "completed",
+  "mcp_version": "0.19.0",
+  "turns": 27,
+  "api_requests": 27,
+  "generations": 27,
+  "cost": {
+    "usd": 0.784059,
+    "status": "estimate",
+    "source": "catalogue_tariff"
+  },
+  "mcp_review_written": true
+}

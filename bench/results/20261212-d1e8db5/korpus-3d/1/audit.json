@@ -1,0 +1,364 @@
+{
+  "generated_utc": "2026-12-12T19:42:54Z",
+  "calls": 92,
+  "candidates": 2,
+  "checks_candidates": 0,
+  "table_findings": 2,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 92,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "tools": [
+    {
+      "tool": "kompas_describe_operation",
+      "calls": 20,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 16,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_read_topology",
+      "calls": 13,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 7,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_edit_sketch",
+      "calls": 11,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_sketch",
+      "calls": 10,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_finish_sketch",
+      "calls": 10,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_extrude",
+      "calls": 6,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_fillet",
+      "calls": 6,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_rotated",
+      "calls": 4,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_get_context",
+      "calls": 2,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_capabilities",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_close_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_connect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_disconnect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_export_step",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_find_operations",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_bodies",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_sketches",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_session_status",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    }
+  ],
+  "review": {
+    "file": "<bench-base>/runs/20261212-203313-korpus-3d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_create_sketch",
+        "expected": "При выборе plane.base='xz' локальная ось Y эскиза направлена вдоль +Z либо направление локальных осей (u, v) явно названо в описании/ответе инструмента",
+        "got": "Локальная ось Y эскиза на плоскости xz ('Плоскость ZX') направлена в -Z, о чём ни схема, ни ответ kompas_create_sketch не сообщают (пришлось определять по fingerprint в kompas_get_context)"
+      },
+      {
+        "tool": "kompas_fillet",
+        "expected": "Согласно описанию инструмента, число граней после скругления обязано вырасти ровно на число переданных рёбер",
+        "got": "Фактическая проверка face_count_grew требует только строгого роста (> до), и вызов успешно проходит при росте +8 на 9 рёбрах и +12 на 6 рёбрах"
+      }
+    ]
+  },
+  "classes": {
+    "description_defect": 2
+  },
+  "source": "<bench-base>\\runs\\20261212-203313-korpus-3d\\1\\calls.jsonl"
+}

@@ -1,0 +1,296 @@
+{
+  "task": "korpus-3d",
+  "repeat": 1,
+  "task_version": 2,
+  "verdict": "fail",
+  "reason": "unknown",
+  "started_utc": "2026-12-12T19:33:15Z",
+  "elapsed_s": 471.07,
+  "commit": "d1e8db529833febc36b9d42a8ef8a37726b15e74",
+  "version": "0.19.0",
+  "tree_dirty": false,
+  "build_stamp": null,
+  "host_sha256": "053f161004f4301bbef05e5174660c0c0e4f1108af230b8e7e8fedb4af7c8836",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "openrouter",
+    "provider": "google-ai-studio",
+    "model": "Gemini 4 Hydrogen",
+    "model_id": "google/gemini-4-hydrogen",
+    "model_resolved": "google/gemini-4-hydrogen",
+    "provider_resolved": "Google AI Studio",
+    "reasoning_effort": "high"
+  },
+  "profile": null,
+  "permission_mode": "no_shell_no_filesystem",
+  "limits": {
+    "max_calls": 250,
+    "max_seconds": 2400,
+    "max_usd": 3
+  },
+  "calls": {
+    "mcp_calls": 92,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_session_status": 1,
+      "mcp__kompas__kompas_capabilities": 1,
+      "mcp__kompas__kompas_find_operations": 1,
+      "mcp__kompas__kompas_describe_operation": 20,
+      "mcp__kompas__kompas_connect": 1,
+      "mcp__kompas__kompas_create_document": 1,
+      "mcp__kompas__kompas_run": 63,
+      "mcp__kompas__kompas_get_context": 2,
+      "mcp__kompas__kompas_close_document": 1,
+      "mcp__kompas__kompas_disconnect": 1
+    },
+    "tool_calls": 92,
+    "refused": 0,
+    "errors": 0,
+    "texts": 1
+  },
+  "tokens": {
+    "input": 8438966,
+    "output": 63189,
+    "cache_read": 8161108,
+    "cache_write": null,
+    "reasoning": 49949,
+    "total": 8502155
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 359768,
+    "sha256": "4c2684e86f9558bc4069b6d5cd1c3f1ec5e16adcd6e161015db261c74d7684fd"
+  },
+  "journal": {
+    "bytes": 231883,
+    "sha256": "18bb66fa0bb1dc48222ce9dfbb83e9fc3069460682742d15e9a64bd86d9af54c"
+  },
+  "calls_journal": {
+    "source": "openrouter_loop",
+    "transcript": null,
+    "calls": 92,
+    "timed": true,
+    "secret_redacted": false,
+    "bytes": 1055977,
+    "sha256": "949415971a53126ae42c3024f957a4e4ca17dfd20b47bbe543aa0d4aba735fb7"
+  },
+  "audit": {
+    "candidates": 2,
+    "calls": 92,
+    "table_findings": 2,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    },
+    "review": {
+      "file": "<bench-base>/runs/20261212-203313-korpus-3d/1/out/mcp_review.json",
+      "read": true,
+      "error": null,
+      "findings": [
+        {
+          "tool": "kompas_create_sketch",
+          "expected": "При выборе plane.base='xz' локальная ось Y эскиза направлена вдоль +Z либо направление локальных осей (u, v) явно названо в описании/ответе инструмента",
+          "got": "Локальная ось Y эскиза на плоскости xz ('Плоскость ZX') направлена в -Z, о чём ни схема, ни ответ kompas_create_sketch не сообщают (пришлось определять по fingerprint в kompas_get_context)"
+        },
+        {
+          "tool": "kompas_fillet",
+          "expected": "Согласно описанию инструмента, число граней после скругления обязано вырасти ровно на число переданных рёбер",
+          "got": "Фактическая проверка face_count_grew требует только строгого роста (> до), и вызов успешно проходит при росте +8 на 9 рёбрах и +12 на 6 рёбрах"
+        }
+      ]
+    }
+  },
+  "mcp_review": {
+    "file": "<bench-base>/runs/20261212-203313-korpus-3d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_create_sketch",
+        "expected": "При выборе plane.base='xz' локальная ось Y эскиза направлена вдоль +Z либо направление локальных осей (u, v) явно названо в описании/ответе инструмента",
+        "got": "Локальная ось Y эскиза на плоскости xz ('Плоскость ZX') направлена в -Z, о чём ни схема, ни ответ kompas_create_sketch не сообщают (пришлось определять по fingerprint в kompas_get_context)"
+      },
+      {
+        "tool": "kompas_fillet",
+        "expected": "Согласно описанию инструмента, число граней после скругления обязано вырасти ровно на число переданных рёбер",
+        "got": "Фактическая проверка face_count_grew требует только строгого роста (> до), и вызов успешно проходит при росте +8 на 9 рёбрах и +12 на 6 рёбрах"
+      }
+    ]
+  },
+  "artifacts_copied": [
+    "model.step",
+    "journal.ndjson",
+    "calls.jsonl",
+    "audit.json"
+  ],
+  "verify": {
+    "verdict": "fail",
+    "detail": "failed",
+    "reason": null,
+    "rows": [
+      {
+        "id": "units",
+        "status": "passed",
+        "model": "mm x1.0",
+        "reference": "mm x1.0",
+        "deviation": null,
+        "tolerance": null,
+        "note": "declared unit read from each file and applied to millimetres"
+      },
+      {
+        "id": "align",
+        "status": "passed",
+        "model": "principal",
+        "reference": "principal",
+        "deviation": null,
+        "tolerance": null,
+        "note": "principal frames: axes by eigenvalue, sign by the dominant component"
+      },
+      {
+        "id": "topology",
+        "status": "passed",
+        "model": {
+          "solids": 1,
+          "faces": 93,
+          "face_kinds": {
+            "plane": 20,
+            "cylinder": 35,
+            "torus": 22,
+            "bspline": 16
+          },
+          "dropped_non_solids": 0
+        },
+        "reference": {
+          "solids": 1,
+          "faces": 152,
+          "face_kinds": {
+            "cone": 22,
+            "cylinder": 63,
+            "torus": 32,
+            "sphere": 7,
+            "plane": 17,
+            "bspline": 11
+          },
+          "dropped_non_solids": 0
+        },
+        "deviation": null,
+        "tolerance": null,
+        "note": "the solid count is judged; faces by surface type and dropped non-solid roots are reported, not judged"
+      },
+      {
+        "id": "volume",
+        "status": "passed",
+        "model": 81048.7304009693,
+        "reference": 80343.25127462819,
+        "deviation": 705.4791263411171,
+        "tolerance": 46818.49799139967,
+        "note": "tolerance is the tolerance of form times the reference surface area"
+      },
+      {
+        "id": "area",
+        "status": "passed",
+        "model": 42868.19225432786,
+        "reference": 42562.27090127242,
+        "deviation": 305.9213530554407,
+        "tolerance": 15336.902055116587,
+        "note": "tolerance is a boundary-sweep estimate, not a proof of form"
+      },
+      {
+        "id": "bbox",
+        "status": "passed",
+        "model": [
+          -51.00431167493458,
+          -50.88269646705516,
+          -0.16992365465452416,
+          50.61065236874104,
+          50.72085537378777,
+          63.579877284984036
+        ],
+        "reference": [
+          -50.8000001,
+          -50.8,
+          -1.5543122344752192e-15,
+          50.8,
+          50.8,
+          63.5
+        ],
+        "deviation": 0.20431157493457874,
+        "tolerance": 1.1,
+        "note": "the largest absolute difference of the six bounding numbers"
+      },
+      {
+        "id": "centroid",
+        "status": "passed",
+        "model": [
+          0.49250524413968766,
+          0.28015884848121003,
+          24.50447198704355
+        ],
+        "reference": [
+          0.4925052441396926,
+          0.28015884848119993,
+          24.50447198704354
+        ],
+        "deviation": 1.5494374516566464e-14,
+        "tolerance": 1.1,
+        "note": "distance between centres of mass"
+      },
+      {
+        "id": "moments",
+        "status": "passed",
+        "model": [
+          117874926.96172795,
+          98271441.22858234,
+          73058196.81431803
+        ],
+        "reference": [
+          116924882.87543125,
+          97554875.84666128,
+          72172050.69825399
+        ],
+        "deviation": 0.012278244936796285,
+        "tolerance": 0.05196850393700788,
+        "note": "largest relative difference of the principal moments about the centroid"
+      },
+      {
+        "id": "hausdorff",
+        "status": "failed",
+        "model": 2.500173479221652,
+        "reference": null,
+        "deviation": 2.500173479221652,
+        "tolerance": 1.1,
+        "note": "two-sided distance between the surfaces, measured on surface samples"
+      },
+      {
+        "id": "symdiff",
+        "status": "passed",
+        "model": 2299.169264153432,
+        "reference": 0.0,
+        "deviation": 2299.169264153432,
+        "tolerance": 46818.49799139967,
+        "note": "volume of the symmetric difference, by a boolean operation"
+      }
+    ],
+    "instrument_detail": null,
+    "tolerance_mm": 1.1
+  },
+  "run_dir": "runs\\20261212-203313-korpus-3d\\1",
+  "runner": "openrouter",
+  "official": true,
+  "status": "completed",
+  "mcp_version": "0.19.0",
+  "turns": 62,
+  "api_requests": 62,
+  "generations": 62,
+  "cost": {
+    "usd": 1.502788,
+    "status": "actual",
+    "source": "openrouter_generation"
+  },
+  "mcp_review_written": true
+}

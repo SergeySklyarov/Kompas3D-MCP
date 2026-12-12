@@ -1868,8 +1868,10 @@ class OpenRouter:
         if self.actual_turns and self.actual_turns == len(self.generations) == self.requests:
             return {"usd": round(self.actual, 6), "status": "actual",
                     "source": "openrouter_generation"}
-        estimate = usage_cost({"input": self.usage["input"], "output": self.usage["output"]},
-                              self.pricing)
+        # MEASURED: a cached input token is most of the input on a long run and costs a fraction of
+        # the prompt price; an estimate without it overstated the bill fourfold and stopped a run.
+        estimate = usage_cost({"input": self.usage["input"], "output": self.usage["output"],
+                               "cache_read": self.usage["cache_read"]}, self.pricing)
         if estimate is None:
             return {"usd": None, "status": "unavailable", "reason": "no_published_tariff"}
         return {"usd": estimate, "status": "estimate", "source": "catalogue_tariff"}
@@ -1922,10 +1924,12 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
         outcome["server_version"] = server_version(client)
         tools = tool_definitions(client)
         messages = openrouter_messages(task, run_dir)
-        with open(journal, "w", encoding="utf-8", newline="\n") as events:
+        # MEASURED: an unflushed journal showed no turn for minutes while the run was working, so
+        # every event is on disk when it happens.
+        with open(journal, "w", encoding="utf-8", newline="\n", buffering=1) as events:
             while True:
                 if time.time() >= deadline:
-                    outcome["status"], outcome["reason"] = "limit", "limit_seconds"
+                    outcome["status"], outcome["reason"] = "timeout", "limit_seconds"
                     break
                 if len(rows) >= max_calls:
                     outcome["status"], outcome["reason"] = "limit", "max_calls"
@@ -2274,7 +2278,9 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
         # only by the rule declared BEFORE the run (bench.md#openrouter), never by the result.
         result.update({
             "runner": RUNNER_OPENROUTER,
-            "official": outcome["status"] == "completed",
+            # INVARIANT: only an environment failure leaves the pair open; a run the model used up -
+            # its calls, its dollars or its time - is its own outcome and closes the pair.
+            "official": outcome["status"] != "infrastructure_error",
             "status": outcome["status"],
             "mcp_version": version,
             "turns": outcome["turns"],
@@ -3163,6 +3169,12 @@ def self_test():
         [stub_reply(text='{"findings": []}')], actual=[0.0123])
     check(actual["cost"]["status"] == "actual" and abs(actual["cost"]["usd"] - 0.0123) < 1e-9,
           "openrouter: OpenRouter's own cost is used when it is reported")
+    # TEST: a cached input token is estimated by the cache tariff, not by the prompt tariff - an
+    # estimate that ignored it stopped a run at the dollar cap four times earlier than the bill.
+    mixed = usage_cost({"input": 1000, "output": 0, "cache_read": 900},
+                       {"prompt": 1e-6, "completion": 2e-6, "cache_read": 1e-8})
+    check(abs(mixed - (100 * 1e-6 + 900 * 1e-8)) < 1e-9,
+          "openrouter: the estimate prices cached input by the cache tariff")
 
     _task, image_run, image_transport, _outcome = stub_run(
         [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "part"})]),
@@ -3205,7 +3217,7 @@ def self_test():
     _task, _run, _transport, long = stub_run([stub_reply(text=".")],
                                              limits={"max_calls": 8, "max_seconds": 0,
                                                      "max_usd": 3})
-    check(long["status"] == "limit" and long["reason"] == "limit_seconds",
+    check(long["status"] == "timeout" and long["reason"] == "limit_seconds",
           "openrouter: the time limit stops the run before the first request")
     _task, _run, _transport, dear = stub_run(
         [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"})]),

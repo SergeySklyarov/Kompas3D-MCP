@@ -213,6 +213,24 @@ TEXT = {
         "retries": "повторов из-за сбоя", "pair_cost": "итого по паре",
         "run_route": "маршрут", "run_mcp_version": "версия MCP", "run_reasoning": "рассуждения",
         "drawing": "Чертёж (растр листа)", "reference_3d": "Эталон",
+        "reference_sheet": "Эталонный лист (у судьи и на сайте)",
+        "reference_sheet_note": "агенту лист не виден: в задании только модель",
+        "score_by_criteria": "Оценка по критериям",
+        "criterion": "критерий", "weight": "вес", "points": "баллы",
+        "criteria_names": {"projections": "геометрия проекций", "dimensions": "размеры",
+                           "views_sections": "виды и разрезы",
+                           "technical_demand": "технические требования и обозначения",
+                           "layout": "компоновка, масштаб и оформление"},
+        "pass_threshold": "порог pass",
+        "critical_errors": "Критические ошибки",
+        "critical_names": {"no_export": "чертёж не сохранён",
+                           "no_model_view": "ни одного вида по модели задачи",
+                           "foreign_model": "вид построен не по модели задачи"},
+        "missing": "недостающие элементы", "wrong": "лишние или неверные элементы",
+        "direction_notes": {
+            "3d_to_drawing": "Агент получает одну модель детали: эталонного листа в задании нет, "
+                             "поэтому числа размеров снимаются с модели, а чертёж судится по "
+                             "критериям «Оценки чертежа». Лист рядом - для судьи и посетителя."},
         "input_images": "Фрагменты листа",
         "preview_note": "Превью снято той же камерой, что и остальные модели задачи: общий масштаб "
                         "и ракурс.",
@@ -343,6 +361,26 @@ TEXT = {
         "retries": "retries after a failure", "pair_cost": "pair total",
         "run_route": "route", "run_mcp_version": "MCP version", "run_reasoning": "reasoning",
         "drawing": "Drawing (sheet raster)", "reference_3d": "Reference",
+        "reference_sheet": "Reference sheet (judge and site only)",
+        "reference_sheet_note": "the agent never sees this sheet: the task gives the model alone",
+        "score_by_criteria": "Score by criterion",
+        "criterion": "criterion", "weight": "weight", "points": "points",
+        "criteria_names": {"projections": "geometry of the projections",
+                           "dimensions": "dimensions",
+                           "views_sections": "views and sections",
+                           "technical_demand": "technical requirements and designations",
+                           "layout": "layout, scale and sheet"},
+        "pass_threshold": "pass threshold",
+        "critical_errors": "Critical errors",
+        "critical_names": {"no_export": "no drawing saved",
+                           "no_model_view": "no view of the task model",
+                           "foreign_model": "a view built from another model"},
+        "missing": "missing elements", "wrong": "extra or wrong elements",
+        "direction_notes": {
+            "3d_to_drawing": "The agent gets one part model: the task carries no reference sheet, so "
+                             "the dimension numbers are taken from the model and the drawing is "
+                             "judged by the criteria of the drawing score. The sheet beside it is "
+                             "for the judge and the visitor."},
         "input_images": "Sheet fragments",
         "preview_note": "The preview is taken with the same camera as every other model of the task: "
                         "one scale, one point of view.",
@@ -567,6 +605,30 @@ def sheet_input(entry):
         if item["name"].lower().endswith(".png"):
             return item
     return None
+
+
+def sheet_figure(text, entry):
+    """The sheet the page shows first: the agent's input, or the judge's reference sheet.
+
+    INVARIANT: in the 3D -> drawing direction the agent never sees a sheet, so the raster on the page
+    is the judge's reference and is captioned as such - a visitor must not read it as the input.
+    History: docs/decisions/bench.md#drawing-score-v1
+    """
+    if entry.get("reference_sheet"):
+        item = entry["reference_sheet"]
+        return preview_figure(text, item["path"], text["reference_sheet"], item["path"])
+    sheet = sheet_input(entry)
+    return preview_figure(text, sheet["path"] if sheet else None, text["drawing"],
+                          sheet["path"] if sheet else None)
+
+
+def sheet_preview_figure(text, mine, caption):
+    """One drawing result: the sheet picture exported by the instrument, linking to its full size."""
+    path = (mine or {}).get("sheet")
+    if not path:
+        return '<div class="placeholder">%s</div>' % esc(text["no_preview_2d"])
+    return ('<a href="%s"><img class="sheet" src="%s" alt="%s" loading="lazy"></a>'
+            % (esc(path), esc(path), esc(caption)))
 
 
 def preview_figure(text, relative, caption, link=None):
@@ -992,7 +1054,7 @@ def original_reference(task, compared, tasks_dir=TASKS):
 def collect(task, runs, artifacts, base, reference_run=None, tasks_dir=TASKS):
     """Copy the published files of one task, build its GLB and render its previews."""
     entry = {"inputs": [], "reference": None, "runs": {}, "reference_run": None,
-             "reference_result": None, "camera": None}
+             "reference_result": None, "camera": None, "reference_sheet": None}
     for item in task.get("inputs") or []:
         source = os.path.abspath(os.path.join(tasks_dir, task["id"], item))
         if not os.path.isfile(source):
@@ -1000,6 +1062,15 @@ def collect(task, runs, artifacts, base, reference_run=None, tasks_dir=TASKS):
         name = os.path.basename(source)
         relative = artifacts.copy(source, os.path.join("files", task["id"], name))
         entry["inputs"].append({"path": relative, "name": name})
+    # INVARIANT: the reference sheet of a self-made drawing is a published file of its own - it is not
+    # among the agent's inputs and never becomes one. History: bench.md#drawing-score-v1
+    declared_sheet = task.get("reference_sheet")
+    if declared_sheet:
+        source = os.path.abspath(os.path.join(tasks_dir, task["id"], declared_sheet))
+        if os.path.isfile(source):
+            relative = artifacts.copy(source, os.path.join(
+                "files", task["id"], "reference-sheet" + os.path.splitext(source)[1].lower()))
+            entry["reference_sheet"] = {"path": relative, "name": os.path.basename(source)}
     source = reference_step(task, base, artifacts.occt, tasks_dir)
     if source and os.path.isfile(source):
         relative = artifacts.copy(source, os.path.join("files", task["id"], "reference.step"))
@@ -1012,9 +1083,9 @@ def collect(task, runs, artifacts, base, reference_run=None, tasks_dir=TASKS):
             entry["reference"]["original"] = artifacts.copy(
                 original, os.path.join("files", task["id"], "reference-original.step"))
     for current in runs:
-        mine = {"files": [], "glb": None, "step": None, "preview": None}
+        mine = {"files": [], "glb": None, "step": None, "preview": None, "sheet": None}
         for name in current.get("artifacts_copied") or []:
-            if os.path.splitext(name)[1].lower() not in (".step", ".cdw"):
+            if os.path.splitext(name)[1].lower() not in (".step", ".cdw", ".png"):
                 continue
             source = os.path.join(current["_dir"], name)
             if not os.path.isfile(source):
@@ -1022,7 +1093,10 @@ def collect(task, runs, artifacts, base, reference_run=None, tasks_dir=TASKS):
             relative = artifacts.copy(source, os.path.join("files", task["id"],
                                                            current["_key"], name))
             mine["files"].append({"path": relative, "name": name})
-            if name.lower().endswith(".step"):
+            if name.lower().endswith(".png"):
+                # The sheet picture the instrument exported from the drawing the judge read.
+                mine["sheet"] = relative
+            elif name.lower().endswith(".step"):
                 mine["step"] = relative
                 mine["glb"] = artifacts.glb(relative, "model.glb")
         entry["runs"][current["_key"]] = mine
@@ -1195,7 +1269,12 @@ def task_card(text, task, runs, entry):
 
 
 def catalog(text, tasks, runs_by_task, entries):
-    """The published tasks as cards, one group per direction, `Drawing Reproduction` separate."""
+    """The published tasks as cards, one group per direction, `Drawing Reproduction` separate.
+
+    INVARIANT: a direction that publishes a note carries it under its own heading, so the direction of
+    a self-made drawing is named as its own section and not read as a reproduction of a sheet.
+    History: docs/decisions/bench.md#drawing-score-v1
+    """
     groups = []
     for direction in bench_module().DIRECTIONS:
         group = [task for task in tasks if task.get("direction") == direction]
@@ -1203,8 +1282,10 @@ def catalog(text, tasks, runs_by_task, entries):
             continue
         cards = "".join(task_card(text, task, runs_by_task[task["id"]], entries[task["id"]])
                         for task in group)
-        groups.append('<h3>%s</h3><div class="cards">%s</div>'
-                      % (esc(text["directions"][direction]), cards))
+        note = (text.get("direction_notes") or {}).get(direction)
+        groups.append('<h3>%s</h3>%s<div class="cards">%s</div>'
+                      % (esc(text["directions"][direction]),
+                         '<p class="meta">%s</p>' % esc(note) if note else "", cards))
     return "".join(groups)
 
 
@@ -1234,16 +1315,16 @@ def result_card(text, task, run, entry, pair):
         attempt += '<div class="meta">%s %s</div>' % (esc(text["retries"]), esc(pair["retries"]))
     if isinstance(pair["usd"], float) and pair["usd"] > 0:
         attempt += '<div class="meta">%s %.2f USD</div>' % (esc(text["pair_cost"]), pair["usd"])
+    picture = sheet_preview_figure(text, mine, model) if mine.get("sheet") else (
+        '<img src="%s" alt="%s" loading="lazy">' % (esc(mine["preview"]), esc(model))
+        if mine.get("preview") else '<div class="placeholder">%s</div>'
+        % esc(text["no_preview_2d"] if (task.get("verify") or {}).get("kind") in
+               ("drawing", "drawing_score") else text["no_preview"]))
     return ('<div class="result"><div class="meta">%s/%s</div>%s'
             '<div class="metric">%s</div><div class="meta">%s</div>'
             '<div class="meta">%s: %s</div><div class="meta">%s</div>%s'
             '<div class="meta"><a href="#run-%s">%s</a></div></div>'
-            % (esc(provider), esc(model),
-               ('<img src="%s" alt="%s" loading="lazy">' % (esc(mine["preview"]), esc(model)))
-               if mine.get("preview") else '<div class="placeholder">%s</div>'
-               % esc(text["no_preview_2d"] if (task.get("verify") or {}).get("kind") == "drawing"
-                     else text["no_preview"]),
-               esc(value or text["no_data"]),
+            % (esc(provider), esc(model), picture, esc(value or text["no_data"]),
                esc("%s - %s" % (text[label], text["iou_note"] if label == "iou"
                                else text["drawing_score_note"])),
                esc(text["engineering"]), badge(run.get("verdict")),
@@ -1277,6 +1358,49 @@ def home_page(text, tasks, runs_by_task, entries, reference_runs, built, version
         esc(text["catalog"]), esc(text["catalog_note"]),
         catalog(text, tasks, runs_by_task, entries))
     return page(text, text["site_title"], body, "index")
+
+
+def criteria_block(text, verify):
+    """The drawing score by criterion: weight, points, PASS/FAIL, and what is missing or wrong.
+
+    INVARIANT: a criterion shows its own weight and its own points, so a reader sees where the drawing
+    lost marks; a critical error is named before any number, because it decides the verdict at any
+    score. History: docs/decisions/bench.md#drawing-score-v1
+    """
+    criteria = verify.get("criteria") or []
+    if not criteria:
+        return ""
+    head = ('<tr><th>%s</th><th>%s</th><th>%s</th><th>%s</th></tr>'
+            % (esc(text["criterion"]), esc(text["weight"]), esc(text["points"]),
+               esc(text["verdict"])))
+    rows = []
+    for row in criteria:
+        rows.append('<tr><td>%s</td><td class="num">%s</td><td class="num">%s</td><td>%s</td></tr>'
+                    % (esc(text["criteria_names"].get(row.get("id"), row.get("id"))),
+                       esc(fmt_number(row.get("weight"))), esc(fmt_number(row.get("points"))),
+                       badge("pass" if row.get("passed") else "fail")))
+    block = ['<h3>%s</h3>' % esc(text["score_by_criteria"]),
+             '<p class="meta">%s <strong>%s</strong> / 100 · %s %s</p>'
+             % (esc(text["drawing_score"]), esc(fmt_number(verify.get("score_100"))),
+                esc(text["pass_threshold"]), esc(fmt_number(verify.get("pass_threshold"))))]
+    critical = verify.get("critical") or []
+    if critical:
+        block.append('<p class="meta"><strong>%s:</strong> %s</p>'
+                     % (esc(text["critical_errors"]),
+                        esc(", ".join(text["critical_names"].get(code, code) for code in critical))))
+    block.append('<table><thead>%s</thead><tbody>%s</tbody></table>'
+                 % (head, "\n".join(rows)))
+    missing = verify.get("missing") or []
+    if missing:
+        block.append('<p class="meta">%s: %s</p>'
+                     % (esc(text["missing"]), esc(", ".join(fmt_number(value)
+                                                            for value in missing))))
+    wrong = verify.get("wrong") or []
+    if wrong:
+        block.append('<p class="meta">%s: %s</p>'
+                     % (esc(text["wrong"]), esc(", ".join(fmt_number(value)
+                                                          for value in wrong))))
+    return "".join(block)
 
 
 def assertion_table(text, verify):
@@ -1485,6 +1609,7 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
                     esc("%s/%s" % ((last.get("agent") or {}).get("provider") or "unknown",
                                    (last.get("agent") or {}).get("model") or "unknown")),
                     esc(text["calls"]), esc((last.get("calls") or {}).get("mcp_calls"))))
+        body += criteria_block(text, verify)
         body += assertion_table(text, verify)
         if any(row.get("id") == "centroid" for row in verify.get("rows") or []):
             body += '<p class="meta">%s</p>' % esc(text["centroid_note"])
@@ -1494,8 +1619,7 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
     # given, what was expected, what came out" before any technical number. The previews share one
     # camera, which is what makes two results comparable by eye. History: docs/decisions/bench.md#site
     sheet = sheet_input(entry)
-    gallery = [preview_figure(text, sheet["path"] if sheet else None, text["drawing"],
-                              sheet["path"] if sheet else None),
+    gallery = [sheet_figure(text, entry),
                preview_figure(text, (entry.get("reference") or {}).get("preview"),
                               text["reference_3d"])]
     body += ('<h2>%s</h2><p class="meta">%s · %s</p><div class="gallery">%s</div>'
@@ -1554,6 +1678,10 @@ def task_page(text, task, runs, entry, reference_run, built, version, tasks_dir=
     body += '<h2>%s</h2>' % esc(text["files"])
     links = ['<li><a href="%s">%s</a></li>' % (esc(item["path"]), esc(item["name"]))
              for item in entry["inputs"]]
+    if entry.get("reference_sheet"):
+        links.append('<li><a href="%s">%s</a> - %s</li>'
+                     % (esc(entry["reference_sheet"]["path"]), esc(text["reference_sheet"]),
+                        esc(text["reference_sheet_note"])))
     if entry.get("reference"):
         links.append('<li><a href="%s">%s</a></li>'
                      % (esc(entry["reference"]["step"]), esc(text["reference_step"])))
@@ -1683,6 +1811,26 @@ def fixture(root):
                                  "technical_demand": ["ТТ"]},
                       "export": "out/korpus.cdw", "limits": {"max_calls": 10, "max_seconds": 60},
                       "publish": {"source": "fixture", "license": "fixture", "order": 2}},
+        "korpus-3d-to-2d": {"id": "korpus-3d-to-2d", "kind": "2d",
+                            "title": "Корпус: чертёж по модели", "direction": "3d_to_drawing",
+                            "level": "advanced", "task_version": 1,
+                            "prompt": "task.md", "inputs": ["korpus_meh.m3d"],
+                            "prepared": ["korpus_meh.m3d"],
+                            "reference": {"kind": "step", "path": "reference.step", "units": "mm"},
+                            "reference_sheet": "inputs/sheet.png",
+                            "reference_script": "../../examples/korpus-selfbuild/korpus_draw.py",
+                            "verify": {"kind": "drawing_score", "score_version": 1, "sheet": "a2",
+                                       "orientation": "landscape", "scale": 1.0,
+                                       "views": {"base": 1, "base_projection": "#Сверху",
+                                                 "sections": [{"letter": "А", "angle_deg": 0}]},
+                                       "dimensions": [63.5, 76.2],
+                                       "title": {"name": "Корпус", "material": "Сталь"},
+                                       "technical_demand": ["ТТ"],
+                                       "critical": ["no_export", "no_model_view",
+                                                    "foreign_model"]},
+                            "export": "out/korpus.cdw",
+                            "limits": {"max_calls": 10, "max_seconds": 60},
+                            "publish": {"source": "fixture", "license": "fixture", "order": 3}},
         "not-published": {"id": "not-published", "kind": "3d", "title": "Черновик",
                           "prompt": "task.md", "inputs": [],
                           "reference": {"kind": "step", "path": "reference.step"},
@@ -1696,6 +1844,8 @@ def fixture(root):
         write_text(os.path.join(task_dir, "task.md"), "Построй корпус, выгрузка: out/model.step")
         write_text(os.path.join(task_dir, "inputs", "drawing.png"), "png")
         write_text(os.path.join(task_dir, "reference.step"), "ISO-10303-21;")
+    write_text(os.path.join(root, "tasks", "korpus-3d-to-2d", "korpus_meh.m3d"), "m3d")
+    write_text(os.path.join(root, "tasks", "korpus-3d-to-2d", "inputs", "sheet.png"), "png")
     day = os.path.join(root, "results", "20261201-abcdef1")
     samples = [
         ("korpus-3d", "1", "fail", 81, 336288, 1468.5,
@@ -1720,6 +1870,21 @@ def fixture(root):
              {"id": "sheet_format", "passed": True, "expected": "a2", "read": "a2"},
              {"id": "dimensions", "passed": False, "expected": 24, "matched": 23}]},
          ["korpus.cdw"]),
+        ("korpus-3d-to-2d", "1", "pass", 88, 700000, 300.0,
+         {"verdict": "pass", "score": 0.86, "score_100": 86.0, "score_version": 1,
+          "pass_threshold": 80, "critical": [], "missing": [76.2], "wrong": [12.0],
+          "criteria": [{"id": "projections", "weight": 30, "points": 30, "passed": True,
+                        "checks": []},
+                       {"id": "dimensions", "weight": 30, "points": 26, "passed": False,
+                        "checks": []},
+                       {"id": "views_sections", "weight": 20, "points": 20, "passed": True,
+                        "checks": []},
+                       {"id": "technical_demand", "weight": 10, "points": 10, "passed": True,
+                        "checks": []},
+                       {"id": "layout", "weight": 10, "points": 10, "passed": True, "checks": []}],
+          "items": [{"id": "dimensions_complete", "passed": False, "points": 26, "possible": 30,
+                     "expected": "2 чисел", "read": "1 из 2"}]},
+         ["korpus.cdw", "sheet.png"]),
     ]
     for task_id, repeat, verdict, calls, tokens, seconds, verify, copied in samples:
         run_dir = os.path.join(day, task_id, repeat)
@@ -1822,7 +1987,7 @@ def self_test():
         results_dir = os.path.join(root, "results")
         out = os.path.join(root, "site")
         names = build()
-        check(len(names) == 7, "pages written: %s" % ", ".join(names))
+        check(len(names) == 9, "pages written: %s" % ", ".join(names))
         landing = read_text(os.path.join(out, "index.html"))
         check("index.ru.html" in landing and "index.en.html" in landing,
               "the site root points at both language home pages")
@@ -1904,6 +2069,33 @@ def self_test():
               "every run has an anchor and the card links to it")
         check("Эталон" in drawing and "Оценка чертежа" in drawing,
               "the drawing task still shows its reference")
+        # INVARIANT: in the 3D -> drawing direction the page shows the judge's sheet, the agent's own
+        # input (the model) and the sheet the instrument exported from the produced drawing; the
+        # reference sheet never becomes the agent's input. History: bench.md#drawing-score-v1
+        scored_page = read_text(os.path.join(out, "task-korpus-3d-to-2d.ru.html"))
+        check("3D → Drawing" in home and "Агент получает одну модель детали" in home,
+              "the 3D -> drawing direction is its own section on the home page")
+        check("Drawing Reproduction" in home,
+              "korpus-2d stays a reproduction of a sheet, not a self-made drawing")
+        check("Эталонный лист (у судьи и на сайте)" in scored_page,
+              "the page shows the judge's reference sheet and says whose it is")
+        check("files/korpus-3d-to-2d/reference-sheet.png" in scored_page,
+              "the reference sheet is a published file of the page")
+        check("files/korpus-3d-to-2d/korpus_meh.m3d" in scored_page,
+              "the agent's input is the model, and it is listed as such")
+        check("files/korpus-3d-to-2d/20261201-abcdef1-1/sheet.png" in scored_page,
+              "the result card shows the sheet the instrument exported from the drawing")
+        check("Оценка по критериям" in scored_page and "порог pass 80" in scored_page,
+              "the score is shown by criterion with the declared pass threshold")
+        check("геометрия проекций" in scored_page and "компоновка, масштаб и оформление" in scored_page,
+              "every criterion is named on the page")
+        check("недостающие элементы: 76.2" in scored_page
+              and "лишние или неверные элементы: 12" in scored_page,
+              "the missing and the wrong elements are listed")
+        check("86%" in scored_page, "the drawing score of the run reaches the page")
+        scored_en = read_text(os.path.join(out, "task-korpus-3d-to-2d.en.html"))
+        check("Score by criterion" in scored_en and "Reference sheet (judge and site only)" in scored_en,
+              "the english page carries the same judgement")
         # A rejudged judgement wins over the recorded one, and the recorded file is not rewritten.
         recorded = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "2", "result.json")
         before = read_text(recorded)

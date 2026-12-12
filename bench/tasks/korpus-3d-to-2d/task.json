@@ -1,0 +1,56 @@
+{
+  "id": "korpus-3d-to-2d",
+  "kind": "2d",
+  "direction": "3d_to_drawing",
+  "level": "advanced",
+  "task_version": 1,
+  "title": "Корпус: чертёж по одной модели детали",
+  "title_en": "Korpus: drawing from the part model alone",
+  "prompt": "task.md",
+  "inputs": ["korpus_meh.m3d"],
+  "prepared": ["korpus_meh.m3d"],
+  "reference": {
+    "kind": "step",
+    "path": "../../../task-drawings/cnc-code-lesson3-korpus/korpus_meh.step",
+    "units": "mm",
+    "why_units": "Импорт делает подготовка прогона из миллиметрового перевыпуска того же эталона (см. korpus-3d): числа детали - в миллиметрах.",
+    "original_note": "Исходный материал задачи: файл записан в дюймах и объявляет INCH, поэтому числа в нём дюймовые. Сверка идёт по миллиметровому перевыпуску reference.step.",
+    "original_note_en": "Task source material: the file is recorded in inches and declares INCH, so its numbers are inch values. The verdict is given against the millimetre re-export reference.step."
+  },
+  "reference_sheet": "../korpus-3d/inputs/korpus_meh_drawing.png",
+  "reference_script": "../../examples/korpus-selfbuild/korpus_draw.py",
+  "verify": {
+    "kind": "drawing_score",
+    "score_version": 1,
+    "sheet": "a2",
+    "orientation": "landscape",
+    "scale": 1.0,
+    "views": {
+      "base": 1,
+      "base_projection": "#Сверху",
+      "sections": [
+        {"letter": "А", "angle_deg": 0},
+        {"letter": "Б", "angle_deg": 90},
+        {"letter": "В", "angle_deg": 30}
+      ]
+    },
+    "dimensions": [38.1, 19.05, 63.5, 57.15, 44.45, 6.35, 76.2, 41.91, 54.61, 60.96, 1.52,
+                   13.97, 33.02, 25.24, 12.54, 31.67, 96.52, 71.12, 43.18, 27.43, 12.51, 4.76,
+                   88.9, 101.6],
+    "title": {"name": "Корпус", "material": "Алюминиевый сплав"},
+    "technical_demand": [
+      "предельные отклонения размеров",
+      "Неуказанные радиусы 2,54",
+      "Острые кромки притупить"
+    ],
+    "critical": ["no_export", "no_model_view", "foreign_model"],
+    "why": "Числа - те же размеры того же листа, что у korpus-2d: судится та же деталь, поэтому перечень совпадает и сверка идёт по нему же (допуск 0,05 мм). Агенту перечень не виден: числа он снимает с модели, и это и есть проверка инструментов измерения. Ориентация базового вида задана именем проекции («#Сверху» - проекция модели сверху), углы секущих плоскостей - положением трассы линии разреза в координатах вида: 0° - плоскость y=0, 90° - плоскость x=0, 30° - плоскость через ось Z под 30° к оси X."
+  },
+  "export": "out/korpus.cdw",
+  "limits": {"max_calls": 300, "max_seconds": 2400, "max_usd": 3},
+  "publish": {
+    "order": 3,
+    "source": "CNC_Code, урок 3: материалы переданы заказчиком 08.12.2026",
+    "license": "материалы заказчика; публикация на сайте benchmark подтверждена заказчиком 08.12.2026"
+  }
+}

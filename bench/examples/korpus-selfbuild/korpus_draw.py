@@ -6,7 +6,9 @@ build script exported, and the judge reads it back (`judge2d.py`).
 MEASURED: dimension points and positions are VIEW coordinates, and the view origin is the model
 origin; sheet coordinates sent every dimension outside the frame.
 
-Usage: <PY> -I bench/examples/korpus-selfbuild/korpus_draw.py <run_dir> <host_dir> <model.step>
+Usage: <PY> -I bench/examples/korpus-selfbuild/korpus_draw.py <run_dir> <host_dir> [<model.step>]
+A reference run of `korpus-3d-to-2d` passes no model: the run directory holds the task's own
+`korpus_meh.m3d` and that is what the drawing is built from.
 """
 import json
 import math
@@ -17,7 +19,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.path.insert(0, os.path.dirname(__file__))
 from kdrive import Driver, Refused  # noqa: E402
 
-RUN_DIR, HOST_DIR, MODEL = sys.argv[1], sys.argv[2], sys.argv[3]
+RUN_DIR, HOST_DIR = sys.argv[1], sys.argv[2]
+MODEL = (sys.argv[3] if len(sys.argv) > 3
+         else os.path.join(RUN_DIR, "korpus_meh.m3d"))
 d = Driver(RUN_DIR, HOST_DIR)
 facts = {"dims": [], "refused": []}
 OUT = os.path.join(RUN_DIR, "out")

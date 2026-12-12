@@ -462,8 +462,57 @@ def task_problems(task_id, task, tasks_root=None):
                 problems.append("drawing verify needs title.%s" % key)
         if not isinstance(verify.get("technical_demand"), list):
             problems.append("drawing verify needs a technical_demand list")
+    elif verify.get("kind") == "drawing_score":
+        for key in ("score_version", "sheet", "orientation", "scale", "views", "dimensions",
+                    "title", "technical_demand"):
+            if key not in verify:
+                problems.append("drawing score needs %s" % key)
+        # INVARIANT: a score is checked against the version the suite declares BEFORE the run, so a
+        # task cannot quietly be judged by another method. History: bench.md#drawing-score-v1
+        if verify.get("score_version") != drawing_score_version():
+            problems.append("score_version %r is not the declared %r"
+                            % (verify.get("score_version"), drawing_score_version()))
+        if not isinstance(verify.get("scale"), (int, float)) or verify.get("scale") <= 0:
+            problems.append("drawing score needs a positive scale")
+        if not isinstance(verify.get("dimensions"), list) or not verify["dimensions"]:
+            problems.append("drawing score needs a non-empty dimensions list")
+        if not isinstance((verify.get("views") or {}).get("base"), int):
+            problems.append("drawing score needs views.base")
+        if not str((verify.get("views") or {}).get("base_projection") or "").strip():
+            problems.append("drawing score needs views.base_projection")
+        sections = (verify.get("views") or {}).get("sections")
+        if not isinstance(sections, list) or not sections:
+            problems.append("drawing score needs a non-empty views.sections list")
+        else:
+            for item in sections:
+                if not str((item or {}).get("letter") or "").strip():
+                    problems.append("every declared section needs a letter")
+                if not isinstance((item or {}).get("angle_deg"), (int, float)):
+                    problems.append("every declared section needs an angle_deg")
+        for key in ("name", "material"):
+            if not (verify.get("title") or {}).get(key):
+                problems.append("drawing score needs title.%s" % key)
+        if not isinstance(verify.get("technical_demand"), list):
+            problems.append("drawing score needs a technical_demand list")
+        if not isinstance(verify.get("critical"), list) or not verify["critical"]:
+            problems.append("drawing score needs the list of critical errors")
     else:
         problems.append("unknown verify kind %r" % verify.get("kind"))
+    # INVARIANT: the reference sheet of a self-made drawing is the judge's and the site's file, not the
+    # agent's input: it is declared separately and never listed among `inputs`.
+    if task.get("reference_sheet"):
+        if not os.path.isfile(resolve(task_id, task["reference_sheet"], tasks_root)):
+            problems.append("no reference sheet %s" % task["reference_sheet"])
+        if task["reference_sheet"] in task["inputs"]:
+            problems.append("the reference sheet must not be an input of the agent")
+    # INVARIANT: a `3d_to_drawing` task gives the model and nothing else, so a picture or a PDF among
+    # its inputs is a schema error, not a preference. History: bench.md#methodology-v1
+    if task.get("direction") == "3d_to_drawing":
+        extra = [item for item in task["inputs"]
+                 if item not in prepared
+                 or os.path.splitext(item)[1].lower() in (".png", ".jpg", ".jpeg", ".pdf")]
+        if extra:
+            problems.append("a 3d_to_drawing task gives the model only: %s" % ", ".join(extra))
     limits = task["limits"]
     for key in ("max_calls", "max_seconds"):
         if not isinstance(limits.get(key), int) or limits[key] <= 0:
@@ -1263,6 +1312,295 @@ def verify_geometry(model, reference, verify, occt, out=None):
 
 
 DIMENSION_TOL_MM = 0.05
+# INVARIANT: the drawing score is a DECLARED method, not a number found in a run: its version lives in
+# `bench/suite.json` and a task naming another version is refused before any CAD call.
+# History: docs/decisions/bench.md#drawing-score-v1
+SUITE_FILE = os.path.join(BENCH, "suite.json")
+DRAWING_SCORE_CRITERIA = ("projections", "dimensions", "views_sections", "technical_demand", "layout")
+DRAWING_SCORE_WEIGHTS = {"projections": 30.0, "dimensions": 30.0, "views_sections": 20.0,
+                         "technical_demand": 10.0, "layout": 10.0}
+DRAWING_SCORE_PASS = 80.0
+# INVARIANT: a view's gabarit is the rectangle of the WHOLE view, dimension lines included
+# (MEASURED), so the size check is CONTAINMENT of the model's projection, never equality.
+VIEW_SIZE_TOL_MM = 1.0
+# INVARIANT: the cutting plane is named by its trace in the base view's millimetres, whose origin is
+# the model origin; the tolerance covers the drawing's own rounding, not a wrong plane.
+SECTION_ANGLE_TOL_DEG = 2.0
+SECTION_AXIS_TOL_MM = 1.0
+# MEASURED: `IAssociationView.ProjectionName` is a localized caption («#Сверху»), not the type, so a
+# declared projection is compared with its synonyms instead of with one spelling.
+PROJECTION_ALIASES = {
+    "сверху": {"сверху", "top"},
+    "спереди": {"спереди", "front"},
+    "сзади": {"сзади", "rear", "back"},
+    "снизу": {"снизу", "bottom"},
+    "слева": {"слева", "left"},
+    "справа": {"справа", "right"},
+}
+
+
+def suite_config():
+    """The declared benchmark method: `bench/suite.json`, read by the runner and by the site."""
+    if not os.path.isfile(SUITE_FILE):
+        raise SystemExit("bench: no suite config at %s" % SUITE_FILE)
+    with open(SUITE_FILE, encoding="utf-8-sig") as handle:
+        return json.load(handle)
+
+
+def drawing_score_version():
+    value = suite_config().get("drawing_score_version")
+    if not isinstance(value, int) or value <= 0:
+        raise SystemExit("bench: bench/suite.json needs an integer drawing_score_version")
+    return value
+
+
+def normalized_text(value):
+    """One text for comparison: case and spacing folded, a decimal comma read as a dot.
+
+    INVARIANT: `2,54` and `2.54` are the same number and a line's spacing is not a difference; the
+    signs that carry meaning (`±`, `/`, `H14`) are kept, so a TT line is never "close enough".
+    """
+    text = str(value or "").lower().replace("ё", "е")
+    text = re.sub(r"(\d)\s*,\s*(\d)", r"\1.\2", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def view_model_name(path):
+    """The file name a view was built from, comparable across the two path separators."""
+    return os.path.basename(str(path or "").replace("\\", "/")).lower()
+
+
+def projection_is(name, declared):
+    """Whether a view's projection caption is the declared orientation, across the kernel's language."""
+    got = normalized_text(name).lstrip("#")
+    want = normalized_text(declared).lstrip("#")
+    return bool(want) and got in PROJECTION_ALIASES.get(want, {want})
+
+
+def projection_size(size, angle_deg):
+    """The model's extent in the view's plane: both sides where the box gives them, one otherwise.
+
+    INVARIANT: the box of the SOLID BODIES is exact along its own axes, so an axis-aligned view gets
+    both sides. LIMIT: the extent along a non-axis trace cannot be derived from that box, so a cut at
+    30° is checked across its trace only - a guess would fail a correct drawing.
+    """
+    x, y, z = [float(value) for value in size]
+    if angle_deg is None:
+        return [x, y]
+    if abs(angle_deg) < 1e-9:
+        return [x, z]
+    if abs(abs(angle_deg) - 90.0) < 1e-9:
+        return [y, z]
+    return [z]
+
+
+def view_size_missing(gabarit, expected, scale):
+    """Why a view's gabarit does not hold the model's extent; an empty list when it does."""
+    if not gabarit or len(gabarit) != 4 or not scale:
+        return ["габарит вида не прочитан"]
+    drawn = sorted([abs(gabarit[2] - gabarit[0]) / float(scale),
+                    abs(gabarit[3] - gabarit[1]) / float(scale)])
+    want = sorted(float(value) for value in expected)
+    if len(want) == 1:
+        # One side only: it may lie along either side of the rectangle, so the larger one is checked.
+        return ([] if drawn[1] + VIEW_SIZE_TOL_MM >= want[0]
+                else ["габарит %.2f мм меньше %.2f мм" % (drawn[1], want[0])])
+    return ["сторона %.2f мм меньше %.2f мм" % (drawn[index], want[index])
+            for index in range(2) if drawn[index] + VIEW_SIZE_TOL_MM < want[index]]
+
+
+def section_geometry(trace, angle_deg):
+    """The angle of a cut line and its distance from the model axis, in the base view's millimetres.
+
+    INVARIANT: `ICutLine.Points` is read in the base view's coordinates, and the view origin is the
+    model origin (MEASURED), so the distance from `(0, 0)` is the distance from the part's axis.
+    """
+    length = math.hypot(trace[2] - trace[0], trace[3] - trace[1])
+    if length <= 0:
+        return None
+    got = math.degrees(math.atan2(trace[3] - trace[1], trace[2] - trace[0])) % 180.0
+    delta = abs(got - (float(angle_deg) % 180.0))
+    distance = abs(trace[0] * (trace[3] - trace[1]) - trace[1] * (trace[2] - trace[0])) / length
+    return {"angle_deg": round(got, 2), "angle_delta_deg": round(min(delta, 180.0 - delta), 2),
+            "axis_distance_mm": round(distance, 3)}
+
+
+def drawing_score_items(task, reading):
+    """Score a self-made drawing by the five criteria of the declared method, each with its weight.
+
+    INVARIANT: every point comes from the DOCUMENT read by the product; the reference numbers are the
+    sheet's own list, so the drawing is judged against what the part is. A criterion scores its own
+    weight only, a repeated number is counted once, and an extra view of the right model changes
+    nothing. History: docs/decisions/bench.md#drawing-score-v1
+    """
+    verify = task["verify"]
+    model = reading.get("model") or {}
+    model_name = view_model_name(model.get("name"))
+    box = model.get("size_mm")
+    views = reading.get("views") or []
+    sheet = reading.get("sheet") or {}
+    sections = reading.get("sections") or []
+    section_rows = {str(row.get("letter") or "").strip().upper(): row for row in sections}
+    section_by_number = {row.get("number"): row for row in sections}
+    part = [view for view in views if view.get("view_type") != "vt_System"]
+    plain = [view for view in part if view.get("kind") not in ("cut", "section")]
+    cuts = [view for view in part if view.get("kind") in ("cut", "section")]
+    assoc = [view for view in part if view_model_name(view.get("source_path")) == model_name]
+    foreign = [view for view in part
+               if view.get("source_path") and view_model_name(view.get("source_path")) != model_name]
+    declared = verify["views"].get("sections") or []
+    angles = {str(item["letter"]).upper(): float(item["angle_deg"]) for item in declared}
+    checks = []
+
+    def add(criterion, ident, points, possible, passed, expected=None, read=None, note=None):
+        checks.append({"criterion": criterion, "id": ident, "points": round(points, 2),
+                       "possible": float(possible), "passed": bool(passed),
+                       "expected": expected, "read": read, "note": note})
+
+    # 1. Geometry of the projections: the views ARE projections of the task's model.
+    share = (len(assoc) / len(part)) if part else 0.0
+    add("projections", "views_from_model", 18.0 * share, 18.0,
+        bool(part) and len(assoc) == len(part),
+        expected="каждый вид построен по модели задачи",
+        read="%d из %d" % (len(assoc), len(part)))
+    declared_projection = verify["views"].get("base_projection") or ""
+    base = assoc[0] if assoc else None
+    orientation_ok = bool(base) and projection_is((base or {}).get("projection_name"),
+                                                  declared_projection)
+    add("projections", "base_orientation", 6.0 if orientation_ok else 0.0, 6.0, orientation_ok,
+        expected=declared_projection,
+        read=(base or {}).get("projection_name"))
+    sized, sized_ok, size_notes = 0, 0, []
+    for view in assoc:
+        angle = None
+        if view.get("kind") in ("cut", "section"):
+            row = section_by_number.get(view.get("number")) or {}
+            angle = angles.get(str(row.get("letter") or "").strip().upper())
+            if angle is None:
+                continue
+        if not box:
+            size_notes.append("габарит модели не прочитан")
+            break
+        sized += 1
+        problems = view_size_missing(
+            [*(view.get("gabarit_min") or []), *(view.get("gabarit_max") or [])],
+            projection_size(box, angle), view.get("scale") or verify["scale"])
+        if problems:
+            size_notes.extend("%s: %s" % (view.get("name") or view.get("number"), text)
+                              for text in problems)
+        else:
+            sized_ok += 1
+    add("projections", "projection_size", 6.0 * (sized_ok / sized if sized else 0.0), 6.0,
+        bool(sized) and sized_ok == sized,
+        expected="габарит вида вмещает проекцию модели в масштабе листа, допуск %s мм"
+                 % VIEW_SIZE_TOL_MM,
+        read="%d из %d%s" % (sized_ok, sized, ("; " + "; ".join(size_notes[:6])) if size_notes else ""))
+
+    # 2. Dimensions: the whole declared list, each number once.
+    expected = [float(value) for value in verify["dimensions"]]
+    numbers = []
+    for row in reading.get("dimensions") or []:
+        value = row.get("nominal_mm")
+        if not isinstance(value, (int, float)):
+            value = row.get("value_mm")
+        if isinstance(value, (int, float)):
+            numbers.append(float(value))
+    matched = [value for value in expected
+               if any(abs(value - number) <= DIMENSION_TOL_MM for number in numbers)]
+    wrong = sorted({number for number in numbers
+                    if not any(abs(number - value) <= DIMENSION_TOL_MM for value in expected)})
+    add("dimensions", "dimensions_complete", 30.0 * len(matched) / len(expected), 30.0,
+        len(matched) == len(expected),
+        expected="%d чисел" % len(expected), read="%d из %d" % (len(matched), len(expected)))
+
+    # 3. Views and sections: presence, type and where the cutting plane goes.
+    base_ok = bool([view for view in plain
+                    if view_model_name(view.get("source_path")) == model_name])
+    add("views_sections", "base_view", 6.0 if base_ok else 0.0, 6.0, base_ok,
+        expected="главный вид по модели задачи", read=len(plain))
+    present = bool(declared) and len(cuts) >= len(declared)
+    add("views_sections", "sections_present", 8.0 if present else 0.0, 8.0, present,
+        expected="%d разреза" % len(declared), read=len(cuts))
+    positioned, position_notes = 0, []
+    for item in declared:
+        letter = str(item["letter"]).upper()
+        row = section_rows.get(letter)
+        if not row:
+            position_notes.append("%s: обозначения нет" % letter)
+            continue
+        trace = [float(value) for value in (row.get("trace_view") or [])]
+        geometry = section_geometry(trace, item["angle_deg"]) if len(trace) == 4 else None
+        if geometry is None:
+            position_notes.append("%s: трасса не прочитана" % letter)
+            continue
+        ok = (geometry["angle_delta_deg"] <= SECTION_ANGLE_TOL_DEG
+              and geometry["axis_distance_mm"] <= SECTION_AXIS_TOL_MM)
+        if ok:
+            positioned += 1
+        else:
+            position_notes.append("%s: угол %.1f° при %.1f°, от оси %.2f мм"
+                                  % (letter, geometry["angle_deg"], float(item["angle_deg"]),
+                                     geometry["axis_distance_mm"]))
+    add("views_sections", "sections_position", 6.0 * positioned / len(declared), 6.0,
+        positioned == len(declared),
+        expected="плоскость через ось под " + ", ".join(
+            "%s %.0f°" % (key, value) for key, value in angles.items()),
+        read="%d из %d%s" % (positioned, len(declared),
+                             ("; " + "; ".join(position_notes[:6])) if position_notes else ""))
+
+    # 4. Technical requirements and the designations of the sections.
+    demand = normalized_text((reading.get("technical_demand") or {}).get("text"))
+    lines = [normalized_text(fragment) in demand for fragment in verify["technical_demand"]]
+    add("technical_demand", "technical_demand_lines", 6.0 * sum(lines) / len(lines), 6.0,
+        all(lines), expected=len(lines), read="%d из %d" % (sum(lines), len(lines)))
+    letters = sum(1 for item in declared if str(item["letter"]).upper() in section_rows)
+    add("technical_demand", "section_designations", 4.0 * letters / len(declared), 4.0,
+        letters == len(declared), expected=len(declared), read=letters)
+
+    # 5. Layout: sheet, scale, title block.
+    scales = [view.get("scale") for view in views
+              if view.get("view_type") != "vt_System"
+              and isinstance(view.get("scale"), (int, float))]
+    format_ok = sheet.get("format") == verify["sheet"]
+    orientation_ok = sheet.get("orientation") == verify["orientation"]
+    scale_ok = bool(scales) and all(abs(float(value) - float(verify["scale"])) <= 1e-9
+                                    for value in scales)
+    text = normalized_text(" ".join(str(cell.get("read_back") or "")
+                                   for cell in reading.get("cells") or []))
+    name_ok = normalized_text(verify["title"]["name"]) in text
+    material_ok = normalized_text(verify["title"]["material"]) in text
+    add("layout", "sheet_format", 2.0 if (part and format_ok) else 0.0, 2.0, bool(part) and format_ok,
+        expected=verify["sheet"], read=sheet.get("format"),
+        note=None if part else "без изображения детали компоновка не оценивается")
+    add("layout", "sheet_orientation", 2.0 if (part and orientation_ok) else 0.0, 2.0,
+        bool(part) and orientation_ok, expected=verify["orientation"],
+        read=sheet.get("orientation"),
+        note=None if part else "без изображения детали компоновка не оценивается")
+    add("layout", "scale", 3.0 if (part and scale_ok) else 0.0, 3.0, bool(part) and scale_ok,
+        expected=verify["scale"], read=scales)
+    add("layout", "title_name", 1.5 if (part and name_ok) else 0.0, 1.5, bool(part) and name_ok,
+        expected=verify["title"]["name"], read=text[:200])
+    add("layout", "title_material", 1.5 if (part and material_ok) else 0.0, 1.5,
+        bool(part) and material_ok, expected=verify["title"]["material"], read=text[:200])
+
+    critical = []
+    if not assoc:
+        critical.append("no_model_view")
+    if foreign:
+        critical.append("foreign_model")
+    criteria = []
+    for name in DRAWING_SCORE_CRITERIA:
+        rows = [check for check in checks if check["criterion"] == name]
+        criteria.append({"id": name, "weight": DRAWING_SCORE_WEIGHTS[name],
+                         "points": round(sum(row["points"] for row in rows), 2),
+                         "passed": all(row["passed"] for row in rows),
+                         "checks": [row["id"] for row in rows]})
+    coverage = {"expected": len(expected), "matched": len(matched),
+                "missing": [value for value in expected
+                            if not any(abs(value - number) <= DIMENSION_TOL_MM
+                                       for number in numbers)],
+                "wrong": wrong, "tolerance_mm": DIMENSION_TOL_MM}
+    return checks, criteria, coverage, critical
 
 
 def drawing_items(task, reading):
@@ -1326,6 +1664,54 @@ def drawing_items(task, reading):
     return items, coverage
 
 
+def read_task_model(client, application, run_dir, task):
+    """The task model's solid-body box: what the projections of a self-made drawing are sized by.
+
+    INVARIANT: the model is the file the run gave the agent, read back by the product; its box is the
+    BODIES box, because a document box counts sketches and auxiliary geometry as well.
+    """
+    names = [os.path.basename(item) for item in task.get("prepared") or []]
+    path = os.path.join(run_dir, names[0]) if names else None
+    if not path or not os.path.isfile(path):
+        raise SystemExit("bench: the run directory holds no task model")
+    opened = mcp_must("model", mcp_call(client, "kompas_open_document", {
+        "application_id": application, "path": path, "access": "read_only"}, timeout=900))
+    document = opened.get("id")
+    if not document:
+        raise SystemExit("bench: the task model was not opened")
+    try:
+        context = mcp_must("model_context", mcp_call(client, "kompas_get_context", {
+            "document_id": document, "detail": "full"}))
+        bodies = (context.get("gabarit") or {}).get("bodies") or {}
+        size = bodies.get("size_mm")
+        if not size or len(size) != 3:
+            raise SystemExit("bench: the task model's body box was not read")
+        return {"name": names[0], "size_mm": [float(value) for value in size],
+                "scope": bodies.get("scope")}
+    finally:
+        mcp_call(client, "kompas_close_document", {"document_id": document,
+                                                   "dirty_policy": "discard"})
+
+
+def export_sheet_preview(client, document, run_dir):
+    """The sheet's picture for the site: exported by the instrument, not drawn by the model.
+
+    INVARIANT: a preview is an auxiliary channel - its failure is named in the reading and never
+    turns a scored drawing into an instrument error.
+    """
+    target = os.path.join(run_dir, "sheet.png")
+    try:
+        envelope = mcp_call(client, "kompas_export_image", {
+            "document_id": document, "format": "png", "long_side_px": 2400,
+            "save_path": target, "return_image_content": False}, timeout=900)
+    except Exception as failure:  # the export is auxiliary: no verdict depends on it
+        return {"path": None, "note": str(failure)[-200:]}
+    if envelope.get("status") != "succeeded" or not os.path.isfile(target):
+        return {"path": None, "note": "экспорт снимка листа не удался: %s"
+                % ((envelope.get("error") or {}).get("code") or "нет файла")}
+    return {"path": os.path.basename(target), "bytes": os.path.getsize(target)}
+
+
 def verify_drawing(run_dir, task, host, export=None, scratch=None):
     """Read the produced drawing through the product and score the declared items.
 
@@ -1335,11 +1721,16 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
     `kompas_get_technical_demand`.
     LIMIT: the letters of the cut lines (А-А, Б-Б, В-В) are not readable through a documented route of
     this build - `ICutLine.Text` is read-only and no instrument exposes it - so sections are COUNTED,
-    not named, and the result says so.
+    not named, and the result says so. A self-made drawing is scored by the same readers plus
+    `kompas_get_section_view` (the letter of a view's designation and its trace) and the model's box;
+    there the letter comes from `IViewDesignation.Designation`, not from the cut line.
+    History: docs/decisions/bench.md#drawing-score-v1
     """
+    scored = task["verify"].get("kind") == "drawing_score"
     drawing = export if export and os.path.isfile(export) else find_export(run_dir, task["export"])
     if drawing is None:
-        return {"verdict": "fail", "reason": "no_export"}
+        return {"verdict": "fail", "reason": "no_export",
+                **({"critical": ["no_export"]} if scored else {})}
     if not host:
         return {"verdict": "inconclusive", "reason": "no_host"}
     work = scratch or os.path.join(run_dir, "verify")
@@ -1362,11 +1753,15 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
         context = mcp_must("context", mcp_call(client, "kompas_get_context", {
             "document_id": document, "detail": "minimal"}))
         reading["sheet"] = context.get("sheet")
+        if scored:
+            reading["model"] = read_task_model(client, app, run_dir, task)
         views = mcp_must("views", mcp_call(client, "kompas_list_drawing_views", {
             "document_id": document}))
-        reading["views"] = [{key: view.get(key) for key in
-                             ("number", "name", "view_type", "kind", "scale", "source_path",
-                              "projection_name", "object_count")}
+        keys = ("number", "name", "view_type", "kind", "scale", "source_path",
+                "projection_name", "object_count", "x", "y")
+        reading["views"] = [{**{key: view.get(key) for key in keys},
+                             **({"gabarit_min": view.get("gabarit_min"),
+                                 "gabarit_max": view.get("gabarit_max")} if scored else {})}
                             for view in views.get("views") or []]
         dimensions, unread = [], []
         for view in views.get("views") or []:
@@ -1377,6 +1772,19 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
                                "caption": row.get("caption")} for row in rows.get("dimensions") or [])
             unread.extend(rows.get("notes") or [])
         reading["dimensions"] = dimensions
+        if scored:
+            reading["sections"] = []
+            for view in views.get("views") or []:
+                if view.get("kind") not in ("cut", "section"):
+                    continue
+                section = mcp_must("section", mcp_call(client, "kompas_get_section_view", {
+                    "document_id": document, "view_ref": view.get("view_ref")}))
+                reading["sections"].append({
+                    "number": view.get("number"), "name": view.get("name"),
+                    "letter": section.get("letter"), "designation": section.get("designation"),
+                    "kind": section.get("kind"), "scale": section.get("scale"),
+                    "trace_view": section.get("trace_view"), "look_left": section.get("look_left"),
+                    "source_path": section.get("source_path")})
         title = mcp_must("title_block", mcp_call(client, "kompas_get_title_block", {
             "document_id": document, "cell_ids": [str(cell) for cell in range(1, 10)]}))
         reading["cells"] = title.get("cells") or []
@@ -1384,6 +1792,8 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
             "document_id": document}))
         reading["technical_demand"] = {"text": demand.get("text"),
                                        "is_created": demand.get("is_created")}
+        if scored:
+            reading["sheet_preview"] = export_sheet_preview(client, document, run_dir)
         mcp_call(client, "kompas_close_document", {"document_id": document,
                                                    "dirty_policy": "discard"})
         mcp_call(client, "kompas_release_session", {})
@@ -1394,6 +1804,20 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
     finally:
         if client is not None:
             client.close()
+    if scored:
+        checks, criteria, coverage, critical = drawing_score_items(task, reading)
+        total = round(sum(check["points"] for check in checks), 1)
+        passed = total >= DRAWING_SCORE_PASS and not critical
+        return {"verdict": "pass" if passed else "fail",
+                "score": round(total / 100.0, 4), "score_100": total,
+                "score_version": task["verify"].get("score_version"),
+                "pass_threshold": DRAWING_SCORE_PASS,
+                "criteria": criteria, "items": checks,
+                "items_passed": sum(1 for check in checks if check["passed"]),
+                "items_total": len(checks),
+                "critical": critical, "dimensions": coverage,
+                "missing": coverage["missing"], "wrong": coverage["wrong"],
+                "reading": reading}
     items, coverage = drawing_items(task, reading)
     passed = sum(1 for item in items if item["passed"])
     verdict = "pass" if passed == len(items) else ("fail" if passed == 0 else "partial")
@@ -1467,8 +1891,12 @@ def audit_run(calls_path, judge=None, review=None):
 
 
 def copy_artifacts(run_dir, target, task, export, calls_path=None, limit_bytes=5 * 1024 * 1024):
-    """Copy the run's files next to the result when they fit the 5 MB budget; hash them always."""
-    artifacts = {"export": None, "journal": None, "calls": None, "copied": []}
+    """Copy the run's files next to the result when they fit the 5 MB budget; hash them always.
+
+    INVARIANT: the sheet picture of a scored drawing is an artifact of the run like the `.cdw` itself,
+    so the site renders the document the judge read instead of a picture of somebody's model.
+    """
+    artifacts = {"export": None, "journal": None, "calls": None, "sheet": None, "copied": []}
     if export:
         artifacts["export"] = {"bytes": os.path.getsize(export), "sha256": sha256_of(export)}
     journal = os.path.join(run_dir, "journal.ndjson")
@@ -1476,8 +1904,11 @@ def copy_artifacts(run_dir, target, task, export, calls_path=None, limit_bytes=5
         artifacts["journal"] = {"bytes": os.path.getsize(journal), "sha256": sha256_of(journal)}
     if calls_path and os.path.isfile(calls_path):
         artifacts["calls"] = {"bytes": os.path.getsize(calls_path), "sha256": sha256_of(calls_path)}
+    preview = os.path.join(run_dir, "sheet.png")
+    if os.path.isfile(preview):
+        artifacts["sheet"] = {"bytes": os.path.getsize(preview), "sha256": sha256_of(preview)}
     total = sum(item["bytes"] for item in (artifacts["export"], artifacts["journal"],
-                                           artifacts["calls"]) if item)
+                                           artifacts["calls"], artifacts["sheet"]) if item)
     if total <= limit_bytes:
         os.makedirs(target, exist_ok=True)
         if export:
@@ -1489,6 +1920,9 @@ def copy_artifacts(run_dir, target, task, export, calls_path=None, limit_bytes=5
         if calls_path and os.path.isfile(calls_path):
             shutil.copy2(calls_path, os.path.join(target, "calls.jsonl"))
             artifacts["copied"].append("calls.jsonl")
+        if os.path.isfile(preview):
+            shutil.copy2(preview, os.path.join(target, "sheet.png"))
+            artifacts["copied"].append("sheet.png")
     return artifacts
 
 
@@ -2104,6 +2538,20 @@ def openrouter_probe(model_id=None, lines=400):
     return 0
 
 
+def model_only_problems(task, run_dir):
+    """Files of a `3d_to_drawing` run directory that are not the model; empty when it carries only it.
+
+    INVARIANT: the agent of this direction gets the model and nothing else - no sheet raster, no
+    fragment, no PDF - so a run directory that holds another file is refused as `invalid_input`
+    instead of being judged by a sheet the agent was not supposed to see.
+    History: docs/decisions/bench.md#methodology-v1
+    """
+    allowed = {os.path.basename(item) for item in task["inputs"]}
+    allowed |= {"kompas-mcp.json", "journal.ndjson", "tmp", "out", "verify"}
+    return [name for name in sorted(os.listdir(run_dir))
+            if name not in allowed and not name.startswith(".")]
+
+
 def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_id=None):
     """One attempt of the agent mode named by `runner`, judged by the task's own judge.
 
@@ -2158,6 +2606,14 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
     # directory is the run's business, not the model's.
     os.makedirs(os.path.dirname(os.path.join(run_dir, task["export"].replace("/", os.sep))),
                 exist_ok=True)
+    # INVARIANT: the direction is measured on the model alone; anything else in the directory is a
+    # refusal BEFORE the first call, not a run whose sheet the judge would then have to trust.
+    if task.get("direction") == "3d_to_drawing":
+        extra = model_only_problems(task, run_dir)
+        if extra:
+            say("REFUSE %s: invalid_input, the run directory is not the model alone: %s"
+                % (task_id, ", ".join(extra)))
+            return 2
     journal = os.path.join(run_dir, "journal.ndjson")
     started_utc = utc_now()
     say("RUN %s repeat %d %s dir %s"
@@ -2934,6 +3390,124 @@ def self_test():
     check([item["id"] for item in items if not item["passed"]]
           == ["sheet_format", "views_sections", "dimensions"] and coverage["missing"] == [76.2],
           "2D scoring names every failed item")
+
+    # TEST: drawing score v1 - a complete self-made drawing, an empty sheet, doubled numbers, an extra
+    # view, the decimal comma and the critical errors. History: docs/decisions/bench.md#drawing-score-v1
+    score_task = {"id": "korpus-3d-to-2d",
+                  "verify": {"kind": "drawing_score", "score_version": 1, "sheet": "a2",
+                             "orientation": "landscape", "scale": 1.0,
+                             "views": {"base": 1, "base_projection": "#Сверху",
+                                       "sections": [{"letter": "А", "angle_deg": 0},
+                                                    {"letter": "Б", "angle_deg": 90},
+                                                    {"letter": "В", "angle_deg": 30}]},
+                             "dimensions": [63.5, 76.2],
+                             "title": {"name": "Корпус", "material": "Алюминиевый сплав"},
+                             "technical_demand": ["Неуказанные радиусы 2,54"],
+                             "critical": ["no_export", "no_model_view", "foreign_model"]}}
+
+    def score_view(number, name, kind, size, projection=None, source="korpus_meh.m3d"):
+        return {"number": number, "name": name,
+                "view_type": "vt_Section" if kind else "vt_Arbitrary", "kind": kind,
+                "scale": 1.0, "source_path": source, "projection_name": projection,
+                "gabarit_min": [0.0, 0.0], "gabarit_max": [size[0], size[1]]}
+
+    def score_reading():
+        half = 50.0
+        return {
+            "sheet": {"format": "a2", "orientation": "landscape"},
+            "model": {"name": "korpus_meh.m3d", "size_mm": [101.6, 101.6, 63.5]},
+            "views": [{"number": 0, "view_type": "vt_System", "scale": 1.0},
+                      score_view(1, "Сверху", None, (101.6, 101.6), "#Сверху"),
+                      score_view(2, "Разрез А-А", "cut", (101.6, 63.5)),
+                      score_view(3, "Разрез Б-Б", "cut", (63.5, 101.6)),
+                      score_view(4, "Разрез В-В", "cut", (101.6, 63.5))],
+            "sections": [
+                {"number": 2, "letter": "А", "kind": "cut", "trace_view": [-half, 0, half, 0]},
+                {"number": 3, "letter": "Б", "kind": "cut", "trace_view": [0, half, 0, -half]},
+                {"number": 4, "letter": "В", "kind": "cut",
+                 "trace_view": [-half * math.cos(math.radians(30)),
+                                -half * math.sin(math.radians(30)),
+                                half * math.cos(math.radians(30)),
+                                half * math.sin(math.radians(30))]}],
+            "dimensions": [{"nominal_mm": 63.5}, {"nominal_mm": 76.2}],
+            "cells": [{"read_back": "Корпус"}, {"read_back": "Алюминиевый сплав"}],
+            "technical_demand": {"text": "2. Неуказанные радиусы 2.54 мм."},
+        }
+
+    def score_of(reading):
+        checks, criteria, coverage, critical = drawing_score_items(score_task, reading)
+        total = round(sum(check["points"] for check in checks), 1)
+        passed = total >= DRAWING_SCORE_PASS and not critical
+        return {"total": total, "pass": passed, "criteria": criteria, "critical": critical,
+                "checks": checks, "coverage": coverage}
+
+    full = score_of(score_reading())
+    check(full["total"] == 100.0 and full["pass"] and not full["critical"],
+          "drawing score of a complete drawing is 100 and pass (got %r)" % full["total"])
+    check(all(row["points"] == row["weight"] for row in full["criteria"]),
+          "every criterion of a complete drawing takes its whole weight")
+    empty = score_of({"sheet": {"format": "a2", "orientation": "landscape"}, "views": [],
+                      "sections": [], "dimensions": [], "cells": [],
+                      "technical_demand": {"text": ""}})
+    check(empty["total"] == 0.0 and "no_model_view" in empty["critical"] and not empty["pass"],
+          "an empty sheet scores 0 with a critical error (got %r)" % empty["total"])
+    doubled = score_reading()
+    doubled["dimensions"] = doubled["dimensions"] + doubled["dimensions"]
+    check(score_of(doubled)["total"] == full["total"],
+          "doubled dimensions do not raise the score")
+    extra = score_reading()
+    extra["views"].append(score_view(5, "Сверху 2", None, (101.6, 101.6), "#Сверху"))
+    check(score_of(extra)["total"] == full["total"],
+          "an extra view of the same model does not change the score")
+    comma = [check_row for check_row in full["checks"]
+             if check_row["id"] == "technical_demand_lines"][0]
+    check(comma["passed"], "the decimal comma and the dot are the same number (TT 2,54 vs 2.54)")
+    foreign = score_reading()
+    foreign["views"][1]["source_path"] = "other_model.m3d"
+    foreign_score = score_of(foreign)
+    check("foreign_model" in foreign_score["critical"] and not foreign_score["pass"],
+          "a view of another model is a critical error")
+    shifted = score_reading()
+    shifted["sections"][0]["trace_view"] = [-50.0, -40.0, 50.0, -40.0]
+    shifted_score = score_of(shifted)
+    position = [check_row for check_row in shifted_score["checks"]
+                if check_row["id"] == "sections_position"][0]
+    check(not position["passed"] and position["points"] < position["possible"]
+          and "А" in str(position["read"]),
+          "a cutting plane away from the axis fails the position check: %s" % position["read"])
+    short = score_reading()
+    short["dimensions"] = [{"nominal_mm": 63.5}]
+    coverage = score_of(short)["coverage"]
+    check(coverage["missing"] == [76.2] and coverage["wrong"] == [],
+          "a missing number is named as missing, not as wrong")
+    odd = score_reading()
+    odd["dimensions"] = odd["dimensions"] + [{"nominal_mm": 12.0}]
+    check(score_of(odd)["coverage"]["wrong"] == [12.0],
+          "a number that is not in the list is named as wrong")
+
+    # INVARIANT: the run directory of a 3d_to_drawing run holds the model and the instrument's files.
+    with tempfile.TemporaryDirectory(prefix="bench-model-only-") as temp:
+        for name in ("korpus_meh.m3d", "kompas-mcp.json"):
+            open(os.path.join(temp, name), "w").close()
+        os.makedirs(os.path.join(temp, "out"))
+        clean_extra = model_only_problems({"inputs": ["korpus_meh.m3d"]}, temp)
+        open(os.path.join(temp, "korpus_meh_drawing.png"), "w").close()
+        dirty_extra = model_only_problems({"inputs": ["korpus_meh.m3d"]}, temp)
+    check(clean_extra == [], "the model and the instrument's files are not extra input")
+    check(dirty_extra == ["korpus_meh_drawing.png"],
+          "a sheet raster in the run directory is named: %r" % dirty_extra)
+    # INVARIANT: the judge's sheet is not the agent's input; a task that lists it is refused.
+    if "korpus-3d-to-2d" in ids:
+        leak = json.loads(json.dumps(load_task("korpus-3d-to-2d")))
+        leak["inputs"].append(leak["reference_sheet"])
+        check(any("must not be an input" in item
+                  for item in task_problems("korpus-3d-to-2d", leak)),
+              "the reference sheet cannot be an input of the agent")
+        picture = json.loads(json.dumps(load_task("korpus-3d-to-2d")))
+        picture["inputs"].append("korpus_meh_drawing.png")
+        check(any("gives the model only" in item
+                  for item in task_problems("korpus-3d-to-2d", picture)),
+              "a picture among the inputs of a 3d_to_drawing task is refused")
 
     # TEST: the seven cases of the metric - the formula, its bounds and every N/A code - with no
     # KOMPAS and no OCCT; the geometric half is `geom-verify.py --self-test`.

@@ -31,7 +31,10 @@
   (5) Проверки: Release 2437 PASS / 0 FAIL; `lint-dashes.py`, `check-evidence-links.py`,
   `long-comment-blocks.py`, `mcp-smoke.py --self-test` - 0. (6) Строка долга 134 закрыта, строка
   разбора `DEBT_REVIEW_0_19_0` - «нет (закрыта)». Отчёт -
-  `DEBT_BRIEF_ACCOUNTING_0_20_REPORT_20261212.md`; коммит кода - `b443645c`.
+  `DEBT_BRIEF_ACCOUNTING_0_20_REPORT_20261212.md`; коммиты - `b443645c` (код), `3199d02f`, `2df64ccb`
+  (реестр и запись). (7) `--all` на чистом `2df64ccb` с Release того же штампа (`0.19.0+2df64ccb`):
+  на v24 - PASS 2450 / NAMED 9 / UNKNOWN 3 / FAIL 0, на v25 - PASS 2450 / NAMED 10 / UNKNOWN 3 /
+  FAIL 0; `TN.09.accounting` - PASS в обоих прогонах; стенд после прогонов - v24.
 
 - **Наряд `DEBT_TIMING_TEST_0_20` (12.12.2026): опыты `IpcRequestChannelTests` без зависимости от
   настенных часов.** `src/` не менялся, `--all` не нужен. Сделано: (1) «медленный» ответ фальшивого

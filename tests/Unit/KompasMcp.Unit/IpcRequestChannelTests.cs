@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json.Nodes;
 using KompasMcp.Contracts;
@@ -25,57 +26,35 @@ public class IpcRequestChannelTests
         return (server, client);
     }
 
-    /// <summary>Answers every request, out of order on purpose, through one serialised writer.</summary>
-    private static async Task FakeWorkerAsync(Stream server, CancellationToken cancellationToken)
+    /// <summary>Answers every request, slow ones LAST, through one serialised writer. The order is the
+    /// test's: all requests are read before the first answer goes out, so every caller still has its
+    /// request in flight when the answers arrive.</summary>
+    /// <remarks>INVARIANT: "slow" means "written after the fast ones", not "delayed by a duration". A timer
+    /// here would make the routing outcome depend on how much wall-clock the machine happened to give.</remarks>
+    private static async Task FakeWorkerAsync(Stream server, int expectedRequests, CancellationToken cancellationToken)
     {
-        var writeGate = new SemaphoreSlim(1, 1);
-        try
+        var requests = new List<IpcFrame>(expectedRequests);
+        while (requests.Count < expectedRequests)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            var frame = await IpcChannel.ReadFrameAsync(server, cancellationToken);
+            if (frame is null)
             {
-                IpcFrame? frame;
-                try
-                {
-                    frame = await IpcChannel.ReadFrameAsync(server, cancellationToken);
-                }
-                catch (Exception)
-                {
-                    return;
-                }
-
-                if (frame is null)
-                {
-                    return;
-                }
-
-                var request = frame;
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(request.Command == "slow" ? 150 : 0, CancellationToken.None);
-                    var response = new IpcFrame
-                    {
-                        ProtocolVersion = IpcFrame.CurrentProtocolVersion,
-                        RequestId = request.RequestId,
-                        Kind = IpcFrameKind.Response,
-                        Command = request.Command,
-                        Payload = new JsonObject { ["echo"] = request.Command },
-                    };
-
-                    await writeGate.WaitAsync(CancellationToken.None);
-                    try
-                    {
-                        await IpcChannel.WriteFrameAsync(server, response, CancellationToken.None);
-                    }
-                    finally
-                    {
-                        writeGate.Release();
-                    }
-                }, CancellationToken.None);
+                return;
             }
+
+            requests.Add(frame);
         }
-        finally
+
+        foreach (var request in requests.OrderBy(static r => r.Command == "slow" ? 1 : 0))
         {
-            writeGate.Dispose();
+            await IpcChannel.WriteFrameAsync(server, new IpcFrame
+            {
+                ProtocolVersion = IpcFrame.CurrentProtocolVersion,
+                RequestId = request.RequestId,
+                Kind = IpcFrameKind.Response,
+                Command = request.Command,
+                Payload = new JsonObject { ["echo"] = request.Command },
+            }, CancellationToken.None);
         }
     }
 
@@ -84,12 +63,12 @@ public class IpcRequestChannelTests
     {
         var (server, client) = await ConnectAsync();
         using var workerStop = new CancellationTokenSource();
-        var worker = FakeWorkerAsync(server, workerStop.Token);
+        const int count = 8;
+        var worker = FakeWorkerAsync(server, count, workerStop.Token);
 
         var channel = new IpcRequestChannel(client);
         try
         {
-            const int count = 8;
             var expected = Enumerable.Range(0, count).Select(i => i % 2 == 0 ? "slow" : "fast").ToArray();
             var calls = expected
                 .Select(command => channel.RequestAsync(command, null, TimeSpan.FromSeconds(20), isMutation: false, CancellationToken.None))
@@ -229,6 +208,7 @@ public class IpcRequestChannelTests
         var (server, client) = await ConnectAsync();
         var channel = new IpcRequestChannel(client);
         using var workerStop = new CancellationTokenSource();
+        var sendLateAnswer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var lateWorker = Task.Run(async () =>
         {
             try
@@ -239,8 +219,9 @@ public class IpcRequestChannelTests
                     return;
                 }
 
-                // Answers LATER than the caller's budget: exactly the case the store exists for.
-                await Task.Delay(300, workerStop.Token);
+                // INVARIANT: the answer is released only AFTER the test has seen the budget refusal, so
+                // "too late" is caused by the order of events and not by a race between two timers.
+                await sendLateAnswer.Task.WaitAsync(workerStop.Token);
                 await IpcChannel.WriteFrameAsync(server, new IpcFrame
                 {
                     ProtocolVersion = IpcFrame.CurrentProtocolVersion,
@@ -271,9 +252,15 @@ public class IpcRequestChannelTests
             Assert.True((bool)error.Details["answer_retained"]!);
             Assert.Contains(requestId, error.Details["collect_with"]!.ToString()!, StringComparison.Ordinal);
 
+            // The refusal is observed: only now may the answer be written, which is what makes it late.
+            sendLateAnswer.TrySetResult(true);
+
+            // The store has no "answer arrived" event, so this is a bounded poll: a wide deadline and a
+            // failure text that names the event which did not happen, instead of hanging or guessing.
+            var collectWindow = TimeSpan.FromSeconds(30);
+            var poll = Stopwatch.StartNew();
             RetainedAnswer? kept = null;
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline)
+            while (poll.Elapsed < collectWindow)
             {
                 if (channel.TryCollectRetainedAnswer(requestId, out var candidate) && candidate.Frame is not null)
                 {
@@ -281,10 +268,12 @@ public class IpcRequestChannelTests
                     break;
                 }
 
-                await Task.Delay(50);
+                await Task.Delay(TimeSpan.FromMilliseconds(10));
             }
 
-            Assert.NotNull(kept);
+            Assert.True(kept is not null,
+                $"сохранённый ответ с request_id {requestId} не появился за {collectWindow.TotalSeconds:0} с "
+                + "после отказа по бюджету");
             Assert.Equal("doc-1", kept.Tag);
             Assert.Equal(1.0, kept.Frame!.Payload!["min_distance_mm"]!.GetValue<double>());
         }

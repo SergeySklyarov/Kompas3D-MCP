@@ -1730,17 +1730,18 @@ def read_task_model(client, application, run_dir, task):
                                                    "dirty_policy": "discard"})
 
 
-def export_sheet_preview(client, document, run_dir):
+def export_sheet_preview(client, document, run_dir, revision):
     """The sheet's picture for the site: exported by the instrument, not drawn by the model.
 
     INVARIANT: a preview is an auxiliary channel - its failure is named in the reading and never
-    turns a scored drawing into an instrument error.
+    turns a scored drawing into an instrument error. `expected_revision` is required by the snapshot
+    route; the drawing is opened read-only, so the revision read at open time still holds.
     """
     target = os.path.join(run_dir, "sheet.png")
     try:
         envelope = mcp_call(client, "kompas_export_image", {
-            "document_id": document, "format": "png", "long_side_px": 1600,
-            "save_path": target, "return_image_content": False}, timeout=900)
+            "document_id": document, "expected_revision": revision, "format": "png",
+            "long_side_px": 1600, "save_path": target, "return_image_content": False}, timeout=900)
     except Exception as failure:  # the export is auxiliary: no verdict depends on it
         return {"path": None, "note": str(failure)[-200:]}
     if envelope.get("status") != "succeeded" or not os.path.isfile(target):
@@ -1832,7 +1833,8 @@ def verify_drawing(run_dir, task, host, export=None, scratch=None):
         reading["technical_demand"] = {"text": demand.get("text"),
                                        "is_created": demand.get("is_created")}
         if scored:
-            reading["sheet_preview"] = export_sheet_preview(client, document, run_dir)
+            reading["sheet_preview"] = export_sheet_preview(client, document, run_dir,
+                                                            context.get("revision"))
         mcp_call(client, "kompas_close_document", {"document_id": document,
                                                    "dirty_policy": "discard"})
         mcp_call(client, "kompas_release_session", {})

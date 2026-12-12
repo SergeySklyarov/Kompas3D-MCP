@@ -1,0 +1,229 @@
+{
+  "generated_utc": "2026-12-12T23:11:41Z",
+  "calls": 41,
+  "candidates": 0,
+  "checks_candidates": 0,
+  "table_findings": 0,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 41,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "tools": [
+    {
+      "tool": "kompas_add_dimension",
+      "calls": 29,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 28,
+      "warnings": 7,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_section_view",
+      "calls": 3,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 2,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_acquire_session",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_connect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_drawing_views",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_export_image",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_drawing_views",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_save_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_set_technical_demand",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_set_title_block",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    }
+  ],
+  "review": {
+    "file": "",
+    "read": false,
+    "error": "no_file",
+    "findings": []
+  },
+  "classes": {},
+  "source": "<bench-base>\\runs\\20261213-001020-korpus-3d-to-2d-reference\\1\\calls.jsonl"
+}

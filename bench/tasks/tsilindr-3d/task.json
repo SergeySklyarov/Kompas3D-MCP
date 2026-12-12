@@ -21,7 +21,8 @@
     "kind": "step",
     "path": "../../../task-drawings/tsilindr/model.step",
     "units": "mm",
-    "why_units": "Файл записан Компасом (STEP AP242) и уже объявляет миллиметр: LENGTH_UNIT - SI_UNIT(.MILLI.,.METRE.). Перевыпуск через OCCT всё равно делается (reference_path): судья читает файл, записанный его собственным писателем, поэтому одна и та же геометрия не пересчитывается дважды.",
+    "reexport": false,
+    "why_units": "Файл записан Компасом (STEP AP242) и уже объявляет миллиметр: LENGTH_UNIT - SI_UNIT(.MILLI.,.METRE.). Перевыпуск через OCCT отключён (reexport: false): копия той же геометрии, записанная другим ядром, даёт на паре почти совпадающих тел отрицательный объём булева объединения, и судья остаётся без разности (замерено, docs/decisions/bench.md#iou).",
     "why_reference": "Эталон - модель техлида по листу (docs/decisions/bench.md#tsilindr-reference), ASSUMPTION нашего чтения листа."
   },
   "verify": {"kind": "geom", "tol_mm": 1.1, "align": "principal", "samples": 600},

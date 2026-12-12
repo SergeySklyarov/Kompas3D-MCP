@@ -547,7 +547,10 @@ def reference_path(task_id, task, base, occt):
     """The STEP a run is judged against: the declared file, or its millimetre re-export."""
     reference = task["reference"]
     source = resolve(task_id, reference["path"])
-    if reference.get("units") != "mm":
+    # INVARIANT: a task may forbid the rewrite when its STEP already declares millimetres. MEASURED:
+    # a rewritten copy of the same solid makes the coincidence booleans of the pair fail (union gave
+    # a negative volume), so the copy would leave the judge with no difference at all.
+    if reference.get("units") != "mm" or reference.get("reexport") is False:
         return source
     target = os.path.join(base, "refs", task_id, os.path.basename(source))
     if os.path.isfile(target):
@@ -2074,6 +2077,13 @@ def self_test():
         pending_verify["verify"] = {"kind": "pending", "why": "the tolerance is set with the reference"}
         check(pending_reason(pending_verify) == "the tolerance is set with the reference",
               "a pending judge names why it cannot run")
+        # TEST: a STEP that already declares millimetres may forbid the rewrite; a rewritten copy of
+        # the same solid makes the coincidence booleans of the pair fail (docs/decisions/bench.md#iou).
+        if "tsilindr-3d" in ids:
+            mm_task = load_task("tsilindr-3d")
+            expected = resolve("tsilindr-3d", mm_task["reference"]["path"])
+            check(reference_path("tsilindr-3d", mm_task, os.getcwd(), None) == expected,
+                  "reexport false judges the declared millimetre STEP as it is")
 
     sample = [
         {"type": "session", "sessionId": "s", "cwd": "."},

@@ -22,12 +22,16 @@
   запрошенными (строки `MM.11`); удаление - вторая документированная дорога `ksDocument3D.DeleteObject`
   объекта сопряжения, `kompas_delete_mate` выбирает её по виду сопряжения из модели (строки
   `MM.08.delete`, `MM.08.delete_reopen`); ссылка «техдолг 52, 53» снята, остальной текст `notes` и
-  `route` не менялся. (2) Строка долга 131 закрыта (коммит `d38ddf54`), строка разбора
-  `DEBT_REVIEW_0_19_0` - «нет (закрыта)». (3) Проверки: `sync-matrix-rows.py --dry-run` - 0 (как до
-  правки), `api-audit.py --self-test` - 0 (5 приборов), `acceptance-levels.py` - `COMPLETE`, проблем
-  нет, `lint-dashes.py` и `check-evidence-links.py` - 0, `catalog.json` парсится как JSON, BOM и CRLF
-  сохранены. (4) Поиск той же формулировки по `docs/` и `coverage/`: вне истории находок нет (журналы
-  10.2026 и прежняя формулировка строки 131 не переписывались). Отчёт -
+  `route` не менялся. (2) Та же устаревшая фраза найдена поиском и исправлена в
+  `coverage/solid-v24/release-profiles/mechanical-mates-minimal-v1.json` (`gap`): удаление передачи -
+  вторая документированная дорога `ksDocument3D.DeleteObject`, `kompas_delete_mate` выбирает её по виду
+  сопряжения (`MM.08.delete`, `MM.08.delete_reopen`). (3) Строка долга 131 закрыта (коммиты
+  `d38ddf54`, `9a991dae`), строка разбора `DEBT_REVIEW_0_19_0` - «нет (закрыта)». (4) Проверки:
+  `sync-matrix-rows.py --dry-run` - 0 (как до правки), `api-audit.py --self-test` - 0 (5 приборов),
+  `acceptance-levels.py` - `COMPLETE`, проблем нет, `lint-dashes.py` и `check-evidence-links.py` - 0,
+  `catalog.json` и профиль парсятся как JSON, BOM не добавлялся, CRLF сохранены. (5) Поиск той же формулировки по
+  `docs/` и `coverage/`: вне истории найдена одна живая - профиль; журналы 10.2026 и прежняя
+  формулировка строки 131 (история) не переписывались. Отчёт -
   `DEBT_CATALOG_MATE_0_20_REPORT_20261212.md`.
 
 - **Наряд `DEBT_MATRIX_PROFILE_0_20` (12.12.2026): профиль чертежей и строка `DRW-08.sheet_format` -

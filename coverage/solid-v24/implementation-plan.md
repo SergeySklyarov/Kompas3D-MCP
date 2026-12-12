@@ -2281,3 +2281,22 @@ FAIL 0.
 `DEBT_TIMING_TEST_0_20` -> `DEBT_BRIEF_ACCOUNTING_0_20` -> `BENCH_GUIDED_TASKS` -> `BENCH_OPENROUTER` ->
 `BENCH_LEADERBOARD` -> `BENCH_3D_TO_DRAWING` -> `CP_COPY_0_20` -> `CP_ASM_0_20` -> `SEMREF_0_20` ->
 `BENCH_VIEWER_DIFF` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».
+
+**ДАТИРОВАННАЯ ПОПРАВКА 12.12.2026, сто шестьдесят вторая (решение заказчика: Claude и GPT позже; `BENCH_3D_TO_DRAWING` следующим).**
+
+После `BENCH_OPENROUTER` оценка полного набора (3 модели x 2 задачи) - около 8,4 USD при остатке баланса около
+7,1 USD. Заказчик 12.12.2026 на вопрос о включении Claude и GPT: «нет» или «позже». Решено:
+
+1. Claude и GPT остаются `enabled: false`; прогоны benchmark цикла 0.20.0 - только `google/gemini-4-hydrogen`.
+   Включение - новым словом заказчика (после пополнения баланса).
+2. Решение техлида: `BENCH_LEADERBOARD` - рейтинг нескольких моделей, с одной моделью сравнивать нечего. Наряд
+   переносится за `BENCH_VIEWER_DIFF`, перед `RELEASE_0_20_0`: если к его выдаче заказчик включит Claude и GPT -
+   с их прогонами; если нет - только каркас (три поля методики v1, фильтры, история попыток, официальные и
+   экспериментальные прогоны) с честным «Недостаточно сопоставимых результатов».
+3. Следующим выдаётся `BENCH_3D_TO_DRAWING` (этап 3 ТЗ): задача `korpus-3d-to-2d`, судья «Оценка чертежа v1»,
+   страница направления, один прогон gemini. Затем `BENCH_FINDINGS_FIX_0_20` (находки прогонов OpenRouter,
+   `src/`, `--all`; `.cycle/PENDING.md` 12.12.2026).
+
+Очередь: `BENCH_3D_TO_DRAWING` -> `BENCH_FINDINGS_FIX_0_20` -> `CP_COPY_0_20` -> `CP_ASM_0_20` -> `SEMREF_0_20` ->
+`BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` ->
+возврат «Цилиндра».

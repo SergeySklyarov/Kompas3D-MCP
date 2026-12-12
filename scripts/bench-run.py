@@ -2588,7 +2588,9 @@ def model_only_problems(task, run_dir):
     History: docs/decisions/bench.md#methodology-v1
     """
     allowed = {os.path.basename(item) for item in task["inputs"]}
-    allowed |= {"kompas-mcp.json", "journal.ndjson", "tmp", "out", "verify"}
+    # The instrument's own files of a fresh run: its config, its journal directory, the export
+    # directory it creates and the temporary directory of the profile patch.
+    allowed |= {"kompas-mcp.json", "journal", "tmp", "out", "verify"}
     return [name for name in sorted(os.listdir(run_dir))
             if name not in allowed and not name.startswith(".")]
 

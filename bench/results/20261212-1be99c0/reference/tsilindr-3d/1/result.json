@@ -1,0 +1,301 @@
+{
+  "task": "tsilindr-3d",
+  "repeat": 1,
+  "role": "reference",
+  "verdict": "pass",
+  "reason": null,
+  "started_utc": "2026-12-12T04:27:45Z",
+  "elapsed_s": 79.18,
+  "commit": "1be99c02d26e91bbf778498c0f59a5240cf0c2d7",
+  "version": "0.19.0",
+  "tree_dirty": false,
+  "build_stamp": "0.19.0+1be99c02d26e91bbf778498c0f59a5240cf0c2d7",
+  "host_sha256": "0ae89a1c054e87af3d2c07dd9351567a0094adf9cc7bc72ee8a285752e5dcf90",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "script",
+    "script": "bench/examples/tsilindr-selfbuild/tsilindr_build.py",
+    "provider": null,
+    "model": null
+  },
+  "profile": null,
+  "permission_mode": null,
+  "limits": {
+    "max_calls": 250,
+    "max_seconds": 2400
+  },
+  "calls": {
+    "mcp_calls": 168,
+    "mcp_by_tool": {
+      "kompas_acquire_session": 1,
+      "kompas_connect": 1,
+      "kompas_create_document": 1,
+      "kompas_create_sketch": 37,
+      "kompas_edit_sketch": 37,
+      "kompas_finish_sketch": 37,
+      "kompas_rotated": 5,
+      "kompas_get_context": 6,
+      "kompas_extrude": 32,
+      "kompas_create_aux_geometry": 7,
+      "kompas_list_bodies": 1,
+      "kompas_measure": 1,
+      "kompas_export_step": 1,
+      "kompas_save_document": 1
+    },
+    "tool_calls": null,
+    "refused": null,
+    "errors": null,
+    "texts": null
+  },
+  "tokens": {
+    "input": null,
+    "output": null,
+    "cache_read": null,
+    "cache_write": null,
+    "total": null
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 815460,
+    "sha256": "4a7c492aba956ee5beb4cd9ee3657baa96ed5ba23e5e1f279f0277d08e0f4c31"
+  },
+  "journal": null,
+  "calls_journal": {
+    "source": "kdrive_script",
+    "transcript": null,
+    "calls": 168,
+    "timed": true
+  },
+  "reference_log": {
+    "bytes": 15108,
+    "sha256": "8db92e8bb61d959b546a195a2c4a9f6d65dca6f2f2b865eb4a57926864fca26c"
+  },
+  "reference_facts": {
+    "steps": [
+      "shell",
+      "ears",
+      "bosses",
+      "valve_bosses",
+      "jacket",
+      "inner_bosses",
+      "bore",
+      "valve_pockets",
+      "top_holes",
+      "pad_holes",
+      "end_holes",
+      "lug_holes",
+      "export"
+    ],
+    "main_body": "body:685bf99da9474df79d5ceb80aa71d6fd",
+    "body_count": 1,
+    "measure": {
+      "bbox": {
+        "min_mm": [
+          -10.500000000000023,
+          -425,
+          -410
+        ],
+        "max_mm": [
+          860.5,
+          425,
+          410
+        ]
+      },
+      "volume_mm3": 101598587.56602508,
+      "surface_area_mm2": null,
+      "mass_kg": null,
+      "centroid_mm": [
+        427.1129106599909,
+        -15.92983518412864,
+        -0.9773173523901757
+      ],
+      "inertia": null,
+      "unverified_aspects": [
+        "bbox_conservative — габарит читается ksBody.GetGabarit, который у обрезанных аналитических поверхностей может быть больше точной оболочки (измерено: тело 23,0000 мм против сетки 22,98238 мм); поле зовётся габаритом метода, а не оболочкой модели"
+      ],
+      "verification": {
+        "level": "structure_checked",
+        "checks": [
+          {
+            "name": "measurement_read",
+            "passed": true,
+            "observed": "bbox, volume_mm3, centroid_mm",
+            "expected": null
+          }
+        ],
+        "unverified_aspects": [
+          "bbox_conservative — габарит читается ksBody.GetGabarit, который у обрезанных аналитических поверхностей может быть больше точной оболочки (измерено: тело 23,0000 мм против сетки 22,98238 мм); поле зовётся габаритом метода, а не оболочкой модели"
+        ]
+      }
+    },
+    "ok": true
+  },
+  "audit": {
+    "candidates": 0,
+    "calls": 168,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    }
+  },
+  "artifacts_copied": [
+    "model.step",
+    "calls.jsonl",
+    "audit.json",
+    "reference.log"
+  ],
+  "verify": {
+    "verdict": "pass",
+    "detail": "passed",
+    "reason": null,
+    "rows": [
+      {
+        "id": "units",
+        "status": "passed",
+        "model": "mm x1.0",
+        "reference": "mm x1.0",
+        "deviation": null,
+        "tolerance": null,
+        "note": "declared unit read from each file and applied to millimetres"
+      },
+      {
+        "id": "align",
+        "status": "passed",
+        "model": "principal",
+        "reference": "principal",
+        "deviation": null,
+        "tolerance": null,
+        "note": "principal frames: axes by eigenvalue, sign by the dominant component"
+      },
+      {
+        "id": "topology",
+        "status": "passed",
+        "model": {
+          "solids": 1,
+          "faces": 254,
+          "face_kinds": {
+            "plane": 126,
+            "cylinder": 112,
+            "cone": 16
+          },
+          "dropped_non_solids": 0
+        },
+        "reference": {
+          "solids": 1,
+          "faces": 254,
+          "face_kinds": {
+            "plane": 126,
+            "cylinder": 112,
+            "cone": 16
+          },
+          "dropped_non_solids": 0
+        },
+        "deviation": null,
+        "tolerance": null,
+        "note": "the solid count is judged; faces by surface type and dropped non-solid roots are reported, not judged"
+      },
+      {
+        "id": "volume",
+        "status": "passed",
+        "model": 100338261.93412189,
+        "reference": 100338261.93412179,
+        "deviation": 1.043081283569336e-07,
+        "tolerance": 8990868.630888678,
+        "note": "tolerance is the tolerance of form times the reference surface area"
+      },
+      {
+        "id": "area",
+        "status": "passed",
+        "model": 8173516.937171525,
+        "reference": 8173516.937171524,
+        "deviation": 9.313225746154785e-10,
+        "tolerance": 318520.6684476271,
+        "note": "tolerance is a boundary-sweep estimate, not a proof of form"
+      },
+      {
+        "id": "bbox",
+        "status": "passed",
+        "model": [
+          -10.500000100000118,
+          -425.00000010000014,
+          -410.00000010000014,
+          860.5000001000001,
+          425.00000010000014,
+          410.00000010000014
+        ],
+        "reference": [
+          -10.500000100000003,
+          -425.0000001,
+          -410.0000001,
+          860.5000001,
+          425.0000001,
+          410.0000001
+        ],
+        "deviation": 1.1546319456101628e-13,
+        "tolerance": 1.1,
+        "note": "the largest absolute difference of the six bounding numbers"
+      },
+      {
+        "id": "centroid",
+        "status": "passed",
+        "model": [
+          426.9386166494743,
+          -15.951025564666564,
+          -0.9329699165787207
+        ],
+        "reference": [
+          426.93861664947434,
+          -15.95102556466683,
+          -0.932969916578834
+        ],
+        "deviation": 2.9504673498985785e-13,
+        "tolerance": 1.1,
+        "note": "distance between centres of mass"
+      },
+      {
+        "id": "moments",
+        "status": "passed",
+        "model": [
+          13925130525998.691,
+          12507180825902.299,
+          11508027033715.795
+        ],
+        "reference": [
+          13925130525998.662,
+          12507180825902.273,
+          11508027033715.773
+        ],
+        "deviation": 2.1038851266278477e-15,
+        "tolerance": 0.0040243902429208805,
+        "note": "largest relative difference of the principal moments about the centroid"
+      },
+      {
+        "id": "hausdorff",
+        "status": "passed",
+        "model": 0.06055743129079504,
+        "reference": null,
+        "deviation": 0.06055743129079504,
+        "tolerance": 1.1,
+        "note": "two-sided distance between the surfaces, measured on surface samples"
+      },
+      {
+        "id": "symdiff",
+        "status": "passed",
+        "model": 0.0,
+        "reference": 0.0,
+        "deviation": 0.0,
+        "tolerance": 8990868.630888678,
+        "note": "volume of the symmetric difference, by a boolean operation"
+      }
+    ],
+    "instrument_detail": null,
+    "tolerance_mm": 1.1
+  },
+  "run_dir": "runs\\20261212-052743-tsilindr-3d-reference\\1"
+}

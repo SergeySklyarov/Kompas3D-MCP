@@ -2098,6 +2098,11 @@ def self_test():
         scored_en = read_text(os.path.join(out, "task-korpus-3d-to-2d.en.html"))
         check("Score by criterion" in scored_en and "Reference sheet (judge and site only)" in scored_en,
               "the english page carries the same judgement")
+        # INVARIANT: the judge's sheet is not an artifact of the agent's run - it is the task's file.
+        run_result = json.loads(read_text(os.path.join(results_dir, "20261201-abcdef1",
+                                                      "korpus-3d-to-2d", "1", "result.json")))
+        check("reference-sheet" not in json.dumps(run_result),
+              "no reference sheet in the agent's own result")
         # A rejudged judgement wins over the recorded one, and the recorded file is not rewritten.
         recorded = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "2", "result.json")
         before = read_text(recorded)

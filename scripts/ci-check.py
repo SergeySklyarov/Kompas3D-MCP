@@ -11,6 +11,7 @@ Steps, one row of the final table each:
   schemas     schema dump of the built Host vs the committed `schemas/` - a drift is a FAIL
   contract    published `tools/list` vs the committed schemas, read by scripts/contract-diff.py
   sbom        CycloneDX bill of materials of this build, written into `--out`
+  profiles    release profiles vs matrix rows, read by scripts/sync-matrix-rows.py --dry-run
   guards      lint-dashes.py, long-comment-blocks.py, check-evidence-links.py,
               check-history-anchors.py
   self-tests  --self-test of the release instruments named in SELF_TESTS
@@ -69,6 +70,7 @@ UNIT_PROJECT_PATH = os.path.join(ROOT, UNIT_PROJECT)
 SELF_TESTS = [
     "scripts/package-release.py",
     "scripts/verify-delivery.py",
+    "scripts/sync-matrix-rows.py",
     "scripts/lint-dashes.py",
     "scripts/long-comment-blocks.py",
     "scripts/check-evidence-links.py",
@@ -338,6 +340,25 @@ def step_sbom(step, cloud, out_dir):
                       f"{len(sbom['components'])}: {os.path.relpath(path, ROOT)}")
 
 
+def step_profiles(step):
+    """A delivered operation that no profile takes leaves a matrix row with proof nobody owns.
+
+    INVARIANT: every matrix row that names a release profile is named by that profile, and both
+    agree. The instrument is read-only and needs no KOMPAS, so the step is the same on the stand
+    and in the cloud; a red profile instrument used to be invisible to both acceptance runs.
+    History: docs/decisions/releases.md#ci-cloud
+    """
+    code, text = run([PY, "-I", os.path.join(ROOT, "scripts", "sync-matrix-rows.py"), "--dry-run"],
+                     os.path.join(step.dir, "sync-matrix-rows.log"))
+    if code != 0:
+        problems = [line.strip()[2:] for line in text.splitlines() if line.startswith("  - ")]
+        return step.fail(f"профили и матрица - код {code}: "
+                         + ("; ".join(problems) or last_lines(text, 8)))
+    summary = [line.strip() for line in text.splitlines()
+               if line.startswith(("строк матрицы:", "создано/обновлено:"))]
+    return step.pass_("; ".join(summary) or "профили и матрица сопоставлены")
+
+
 def step_guards(step, cloud):
     commands = [
         ("lint-dashes", [PY, "-I", os.path.join(ROOT, "scripts", "lint-dashes.py")]),
@@ -461,6 +482,7 @@ def main():
         timed(start("schemas", "схемы"), step_schemas)
         timed(start("contract", "контракт"), step_contract)
         timed(start("sbom", "SBOM"), step_sbom, cloud, out_dir)
+        timed(start("profiles", "профили"), step_profiles)
         timed(start("guards", "стражи"), step_guards, cloud)
         timed(start("self-tests", "самопроверки"), step_self_tests)
 

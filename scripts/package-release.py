@@ -78,7 +78,8 @@ PROFILE_TEXT = {
     "assemblies-minimal-v1": {"title": "Сборки", "scope": "сборки"},
     "mates-minimal-v1": {"title": "Сопряжения", "scope": "сопряжения"},
     "drawings-minimal-v1": {
-        "title": "Чертежи: виды, размеры, штамп, DXF/DWG, техтребования", "scope": "чертежи"},
+        "title": "Чертежи: виды, размеры, формат листа, штамп, DXF/DWG, техтребования",
+        "scope": "чертежи"},
     "variables-material-minimal-v1": {
         "title": "Переменные и материал детали", "scope": "переменные и материал"},
     "assembly-interference-minimal-v1": {

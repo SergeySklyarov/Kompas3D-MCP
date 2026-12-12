@@ -101,13 +101,13 @@
 
 ### профиль drawings-minimal-v1 — Минимальные чертежи
 
-- **обязательных_режимов:** 6
-- **режимов_закрыто:** 6
+- **обязательных_режимов:** 7
+- **режимов_закрыто:** 7
 - **общих_зависимостей:** 6
 - **зависимостей_закрыто:** 6
 - **профиль_закрыт:** да
 - **готовность_процента:** 100.0%
-- **по_очередям:** C3 6/6
+- **по_очередям:** C3 7/7
 - **открытые_режимы:** []
 - **открытые_зависимости:** []
 
@@ -453,6 +453,7 @@
 | `DRW-04.title_block.set` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | н/п | DRW-04.title_block.set.create, DRW-04.title_block.set.negative_tests, DRW-04.title_block.set.save_reopen |
 | `DRW-05.export` | DRW | practical_required | C3 | mcp_verified | н/п | OK | н/п | н/п | н/п | н/п | н/п | н/п | OK | OK | DRW-05.export.create, DRW-05.export.create.dwg, DRW-05.export.create.dxf, DRW-05.export.geometry_validation, DRW-05.export.geometry_validation.dwg, DRW-05.export.geometry_validation.dxf, DRW-05.export.negative_tests, dep.drawing.export_file.read |
 | `DRW-06.technical_demand` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | н/п | DRW-06.technical_demand.create, DRW-06.technical_demand.negative_tests, DRW-06.technical_demand.save_reopen |
+| `DRW-08.sheet_format` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | OK | DRW-08.sheet_format.create, DRW-08.sheet_format.create_default, DRW-08.sheet_format.edit, DRW-08.sheet_format.unchanged, DRW-08.sheet_format.hint, DRW-08.sheet_format.hint_after_switch, DRW-08.sheet_format.save_reopen, DRW-08.sheet_format.negative |
 
 ### Общие зависимости профиля `drawings-minimal-v1`
 

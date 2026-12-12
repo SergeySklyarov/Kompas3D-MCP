@@ -1972,6 +1972,8 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
                                         neutral_rules(base))
                         outcome["review"] = True
                     outcome["status"] = "completed"
+                    # A completed run has no failure reason of its own: the judge's rows are the why.
+                    outcome["reason"] = None
                     break
                 for call in calls:
                     rows.append(openrouter_call(events, client, call, len(rows) + 1, messages,

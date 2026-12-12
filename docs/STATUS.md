@@ -14,6 +14,22 @@
 
 ## Текущее состояние
 
+- **Наряд `DEBT_CATALOG_MATE_0_20` (12.12.2026): проза каталога `MATE-07` - по факту.**
+  `src/` не менялся, `--all` не нужен. Сделано: (1) в `coverage/solid-v24/catalog.json`
+  (`MATE-07.mate.create_transmission`) фраза о неподдержанной правке и удалении передачи заменена
+  фактом: правка - `kompas_set_mate_parameter` принимает пару `scale1/scale2` документированным
+  `IMate3DTransmission.SetScale` и `direction1/direction2`, успех - сравнение перечитанных чисел с
+  запрошенными (строки `MM.11`); удаление - вторая документированная дорога `ksDocument3D.DeleteObject`
+  объекта сопряжения, `kompas_delete_mate` выбирает её по виду сопряжения из модели (строки
+  `MM.08.delete`, `MM.08.delete_reopen`); ссылка «техдолг 52, 53» снята, остальной текст `notes` и
+  `route` не менялся. (2) Строка долга 131 закрыта (коммит `d38ddf54`), строка разбора
+  `DEBT_REVIEW_0_19_0` - «нет (закрыта)». (3) Проверки: `sync-matrix-rows.py --dry-run` - 0 (как до
+  правки), `api-audit.py --self-test` - 0 (5 приборов), `acceptance-levels.py` - `COMPLETE`, проблем
+  нет, `lint-dashes.py` и `check-evidence-links.py` - 0, `catalog.json` парсится как JSON, BOM и CRLF
+  сохранены. (4) Поиск той же формулировки по `docs/` и `coverage/`: вне истории находок нет (журналы
+  10.2026 и прежняя формулировка строки 131 не переписывались). Отчёт -
+  `DEBT_CATALOG_MATE_0_20_REPORT_20261212.md`.
+
 - **Наряд `DEBT_MATRIX_PROFILE_0_20` (12.12.2026): профиль чертежей и строка `DRW-08.sheet_format` -
   одна правда.** `src/` не менялся, `--all` не нужен. Сделано: (1) операция `DRW-08.sheet_format`
   внесена в профиль `drawings-minimal-v1` ревизией 1.6 той же записью, что `DRW-01`…`DRW-06`

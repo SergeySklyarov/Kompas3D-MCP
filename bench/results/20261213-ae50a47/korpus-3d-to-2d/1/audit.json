@@ -1,0 +1,473 @@
+{
+  "generated_utc": "2026-12-12T23:26:44Z",
+  "calls": 112,
+  "candidates": 6,
+  "checks_candidates": 0,
+  "table_findings": 6,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 112,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "tools": [
+    {
+      "tool": "kompas_add_dimension",
+      "calls": 34,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 32,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_describe_operation",
+      "calls": 22,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 15,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_section_view",
+      "calls": 10,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 6,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_export_image",
+      "calls": 8,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 1,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_close_document",
+      "calls": 5,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 1,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_document",
+      "calls": 4,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_drawing_views",
+      "calls": 4,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_find_operations",
+      "calls": 3,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 2,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_drawing_views",
+      "calls": 3,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_read_topology",
+      "calls": 2,
+      "refused": {
+        "INVALID_ARGUMENT": 1
+      },
+      "schema_refusals": 1,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 21,
+          "why": "refusal INVALID_ARGUMENT"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_set_technical_demand",
+      "calls": 2,
+      "refused": {
+        "REVISION_CONFLICT": 1
+      },
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 2
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 104,
+          "why": "refusal REVISION_CONFLICT"
+        },
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_set_title_block",
+      "calls": 2,
+      "refused": {
+        "INVALID_ARGUMENT": 1
+      },
+      "schema_refusals": 1,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 103,
+          "why": "refusal INVALID_ARGUMENT"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_update_section_view",
+      "calls": 2,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 1,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_capabilities",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_check_text_overlap",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_connect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_disconnect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_get_title_block",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_bodies",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_features",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_open_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_rebuild_drawing_views",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_save_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_session_status",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    }
+  ],
+  "review": {
+    "file": "<bench-base>/runs/20261213-001947-korpus-3d-to-2d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_update_section_view",
+        "expected": "При изменении trace_view на противоположное направление вид разреза перестраивается (view_updated=true), а разрез и его обозначение обновляются в заданной точке привязки",
+        "got": "Операция вернула status=succeeded при проверке view_updated=false (observed='False', expected='true'), геометрия разреза не обновилась до вызова kompas_rebuild_drawing_views, а последующее перестроение сдвинуло точку привязки вида (например, y: 255 -> 199.88 у А-А) и оставило обозначение А-А(1:1) внутри контура"
+      },
+      {
+        "tool": "kompas_add_dimension",
+        "expected": "Возможность задавать положение текста/угол наклона для диаметральных размеров (чтобы концентрические диаметры не накладывались в центре (0, 0)), ставить угловые размеры (например, 30°) и удалять/исправлять ошибочно поставленный размер",
+        "got": "position для diametral отвергается с INVALID_ARGUMENT без альтернативного поля угла/полки, крупные диаметральные размеры ставятся в центр окружности друг на друга, угловой тип размера не поддержан, а инструментов удаления или редактирования размера в каталоге нет"
+      },
+      {
+        "tool": "kompas_set_technical_demand",
+        "expected": "Возможность разместить блок технических требований в свободной области листа (например, над основной надписью), не накладывая текст на базовый вид",
+        "got": "Инструмент принимает только text и всегда применяет AutoPlacement, который разместил блок слева внизу в x[20..395] y[60..135.95], из-за чего текст технических требований наложился на нижнюю часть базового вида в (130; 130), а kompas_check_text_overlap вернул ложные пересечения по всей ширине блока x=20..395"
+      }
+    ]
+  },
+  "classes": {
+    "description_defect": 6
+  },
+  "source": "<bench-base>\\runs\\20261213-001947-korpus-3d-to-2d\\1\\calls.jsonl"
+}

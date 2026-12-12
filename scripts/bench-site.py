@@ -227,6 +227,8 @@ TEXT = {
                            "no_model_view": "ни одного вида по модели задачи",
                            "foreign_model": "вид построен не по модели задачи"},
         "missing": "недостающие элементы", "wrong": "лишние или неверные элементы",
+        "none_missing": "нет - на чертеже все числа перечня",
+        "none_wrong": "нет",
         "direction_notes": {
             "3d_to_drawing": "Агент получает одну модель детали: эталонного листа в задании нет, "
                              "поэтому числа размеров снимаются с модели, а чертёж судится по "
@@ -376,6 +378,8 @@ TEXT = {
                            "no_model_view": "no view of the task model",
                            "foreign_model": "a view built from another model"},
         "missing": "missing elements", "wrong": "extra or wrong elements",
+        "none_missing": "none - every number of the list is on the drawing",
+        "none_wrong": "none",
         "direction_notes": {
             "3d_to_drawing": "The agent gets one part model: the task carries no reference sheet, so "
                              "the dimension numbers are taken from the model and the drawing is "
@@ -1391,15 +1395,13 @@ def criteria_block(text, verify):
     block.append('<table><thead>%s</thead><tbody>%s</tbody></table>'
                  % (head, "\n".join(rows)))
     missing = verify.get("missing") or []
-    if missing:
-        block.append('<p class="meta">%s: %s</p>'
-                     % (esc(text["missing"]), esc(", ".join(fmt_number(value)
-                                                            for value in missing))))
+    block.append('<p class="meta">%s: %s</p>'
+                 % (esc(text["missing"]),
+                    esc(", ".join(fmt_number(value) for value in missing) or text["none_missing"])))
     wrong = verify.get("wrong") or []
-    if wrong:
-        block.append('<p class="meta">%s: %s</p>'
-                     % (esc(text["wrong"]), esc(", ".join(fmt_number(value)
-                                                          for value in wrong))))
+    block.append('<p class="meta">%s: %s</p>'
+                 % (esc(text["wrong"]),
+                    esc(", ".join(fmt_number(value) for value in wrong) or text["none_wrong"])))
     return "".join(block)
 
 

@@ -6,7 +6,8 @@
   "verified": "2026-12-11",
   "requirePromptCache": true,
   "firstTrialTasks": [
-    "cylinder"
+    "korpus-3d",
+    "korpus-2d"
   ],
   "models": [
     {

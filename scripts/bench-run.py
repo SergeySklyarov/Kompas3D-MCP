@@ -39,6 +39,7 @@ Exit code 0 - the action succeeded (whatever the run verdicts); 2 - the instrume
 """
 
 import argparse
+import base64
 import datetime
 import glob
 import hashlib
@@ -50,6 +51,9 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -464,6 +468,11 @@ def task_problems(task_id, task, tasks_root=None):
     for key in ("max_calls", "max_seconds"):
         if not isinstance(limits.get(key), int) or limits[key] <= 0:
             problems.append("limits.%s must be a positive integer" % key)
+    # INVARIANT: the dollar cap of a paid run is checked here, not at the first request: a task that
+    # declares an unusable cap must fail its schema, not the budget.
+    if "max_usd" in limits and (not isinstance(limits["max_usd"], (int, float))
+                                or limits["max_usd"] <= 0):
+        problems.append("limits.max_usd must be a positive number")
     export = task["export"]
     if os.path.isabs(export) or ".." in export.replace("\\", "/").split("/"):
         problems.append("export must be a relative path inside the run directory")
@@ -1493,19 +1502,595 @@ def set_reference_path(task_id, task, base, occt):
                                else build_reference_family(task, occt))
 
 
-def execute(task_id, repeat, base, occt, again=False):
+# ── OpenRouter runner: one agent loop for every compared model ────────────────
+# INVARIANT: a compared model gets the server's `tools/list`, the whole task text and the input
+# pictures - no shell, no filesystem, no network, no reference. The key lives in this process only:
+# never in argv, a journal, a result or stdout. History: docs/decisions/bench.md#openrouter
+RUNNER_DSH = "dsh"
+RUNNER_OPENROUTER = "openrouter"
+MODELS_CONFIG = os.path.join(BENCH, "config", "models.json")
+# INVARIANT: statuses are those of bench.md#methodology-v1 п.3; `infra_failed` of the order is
+# `infrastructure_error` here, so no second name for one state appears in the data.
+OPENROUTER_STATUSES = ("completed", "timeout", "limit", "infrastructure_error", "invalid_output",
+                       "not_tested")
+# INVARIANT: a run with no prompt cache hit by its third turn is stopped as an environment failure
+# and spends none of its remaining budget. History: docs/decisions/bench.md#openrouter
+CACHE_HITS_AFTER_TURN = 3
+OPENROUTER_TIMEOUT = 900
+# INVARIANT: an image a tool returns reaches every model by ONE rule - the tool message carries the
+# text, and the image follows as a user message naming the tool. A `tool` message cannot carry an
+# image part, so the picture needs its own message. History: docs/decisions/bench.md#openrouter
+TOOL_IMAGE_CAPTION = "Изображение из ответа инструмента %s (вызов %d):"
+
+def models_config():
+    if not os.path.isfile(MODELS_CONFIG):
+        raise SystemExit("bench: no %s" % MODELS_CONFIG)
+    with open(MODELS_CONFIG, encoding="utf-8-sig") as handle:
+        return json.load(handle)
+
+
+def model_record(model_id=None):
+    """The record of one compared model; a disabled model is the customer's switch, not a default."""
+    config = models_config()
+    models = config.get("models") or []
+    if model_id is None:
+        enabled = [item for item in models if item.get("enabled")]
+        if len(enabled) != 1:
+            raise SystemExit("bench: --model is required: %d models are enabled" % len(enabled))
+        return config, enabled[0]
+    for item in models:
+        if item.get("id") == model_id:
+            if not item.get("enabled"):
+                raise SystemExit("bench: model %s is disabled; only the customer enables it"
+                                 % model_id)
+            return config, item
+    raise SystemExit("bench: model %s is not in %s" % (model_id, MODELS_CONFIG))
+
+
+def install_root():
+    return os.environ.get("KOMPAS_MCP_INSTALL_DIR") or os.path.join(
+        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "KompasMCP")
+
+
+def release_host():
+    """The installed release's directory: the MCP server of a compared run, not the tree's build.
+
+    INVARIANT: the compared models all talk to ONE server - the installed release (order п.3), whose
+    `serverInfo.version` is recorded with the result; a tree build would make a number unattributable.
+    """
+    root = install_root()
+    manifest = os.path.join(root, "installed.json")
+    if not os.path.isfile(manifest):
+        raise SystemExit("bench: no installed release (%s)" % manifest)
+    with open(manifest, encoding="utf-8-sig") as handle:
+        data = json.load(handle)
+    current = data.get("current") or os.path.join(root, "current")
+    if not os.path.isfile(os.path.join(current, "KompasMcp.Host.exe")):
+        raise SystemExit("bench: installed release has no Host: %s" % current)
+    return current
+
+
+def openrouter_key():
+    """The key of the account's environment; it is never read from a file of this repository."""
+    value = os.environ.get("OPENROUTER_API_KEY")
+    if not value:
+        raise SystemExit("bench: OPENROUTER_API_KEY is not set in this process")
+    return value
+
+
+def http_json(url, payload=None, headers=None, timeout=120):
+    """One HTTP request as (status, parsed body); 0 with `message` when the transport itself failed."""
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(url, data=data, method="POST" if data else "GET")
+    request.add_header("Content-Type", "application/json")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read().decode("utf-8", "replace")
+            return response.status, json.loads(body or "{}")
+    except urllib.error.HTTPError as failure:
+        body = failure.read().decode("utf-8", "replace")
+        try:
+            parsed = json.loads(body)
+        except ValueError:
+            parsed = {"message": body[:400]}
+        return failure.code, parsed if isinstance(parsed, dict) else {"message": body[:400]}
+    except (urllib.error.URLError, OSError, ValueError) as failure:
+        return 0, {"message": str(failure)[:300]}
+
+
+def openrouter_pricing(base, model_id):
+    """USD per token of the model, read from the published catalogue; None when it is absent.
+
+    INVARIANT: a tariff is never hard-coded (bench.md#methodology-v1 п.7); a missing entry refuses
+    the run, because a budget that cannot be counted cannot be honoured.
+    """
+    status, body = http_json(base.rstrip("/") + "/models", None, timeout=60)
+    if status != 200:
+        return None
+    for item in body.get("data") or []:
+        if (item.get("id") or "") != model_id:
+            continue
+        pricing = item.get("pricing") or {}
+        try:
+            return {"prompt": float(pricing["prompt"]), "completion": float(pricing["completion"])}
+        except (KeyError, TypeError, ValueError):
+            return None
+    return None
+
+
+def usage_cost(usage, pricing):
+    if not pricing:
+        return None
+    return round(usage["input"] * pricing["prompt"] + usage["output"] * pricing["completion"], 6)
+
+
+def openrouter_attempts(task_id, model_id):
+    """Every recorded attempt of one model + task pair, oldest first, each with its own path."""
+    found = []
+    for day in sorted(os.listdir(RESULTS)) if os.path.isdir(RESULTS) else []:
+        task_root = os.path.join(RESULTS, day, task_id)
+        if not os.path.isdir(task_root):
+            continue
+        for repeat in sorted(os.listdir(task_root)):
+            path = os.path.join(task_root, repeat, "result.json")
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            if ((data.get("agent") or {}).get("model_id") or "") != model_id:
+                continue
+            data["_path"] = path
+            data["_repeat"] = repeat
+            found.append(data)
+    return found
+
+
+def openrouter_repeat_refusal(task_id, model_id):
+    """Why a model + task pair may not be run again, or None: an official attempt closes it.
+
+    INVARIANT: a model's failure is not repeated (order п.2); only an environment failure leaves a
+    pair open, and its attempt stays on record with its own status and reason.
+    """
+    official = [item for item in openrouter_attempts(task_id, model_id) if item.get("official")]
+    if official:
+        return "already has an official attempt (%s)" % os.path.relpath(official[0]["_path"], ROOT)
+    return None
+
+
+def image_data_url(path):
+    mime = "image/png" if path.lower().endswith(".png") else "image/jpeg"
+    with open(path, "rb") as handle:
+        return "data:%s;base64,%s" % (mime, base64.b64encode(handle.read()).decode("ascii"))
+
+
+def openrouter_messages(task, run_dir):
+    """The first user message: the task text whole, every input picture, the run's own file layout.
+
+    INVARIANT: the task text is the task's `task.md` whole; names and paths of this run are added by
+    the instrument, never by the task, so a task stays runnable outside this directory. A PDF input
+    is not sent: no compared model receives the sheet as a document (bench.md#openrouter).
+    """
+    with open(resolve(task["id"], task["prompt"]), encoding="utf-8-sig") as handle:
+        text = handle.read().strip()
+    lines = ["", "Файлы этого прогона (рабочий каталог инструментов MCP):"]
+    pictures = []
+    for item in task["inputs"]:
+        path = os.path.join(run_dir, os.path.basename(item))
+        if item.lower().endswith(".pdf"):
+            continue
+        if item.lower().endswith(".png"):
+            pictures.append(path)
+            lines.append("- %s (картинка ниже)" % os.path.basename(item))
+            continue
+        lines.append("- %s" % path)
+    lines.append("- выгрузка: %s" % os.path.join(run_dir, task["export"].replace("/", os.sep)))
+    lines.append("")
+    lines.append("У тебя нет файловой системы и нет shell: доступны только инструменты MCP выше. "
+                 "Файл выгрузки создаётся инструментами MCP по названному пути. Отзыв о работе "
+                 "инструментов (раздел задания «Отзыв о работе инструментов») отдай ПОСЛЕДНИМ "
+                 "сообщением, без вызова инструментов: только JSON вида "
+                 '{"findings": [{"tool": "...", "expected": "...", "got": "..."}]}.')
+    parts = [{"type": "text", "text": text + "\n" + "\n".join(lines) + "\n"}]
+    for path in pictures:
+        parts.append({"type": "image_url", "image_url": {"url": image_data_url(path)}})
+    return [{"role": "user", "content": parts}]
+
+
+def tool_definitions(client):
+    """The server's `tools/list` as OpenRouter function tools; descriptions and schemas untouched."""
+    tools = []
+    for item in client.tools():
+        tools.append({"type": "function", "function": {
+            "name": item.get("name"),
+            "description": item.get("description") or "",
+            "parameters": item.get("inputSchema") or {"type": "object", "properties": {}},
+        }})
+    return tools
+
+
+def tool_result_parts(result):
+    """The text and the image data URLs of one MCP `tools/call` result."""
+    texts, images = [], []
+    for part in (result or {}).get("content") or []:
+        kind = part.get("type")
+        if kind == "text":
+            texts.append(str(part.get("text") or ""))
+        elif kind == "image" and part.get("data"):
+            images.append("data:%s;base64,%s" % (part.get("mimeType") or "image/png",
+                                                 part.get("data")))
+    return "".join(texts), images
+
+
+def review_payload(text):
+    """The review JSON of the last assistant message, or None when the message carries none."""
+    start = text.find("{")
+    while start >= 0:
+        try:
+            value, _end = json.JSONDecoder().raw_decode(text, start)
+        except ValueError:
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict) and isinstance(value.get("findings"), list):
+            return value
+        start = text.find("{", start + 1)
+    return None
+
+
+class OpenRouter:
+    """Chat Completions of one attempt: the pinned route, the usage and the cost of every turn.
+
+    INVARIANT: the key goes in the Authorization header and nowhere else. A route refusal is an
+    infrastructure failure, never a model result. DOC: openrouter.ai/docs/guides/routing/
+    provider-selection and /docs/api-reference/chat-completion.
+    """
+
+    def __init__(self, config, model, key, pricing=None, timeout=OPENROUTER_TIMEOUT):
+        self.base = str(config.get("baseUrl") or "").rstrip("/")
+        self.model = model
+        self.key = key
+        self.pricing = pricing
+        self.timeout = timeout
+        self.requests = 0
+        self.generations = []
+        self.actual = 0.0
+        self.actual_turns = 0
+        self.last_error = None
+        # INVARIANT: the route is READ from the answer, not assumed from the request: a silent
+        # substitution under the same id is visible exactly by these two fields.
+        self.model_resolved = None
+        self.provider_resolved = None
+        self.usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": None,
+                      "reasoning": 0, "total": 0}
+
+    def headers(self):
+        return {"Authorization": "Bearer " + self.key}
+
+    def body(self, messages, tools):
+        model = self.model
+        body = {
+            "model": model["id"],
+            "messages": messages,
+            "tool_choice": "auto",
+            # DOC: provider order plus `allow_fallbacks: false` is the documented pin; `require_
+            # parameters` refuses an endpoint that would drop tools or reasoning silently.
+            "provider": {"order": [model["provider"]], "allow_fallbacks": False,
+                         "require_parameters": True},
+            "parallel_tool_calls": bool(model.get("parallelToolCalls")),
+        }
+        if tools:
+            body["tools"] = tools
+        if model.get("reasoningEffort"):
+            body["reasoning"] = {"effort": model["reasoningEffort"]}
+        return body
+
+    def chat(self, messages, tools):
+        """One request; the parsed answer, or None with `last_error` naming what refused it."""
+        for attempt in range(3):
+            self.requests += 1
+            status, reply = http_json(self.base + "/chat/completions",
+                                      self.body(messages, tools), self.headers(),
+                                      timeout=self.timeout)
+            if status == 200 and reply.get("choices"):
+                self.absorb(reply)
+                return reply
+            error = str((reply or {}).get("error") or (reply or {}).get("message") or "")[:300]
+            self.last_error = "%s %s" % (status or "network", error)
+            if status in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(2 ** (attempt + 1))
+                continue
+            return None
+        return None
+
+    def absorb(self, reply):
+        self.model_resolved = self.model_resolved or reply.get("model")
+        self.provider_resolved = self.provider_resolved or reply.get("provider")
+        usage = reply.get("usage") or {}
+        details = usage.get("prompt_tokens_details") or {}
+        output = usage.get("completion_tokens_details") or {}
+        self.usage["input"] += int(usage.get("prompt_tokens") or 0)
+        self.usage["output"] += int(usage.get("completion_tokens") or 0)
+        self.usage["cache_read"] += int(details.get("cached_tokens") or 0)
+        self.usage["reasoning"] += int(output.get("reasoning_tokens") or 0)
+        self.usage["total"] = self.usage["input"] + self.usage["output"]
+        generation = reply.get("id")
+        if generation:
+            self.generations.append(generation)
+            cost = self.generation_cost(generation)
+            if cost is not None:
+                self.actual += cost
+                self.actual_turns += 1
+
+    def generation_cost(self, generation):
+        """Actual USD of one generation from OpenRouter's metadata, or None when it is not there.
+
+        DOC: /api-reference/generations/get-generation reports `data.total_cost` in USD.
+        """
+        status, reply = http_json(self.base + "/generation?id="
+                                  + urllib.parse.quote(generation), None, self.headers(),
+                                  timeout=60)
+        if status != 200:
+            return None
+        value = ((reply or {}).get("data") or {}).get("total_cost")
+        return float(value) if isinstance(value, (int, float)) else None
+
+    def cost(self):
+        """The attempt's cost: OpenRouter's own numbers when every turn has them, else the tariff."""
+        if self.actual_turns and self.actual_turns == len(self.generations) == self.requests:
+            return {"usd": round(self.actual, 6), "status": "actual",
+                    "source": "openrouter_generation"}
+        estimate = usage_cost({"input": self.usage["input"], "output": self.usage["output"]},
+                              self.pricing)
+        if estimate is None:
+            return {"usd": None, "status": "unavailable", "reason": "no_published_tariff"}
+        return {"usd": estimate, "status": "estimate", "source": "catalogue_tariff"}
+
+    def spent(self):
+        cost = self.cost()
+        return cost["usd"] if isinstance(cost["usd"], (int, float)) else None
+
+
+def server_version(client):
+    """`serverInfo.version` of the server this client talks to; the run records what answered."""
+    init = client.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                      "clientInfo": {"name": "bench-openrouter", "version": "0"}},
+                       timeout=180)
+    client.notify("notifications/initialized")
+    return str((init.get("serverInfo") or {}).get("version") or "unknown")
+
+
+def run_openrouter(task, run_dir, journal, host, config, model, base, transport=None, client=None):
+    """One attempt of a compared model: the loop, the journal, the calls and the review file.
+
+    INVARIANT: every exit path names a status and a reason, so an interrupted attempt still leaves
+    its journal, its calls and its money on record. A refusal of the MODEL (bad arguments, a missing
+    export) is a completed attempt with a bad result - only an environment failure allows a retry.
+    """
+    limits = task["limits"]
+    started = time.time()
+    api = transport or OpenRouter(models_config(), model, openrouter_key())
+    if api.pricing is None:
+        api.pricing = openrouter_pricing(api.base, model["id"])
+    outcome = {"status": "infrastructure_error", "reason": "unknown", "turns": 0, "calls": 0,
+               "review": False, "server_version": None, "elapsed": 0.0, "api": api,
+               "usage": api.usage, "cost": {"usd": None, "status": "unavailable"},
+               "generations": 0, "api_requests": 0, "model_resolved": None,
+               "provider_resolved": None}
+    if api.pricing is None:
+        outcome["reason"] = "no_published_tariff"
+        return outcome
+    max_calls = int(limits["max_calls"])
+    max_usd = float(limits.get("max_usd") or 0)
+    if max_usd <= 0:
+        raise SystemExit("bench: task %s declares no limits.max_usd; a paid run needs its cap"
+                         % task["id"])
+    deadline = started + float(limits["max_seconds"])
+    own = client is None
+    if own:
+        client = smoke_client(host, config)
+    rows, messages = [], []
+    try:
+        outcome["server_version"] = server_version(client)
+        tools = tool_definitions(client)
+        messages = openrouter_messages(task, run_dir)
+        with open(journal, "w", encoding="utf-8", newline="\n") as events:
+            while True:
+                if time.time() >= deadline:
+                    outcome["status"], outcome["reason"] = "limit", "limit_seconds"
+                    break
+                if len(rows) >= max_calls:
+                    outcome["status"], outcome["reason"] = "limit", "max_calls"
+                    break
+                spent = api.spent()
+                if spent is None or spent >= max_usd:
+                    outcome["status"] = "limit"
+                    outcome["reason"] = "max_usd" if spent is not None else "no_published_tariff"
+                    break
+                reply = api.chat(messages, tools)
+                if reply is None:
+                    outcome["status"] = "infrastructure_error"
+                    outcome["reason"] = api.last_error or "provider_error"
+                    break
+                outcome["turns"] += 1
+                events.write(json.dumps({"type": "status", "phase": "step_end", "usage": {
+                    "inputTokens": api.usage["input"], "outputTokens": api.usage["output"],
+                    "cacheReadTokens": api.usage["cache_read"]}}, ensure_ascii=False) + "\n")
+                message = (reply["choices"][0] or {}).get("message") or {}
+                calls = message.get("tool_calls") or []
+                assistant = {"role": "assistant", "content": message.get("content") or ""}
+                if calls:
+                    assistant["tool_calls"] = calls
+                messages.append(assistant)
+                text = (message.get("content") or "").strip()
+                if text:
+                    events.write(json.dumps({"type": "text", "text": text[:2000]},
+                                            ensure_ascii=False) + "\n")
+                if not calls:
+                    review = review_payload(text)
+                    if review is not None:
+                        os.makedirs(os.path.dirname(os.path.join(run_dir, REVIEW_RELATIVE)),
+                                    exist_ok=True)
+                        write_json_file(os.path.join(run_dir, REVIEW_RELATIVE), review,
+                                        neutral_rules(base))
+                        outcome["review"] = True
+                    outcome["status"] = "completed"
+                    break
+                for call in calls:
+                    rows.append(openrouter_call(events, client, call, len(rows) + 1, messages,
+                                                max(1, deadline - time.time())))
+                if outcome["turns"] >= CACHE_HITS_AFTER_TURN and api.usage["cache_read"] == 0:
+                    outcome["status"], outcome["reason"] = "infrastructure_error", "no_cache"
+                    break
+    except SystemExit:
+        raise
+    except Exception as failure:  # an instrument or product failure is a status, not a crash
+        outcome["status"] = "infrastructure_error"
+        outcome["reason"] = "%s: %s" % (type(failure).__name__, str(failure)[:300])
+    finally:
+        if own:
+            try:
+                client.close()
+            except Exception:
+                pass
+        outcome["elapsed"] = round(time.time() - started, 2)
+        outcome["calls"] = len(rows)
+        outcome["usage"] = api.usage
+        outcome["cost"] = api.cost()
+        outcome["generations"] = len(api.generations)
+        outcome["api_requests"] = api.requests
+        outcome["model_resolved"] = api.model_resolved
+        outcome["provider_resolved"] = api.provider_resolved
+    write_calls_rows(run_dir, rows, base)
+    neutralize_file(journal, neutral_rules(base))
+    return outcome
+
+
+def openrouter_call(events, client, call, seq, messages, timeout):
+    """One MCP call of the loop: it runs, its answer reaches the model, and the row is recorded."""
+    function = call.get("function") or {}
+    name = str(function.get("name") or "")
+    call_id = str(call.get("id") or "call-%d" % seq)
+    try:
+        arguments = json.loads(function.get("arguments") or "{}")
+    except ValueError:
+        arguments = {"_unparsed": function.get("arguments")}
+    begin = time.time()
+    events.write(json.dumps({"type": "tool_call", "callId": call_id,
+                             "tool": "mcp__kompas__" + name, "input": arguments},
+                            ensure_ascii=False) + "\n")
+    try:
+        is_error, _envelope, result = client.tool(name, arguments, timeout=max(1, timeout))
+        text, images = tool_result_parts(result)
+    except Exception as failure:  # the model's own bad call is information, not a stopped run
+        is_error, text, images = True, "MCP: %s" % str(failure)[:2000], []
+    duration = round((time.time() - begin) * 1000.0)
+    events.write(json.dumps({"type": "tool_result", "callId": call_id,
+                             "status": "error" if is_error else "completed",
+                             "result": text[:2000]}, ensure_ascii=False) + "\n")
+    messages.append({"role": "tool", "tool_call_id": call_id, "content": text})
+    if images:
+        caption = TOOL_IMAGE_CAPTION % (name, seq) + " " + str(arguments)[:300]
+        parts = [{"type": "text", "text": caption}]
+        parts.extend({"type": "image_url", "image_url": {"url": url}} for url in images)
+        messages.append({"role": "user", "content": parts})
+    return {"tool": name, "started_utc": iso_of_ms(begin * 1000.0), "duration_ms": duration,
+            "arguments": arguments, "is_error": bool(is_error), "text": text,
+            "text_chars": len(text), "structured": envelope_of(text)}
+
+
+def write_calls_rows(run_dir, rows, base):
+    """`calls.jsonl` of the loop, in the shape `bench-audit.py` already reads."""
+    target = os.path.join(run_dir, "calls.jsonl")
+    if not rows:
+        return 0
+    for index, row in enumerate(rows, 1):
+        row["seq"] = index
+    rules = neutral_rules(base)
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(de_personalize(json.dumps(row, ensure_ascii=False), rules) + "\n")
+    return len(rows)
+
+
+def openrouter_probe(model_id=None, lines=400):
+    """Two identical requests before the first task: the key, the pinned route and the cache.
+
+    INVARIANT: the probe measures only what every run depends on; it runs no CAD and reads no task.
+    LIMIT: a cache whose minimum prefix is larger than the probe only shows itself in the run, and
+    the run then stops by the `no_cache` rule - the probe cannot promise it.
+    """
+    config, model = model_record(model_id)
+    api = OpenRouter(config, model, openrouter_key())
+    api.pricing = openrouter_pricing(api.base, model["id"])
+    if api.pricing is None:
+        say("PROBE REFUSED no published tariff for %s" % model["id"])
+        return 2
+    text = "\n".join("Строка проверки кэша benchmark KompasMCP, номер %d. Отвечать на неё не нужно."
+                     % index for index in range(1, lines + 1))
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": text, "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": "Ответь одним словом: готово."}]}]
+    rows = []
+    for attempt in (1, 2):
+        reply = api.chat(messages, None)
+        if reply is None:
+            say("PROBE FAIL %s" % api.last_error)
+            return 2
+        usage = reply.get("usage") or {}
+        rows.append({"request": attempt,
+                     "input": int(usage.get("prompt_tokens") or 0),
+                     "output": int(usage.get("completion_tokens") or 0),
+                     "cached": int((usage.get("prompt_tokens_details") or {})
+                                   .get("cached_tokens") or 0)})
+        messages = messages + [{"role": "assistant",
+                                "content": (reply["choices"][0].get("message") or {})
+                                .get("content") or ""}]
+    cost = api.cost()
+    say("PROBE %s: provider %s, model %s, reasoning %s"
+        % (model["id"], api.provider_resolved, api.model_resolved, model.get("reasoningEffort")))
+    for row in rows:
+        say("  request %d: input %d, output %d, cached %d"
+            % (row["request"], row["input"], row["output"], row["cached"]))
+    say("  cost %s %s" % (cost.get("status"), cost.get("usd")))
+    if not rows[-1]["cached"]:
+        say("  CACHE none on the second request; a run with no hit by turn %d stops as no_cache"
+            % CACHE_HITS_AFTER_TURN)
+    return 0
+
+
+def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_id=None):
+    """One attempt of the agent mode named by `runner`, judged by the task's own judge.
+
+    INVARIANT: judge, audit, artifacts and the result shape are the SAME for both runners; only the
+    agent loop, the identity and the cost fields differ, so two numbers stay comparable.
+    """
     task = load_task(task_id)
     pending = pending_reason(task)
     if pending:
         raise SystemExit("bench: task %s is pending: %s" % (task_id, pending))
     state = git_state()
-    stamp = build_stamp()
-    if not stamp:
-        raise SystemExit("bench: no build stamp; build Release of this commit first")
-    version, commit = stamp.split("+", 1)
-    if commit != state["commit"]:
-        say("REFUSE build stamp %s does not name HEAD %s" % (stamp, state["commit"][:12]))
-        return 2
+    model, stamp, profile, version = None, None, None, None
+    if runner == RUNNER_OPENROUTER:
+        _config, model = model_record(model_id)
+        if not isinstance((task.get("limits") or {}).get("max_usd"), (int, float)):
+            raise SystemExit("bench: task %s declares no limits.max_usd" % task_id)
+        # INVARIANT: a pair with an official attempt is not run again - a model's failure is final.
+        refusal = openrouter_repeat_refusal(task_id, model["id"])
+        if refusal:
+            say("REFUSE %s + %s %s" % (task_id, model["id"], refusal))
+            return 2
+        host = release_host()
+    else:
+        stamp = build_stamp()
+        if not stamp:
+            raise SystemExit("bench: no build stamp; build Release of this commit first")
+        version, commit = stamp.split("+", 1)
+        if commit != state["commit"]:
+            say("REFUSE build stamp %s does not name HEAD %s" % (stamp, state["commit"][:12]))
+            return 2
+        host = ensure_host(base, stamp)
+        profile = ensure_profile()
     result_dir, run_dir = result_paths(base, state["commit"], task_id, repeat)
     result_file = os.path.join(result_dir, "result.json")
     if os.path.isfile(result_file) and not again:
@@ -1514,46 +2099,77 @@ def execute(task_id, repeat, base, occt, again=False):
     if not fresh_kompas():
         raise SystemExit("bench: KOMPAS or a product process survived the pre-run close")
     set_reference_path(task_id, task, base, occt)
-    host = ensure_host(base, stamp)
-    profile = ensure_profile()
     os.makedirs(run_dir, exist_ok=True)
     config_path = os.path.join(run_dir, "kompas-mcp.json")
     write_config(run_dir, config_path)
-    write_profile_patch(profile, os.path.join(host, "KompasMcp.Host.exe"), config_path, run_dir)
+    if profile:
+        write_profile_patch(profile, os.path.join(host, "KompasMcp.Host.exe"), config_path, run_dir)
     prepared = set(task.get("prepared") or [])
     for item in task["inputs"]:
         source = prepared_path(base, task_id, item) if item in prepared else resolve(task_id, item)
         shutil.copy2(source, os.path.join(run_dir, os.path.basename(item)))
     journal = os.path.join(run_dir, "journal.ndjson")
     started_utc = utc_now()
-    say("RUN %s repeat %d stamp %s dir %s" % (task_id, repeat, stamp, run_dir))
-    code, timed_out, elapsed = run_agent(task_id, task, run_dir, journal, PROFILE)
+    say("RUN %s repeat %d %s dir %s"
+        % (task_id, repeat, "stamp " + stamp if stamp else "release", run_dir))
+    outcome = None
+    if runner == RUNNER_OPENROUTER:
+        outcome = run_openrouter(task, run_dir, journal, host, config_path, model, base)
+        version = outcome["server_version"] or "unknown"
+        code, elapsed = 0, outcome["elapsed"]
+        say("SERVER serverInfo.version %s" % version)
+    else:
+        code, timed_out, elapsed = run_agent(task_id, task, run_dir, journal, PROFILE)
     fresh_kompas()
     parsed = parse_journal(journal)
     export = find_export(run_dir, task["export"])
     counts = parsed["counts"]
     calls_path = os.path.join(run_dir, "calls.jsonl")
-    transcript = transcript_path(parsed["session"])
-    unpacked = os.path.join(run_dir, "session.jsonl")
-    if transcript and decompress_zstd(transcript, unpacked):
-        written, timed, redacted = write_calls_jsonl(unpacked, calls_path, api_key())
-        transcript_source = os.path.relpath(transcript, base)
-        agent = agent_identity(unpacked)
+    tokens = parsed["tokens"]
+    if outcome is not None:
+        # The loop's own rows are the call journal: no session transcript exists for a model that
+        # has no harness, and the audit reads the same shape either way.
+        written, timed = outcome["calls"], bool(outcome["calls"])
+        agent = {"kind": RUNNER_OPENROUTER, "provider": model.get("provider"),
+                 "model": str(model.get("displayName") or model["id"]), "model_id": model["id"],
+                 "model_resolved": outcome.get("model_resolved"),
+                 "provider_resolved": outcome.get("provider_resolved"),
+                 "reasoning_effort": model.get("reasoningEffort")}
+        calls_journal = {"source": "openrouter_loop", "transcript": None, "calls": written,
+                         "timed": timed, "secret_redacted": False}
+        tokens = dict(outcome.get("usage") or tokens)
     else:
-        written, timed, redacted = 0, False, False
-        transcript_source = None
-        agent = agent_identity(None)
-    # LIMIT: without the session transcript the audit gets the `--json` journal, which truncates an
-    # answer longer than the stream's limit and carries no per-call time; the result names that.
-    calls_journal = {
-        "source": "dsh_session_transcript" if written else "unavailable",
-        "transcript": transcript_source,
-        "calls": written,
-        "timed": timed,
-        "secret_redacted": redacted,
-    }
+        transcript = transcript_path(parsed["session"])
+        unpacked = os.path.join(run_dir, "session.jsonl")
+        if transcript and decompress_zstd(transcript, unpacked):
+            written, timed, redacted = write_calls_jsonl(unpacked, calls_path, api_key())
+            transcript_source = os.path.relpath(transcript, base)
+            agent = agent_identity(unpacked)
+        else:
+            written, timed, redacted = 0, False, False
+            transcript_source = None
+            agent = agent_identity(None)
+        # LIMIT: without the session transcript the audit gets the `--json` journal, which truncates
+        # an answer longer than the stream's limit and carries no per-call time.
+        calls_journal = {
+            "source": "dsh_session_transcript" if written else "unavailable",
+            "transcript": transcript_source,
+            "calls": written,
+            "timed": timed,
+            "secret_redacted": redacted,
+        }
     verify = None
-    if timed_out:
+    if outcome is not None:
+        status, reason = outcome["status"], outcome["reason"]
+        if status in ("completed", "limit") and export is not None:
+            verify = judge(export, task, occt, host, run_dir)
+            verdict, reason = verify.get("verdict"), verify.get("reason") or reason
+            if verdict == "error":
+                verdict = "fail" if reason == "no_export" else "error"
+        else:
+            verdict = {"completed": "fail", "timeout": "timeout",
+                       "limit": "limit"}.get(status, "error")
+    elif timed_out:
         verdict, reason = "timeout", "limit_seconds"
     elif parsed["final"] is None and code != 0:
         verdict, reason = "error", "dsh_exit_%s" % code
@@ -1591,14 +2207,16 @@ def execute(task_id, repeat, base, occt, again=False):
         "tree_dirty": state["dirty"],
         "build_stamp": stamp,
         "host_sha256": sha256_of(os.path.join(host, "KompasMcp.Host.exe")),
-        "dsh_pkg": dsh_pkg(),
+        "dsh_pkg": dsh_pkg() if outcome is None else None,
         "agent": agent,
-        "profile": PROFILE,
-        "permission_mode": "workspace-write",
+        "profile": PROFILE if outcome is None else None,
+        "permission_mode": ("workspace-write" if outcome is None
+                            else "no_shell_no_filesystem"),
         "limits": task["limits"],
         "calls": counts,
-        "tokens": parsed["tokens"],
-        "agent_finished": bool(parsed["final"]),
+        "tokens": tokens,
+        "agent_finished": (bool(parsed["final"]) if outcome is None
+                           else outcome["status"] == "completed"),
         "export": artifacts["export"],
         "journal": artifacts["journal"],
         "calls_journal": calls_journal,
@@ -1612,12 +2230,26 @@ def execute(task_id, repeat, base, occt, again=False):
         # base it runs with. History: docs/decisions/bench.md#site
         "run_dir": os.path.relpath(run_dir, base),
     }
+    if outcome is not None:
+        # INVARIANT: `official` marks the one attempt of a model + task pair that counts; it is set
+        # only by the rule declared BEFORE the run (bench.md#openrouter), never by the result.
+        result.update({
+            "runner": RUNNER_OPENROUTER,
+            "official": outcome["status"] == "completed",
+            "status": outcome["status"],
+            "mcp_version": version,
+            "turns": outcome["turns"],
+            "api_requests": outcome["api_requests"],
+            "generations": outcome["generations"],
+            "cost": outcome["cost"],
+            "mcp_review_written": outcome["review"],
+        })
     os.makedirs(result_dir, exist_ok=True)
     write_json_file(result_file, result, neutral_rules(base))
     # Anything the judge or the audit wrote into the evidence directory is neutralized too.
     neutralize_text_tree(result_dir, neutral_rules(base))
-    say("RESULT %s repeat %d: %s calls=%d tokens=%d elapsed=%.1fs"
-        % (task_id, repeat, verdict, counts["mcp_calls"], parsed["tokens"]["total"], elapsed))
+    say("RESULT %s repeat %d: %s calls=%d tokens=%s elapsed=%.1fs"
+        % (task_id, repeat, verdict, counts["mcp_calls"], tokens.get("total"), elapsed))
     return 0
 
 
@@ -2369,6 +3001,214 @@ def self_test():
                ("pass", verdict(False, {}, 10, 10))]
     for want, got in mapping:
         check(want == got, "verdict mapping %s" % want)
+    # TEST: the OpenRouter loop against a local transport and a stub MCP - turns, calls, the pinned
+    # route, tokens and cost, every limit, `no_cache`, the review file, the image rule and the
+    # refusal to repeat a pair that already has its official attempt.
+    # History: docs/decisions/bench.md#openrouter
+    class StubClient:
+        """An MCP server that answers without a product: the loop needs `tools/list` and a call."""
+
+        def __init__(self, image=None):
+            self.calls = []
+            self.image = image
+
+        def tools(self):
+            return [{"name": "kompas_create_document", "description": "создать документ",
+                     "inputSchema": {"type": "object", "properties": {}}}]
+
+        def call(self, method, params=None, timeout=180):
+            return {"serverInfo": {"name": "KompasMCP", "version": "0.19.0+stub"}}
+
+        def notify(self, method, params=None):
+            return None
+
+        def tool(self, name, arguments, timeout=180):
+            self.calls.append({"name": name, "arguments": arguments})
+            content = [{"type": "text", "text": 'kompas: ok\n{"status": "succeeded"}'}]
+            if self.image:
+                content.append({"type": "image", "mimeType": "image/png", "data": self.image})
+            return False, {"status": "succeeded"}, {"content": content, "isError": False}
+
+        def close(self):
+            return None
+
+    class StubTransport(OpenRouter):
+        """The `OpenRouter` object with the HTTP request replaced by a scripted queue."""
+
+        def __init__(self, replies, actual=None):
+            super().__init__({"baseUrl": "http://127.0.0.1:9/api/v1"},
+                             {"id": "stub/model", "provider": "stub-provider",
+                              "displayName": "Stub", "reasoningEffort": "low",
+                              "parallelToolCalls": False},
+                             "test-key-not-used",
+                             pricing={"prompt": 1e-6, "completion": 2e-6})
+            self.replies = list(replies)
+            self.sent = []
+            self.actuals = list(actual or [])
+
+        def body(self, messages, tools):
+            body = super().body(messages, tools)
+            self.sent.append(json.loads(json.dumps(body)))
+            return body
+
+        def chat(self, messages, tools):
+            self.body(messages, tools)
+            reply = self.replies.pop(0) if self.replies else None
+            if not isinstance(reply, dict):
+                self.last_error = "stub exhausted"
+                return None
+            self.requests += 1
+            self.absorb(reply)
+            return reply
+
+        def generation_cost(self, generation):
+            return self.actuals.pop(0) if self.actuals else None
+
+    def stub_reply(calls=None, text="", cached=50, provider="stub-provider", ident="gen-1"):
+        message = {"role": "assistant", "content": text}
+        if calls:
+            message["tool_calls"] = calls
+        return {"id": ident, "model": "stub/model", "provider": provider,
+                "choices": [{"message": message}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10,
+                          "prompt_tokens_details": {"cached_tokens": cached}}}
+
+    def stub_call(name, arguments):
+        return {"id": "call-" + name, "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments)}}
+
+    def stub_run(replies, client=None, limits=None, actual=None, image=None):
+        """One loop over a copy of a real task in a temporary run directory."""
+        task = json.loads(json.dumps(load_task("loop-pocket")))
+        task["limits"].update(limits or {"max_calls": 8, "max_seconds": 60, "max_usd": 3})
+        work = tempfile.mkdtemp(prefix="bench-openrouter-")
+        run_dir = os.path.join(work, "run")
+        os.makedirs(run_dir)
+        for item in task["inputs"]:
+            shutil.copy2(resolve(task["id"], item), os.path.join(run_dir, os.path.basename(item)))
+        transport = StubTransport(replies, actual)
+        outcome = run_openrouter(task, run_dir, os.path.join(run_dir, "journal.ndjson"),
+                                 None, None, transport.model, work, transport=transport,
+                                 client=client or StubClient(image))
+        return task, run_dir, transport, outcome
+
+    _task, run_dir, transport, outcome = stub_run([
+        stub_reply(calls=[stub_call("kompas_create_document", {"kind": "part"})]),
+        stub_reply(text='Готово.\n{"findings": []}'),
+    ])
+    check(outcome["status"] == "completed" and outcome["turns"] == 2 and outcome["calls"] == 1,
+          "openrouter: two turns and one call complete the run: %r" % outcome["status"])
+    check(outcome["review"] and os.path.isfile(os.path.join(run_dir, REVIEW_RELATIVE)),
+          "openrouter: the review of the last message is written to out/mcp_review.json")
+    with open(os.path.join(run_dir, REVIEW_RELATIVE), encoding="utf-8") as handle:
+        check(json.load(handle) == {"findings": []}, "openrouter: the review body is kept whole")
+    check(transport.sent[0]["provider"]["order"] == ["stub-provider"]
+          and transport.sent[0]["provider"]["allow_fallbacks"] is False,
+          "openrouter: the request pins the provider and forbids a fallback")
+    check(transport.sent[1]["messages"][1]["role"] == "assistant"
+          and transport.sent[1]["messages"][2]["role"] == "tool",
+          "openrouter: the tool answer goes back with its own call id")
+    check(all("test-key-not-used" not in json.dumps(item, ensure_ascii=False)
+              for item in transport.sent), "openrouter: the key is in no request body")
+    with open(os.path.join(run_dir, "journal.ndjson"), encoding="utf-8") as handle:
+        journal_text = handle.read()
+    calls_text = open(os.path.join(run_dir, "calls.jsonl"), encoding="utf-8").read()
+    check("test-key-not-used" not in journal_text + calls_text,
+          "openrouter: the key is in neither the journal nor the calls")
+    check(outcome["cost"]["status"] == "estimate" and outcome["cost"]["usd"] > 0,
+          "openrouter: cost is an estimate by the catalogue tariff without generation metadata")
+    check(json.loads(calls_text.splitlines()[0])["tool"] == "kompas_create_document",
+          "openrouter: the call journal names the tool the model called")
+
+    _task, _run, _transport, actual = stub_run(
+        [stub_reply(text='{"findings": []}')], actual=[0.0123])
+    check(actual["cost"]["status"] == "actual" and abs(actual["cost"]["usd"] - 0.0123) < 1e-9,
+          "openrouter: OpenRouter's own cost is used when it is reported")
+
+    _task, image_run, image_transport, _outcome = stub_run(
+        [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "part"})]),
+         stub_reply(text='{"findings": []}')], image="aGVsbG8=")
+
+    def image_messages(request):
+        rows = []
+        for message in request["messages"]:
+            parts = message.get("content")
+            if message.get("role") != "user" or not isinstance(parts, list) or not parts:
+                continue
+            caption = parts[0]
+            if caption.get("type") != "text" or not caption["text"].startswith(
+                    TOOL_IMAGE_CAPTION.split("%s")[0]):
+                continue
+            urls = [part["image_url"]["url"] for part in parts if part.get("type") == "image_url"]
+            rows.append((message, urls))
+        return rows
+
+    image_rows = image_messages(image_transport.sent[1])
+    check(len(image_rows) == 1 and image_rows[0][1]
+          == ["data:image/png;base64,aGVsbG8="]
+          and "kompas_create_document" in "".join(
+              part.get("text", "") for part in image_rows[0][0]["content"]
+              if part.get("type") == "text"),
+          "openrouter: a tool image reaches the model as its own message by one rule")
+    _task, no_image_run, no_image_transport, _outcome = stub_run(
+        [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "part"})]),
+         stub_reply(text='{"findings": []}')])
+    check(not image_messages(no_image_transport.sent[1]),
+          "openrouter: a text-only answer adds no image message")
+
+    _task, _run, _transport, many = stub_run(
+        [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"}),
+                           stub_call("kompas_create_document", {"kind": "b"})]),
+         stub_reply(text='{"findings": []}')], limits={"max_calls": 1, "max_seconds": 60,
+                                                       "max_usd": 3})
+    check(many["status"] == "limit" and many["reason"] == "max_calls",
+          "openrouter: the call limit stops the run: %r" % (many["reason"],))
+    _task, _run, _transport, long = stub_run([stub_reply(text=".")],
+                                             limits={"max_calls": 8, "max_seconds": 0,
+                                                     "max_usd": 3})
+    check(long["status"] == "limit" and long["reason"] == "limit_seconds",
+          "openrouter: the time limit stops the run before the first request")
+    _task, _run, _transport, dear = stub_run(
+        [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"})]),
+         stub_reply(text=".")], limits={"max_calls": 8, "max_seconds": 60, "max_usd": 0.000001})
+    check(dear["status"] == "limit" and dear["reason"] == "max_usd",
+          "openrouter: the dollar limit stops the run: %r" % (dear["reason"],))
+    _task, _run, _transport, uncached = stub_run([
+        stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"})], cached=0),
+        stub_reply(calls=[stub_call("kompas_create_document", {"kind": "b"})], cached=0),
+        stub_reply(calls=[stub_call("kompas_create_document", {"kind": "c"})], cached=0),
+        stub_reply(text='{"findings": []}')])
+    check(uncached["status"] == "infrastructure_error" and uncached["reason"] == "no_cache",
+          "openrouter: no cache hit by the third turn stops the run: %r" % (uncached["reason"],))
+    _task, _run, _transport, refused = stub_run([None])
+    check(refused["status"] == "infrastructure_error" and refused["calls"] == 0,
+          "openrouter: a refused request is an environment failure, not a model result")
+
+    # INVARIANT: the pair of a model and a task is closed by its official attempt; an attempt that
+    # failed in the environment leaves the pair open, so the retry is allowed by the rule itself.
+    global RESULTS
+    saved_results = RESULTS
+    with tempfile.TemporaryDirectory(prefix="bench-openrouter-pairs-") as temp:
+        RESULTS = os.path.join(temp, "results")
+        for repeat, official in (("1", False), ("2", True)):
+            target = os.path.join(RESULTS, "20261212-abcdef0", "loop-pocket", repeat)
+            os.makedirs(target)
+            write_json_file(os.path.join(target, "result.json"), {
+                "task": "loop-pocket", "verdict": "fail", "official": official,
+                "agent": {"model_id": "stub/model"}})
+        other = os.path.join(RESULTS, "20261212-abcdef0", "loop-pocket", "3")
+        os.makedirs(other)
+        write_json_file(os.path.join(other, "result.json"), {
+            "task": "loop-pocket", "verdict": "pass", "official": False,
+            "agent": {"model_id": "other/model"}})
+        check(openrouter_repeat_refusal("loop-pocket", "other/model") is None,
+              "openrouter: a pair without an official attempt stays open for a retry")
+        check(bool(openrouter_repeat_refusal("loop-pocket", "stub/model")),
+              "openrouter: a pair with an official attempt is refused a second run")
+        check(len(openrouter_attempts("loop-pocket", "stub/model")) == 2,
+              "openrouter: every attempt of the pair is found, the official one of the pair only")
+    RESULTS = saved_results
+
     say("SELF-TEST %s %d/%d" % ("PASS" if not failures else "FAIL", sum(checks), len(checks)))
     return 0 if not failures else 1
 
@@ -2386,6 +3226,11 @@ def main(argv):
     parser.add_argument("--reference-run", action="append", default=[],
                         help="task id: build it with the task's own script instead of the agent")
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--runner", choices=(RUNNER_DSH, RUNNER_OPENROUTER), default=RUNNER_DSH,
+                        help="which agent loop runs the task (default: the dsh harness)")
+    parser.add_argument("--model", help="model id of bench/config/models.json for --runner openrouter")
+    parser.add_argument("--openrouter-probe", action="store_true",
+                        help="two short paid requests: the key, the pinned route and the cache")
     parser.add_argument("--again", action="store_true", help="rerun a repeat that has a result")
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--backfill", action="append", default=[],
@@ -2413,6 +3258,8 @@ def main(argv):
     occt = occt_python(args.occt_python)
     if args.self_test:
         return self_test()
+    if args.openrouter_probe:
+        return openrouter_probe(args.model)
     if args.neutralize:
         return neutralize_paths(args.neutralize, args.write)
     if args.list:
@@ -2440,7 +3287,8 @@ def main(argv):
                 say("REFUSE unknown task %s" % task_id)
                 return 2
             for repeat in range(1, args.repeat + 1):
-                code = max(code, execute(task_id, repeat, base, occt, args.again))
+                code = max(code, execute(task_id, repeat, base, occt, args.again,
+                                         args.runner, args.model))
         day = os.path.join(RESULTS, args.date or
                            datetime.datetime.now().strftime("%Y%m%d") + "-" +
                            git_state()["commit"][:7])

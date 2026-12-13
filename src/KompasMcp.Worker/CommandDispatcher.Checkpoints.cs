@@ -8,12 +8,14 @@ using KompasMcp.Domain.Paths;
 
 namespace KompasMcp.Worker;
 
-/// <summary>File checkpoints of a part or a drawing: create, restore and drop outside any scenario.</summary>
+/// <summary>File checkpoints of a part, a drawing or an assembly: create, restore and drop outside any
+/// scenario.</summary>
 /// <remarks>INVARIANT: the point is a copy of the document FILE, never a <c>SaveAs</c> of the live document —
 /// <c>SaveAs</c> moves the document into the copy (MEASURED), so the client's next ordinary save would write
 /// over the point. INVARIANT: nothing is written before the file plan and the checks pass, and the manifest is
-/// written LAST. LIMIT: a part and a drawing only; an assembly copies a whole graph and is a separate order.
-/// History: docs/decisions/files.md#checkpoint-tool</remarks>
+/// written LAST. INVARIANT: an assembly point copies its whole graph and the copies keep their links to the
+/// client's files, because a restore writes them back to those very paths — reassigning the links would make
+/// the restored assembly point into the point folder. History: docs/decisions/files.md#checkpoint-tool</remarks>
 public sealed partial class CommandDispatcher
 {
     private readonly CheckpointStore _checkpoints;
@@ -65,8 +67,17 @@ public sealed partial class CommandDispatcher
         var document = _session.RequireDocument(documentId);
         var context = _session.Context(document, includeTopology: false);
 
+        // The field belongs to an assembly only; the refusal comes BEFORE the graph read and the copy.
+        var externalParts = CheckpointExternalParts(command, document.Kind);
+
+        // The graph is read before the plan: an assembly whose structure was not read has no file plan, and a
+        // point of the top file alone would promise a graph it does not hold.
+        var graph = document.Kind == DocumentKind.Assembly
+            ? ReadComponentGraph(document)
+            : Array.Empty<AssemblyComponentLink>();
+
         // The KIND decides the file plan, and the plan decides everything else: a refusal here writes nothing.
-        var plan = CheckpointPlan.Files(document.Kind, context.Path);
+        var plan = CheckpointPlan.Files(document.Kind, context.Path, graph, externalParts);
         if (plan.Code is not null)
         {
             throw new KompasContractException(
@@ -81,22 +92,44 @@ public sealed partial class CommandDispatcher
         }
 
         var path = context.Path!;
-        var filePath = plan.Files[0];
-        if (!File.Exists(filePath))
+
+        // INVARIANT: every planned file is on disk BEFORE the first write, so a missing component is a
+        // refusal and not a point that holds part of the graph.
+        var missing = plan.Files
+            .Where(file => !File.Exists(file.Path))
+            .Select(file => file.Path)
+            .ToArray();
+        if (missing.Length > 0)
         {
             throw new KompasContractException(
                 ErrorCodes.CheckpointNoFile,
-                $"Файла '{filePath}' на диске нет: копировать нечего. Контрольная точка копирует ФАЙЛ, а не "
-                + "модель в памяти; сохраните документ и повторите.",
+                (missing.Length == 1
+                    ? $"Файла '{missing[0]}' на диске нет"
+                    : $"Файлов на диске нет ({missing.Length}): {string.Join(", ", missing.Take(5))}")
+                + ": копировать нечего. Контрольная точка копирует ФАЙЛЫ, а не модель в памяти; сохраните "
+                + "документы и повторите.",
                 RetryPolicy.SameOperationId,
                 details: new Dictionary<string, object?>
                 {
                     ["document_id"] = document.Id,
-                    ["path"] = filePath,
+                    ["path"] = path,
+                    ["missing_files"] = missing,
                 });
         }
 
         var dirtyBefore = context.Dirty;
+
+        // A component's unsaved edit is absent from its FILE, so the point would hold the older file. The
+        // point is still taken — the top document's own state is what CHECKPOINT_NEEDS_SAVE guards — but the
+        // answer NAMES the components it did not capture, instead of letting the point claim their state.
+        var dirtyComponents = _session.Documents
+            .Where(open => open.Path is string openPath && openPath.Length > 0
+                && !string.Equals(openPath, path, StringComparison.OrdinalIgnoreCase)
+                && plan.Files.Any(file => string.Equals(file.Path, openPath, StringComparison.OrdinalIgnoreCase)))
+            .Where(_session.IsDirty)
+            .Select(open => open.Path!)
+            .ToArray();
+
         var saved = false;
         if (dirtyBefore && command.SaveFirst != true)
         {
@@ -148,14 +181,14 @@ public sealed partial class CommandDispatcher
         try
         {
             Directory.CreateDirectory(folder);
-            foreach (var source in plan.Files)
+            foreach (var planned in plan.Files)
             {
-                var copy = Path.Combine(folder, Path.GetFileName(source));
-                File.Copy(source, copy, overwrite: false);
+                var copy = Path.Combine(folder, planned.CopyName);
+                File.Copy(planned.Path, copy, overwrite: false);
                 var bytes = new FileInfo(copy).Length;
                 // MEASURED requirement: bytes and sha256 come from the COPY, not the source — a manifest
                 // that describes the source proves nothing about what was actually stored.
-                files.Add(new CheckpointFile(source, bytes, FileHash.Sha256(copy)));
+                files.Add(new CheckpointFile(planned.Path, bytes, FileHash.Sha256(copy), planned.CopyName));
             }
 
             manifest = new CheckpointManifest(
@@ -169,7 +202,8 @@ public sealed partial class CommandDispatcher
                 saved,
                 dirtyBefore,
                 command.Label,
-                files);
+                files,
+                document.Kind == DocumentKind.Assembly ? externalParts : null);
 
             // THE MANIFEST IS LAST: a folder without one is an unfinished point, and the list names it
             // unreadable instead of publishing it as whole.
@@ -200,10 +234,9 @@ public sealed partial class CommandDispatcher
             ["dirty_before"] = dirtyBefore,
             ["application_id"] = context.ApplicationId,
             ["label"] = command.Label,
-            ["notes"] = Notes(
-                "точка — копия ФАЙЛА: модель в памяти КОМПАСа она не заменяет",
-                saved ? "документ сохранён перед копией (save_first=true)" : null),
-            ["verification"] = CheckpointVerification(
+            ["external_parts"] = document.Kind == DocumentKind.Assembly ? externalParts : null,
+            ["notes"] = Notes(CheckpointCreateNotes(
+                document.Kind, externalParts, files.Count, saved, dirtyComponents)),            ["verification"] = CheckpointVerification(
                 "point_read_back_from_disk",
                 settle.Count == 0,
                 settle.Count == 0
@@ -300,28 +333,8 @@ public sealed partial class CommandDispatcher
             }
         }
 
-        var restored = new List<string>();
-        var failed = new List<JsonObject>();
-        foreach (var file in manifest.Files)
-        {
-            var copy = CheckpointManifest.CopyPath(folder, file);
-            var refusal = CheckpointWriteRules.Refusal(file.Path, _restorePolicy);
-            if (refusal is not null)
-            {
-                failed.Add(FailedFile(file.Path, refusal));
-                continue;
-            }
-
-            try
-            {
-                File.Copy(copy, file.Path, overwrite: true);
-                restored.Add(file.Path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-            {
-                failed.Add(FailedFile(file.Path, $"{ex.GetType().Name}: {ex.Message}"));
-            }
-        }
+        var (restored, failures) = CheckpointWriteBack.Write(manifest, folder, _restorePolicy);
+        var failed = failures.Select(failure => FailedFile(failure.Path, failure.Reason)).ToList();
 
         var notes = new List<string>
         {
@@ -332,6 +345,11 @@ public sealed partial class CommandDispatcher
             + "шаг, и модель останется прежней — нужны новые идентификаторы",
             "история отмены КОМПАСа не используется: восстановление — это файл и новый документ",
         };
+        if (manifest.Files.Count > 1)
+        {
+            notes.Add($"точка сборки: файлов в точке {manifest.Files.Count} (верхний и компоненты) — "
+                + "записываются все, заново открывается только верхний");
+        }
 
         if (failed.Count > 0)
         {
@@ -474,6 +492,15 @@ public sealed partial class CommandDispatcher
         foreach (var file in manifest.Files)
         {
             var copy = CheckpointManifest.CopyPath(folder, file);
+            if (copy is null)
+            {
+                // A copy name that is not a bare file name cannot be deleted safely: it is NAMED, and the
+                // folder then stays (non-empty), so the list keeps calling the point unreadable.
+                failed.Add(FailedFile(file.Path,
+                    $"манифест называет копию не именем файла: '{file.CopyName}'"));
+                continue;
+            }
+
             try
             {
                 if (File.Exists(copy))
@@ -623,6 +650,136 @@ public sealed partial class CommandDispatcher
     // helpers
     // ---------------------------------------------------------------------------------------------
 
+    /// <summary>The <c>external_parts</c> mode of a point, or the NAMED refusal.</summary>
+    /// <remarks>INVARIANT: the field belongs to an assembly only. A part and a drawing have ONE file, so a
+    /// mode there would be accepted and IGNORED, and an accepted field that changes nothing looks like work.
+    /// INVARIANT: the default PROTECTS the components; a point of the top file alone must be asked for.
+    /// History: docs/decisions/files.md#checkpoint-assembly</remarks>
+    private static string CheckpointExternalParts(CheckpointCommand command, DocumentKind kind)
+    {
+        var requested = command.ExternalParts;
+        if (requested is null)
+        {
+            return AssemblyCopyPlan.ModeCopy;
+        }
+
+        var allowed = new[] { AssemblyCopyPlan.ModeCopy, AssemblyCopyPlan.ModeReadOnly };
+        if (kind != DocumentKind.Assembly)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Поле 'external_parts' относится только к сборке: у детали и чертежа один файл, и режим "
+                + "там ничего не выбирает.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["field"] = "external_parts",
+                    ["kind"] = KindName(kind),
+                    ["allowed"] = allowed,
+                });
+        }
+
+        if (!allowed.Contains(requested, StringComparer.Ordinal))
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                $"Неизвестный режим external_parts: '{requested}'. Допустимо: copy (компоненты копируются) "
+                + "или read_only (точка защищает только файл верхней сборки).",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["field"] = "external_parts",
+                    ["allowed"] = allowed,
+                });
+        }
+
+        return requested;
+    }
+
+    /// <summary>The component graph of an assembly, as the structure read answers it.</summary>
+    /// <remarks>INVARIANT: a structure the walk could not read, or a component whose source file was not
+    /// read, is a NAMED refusal — never an empty graph: the point would then call itself a copy of the graph
+    /// while holding the top file alone. History: docs/decisions/files.md#checkpoint-assembly</remarks>
+    private IReadOnlyList<AssemblyComponentLink> ReadComponentGraph(DocumentEntry document)
+    {
+        var listed = _session.ListComponents(new ListComponentsCommand
+        {
+            DocumentId = document.Id,
+            Recursive = true,
+        });
+
+        var unread = listed.Verification is { Level: not VerificationLevel.StructureChecked }
+            ? listed.Notes.ToArray()
+            : Array.Empty<string>();
+        var unnamed = listed.Components
+            .Where(row => string.IsNullOrWhiteSpace(row.SourcePath))
+            .Select(row => row.Name ?? row.ComponentRef)
+            .ToArray();
+        if (unread.Length > 0 || unnamed.Length > 0)
+        {
+            throw new KompasContractException(
+                ErrorCodes.VerificationFailed,
+                "Структура сборки не прочитана: копия графа не снята, потому что точка верхнего файла "
+                + "обещала бы граф, которого в ней нет."
+                + (unnamed.Length > 0
+                    ? $" У компонентов не прочитан путь файла: {string.Join(", ", unnamed.Take(5))}."
+                    : string.Empty)
+                + (unread.Length > 0 ? " " + string.Join("; ", unread.Take(5)) : string.Empty),
+                RetryPolicy.SameOperationId,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["unread"] = unread,
+                    ["components_without_source"] = unnamed,
+                });
+        }
+
+        var sourceByRef = listed.Components
+            .Where(row => row.SourcePath is { Length: > 0 })
+            .ToDictionary(row => row.ComponentRef, row => row.SourcePath, StringComparer.Ordinal);
+
+        return listed.Components
+            .Select(row => new AssemblyComponentLink(
+                row.SourcePath ?? string.Empty,
+                row.ParentRef is { } parent && sourceByRef.TryGetValue(parent, out var parentPath)
+                    ? parentPath
+                    : null,
+                IsAssembly: row.IsDetail == false,
+                // The structure read answers ONE ROW PER INSERTION, so the row IS one insertion; the
+                // checkpoint counts FILES, and the plan keys them by source path.
+                Insertions: 1,
+                Depth: row.Depth))
+            .ToArray();
+    }
+
+    /// <summary>What the caller has to know about the point it just took.</summary>
+    private static string[] CheckpointCreateNotes(
+        DocumentKind kind, string externalParts, int files, bool saved, IReadOnlyList<string> dirtyComponents)
+    {
+        var notes = new List<string> { "точка — копия ФАЙЛА: модель в памяти КОМПАСа она не заменяет" };
+        if (saved)
+        {
+            notes.Add("документ сохранён перед копией (save_first=true)");
+        }
+
+        if (kind == DocumentKind.Assembly)
+        {
+            notes.Add(externalParts == AssemblyCopyPlan.ModeReadOnly
+                ? "external_parts=read_only: компоненты не скопированы, точка защищает только файл верхней "
+                  + "сборки; ссылки копии ведут на исходные файлы компонентов"
+                : $"точка сборки — копия графа: файлов {files} (верхний и уникальные компоненты); ссылки "
+                  + "копии ведут на исходные файлы, поэтому восстановление вернёт их прежними");
+        }
+
+        if (dirtyComponents.Count > 0)
+        {
+            notes.Add($"у компонентов есть несохранённые изменения ({string.Join(", ", dirtyComponents.Take(5))}), "
+                + "поэтому копия снята с ФАЙЛА и этих правок в точке нет: сохраните их и снимите точку заново");
+        }
+
+        return notes.ToArray();
+    }
+
     /// <summary>The point a restore or a drop names, or the NAMED refusal — checked for FORMAT before a
     /// path is built from the id.</summary>
     private (CheckpointManifest Manifest, string Folder) RequirePoint(string checkpointId)
@@ -676,11 +833,12 @@ public sealed partial class CommandDispatcher
             ("label", command.Label is not null),
             ("save_first", command.SaveFirst is not null),
             ("reopen", command.Reopen is not null),
+            ("external_parts", command.ExternalParts is not null),
         };
 
         var allowed = action switch
         {
-            "create" => new[] { "document_id", "label", "save_first" },
+            "create" => new[] { "document_id", "label", "save_first", "external_parts" },
             "restore" => new[] { "checkpoint_id", "document_id", "reopen" },
             _ => new[] { "checkpoint_id" },
         };
@@ -699,7 +857,7 @@ public sealed partial class CommandDispatcher
             $"Поле '{field}' не относится к действию {action}: для него допустимы "
             + (action switch
             {
-                "create" => "document_id, label, save_first",
+                "create" => "document_id, label, save_first, external_parts",
                 "restore" => "checkpoint_id, document_id, reopen",
                 _ => "checkpoint_id",
             }) + ".",
@@ -773,6 +931,7 @@ public sealed partial class CommandDispatcher
             .Select(file => (JsonNode?)new JsonObject
             {
                 ["path"] = file.Path,
+                ["copy_name"] = file.CopyName,
                 ["bytes"] = file.Bytes,
                 ["sha256"] = file.Sha256,
             })

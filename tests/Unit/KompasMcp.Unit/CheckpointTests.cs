@@ -113,6 +113,7 @@ public sealed class CheckpointTests : IDisposable
         var manifest = WritePoint(store, document, "20261213-070000-abcdef");
         var folder = store.PointFolder(document, manifest.CheckpointId);
         var copy = CheckpointManifest.CopyPath(folder, manifest.Files[0]);
+        Assert.NotNull(copy);
 
         // Same SIZE, different bytes: only the sha256 can tell this from an intact copy.
         File.WriteAllText(copy, "model-bytez");
@@ -147,6 +148,104 @@ public sealed class CheckpointTests : IDisposable
         Assert.Contains(edited.Verify(folder), reason => reason.Contains("копии", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Verify_RefusesACopyNameThatIsNotABareFileName()
+    {
+        var document = DocumentFile();
+        var store = Store();
+        var manifest = WritePoint(store, document, "20261213-070000-abcdef");
+        var folder = store.PointFolder(document, manifest.CheckpointId);
+        var copy = Path.Combine(folder, Path.GetFileName(document));
+
+        // A copy name with a separator or ".." would make a restore read (and write back) anywhere.
+        foreach (var name in new[] { "..\\..\\part.m3d", "files\\part.m3d", "..", "C:\\part.m3d" })
+        {
+            var edited = manifest with
+            {
+                Files = new[]
+                {
+                    new CheckpointFile(document, new FileInfo(copy).Length, FileHash.Sha256(copy), name),
+                },
+            };
+
+            Assert.Contains(edited.Verify(folder),
+                reason => reason.Contains("не именем файла", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Manifest_KeepsTheExternalPartsMode_OfAnAssembly()
+    {
+        var document = DocumentFile("top.a3d");
+        var store = Store();
+        var folder = store.PointFolder(document, "20261213-070000-abcdef");
+        Directory.CreateDirectory(folder);
+        var copy = Path.Combine(folder, Path.GetFileName(document));
+        File.WriteAllText(copy, "assembly-bytes");
+        var manifest = new CheckpointManifest(
+            "20261213-070000-abcdef", "2026-12-13T07:00:00.0000000+00:00", "doc-1", document, "assembly",
+            3, "app-1", false, false, null,
+            new[] { new CheckpointFile(document, new FileInfo(copy).Length, FileHash.Sha256(copy)) },
+            AssemblyCopyPlan.ModeReadOnly);
+        File.WriteAllText(Path.Combine(folder, CheckpointManifest.FileName), manifest.ToJson());
+
+        var parsed = CheckpointManifest.TryParse(
+            File.ReadAllText(Path.Combine(folder, CheckpointManifest.FileName)));
+
+        Assert.NotNull(parsed);
+        Assert.Equal(AssemblyCopyPlan.ModeReadOnly, parsed.ExternalParts);
+        // A part's manifest has no mode: "not applicable" is null, never a mode that was not chosen.
+        Assert.Null(WritePoint(store, DocumentFile("part2.m3d"), "20261213-070001-aaaaaa").ExternalParts);
+    }
+
+    // ---- the write-back of a restore ----
+
+    [Fact]
+    public void WriteBack_WritesEveryFile_AndNamesTheOneItCannotWrite_WithoutStopping()
+    {
+        var top = DocumentFile("top.a3d", "top-at-point");
+        var component = DocumentFile("component.m3d", "component-at-point");
+        var store = Store();
+        var folder = store.PointFolder(top, "20261213-070000-abcdef");
+        Directory.CreateDirectory(folder);
+        var topCopy = Path.Combine(folder, Path.GetFileName(top));
+        var componentCopy = Path.Combine(folder, Path.GetFileName(component));
+        File.WriteAllText(topCopy, "top-at-point");
+        File.WriteAllText(componentCopy, "component-at-point");
+        var files = new[]
+        {
+            new CheckpointFile(top, new FileInfo(topCopy).Length, FileHash.Sha256(topCopy)),
+            new CheckpointFile(component, new FileInfo(componentCopy).Length, FileHash.Sha256(componentCopy)),
+        };
+        var manifest = new CheckpointManifest(
+            "20261213-070000-abcdef", "2026-12-13T07:00:00.0000000+00:00", "doc-1", top, "assembly", 3,
+            "app-1", false, false, null, files, AssemblyCopyPlan.ModeCopy);
+
+        // The client edited BOTH files after the point, and one of them is now «только чтение».
+        File.WriteAllText(top, "top-edited");
+        File.WriteAllText(component, "component-edited");
+        var info = new FileInfo(component);
+        info.IsReadOnly = true;
+        try
+        {
+            var (restored, failed) = CheckpointWriteBack.Write(manifest, folder,
+                new PathPolicy(Array.Empty<string>(), new[] { Writable }));
+
+            Assert.Equal(new[] { top }, restored);
+            var failure = Assert.Single(failed);
+            Assert.Equal(component, failure.Path);
+            Assert.Contains("только чтение", failure.Reason, StringComparison.Ordinal);
+
+            // The one file that COULD be written was written: a partial restore is published, not undone.
+            Assert.Equal("top-at-point", File.ReadAllText(top));
+            Assert.Equal("component-edited", File.ReadAllText(component));
+        }
+        finally
+        {
+            info.IsReadOnly = false;
+        }
+    }
+
     // ---- the file plan ----
 
     [Fact]
@@ -155,31 +254,88 @@ public sealed class CheckpointTests : IDisposable
         var document = DocumentFile();
         foreach (var kind in new[] { DocumentKind.Part, DocumentKind.Drawing })
         {
-            var (files, code, message) = CheckpointPlan.Files(kind, document);
-            Assert.Null(code);
-            Assert.Null(message);
-            Assert.Equal(new[] { document }, files);
+            var plan = CheckpointPlan.Files(kind, document);
+            Assert.Null(plan.Code);
+            Assert.Null(plan.Message);
+            var file = Assert.Single(plan.Files);
+            Assert.Equal(document, file.Path);
+            Assert.Equal(Path.GetFileName(document), file.CopyName);
         }
     }
 
     [Fact]
-    public void Plan_Assembly_RefusesWithTheNamedReason_AndWritesNothing()
+    public void Plan_Assembly_IsTheTopFileAndEveryUniqueComponentFile()
     {
-        var (files, code, message) = CheckpointPlan.Files(DocumentKind.Assembly, DocumentFile("top.a3d"));
+        var top = DocumentFile("top.a3d");
+        var bracket = DocumentFile("bracket.m3d");
+        var plate = DocumentFile("plate.m3d");
+        var graph = new[]
+        {
+            new AssemblyComponentLink(bracket, null, IsAssembly: false, Insertions: 2),
+            new AssemblyComponentLink(plate, null, IsAssembly: false, Insertions: 1),
+            // The same file inserted twice is ONE file of the graph, not two entries.
+            new AssemblyComponentLink(bracket, null, IsAssembly: false, Insertions: 1),
+            new AssemblyComponentLink(top, null, IsAssembly: false, Insertions: 1),
+        };
 
-        Assert.Empty(files);
-        Assert.Equal(ErrorCodes.CapabilityUnavailable, code);
-        Assert.Contains("следующим выпуском", message, StringComparison.Ordinal);
+        var plan = CheckpointPlan.Files(DocumentKind.Assembly, top, graph);
+
+        Assert.Null(plan.Code);
+        Assert.Equal(3, plan.Files.Count);
+        Assert.Equal(top, plan.Files[0].Path);
+        Assert.Equal(new[] { bracket, plate }, plan.Files.Skip(1).Select(file => file.Path).ToArray());
+        Assert.Equal(plan.Files.Count, plan.Files.Select(file => file.CopyName).Distinct().Count());
+    }
+
+    [Fact]
+    public void Plan_Assembly_KeepsTwoDifferentFilesWithOneName_Apart()
+    {
+        var top = DocumentFile("top.a3d");
+        var first = Path.Combine(Writable, "left", "bracket.m3d");
+        var second = Path.Combine(Writable, "right", "bracket.m3d");
+        Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(second)!);
+        File.WriteAllText(first, "left");
+        File.WriteAllText(second, "right");
+        var graph = new[]
+        {
+            new AssemblyComponentLink(first, null, IsAssembly: false, Insertions: 1),
+            new AssemblyComponentLink(second, null, IsAssembly: false, Insertions: 1),
+        };
+
+        var plan = CheckpointPlan.Files(DocumentKind.Assembly, top, graph);
+
+        Assert.Null(plan.Code);
+        var names = plan.Files.Select(file => file.CopyName).ToArray();
+        Assert.Equal(3, names.Length);
+        Assert.Equal(names.Length, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("bracket-1.m3d", names[2]);
+    }
+
+    [Fact]
+    public void Plan_Assembly_ReadOnly_CopiesTheTopFileAlone()
+    {
+        var top = DocumentFile("top.a3d");
+        var graph = new[]
+        {
+            new AssemblyComponentLink(DocumentFile("bracket.m3d"), null, IsAssembly: false, Insertions: 1),
+        };
+
+        var plan = CheckpointPlan.Files(
+            DocumentKind.Assembly, top, graph, AssemblyCopyPlan.ModeReadOnly);
+
+        Assert.Null(plan.Code);
+        Assert.Equal(top, Assert.Single(plan.Files).Path);
     }
 
     [Fact]
     public void Plan_DocumentWithoutAFile_IsCheckpointNoFile()
     {
-        var (files, code, message) = CheckpointPlan.Files(DocumentKind.Part, null);
+        var plan = CheckpointPlan.Files(DocumentKind.Part, null);
 
-        Assert.Empty(files);
-        Assert.Equal(ErrorCodes.CheckpointNoFile, code);
-        Assert.Contains("kompas_save_document", message, StringComparison.Ordinal);
+        Assert.Empty(plan.Files);
+        Assert.Equal(ErrorCodes.CheckpointNoFile, plan.Code);
+        Assert.Contains("kompas_save_document", plan.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -187,9 +343,9 @@ public sealed class CheckpointTests : IDisposable
     {
         foreach (var kind in new[] { DocumentKind.Fragment, DocumentKind.Specification })
         {
-            var (files, code, _) = CheckpointPlan.Files(kind, DocumentFile());
-            Assert.Empty(files);
-            Assert.Equal(ErrorCodes.CapabilityUnavailable, code);
+            var plan = CheckpointPlan.Files(kind, DocumentFile());
+            Assert.Empty(plan.Files);
+            Assert.Equal(ErrorCodes.CapabilityUnavailable, plan.Code);
         }
     }
 

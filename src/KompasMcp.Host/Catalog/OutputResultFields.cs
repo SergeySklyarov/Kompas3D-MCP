@@ -34,11 +34,11 @@ public static class OutputResultFields
             ("application_id", "string"), ("bytes_total", "integer"), ("checkpoint_id", "string"),
                 ("closed", "array"), ("dirty_before", "boolean"), ("document_id", "string"),
                 ("document_id_after", ""), ("document_path", "string"), ("document_path_after", "string"),
-                ("dropped", "boolean"), ("files", "array"), ("files_deleted", "array"),
-                ("files_failed", "array"), ("files_restored", "array"), ("kind", "string"), ("label", ""),
-                ("notes", "array"), ("partial_effects", "boolean"), ("path", "string"),
-                ("reopened", "boolean"), ("revision", "integer"), ("revision_after", ""),
-                ("saved", "boolean")
+                ("dropped", "boolean"), ("external_parts", "string"), ("files", "array"),
+                ("files_deleted", "array"), ("files_failed", "array"), ("files_restored", "array"),
+                ("kind", "string"), ("label", ""), ("notes", "array"), ("partial_effects", "boolean"),
+                ("path", "string"), ("reopened", "boolean"), ("revision", "integer"),
+                ("revision_after", ""), ("saved", "boolean")
             },
             ["kompas_list_checkpoints"] = new[]
             {

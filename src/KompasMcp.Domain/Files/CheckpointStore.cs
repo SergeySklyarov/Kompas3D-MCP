@@ -244,6 +244,56 @@ public sealed class CheckpointStore
     }
 }
 
+/// <summary>One file a restore could not write back, with the NAMED reason.</summary>
+public sealed record CheckpointWriteFailure(string Path, string Reason);
+
+/// <summary>Writes the copies of a point back over the paths its manifest recorded.</summary>
+/// <remarks>INVARIANT: every target is judged by the writable-root policy and the read-only attribute BEFORE
+/// it is written, and one failure does not stop the others: the caller publishes the partial result instead
+/// of promising an atomic restore. INVARIANT: the source is always the copy inside the point folder, never
+/// the recorded path.
+/// History: docs/decisions/files.md#checkpoint-tool</remarks>
+public static class CheckpointWriteBack
+{
+    public static (IReadOnlyList<string> Restored, IReadOnlyList<CheckpointWriteFailure> Failed) Write(
+        CheckpointManifest manifest, string pointFolder, KompasMcp.Domain.Paths.PathPolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+
+        var restored = new List<string>();
+        var failed = new List<CheckpointWriteFailure>();
+        foreach (var file in manifest.Files)
+        {
+            var copy = CheckpointManifest.CopyPath(pointFolder, file);
+            if (copy is null)
+            {
+                failed.Add(new CheckpointWriteFailure(file.Path,
+                    $"манифест называет копию не именем файла: '{file.CopyName}'"));
+                continue;
+            }
+
+            var refusal = CheckpointWriteRules.Refusal(file.Path, policy);
+            if (refusal is not null)
+            {
+                failed.Add(new CheckpointWriteFailure(file.Path, refusal));
+                continue;
+            }
+
+            try
+            {
+                File.Copy(copy, file.Path, overwrite: true);
+                restored.Add(file.Path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                failed.Add(new CheckpointWriteFailure(file.Path, $"{ex.GetType().Name}: {ex.Message}"));
+            }
+        }
+
+        return (restored, failed);
+    }
+}
+
 /// <summary>Whether a recorded path may be written back, and the NAMED reason it may not.</summary>
 /// <remarks>INVARIANT: restoring is a WRITE, so the writable-root policy and the read-only attribute are
 /// both checked before the copy lands — a point must not turn into a write into a protected tree.

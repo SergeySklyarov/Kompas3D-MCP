@@ -1068,6 +1068,12 @@ public sealed record CheckpointCommand
 
     /// <summary>Open the restored file again after writing it back. <c>restore</c> only.</summary>
     public bool? Reopen { get; init; }
+
+    /// <summary>How external components of an ASSEMBLY are referenced by the point: <c>copy</c> (default;
+    /// components are copied into the point) or <c>read_only</c> (the point holds the top file alone and
+    /// protects no component). Refused for a part and a drawing: they have one file, so a mode there would be
+    /// accepted and ignored. <c>create</c> only; the recorded mode is published as <c>external_parts</c>.</summary>
+    public string? ExternalParts { get; init; }
 }
 
 /// <summary>Arguments of the checkpoint LISTING: exactly one of the two names the document.</summary>

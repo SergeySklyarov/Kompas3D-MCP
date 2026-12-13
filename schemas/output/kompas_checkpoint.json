@@ -111,6 +111,12 @@
             "null"
           ]
         },
+        "external_parts": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "files": {
           "type": [
             "array",

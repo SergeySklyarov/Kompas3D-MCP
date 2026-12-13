@@ -71601,21 +71601,26 @@ def assembly_nested_checks(client, rep, app_id, workdir):
 
 
 def checkpoint_document_checks(client, rep, app_id, workdir):
-    """CPK.* — контрольные точки ДЕТАЛИ и ЧЕРТЕЖА вне сценария (наряд CP_COPY_0_20, roadmap §7.4).
+    """CPK.* — контрольные точки ДЕТАЛИ, ЧЕРТЕЖА и СБОРКИ вне сценария (наряды CP_COPY_0_20 и
+    CP_ASM_0_20, roadmap §7.4).
 
     ЧТО ДОКАЗЫВАЕТСЯ. Точка — копия ФАЙЛА на диске, а не `SaveAs` живого документа: CPC.01 сверяет
     sha256 копии, манифеста и файла клиента и требует, чтобы файл клиента не изменился; restore
     пишет файл обратно, закрывает документы с discard и открывает заново, поэтому document_id_after
     другой, а ссылка прежнего документа мертва (STALE_REFERENCE). Предел и уборка проверяются
     числами: восьмая точка принимается, девятая отвергается CHECKPOINT_LIMIT, после drop точка
-    создаётся снова.
+    создаётся снова. CPA.01-CPA.03 — точка СБОРКИ: копия ГРАФА (верхний файл и файл компонента),
+    ссылки, прочитанные ИЗ КОПИИ, равны ссылкам исходной сборки (ссылки не переназначаются, потому
+    что restore пишет файлы обратно по путям клиента), восстановление всех файлов и переоткрытие,
+    и отказ одного файла («только чтение») с partial_effects.
 
-    ЧЕГО ЗДЕСЬ НЕТ. Сборки: её точка (копия графа) — отдельный наряд, поэтому здесь проверяется
-    только честный отказ сборке. Атомарность restore контрактом не обещана и не проверяется.
+    ЧЕГО ЗДЕСЬ НЕТ. Атомарность restore контрактом не обещана и не проверяется: `CPA.03` доказывает
+    ОБРАТНОЕ - отказ одного файла назван, остальные записаны, верхний документ не открыт.
     """
     import hashlib
     import json
     import os as _os
+    import stat
 
     def call(tool, args, timeout=600):
         payload = dict(args)
@@ -72034,6 +72039,177 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
             f"restore={code_restore_drw} msg={emsg(env_restore) or emsg(env_point)}")
     close(drawing_after or drw)
     close(document_after)
+
+    # ── CPA.01-CPA.03: сборка — копия ГРАФА, восстановление всех файлов, отказ одного файла ───────
+    #
+    # ПОСТАНОВКА своя: деталь на диске служит источником ОДНОГО компонента, сборка сохраняется
+    # рядом с ней. Все три строки работают с ОДНОЙ точкой: CPA.02 восстанавливает её после мутации, а
+    # CPA.03 снимает с неё же частичное восстановление. Предел 8 здесь не трогается — он проверен
+    # строкой CPC.06 на детали.
+    def components_of(document):
+        _e, env_c, _r = client.tool("kompas_list_components", {"document_id": document})
+        return result(env_c).get("components") or []
+
+    def source_paths(document):
+        return sorted(row.get("source_path") for row in components_of(document)
+                      if row.get("source_path"))
+
+    asm_part_path = _os.path.join(folder, "cpk-asm-part.m3d")
+    asm_path = _os.path.join(folder, "cpk-asm.a3d")
+    asm_part, asm_problem = make_box("cpk-asm-part", asm_part_path,
+                                     width=20.0, height=15.0, depth=10.0)
+    close(asm_part)
+    asm = None
+    asm_setup = asm_problem
+    if asm_setup is None:
+        env, code_new = call("kompas_create_document", {
+            "application_id": app_id, "kind": "assembly", "name": "cpk-asm"})
+        asm = doc_of(env)
+        asm_setup = code_new or (None if asm else "документ-сборка не создан")
+    if asm_setup is None:
+        env, asm_setup = call("kompas_insert_component", {
+            "document_id": asm, "expected_revision": rev_of(asm),
+            "source_path": asm_part_path, "fixed": True})
+    if asm_setup is None:
+        env, asm_setup = call("kompas_save_document", {
+            "document_id": asm, "expected_revision": rev_of(asm), "target_path": asm_path})
+        if not asm_setup and not _os.path.isfile(asm_path):
+            asm_setup = "файл сборки не записан"
+
+    point_asm = ""
+    if asm_setup is not None:
+        rep.add("CPA.01", "сборка: create снимает копию ГРАФА (верхний файл и файл компонента), "
+                "ссылки в копии те же, что в сборке, файлы клиента не изменены", "FAIL",
+                f"постановка: {asm_setup}")
+        close(asm)
+    else:
+        sha_part_before = sha(asm_part_path)
+        sha_top_before = sha(asm_path)
+        links_before = source_paths(asm)
+        env, code_asm_point = checkpoint("create", document_id=asm, label="cpa-01")
+        asm_point = result(env)
+        point_asm = asm_point.get("checkpoint_id") or ""
+        asm_folder = asm_point.get("path") or ""
+        asm_files = asm_point.get("files") or []
+        by_path = {row.get("path"): row for row in asm_files}
+        copies_ok = (len(asm_files) == 2 and set(by_path) == {asm_path, asm_part_path})
+        for path, digest in ((asm_path, sha_top_before), (asm_part_path, sha_part_before)):
+            row = by_path.get(path) or {}
+            copy = _os.path.join(asm_folder, row.get("copy_name") or "") if asm_folder else ""
+            copies_ok = (copies_ok and bool(copy) and _os.path.isfile(copy) and sha(copy) == digest
+                         and row.get("sha256") == digest)
+        # ССЫЛКИ В КОПИИ читаются ИЗ КОПИИ: открыть её и перечислить структуру. Копия — байтовая,
+        # поэтому её ссылки обязаны совпасть с ссылками исходной сборки: restore пишет файлы обратно
+        # по путям клиента, и переназначенные ссылки указывали бы на каталог точки.
+        copy_top = (_os.path.join(asm_folder, (by_path.get(asm_path) or {}).get("copy_name") or "")
+                    if asm_folder else "")
+        links_copy = None
+        copy_open_code = None
+        if copies_ok and _os.path.isfile(copy_top):
+            env, copy_open_code = call("kompas_open_document", {
+                "application_id": app_id, "path": copy_top, "access": "read_only"})
+            copy_doc = doc_of(env)
+            if copy_doc:
+                links_copy = source_paths(copy_doc)
+                close(copy_doc)
+        cpa1_ok = (
+            code_asm_point is None
+            and asm_point.get("kind") == "assembly"
+            and asm_point.get("external_parts") == "copy"
+            and copies_ok
+            and bool(links_before)
+            and links_copy == links_before
+            and sha(asm_path) == sha_top_before
+            and sha(asm_part_path) == sha_part_before)
+        rep.add("CPA.01", "сборка: create снимает копию ГРАФА (верхний файл и файл компонента), "
+                "ссылки в копии те же, что в сборке, файлы клиента не изменены",
+                "PASS" if cpa1_ok else "FAIL",
+                f"id={point_asm} folder={asm_folder} файлов={len(asm_files)} "
+                f"external_parts={asm_point.get('external_parts')} "
+                f"ссылки={links_copy} ожидались={links_before} копия_открыта={copy_open_code} "
+                f"sha_верх={sha(asm_path)}/{sha_top_before} sha_детали={sha(asm_part_path)}/"
+                f"{sha_part_before} точка={code_asm_point} msg={emsg(env)}")
+
+        # ── CPA.02: мутация → restore пишет ВСЕ файлы и переоткрывает сборку ───────────────────
+        ref_asm = (components_of(asm) or [{}])[0].get("component_ref")
+        env, del_code = (call("kompas_delete_component", {
+            "document_id": asm, "expected_revision": rev_of(asm), "component_ref": ref_asm})
+            if ref_asm else (None, "нет ссылки компонента"))
+        env, asm_save_code = (call("kompas_save_document", {
+            "document_id": asm, "expected_revision": rev_of(asm), "target_path": asm_path})
+            if not del_code else (None, del_code))
+        sha_mutated = sha(asm_path)
+        count_mutated = len(components_of(asm))
+        env, code_asm_restore = (checkpoint("restore", checkpoint_id=point_asm, document_id=asm,
+                                            reopen=True) if point_asm else (None, "точки нет"))
+        asm_restored = result(env)
+        asm_after = asm_restored.get("document_id_after")
+        count_restored = len(components_of(asm_after)) if asm_after else None
+        links_restored = source_paths(asm_after) if asm_after else []
+        cpa2_ok = (
+            not del_code and not asm_save_code and code_asm_restore is None
+            and sha_mutated != sha_top_before
+            and count_mutated == 0
+            and asm_restored.get("reopened") is True
+            and asm_restored.get("partial_effects") is False
+            and len(asm_restored.get("files_restored") or []) == 2
+            and sha(asm_path) == sha_top_before
+            and sha(asm_part_path) == sha_part_before
+            and count_restored == len(links_before)
+            and links_restored == links_before)
+        rep.add("CPA.02", "сборка: мутация и сохранение -> restore пишет ОБА файла точки, "
+                "переоткрывает сборку, число компонентов и ссылки как у точки",
+                "PASS" if cpa2_ok else "FAIL",
+                f"id={point_asm} удаление={del_code} сохранение={asm_save_code} "
+                f"sha_мутации={sha_mutated} компонентов_после_мутации={count_mutated} "
+                f"restore={code_asm_restore} reopened={asm_restored.get('reopened')} "
+                f"partial={asm_restored.get('partial_effects')} "
+                f"файлов={len(asm_restored.get('files_restored') or [])} "
+                f"sha_верх={sha(asm_path)}/{sha_top_before} sha_детали={sha(asm_part_path)}/"
+                f"{sha_part_before} компонентов={count_restored}/{len(links_before)} "
+                f"ссылки={links_restored} msg={emsg(env)}")
+
+        # ── CPA.03: занятый файл компонента («только чтение») → partial_effects, верхний не открыт ─
+        ref_after = (components_of(asm_after) or [{}])[0].get("component_ref") if asm_after else None
+        env, del2_code = (call("kompas_delete_component", {
+            "document_id": asm_after, "expected_revision": rev_of(asm_after),
+            "component_ref": ref_after}) if ref_after else (None, "сборка не открыта"))
+        env, save2_code = (call("kompas_save_document", {
+            "document_id": asm_after, "expected_revision": rev_of(asm_after),
+            "target_path": asm_path}) if not del2_code else (None, del2_code))
+        sha_before_refusal = sha(asm_path)
+        # ЗАНЯТОСТЬ создаётся на стороне ПРИБОРА: атрибут «только чтение» у файла компонента.
+        # CheckpointWriteRules отвергает такой файл до записи, поэтому отказ детерминирован.
+        _os.chmod(asm_part_path, stat.S_IREAD)
+        try:
+            env, code_partial = (checkpoint("restore", checkpoint_id=point_asm,
+                                            document_id=asm_after, reopen=True)
+                                 if asm_after and point_asm else (None, "сборка не открыта"))
+        finally:
+            _os.chmod(asm_part_path, stat.S_IWRITE)
+        partial = result(env)
+        failed_paths = [row.get("path") for row in (partial.get("files_failed") or [])]
+        restored_paths = partial.get("files_restored") or []
+        cpa3_ok = (
+            not del2_code and not save2_code and code_partial is None
+            and sha_before_refusal != sha_top_before
+            and partial.get("partial_effects") is True
+            and failed_paths == [asm_part_path]
+            and restored_paths == [asm_path]
+            and partial.get("reopened") is False
+            and partial.get("document_id_after") is None
+            and sha(asm_path) == sha_top_before
+            and sha(asm_part_path) == sha_part_before)
+        rep.add("CPA.03", "сборка: файл компонента «только чтение» -> files_failed называет его, "
+                "files_restored называет верхний, partial_effects=true, верхний документ не открыт",
+                "PASS" if cpa3_ok else "FAIL",
+                f"id={point_asm} удаление={del2_code} сохранение={save2_code} "
+                f"restore={code_partial} partial={partial.get('partial_effects')} "
+                f"не_записаны={failed_paths} записаны={restored_paths} "
+                f"reopened={partial.get('reopened')} id_после={partial.get('document_id_after')} "
+                f"sha_верх={sha(asm_path)}/{sha_top_before} sha_детали={sha(asm_part_path)}/"
+                f"{sha_part_before} msg={emsg(env)}")
+        close(asm_after)
 
 
 

@@ -14,6 +14,27 @@
 
 ## Текущее состояние
 
+- **Наряд `CP_COPY_0_20` (13.12.2026): контрольные точки детали и чертежа вне сценария.** Код продукта,
+  полный прогон `--all` - на Release чистого коммита. Сделано: (1) два инструмента - `kompas_checkpoint`
+  (`create` | `restore` | `drop`) и `kompas_list_checkpoints`; точка - копия ФАЙЛА документа в
+  `<control_copy_directory>/control-copies/checkpoints/<hash12 пути>/<ГГГГММДД-ЧЧММСС>-<hash6 operation_id>/`,
+  манифест последним, `sha256`/`bytes` с копии, предел 8, коды `CHECKPOINT_NO_FILE`,
+  `CHECKPOINT_NEEDS_SAVE`, `CHECKPOINT_NOT_FOUND`, `CHECKPOINT_DAMAGED`, `CHECKPOINT_LIMIT`;
+  (2) `restore` проверяет манифест и копии ДО записи, закрывает документы пути с `discard`, пишет файлы
+  обратно по политике контрольных копий, называет `partial_effects`/`files_failed`, переоткрывает
+  (`reopen`, по умолчанию `true`) и отдаёт `document_id_after` и `notes`; (3) `drop` удаляет манифест
+  первым, занятый файл - `files_failed`; (4) сборка - честный отказ `CAPABILITY_UNAVAILABLE`
+  («сборка - следующим выпуском инструмента»), поля `external_parts` нет; (5) `dirty` - отслеживаемый
+  признак, довод в `docs/decisions/files.md#checkpoint-dirty`; (6) описания называют, что теряется при
+  восстановлении, предел 8 и явный `drop`; (7) чертёж (`CPC.08`) проходит по измерению, решение
+  `roadmap.md#checkpoint` не правилось. Приёмка: группа `CPK` (`--checkpoint-only`, строки
+  `CPC.01`-`CPC.08`) входит в `--all`; отдельный прогон 40 PASS / 0 FAIL, в `--all` 9 строк PASS.
+  Проверки: сборка Debug - 0 ошибок, тесты Debug 2483/2483 и Release 2483/2483, `--self-test`
+  136/0 FAIL, `contract-diff` - 0 структурных ломок (140 -> 142 инструмента, MINOR цикла 0.20.0),
+  стражи - 0; `--all` на `1966c231`: PASS 2459, NAMED 9, UNKNOWN 3, FAIL 0, 43 мин,
+  `scratch/mcp-smoke/runs/20261213-071848-all-1966c231`. Отчёт -
+  `CP_COPY_0_20_REPORT_20261213.md`; коммит - `1966c231`.
+
 - **Наряд `BENCH_FINDINGS_FIX_0_20` (13.12.2026): находки прогонов benchmark - семь строк MCP и четыре
   строки чертежа.** Код продукта, поэтому полный прогон `--all` - на Release чистого коммита. Сделано:
   (1) `kompas_get_title_block` с пустым `cell_ids` отдаёт раскладку (перечень годных номеров), ключ ячейки

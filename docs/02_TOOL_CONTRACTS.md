@@ -309,11 +309,13 @@ Worker не убивается: launched-экземпляр КОМПАС - ег�
 | `kompas_list_faces` | body_ref, filters, cursor | Тип поверхности, площадь с единицами, центр, нормаль если однозначна |
 | `kompas_list_edges` | body_ref или face_ref, cursor | Линия/дуга/окружность/иная кривая, длина, вершины, refs |
 | `kompas_measure` | target_ref, requested properties | Bbox, объём, площадь; масса только при известной плотности |
-| `kompas_resolve_selection` | body_ref, predicate, require_unique=true | Список кандидатов или одна подтверждённая ссылка |
+| `kompas_resolve_selection` | document_id (необязателен при ссылке), body_ref (необязателен - правило одного тела), element = face/edge, predicate (для грани), require_unique = true | Грань: одна подтверждённая ссылка или `AMBIGUOUS_SELECTION` с `candidates`; ребро: `semantic_hint` с видом кривой и радиусом или площадью; подходящих нет: `NO_MATCH` с `present` |
 | `kompas_snapshot` | document_id, include tree/topology/properties | Структурированный снимок, artifact для большого результата |
 | `kompas_compare_snapshots` | before_id, after_id | Добавленные/изменённые/удалённые элементы и свойства |
 
 Predicate v1 структурный, а не свободный русский текст: surface_type, normal_direction, normal_angle_tolerance_deg, area_range_mm2. Нормаль задаётся в системе координат детали, которой принадлежит тело. Объект предиката закрыт (additionalProperties=false): поле вне набора отвергается схемой. Два одинаковых подходящих кандидата - AMBIGUOUS_SELECTION.
+
+_С 0.20.0 (`SEMREF_0_20`) резолвер принимает ещё `element` (`face`|`edge`) и необязательный `document_id`: без `body_ref` тело берётся по правилу одного тела (одно - оно, ноль - `NO_BODY`, больше - `AMBIGUOUS_BODY` с `candidates`), а `document_id` берётся из ссылки (расходящийся - `STALE_REFERENCE`). Грань отвечает одной подтверждённой ссылкой или `AMBIGUOUS_SELECTION` со списком кандидатов; ребро - ссылкой и словарём чтения топологии (`semantic_hint`: вид кривой, радиус или площадь); подходящих нет - `NO_MATCH` с `present` (состав, виды, диапазоны, выбросы, `notes`), а не пустой список. Поле вне словаря `element` - `INVALID_ARGUMENT` с `allowed_fields`. Раскладка ответа и рёбра описаны в `docs/decisions/adapter-core.md#semantic-selection`._
 
 _Правка 07.10.2026 (наряд о `coordinate_space` и выравнивании сопряжений). Прежде строка обещала ещё `coordinate_space`, `extremum_axis`, `extremum_mode`, `bbox_range` — этих полей в контракте нет и не было: `coordinate_space` объявлялся, но отвергался при любом значении, а остальные были мёртвыми членами DTO. Ошибочное требование удалено; обоснование — `docs/decisions/contracts.md#selection-predicate-coordinate-space`._
 

@@ -3168,12 +3168,33 @@ def iou(verify):
     return {"percent": 100.0 * max(0.0, scale - symmetric) / union, "reason": None}
 
 
+def drawing_score(verify):
+    """The drawing judge's score in points out of 100, or None for a run it did not score.
+
+    Two judges are recorded: `drawing-score-v1` answers `score_100`, the older 2D judge answers `score`
+    as a share plus its item counters. INVARIANT: only a judge's OWN fields count, so a body judge (with
+    `rows`) is never read as a drawing score and the old `N/A not_3d` case does not turn into a number.
+    History: docs/decisions/bench.md#drawing-score-v1
+    """
+    if not isinstance(verify, dict):
+        return None
+    score = verify.get("score_100")
+    if isinstance(score, (int, float)) and not isinstance(score, bool):
+        return round(float(score), 2) if math.isfinite(score) else None
+    share = verify.get("score")
+    counted = isinstance(verify.get("items_passed"), int) and isinstance(verify.get("items_total"), int)
+    if counted and isinstance(share, (int, float)) and not isinstance(share, bool):
+        return round(float(share) * 100.0, 2) if math.isfinite(share) else None
+    return None
+
+
 def summarize(day_dir):
     """Aggregate every result.json of one day directory into summary.json and summary.md."""
     rows = results_of(day_dir)
     if not rows:
         return None
     tasks, measured = {}, {}
+    drawing = {}
     for row in rows:
         group = tasks.setdefault(row["task"], {"runs": 0, "pass": 0, "fail": 0, "partial": 0,
                                                "error": 0, "timeout": 0, "limit": 0,
@@ -3187,6 +3208,14 @@ def summarize(day_dir):
         row["_iou"] = value
         bucket = measured.setdefault(row["task"], [])
         bucket.append(value["percent"] if value["percent"] is not None else value["reason"])
+        # A DRAWING task is judged by its own score, not by a body: `score_100` is the drawing judge's
+        # field, so the summary names the drawing score instead of "IoU mean -".
+        # History: docs/decisions/bench.md#drawing-score-v1
+        score = drawing_score(row.get("verify"))
+        row["_drawing"] = score
+        if score is not None:
+            verdict = (row.get("verify") or {}).get("verdict") or row.get("verdict")
+            drawing.setdefault(row["task"], []).append((score, str(verdict)))
     for name, group in tasks.items():
         # INVARIANT: the mean is taken over measured runs only, and the count of N/A stays visible; a
         # run without a trustworthy measurement does not enter the number and is never counted as 0.
@@ -3197,6 +3226,13 @@ def summarize(day_dir):
             "mean": round(sum(numbers) / len(numbers), 4) if numbers else None,
             "na_codes": sorted(str(value) for value in measured[name] if not isinstance(value, float)),
         }
+        scored = drawing.get(name) or []
+        if scored:
+            group["drawing"] = {
+                "measured": len(scored),
+                "mean": round(sum(value for value, _ in scored) / len(scored), 2),
+                "verdicts": sorted({verdict for _, verdict in scored}),
+            }
     agents = {}
     for row in rows:
         agent = row.get("agent") or {}
@@ -3222,19 +3258,32 @@ def summarize(day_dir):
              "agent: " + ", ".join("%s/%s (%d)" % (item["provider"], item["model"], item["runs"])
                                    for item in summary["agents"]), "",
              "audit: runs audited %d, defect candidates %d"
-             % (summary["audit"]["runs"], summary["audit"]["candidates"]), "",
-             "| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |"
-             " IoU mean (n) |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for name in sorted(tasks):
-        group = tasks[name]
-        lines.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.1f | %s |" % (
-            name, group["runs"], group.get("pass", 0), group.get("fail", 0),
-            group.get("partial", 0), group.get("error", 0), group.get("timeout", 0),
-            group.get("limit", 0), group["calls"], group["tokens"], group["seconds"],
-            "-" if group["iou"]["mean"] is None
-            else "%.4f (%d)" % (group["iou"]["mean"], group["iou"]["measured"])))
-    lines += ["", "| task | repeat | verdict | calls | tokens | s | agent | IoU |",
+             % (summary["audit"]["runs"], summary["audit"]["candidates"]), ""]
+    # The IoU table lists the tasks whose judgement is a body; a drawing task has its own table below,
+    # where a "-" would read as a missing measurement. History: docs/decisions/bench.md#drawing-score-v1
+    body_tasks = [name for name in sorted(tasks) if not tasks[name].get("drawing")]
+    if body_tasks:
+        lines += ["| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |"
+                  " IoU mean (n) |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for name in body_tasks:
+            group = tasks[name]
+            lines.append("| %s | %d | %d | %d | %d | %d | %d | %d | %d | %d | %.1f | %s |" % (
+                name, group["runs"], group.get("pass", 0), group.get("fail", 0),
+                group.get("partial", 0), group.get("error", 0), group.get("timeout", 0),
+                group.get("limit", 0), group["calls"], group["tokens"], group["seconds"],
+                "-" if group["iou"]["mean"] is None
+                else "%.4f (%d)" % (group["iou"]["mean"], group["iou"]["measured"])))
+    scored_tasks = [name for name in sorted(tasks) if tasks[name].get("drawing")]
+    if scored_tasks:
+        lines += ["", "| task | runs | Оценка чертежа, среднее (n) | вердикты |",
+                  "|---|---|---|---|"]
+        for name in scored_tasks:
+            group = tasks[name]["drawing"]
+            lines.append("| %s | %d | %.2f (%d) | %s |" % (
+                name, tasks[name]["runs"], group["mean"], group["measured"],
+                ", ".join(group["verdicts"])))
+    lines += ["", "| task | repeat | verdict | calls | tokens | s | agent | мера |",
               "|---|---|---|---|---|---|---|---|"]
     for row in sorted(rows, key=lambda item: (item["task"], item["repeat"])):
         agent = row.get("agent") or {}
@@ -3242,7 +3291,9 @@ def summarize(day_dir):
             row["task"], row["repeat"], row["verdict"], row["calls"]["mcp_calls"],
             row["tokens"]["total"], row["elapsed_s"],
             agent.get("provider") or "unknown", agent.get("model") or "unknown",
-            "%.4f" % row["_iou"]["percent"] if row["_iou"]["percent"] is not None
+            "Оценка чертежа %.2f (%s)" % (row["_drawing"], row["verdict"])
+            if row.get("_drawing") is not None
+            else "%.4f" % row["_iou"]["percent"] if row["_iou"]["percent"] is not None
             else "N/A " + str(row["_iou"]["reason"])))
     with open(os.path.join(day_dir, "summary.md"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
@@ -3628,6 +3679,30 @@ def self_test():
             written = handle.read()
         check("N/A not_3d" in written and "N/A no_export" in written and "80.0000 (2)" in written,
               "summary.md carries the metric per run and its mean")
+        # TEST: a DRAWING task is reported by its own score, not by "IoU mean -" / "N/A not_3d".
+        # History: docs/decisions/bench.md#drawing-score-v1
+        drawing_run = os.path.join(day, "korpus-3d-to-2d", "1")
+        os.makedirs(drawing_run)
+        with open(os.path.join(drawing_run, "result.json"), "w", encoding="utf-8",
+                  newline="\n") as handle:
+            handle.write(json.dumps({"task": "korpus-3d-to-2d", "repeat": 1, "verdict": "pass",
+                                     "calls": {"mcp_calls": 1}, "tokens": {"total": 1},
+                                     "elapsed_s": 1.0,
+                                     "verify": {"verdict": "pass", "score": 0.9, "score_100": 90.0,
+                                                "score_version": 1,
+                                                "items": [{"id": "base_view", "passed": True}]}},
+                                    ensure_ascii=False))
+        summarize(day)
+        with open(os.path.join(day, "summary.md"), encoding="utf-8") as handle:
+            drawing_text = handle.read()
+        check("Оценка чертежа" in drawing_text,
+              "summary.md names the drawing score for a drawing task")
+        check("Оценка чертежа, среднее (n)" in drawing_text and "90.00 (1)" in drawing_text,
+              "summary.md carries the drawing score mean")
+        check("Оценка чертежа 90.00 (pass)" in drawing_text,
+              "summary.md carries the drawing score per run")
+        check("| korpus-3d-to-2d | 1 | - |" not in drawing_text,
+              "a drawing task does not answer '-' in the IoU column")
 
     # INVARIANT: the reference mode refuses a task that declares no script, and its result lands where
     # the agent series is not read: `results_of` (and so `--summary`) must not see it.

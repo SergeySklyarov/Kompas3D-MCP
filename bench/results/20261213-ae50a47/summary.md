@@ -5,10 +5,11 @@ agent: google-ai-studio/Gemini 4 Hydrogen (1)
 
 audit: runs audited 1, defect candidates 6
 
-| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s | IoU mean (n) |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| korpus-3d-to-2d | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 112 | 4815534 | 380.2 | - |
 
-| task | repeat | verdict | calls | tokens | s | agent | IoU |
+| task | runs | Оценка чертежа, среднее (n) | вердикты |
+|---|---|---|---|
+| korpus-3d-to-2d | 1 | 100.00 (1) | pass |
+
+| task | repeat | verdict | calls | tokens | s | agent | мера |
 |---|---|---|---|---|---|---|---|
-| korpus-3d-to-2d | 1 | pass | 112 | 4815534 | 380.2 | google-ai-studio/Gemini 4 Hydrogen | N/A not_3d |
+| korpus-3d-to-2d | 1 | pass | 112 | 4815534 | 380.2 | google-ai-studio/Gemini 4 Hydrogen | Оценка чертежа 100.00 (pass) |

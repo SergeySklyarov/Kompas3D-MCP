@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace KompasMcp.Domain.Drawings;
 
 /// <summary>One title-block cell whose value the document changed on its own.</summary>
@@ -33,6 +35,23 @@ public enum TitleBlockWriteOutcome
 /// measured, never as documented. History: docs/decisions/drawings.md#stamp-rebuild-changes</remarks>
 public static class TitleBlockCells
 {
+    /// <summary>Cell id from a caller-supplied map key, or <c>null</c> when the key is not a decimal
+    /// integer. DOC: <c>istamp_text.html</c> — <c>IStamp.Text(Id)</c> takes an <c>Int32</c>. MEASURED: a
+    /// client sent the key with its own quotes (<c>"\"1\""</c>) or a column name (<c>"DB_3"</c>) and the
+    /// refusal came from the kernel after the call; the same check here refuses BEFORE any COM call.
+    /// INVARIANT: digits only — a sign, a space inside the key or a fraction is not a cell id.
+    /// TEST: <c>TitleBlockCellsTests.ParseId_*</c>. History: docs/decisions/drawings.md#stamp-cells</summary>
+    public static int? ParseId(string? key)
+    {
+        var text = key?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
+    }
+
     /// <summary>Model property the cell id follows, or null when no link is measured for it.</summary>
     public static string? ModelPropertyOf(int cellId) => cellId switch
     {

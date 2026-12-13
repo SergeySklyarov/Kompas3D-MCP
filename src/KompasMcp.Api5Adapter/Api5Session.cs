@@ -2474,6 +2474,27 @@ public sealed partial class Api5Session : IDisposable
                 });
         }
 
+        // The target's FOLDER is created when it is absent, exactly as every export tool of this product
+        // already does: one product, one answer to "what if the folder does not exist yet". A folder that
+        // cannot be created is a refusal naming it, not a save that later reports target_missing.
+        // History: docs/decisions/files.md#save-directory
+        var directory = SaveTargetDirectory.Ensure(path);
+        if (directory.Error is not null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.SaveFailed,
+                $"Каталог сохранения '{directory.Directory}' отсутствует и создать его не удалось: "
+                + directory.Error + ". Документ не сохранён.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["document_id"] = document.Id,
+                    ["path"] = path,
+                    ["directory"] = directory.Directory,
+                    ["reason"] = "target_directory_unavailable",
+                });
+        }
+
         // INVARIANT: success is proved by the FILE, never by the call's answer. DOC: ksdocument3d_saveas.html
         // («TRUE - в случае успешного завершения»); ksapi_ikompasdocument_saveas.html («false - неуспешное
         // (например, нет прав на запись/перезапись файла)»). The write can also end in '<имя>.$$$' beside an
@@ -2654,6 +2675,15 @@ public sealed partial class Api5Session : IDisposable
             warnings = (warnings ?? []).Concat([extensionWarning]).ToArray();
         }
 
+        if (directory.Created)
+        {
+            warnings = (warnings ?? []).Concat(
+            [
+                $"save_directory_created — каталога '{directory.Directory}' не было, он создан этим вызовом; "
+                + "создание выполняется всегда, когда каталога нет, и называется здесь, а не произносится молча",
+            ]).ToArray();
+        }
+
         var fileKind = DocumentFileKind.KindOfNativeFile(path);
         if (fileKind is { } written && written != document.Kind)
         {
@@ -2824,6 +2854,14 @@ public sealed partial class Api5Session : IDisposable
         };
         var message = $"Файл НЕ сохранён: {what} (путь '{path}', причина: {reason}). "
             + "Документ в КОМПАС остаётся открытым и несохранённым.";
+
+        // The folder is created before the call, so an absent one HERE is a fact about the refusal and the
+        // one thing the client can still fix by hand.
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+        {
+            message += $" Каталог-цель '{directory}' на момент отказа отсутствует.";
+        }
         if (attempts > 1)
         {
             message += " Сохранение повторено один раз документированным вызовом; снимок первой попытки - "

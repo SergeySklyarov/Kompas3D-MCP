@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-09T17:07:06Z",
+  "generated_utc": "2026-12-13T00:01:44Z",
   "runs": 1,
   "tasks": {
     "korpus-3d": {
@@ -12,7 +12,13 @@
       "limit": 0,
       "calls": 60,
       "tokens": 282591,
-      "seconds": 962.19
+      "seconds": 962.19,
+      "iou": {
+        "measured": 1,
+        "na": 0,
+        "mean": 30.0705,
+        "na_codes": []
+      }
     }
   },
   "agents": [

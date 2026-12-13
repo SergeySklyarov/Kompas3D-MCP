@@ -98,4 +98,32 @@ public class TitleBlockCellsTests
         Assert.Equal(TitleBlockWriteOutcome.Partial, TitleBlockCells.Classify(2, 1, 1));
         Assert.Equal(TitleBlockWriteOutcome.Partial, TitleBlockCells.Classify(3, 0, 2));
     }
+
+    /// <summary>The defect of the benchmark finding: the map key is a NUMBER even though JSON makes it a
+    /// string, so a bare decimal is the only accepted form.</summary>
+    /// <remarks>TEST: the schema cannot express "integer key" (the map keeps keys unconstrained), so the
+    /// code refuses the same inputs the kernel would, BEFORE the call. History:
+    /// docs/decisions/drawings.md#stamp-cells</remarks>
+    [Fact]
+    public void ParseId_AcceptsADecimalNumber()
+    {
+        Assert.Equal(1, TitleBlockCells.ParseId("1"));
+        Assert.Equal(45, TitleBlockCells.ParseId("45"));
+        Assert.Equal(0, TitleBlockCells.ParseId("0"));
+        Assert.Equal(7, TitleBlockCells.ParseId(" 7 "));
+    }
+
+    /// <summary>A quoted key, a column name, a sign and a negative id are not cell ids: the kernel takes an
+    /// Int32 and would otherwise be called with a number nobody asked for.</summary>
+    [Fact]
+    public void ParseId_RefusesWhatIsNotADecimalNumber()
+    {
+        Assert.Null(TitleBlockCells.ParseId("\"1\""));
+        Assert.Null(TitleBlockCells.ParseId("DB_3"));
+        Assert.Null(TitleBlockCells.ParseId("-1"));
+        Assert.Null(TitleBlockCells.ParseId("+1"));
+        Assert.Null(TitleBlockCells.ParseId("1.5"));
+        Assert.Null(TitleBlockCells.ParseId(string.Empty));
+        Assert.Null(TitleBlockCells.ParseId(null));
+    }
 }

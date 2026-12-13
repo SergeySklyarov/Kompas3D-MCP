@@ -434,6 +434,11 @@ public sealed partial class Api5Session
             var before = ReadViewRow(document, view);
             var stampBefore = TryReadStampCells(document, null, out var stampNoteBefore);
 
+            // EVERY view's anchor is read before the rebuild: MEASURED, a rebuild can MOVE the anchors of
+            // other views (the picture is redrawn, the layout changes), and the client must be told which.
+            // History: docs/decisions/drawings.md#rebuild-moves-views
+            var viewsBefore = TryReadAllViewRows(document);
+
             if (drawing7 is not IKompasDocument2D1 document2d)
             {
                 throw new KompasContractException(
@@ -474,6 +479,14 @@ public sealed partial class Api5Session
             // across the rebuild, so the comparison is on the reopened collection, not a stale RCW.
             var (after, rereadNote) = ReadViewAgain(document, command.ViewRef, before);
 
+            // The anchors are compared against the SAME fresh read: a view that moved is named with both
+            // numbers, and a view whose anchor could not be read on either side is named as unread.
+            var viewsAfter = TryReadAllViewRows(document);
+            var (moved, anchorUnread) = viewsBefore is not null && viewsAfter is not null
+                ? ViewAnchorChanges.Compare(viewsBefore.Select(ToAnchor).ToArray(),
+                    viewsAfter.Select(ToAnchor).ToArray())
+                : ((IReadOnlyList<ViewAnchorMove>)Array.Empty<ViewAnchorMove>(), Array.Empty<int>());
+
             var checks = new List<NamedCheck>
             {
                 new("rebuild_document_returned_true", rebuilt, rebuilt.ToString(), "true"),
@@ -488,6 +501,18 @@ public sealed partial class Api5Session
             if (!rebuilt)
             {
                 unverified.Add("rebuild_returned_false — документированный маршрут вернул FALSE");
+            }
+
+            if (viewsBefore is null || viewsAfter is null)
+            {
+                unverified.Add("view_anchors_not_compared — коллекция видов не прочитана до или после "
+                    + "перестроения, поэтому переехавшие виды не названы");
+            }
+            else if (moved.Count > 0)
+            {
+                unverified.Add("rebuild_moved_views — перестроение сдвинуло точки привязки "
+                    + moved.Count + " вид(ов); каждый назван в views_moved с прежней и новой точкой, "
+                    + "прежнее расположение сервер НЕ восстанавливает");
             }
 
             // The stamp is re-read from a FRESH sheet read: the rebuild may refill the cells that follow the
@@ -505,7 +530,15 @@ public sealed partial class Api5Session
             return new RebuildDrawingViewsResult(
                 rebuilt, before, after ?? before, route + (rereadNote is null ? "" : "; " + rereadNote),
                 verification,
-                stampChanges is null ? null : ToStampChangeDtos(stampChanges));
+                stampChanges is null ? null : ToStampChangeDtos(stampChanges))
+            {
+                ViewsMoved = moved.Count == 0
+                    ? null
+                    : moved.Select(move => new MovedViewDto(
+                        viewsBefore!.FirstOrDefault(row => row.Number == move.Number)?.Name,
+                        move.Number, move.XBefore, move.XAfter, move.YBefore, move.YAfter)).ToArray(),
+                ViewsAnchorUnread = anchorUnread.Count == 0 ? null : anchorUnread,
+            };
         }
         finally
         {
@@ -539,6 +572,26 @@ public sealed partial class Api5Session
             ? (byKey, "view_ref_изменился_после_перестроения_вид_найден_по_номеру_и_источнику")
             : (null, "вид_не_перечитан_после_перестроения");
     }
+
+    /// <summary>All view rows of the drawing, or <c>null</c> when the collection cannot be read.</summary>
+    /// <remarks>INVARIANT: a collection that cannot be read yields null, never an empty list — "no views" and
+    /// "could not look" must not be the same answer when anchors are being compared.
+    /// History: docs/decisions/drawings.md#rebuild-moves-views</remarks>
+    private IReadOnlyList<DrawingViewRowDto>? TryReadAllViewRows(DocumentEntry document)
+    {
+        try
+        {
+            var views = Api7Views.Of(RequireDrawing7(document));
+            return views is null ? null : ReadViewRows(document, views);
+        }
+        catch (Exception ex) when (ex is COMException or KompasContractException)
+        {
+            return null;
+        }
+    }
+
+    private static ViewAnchor ToAnchor(DrawingViewRowDto row) =>
+        new(row.Number, row.SourcePath, row.X, row.Y);
 
     /// <summary>Enumerate the views of a drawing as rows re-read from the document.</summary>
     public ListDrawingViewsResult ListDrawingViews(ListDrawingViewsCommand command)
@@ -991,14 +1044,34 @@ public sealed partial class Api5Session
                         + "IDiametralDimension только Radius, Xc, Yc, Angle и BaseObject, а полки (как "
                         + "IRadialDimension.ShelfX/ShelfY) у него нет — ядро размещает надпись само, и два "
                         + "диаметра с разными position лягут в один центр. Выход: не задавайте position для "
-                        + "diametral либо ставьте radial с position — у радиального полка документирована.",
+                        + "diametral, задайте angle_deg (угол наклона размерной линии документирован) либо "
+                        + "ставьте radial с position — у радиального полка документирована.",
                         RetryPolicy.Never,
                         details: new Dictionary<string, object?>
                         {
                             ["dimension_type"] = kind,
                             ["position"] = new[] { position[0], position[1] },
                             ["documented_members"] = new[] { "Radius", "Xc", "Yc", "Angle", "BaseObject" },
-                            ["suggested"] = "radial с position (IRadialDimension.ShelfX/ShelfY)",
+                            ["suggested"] = "angle_deg для diametral либо radial с position "
+                                + "(IRadialDimension.ShelfX/ShelfY)",
+                        });
+                }
+
+                // DOC: idiametraldimension_angle.html — Angle is the documented way to turn a diametral
+                // dimension's line; no other type publishes it, so a request on another type is refused
+                // BEFORE the collection is touched.
+                if (command.AngleDeg is not null && isRadial)
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.InvalidArgument,
+                        "angle_deg опубликован только для diametral: справка v24 документирует Angle у "
+                        + "IDiametralDimension; у IRadialDimension угол размерной линии не документирован, а "
+                        + "положение задаётся полкой position (ShelfX/ShelfY).",
+                        RetryPolicy.Never,
+                        details: new Dictionary<string, object?>
+                        {
+                            ["dimension_type"] = kind,
+                            ["supported_for"] = new[] { "diametral" },
                         });
                 }
 
@@ -1060,12 +1133,43 @@ public sealed partial class Api5Session
                         diametral.Xc = centreX;
                         diametral.Yc = centreY;
                         diametral.Radius = sheetRadius;
+                        if (command.AngleDeg is double wantedAngle)
+                        {
+                            // DOC: idiametraldimension_angle.html — the property is read/write and takes
+                            // effect after Update(); the value is re-read below, never assumed.
+                            ((IDiametralDimension)diametral).Angle = wantedAngle;
+                        }
+
                         if (writeNominal)
                         {
                             SetDimensionNominal(diametral, nominal);
                         }
 
                         updated = diametral.Update();
+                        if (command.AngleDeg is double requestedAngle)
+                        {
+                            var readAngle = SafeDouble(() => ((IDiametralDimension)diametral).Angle);
+                            if (readAngle is null || Math.Abs(readAngle.Value - requestedAngle) > 1e-6)
+                            {
+                                // The dimension IS placed; the angle is not what was asked, and the revision
+                                // must follow the change before the refusal names it.
+                                BumpRevision(document, "drawing.add_dimension");
+                                throw new KompasContractException(
+                                    ErrorCodes.VerificationFailed,
+                                    "Диаметральный размер поставлен, но угол его размерной линии не совпал с "
+                                    + $"заданным: прочитано {(readAngle is null ? "ничего" : readAngle.Value.ToString(CultureInfo.InvariantCulture))}, "
+                                    + $"задано {requestedAngle.ToString(CultureInfo.InvariantCulture)}. Размер "
+                                    + "остался на листе (частичный эффект).",
+                                    RetryPolicy.SameOperationId,
+                                    partialEffects: true,
+                                    details: new Dictionary<string, object?>
+                                    {
+                                        ["dimension_type"] = kind,
+                                        ["requested_angle_deg"] = requestedAngle,
+                                        ["read_angle_deg"] = readAngle,
+                                    });
+                            }
+                        }
                         readNumber = writeNominal ? ReadDimensionNumber(diametral) : null;
                         readRadius = SafeDouble(() => diametral.Radius);
                         readXc = SafeDouble(() => diametral.Xc);
@@ -1143,7 +1247,7 @@ public sealed partial class Api5Session
         // is the client's decision. History: docs/decisions/drawings.md#text-overlap
         var (overlaps, warnings) = captionsBefore is null
             ? (Array.Empty<TextOverlapDto>(), (IReadOnlyList<string>?)null)
-            : OverlapsOfNewCaptions(document, captionsBefore);
+            : OverlapsOfNewCaptions(document, captionsBefore, row.Kind);
         return new AddDimensionResult(row, verification,
             overlaps.Count > 0 ? overlaps : null, warnings);
     }
@@ -1190,16 +1294,20 @@ public sealed partial class Api5Session
         var stamp = RequireStamp(document);
         var results = new List<TitleBlockCellDto>();
 
-        // The identifier is a NUMBER in the vendor API (Text(Int32 Id)); a non-numeric key is a contract
-        // violation, named with the offending key, and it is refused BEFORE the stamp is touched.
+        // The identifier is a NUMBER in the vendor API (Text(Int32 Id)); a key that is not a bare decimal is
+        // a contract violation, named with the offending key, and it is refused BEFORE the stamp is touched.
+        // The parse itself lives in the domain, where the same rule is unit-tested without COM.
+        // History: docs/decisions/drawings.md#stamp-cells
         var ids = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (cellIdText, _) in command.Cells)
         {
-            if (!int.TryParse(cellIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            if (TitleBlockCells.ParseId(cellIdText) is not { } parsed)
             {
                 throw new KompasContractException(
                     ErrorCodes.InvalidArgument,
-                    $"Идентификатор ячейки '{cellIdText}' не число: IStamp.Text(Id) принимает Int32.",
+                    $"Идентификатор ячейки '{cellIdText}' не число: IStamp.Text(Id) принимает Int32. Ключ — "
+                    + "десятичный номер без кавычек и без имени графы; перечень годных номеров даёт "
+                    + "kompas_get_title_block с пустым cell_ids.",
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?> { ["cell_id"] = cellIdText });
             }
@@ -1582,10 +1690,21 @@ public sealed partial class Api5Session
         // DOC: itechnicaldemand_autoplacement.html — AutoPlacement is a WRITABLE parameter applied by
         // Update(). It is set BEFORE Update() runs, so the kernel places the block itself while the
         // parameters are being applied, instead of the server guessing coordinates. A refused flag
-        // write is not fatal here: the read below names the state it actually found.
+        // write is not fatal here: the read below names the state it actually found. An EXPLICIT position
+        // is the documented alternative and turns the flag off (MEASURED: the two are exclusive).
+        // History: docs/decisions/drawings.md#technical-demand-placement
+        var requestedPosition = command.Position is { Count: 4 } wanted ? wanted.ToArray() : null;
         try
         {
-            demand.AutoPlacement = true;
+            if (requestedPosition is null)
+            {
+                demand.AutoPlacement = true;
+            }
+            else
+            {
+                demand.AutoPlacement = false;
+                demand.BlocksGabarits = requestedPosition;
+            }
         }
         catch (COMException)
         {
@@ -1600,12 +1719,20 @@ public sealed partial class Api5Session
         // not relocate a block that already sits outside, so the documented WRITABLE BlocksGabarits is
         // used for that case and the outcome is read back again.
         var placement = ReadDemandPlacement(document, demand);
-        var movedExplicitly = false;
+        var movedExplicitly = requestedPosition is not null;
         if (placement is { WithinSheet: false, Gabarits: { Count: 4 } gabarits, Frames: { Count: 4 } frames })
         {
-            movedExplicitly = TryMoveDemandInsideSheet(demand, gabarits, frames);
+            movedExplicitly = TryMoveDemandInsideSheet(demand, gabarits, frames) || movedExplicitly;
             placement = ReadDemandPlacement(document, demand);
         }
+
+        // The requested box is the requirement: the read must show THAT box, not merely "inside".
+        var positionApplied = requestedPosition is null
+            || (placement.Gabarits is { Count: 4 } readBox && SameBox(readBox, requestedPosition));
+
+        // A block that lies over a VIEW is the reported customer case: it is a warning with the view
+        // names, not a refusal — only the client knows which layout it wants.
+        var overlappedViews = OverlappedViews(document, placement.Gabarits);
 
         // Read the block back: the display flag and the text are the evidence, not the setter or Update().
         string? readBack = null;
@@ -1654,6 +1781,13 @@ public sealed partial class Api5Session
             checks.Add(new("demand_within_sheet", placement.WithinSheet == true,
                 placement.Observed ?? "не прочитано", "в пределах листа"));
         }
+        if (expectCreated && requestedPosition is not null)
+        {
+            checks.Add(new("demand_position_applied", positionApplied,
+                placement.Gabarits is { Count: 4 } appliedBox ? DemandBlockPlacement.Describe(appliedBox,
+                    placement.Frames ?? appliedBox) : placement.Observed ?? "не прочитано",
+                DemandBlockPlacement.Describe(requestedPosition, placement.Frames ?? requestedPosition)));
+        }
 
         var unverified = new List<string>();
         if (expectCreated && placement.WithinSheet is null)
@@ -1670,6 +1804,13 @@ public sealed partial class Api5Session
         if (!textMatched)
         {
             unverified.Add("demand_text_not_matched — перечитанный текст расходится с записанным");
+        }
+        if (overlappedViews.Count > 0)
+        {
+            unverified.Add("demand_overlaps_view — блок технических требований накрывает вид(ы): "
+                + string.Join(", ", overlappedViews)
+                + "; размещение задаётся полем position, наложение проверяйте "
+                + "kompas_check_text_overlap");
         }
 
         // INVARIANT: a MEASURED block outside the sheet's free area is a FAILED operation: it is drawn over
@@ -1689,6 +1830,13 @@ public sealed partial class Api5Session
         if (expectCreated && placement.WithinSheet == false)
         {
             failures.Add("блок выходит за пределы свободного места листа: " + placement.Observed);
+        }
+
+        if (expectCreated && !positionApplied)
+        {
+            failures.Add("блок не встал в заданные границы position: "
+                + (placement.Gabarits is { Count: 4 } failedBox ? DemandBlockPlacement.Describe(
+                    failedBox, placement.Frames ?? failedBox) : placement.Observed ?? "габарит не прочитан"));
         }
 
         if (failures.Count > 0)
@@ -1714,6 +1862,9 @@ public sealed partial class Api5Session
                     ["blocks_count"] = placement.Blocks,
                     ["auto_placement"] = placement.AutoPlacement,
                     ["explicit_placement_written"] = movedExplicitly,
+                    ["requested_position"] = requestedPosition,
+                    ["position_applied"] = positionApplied,
+                    ["overlapped_views"] = overlappedViews,
                     ["failures"] = failures,
                 });
         }
@@ -1739,57 +1890,68 @@ public sealed partial class Api5Session
     {
         var document = RequireDrawingKind(command.DocumentId);
         var stamp = RequireStamp(document);
-        var readings = new List<TitleBlockCellReadingDto>();
+
+        // INVARIANT: the ids come from the caller, and an empty list means "show me the layout" — the
+        // documented api has no list of cell numbers, so the list IS the ids that answer IText.
+        // History: docs/decisions/drawings.md#stamp-cells
+        var requested = new List<int>();
         foreach (var cellIdText in command.CellIds)
         {
-            if (!int.TryParse(cellIdText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cellId))
+            if (TitleBlockCells.ParseId(cellIdText) is not { } cellId)
             {
                 throw new KompasContractException(
                     ErrorCodes.InvalidArgument,
-                    $"Идентификатор ячейки '{cellIdText}' не число: IStamp.Text(Id) принимает Int32.",
+                    $"Идентификатор ячейки '{cellIdText}' не число: IStamp.Text(Id) принимает Int32. Ключ — "
+                    + "десятичный номер без кавычек и без имени графы; перечень годных номеров даёт пустой "
+                    + "cell_ids этого же инструмента.",
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?> { ["cell_id"] = cellIdText });
             }
 
-            IText? cell = null;
-            string? observed = null;
-            var linked = false;
-            try
+            requested.Add(cellId);
+        }
+
+        var layout = requested.Count == 0;
+        var ids = layout ? Enumerable.Range(0, StampCellScanLimit).ToList() : requested;
+        var readings = new List<TitleBlockCellReadingDto>();
+        foreach (var cellId in ids)
+        {
+            var reading = ReadStampCell(stamp, cellId);
+
+            // A layout scan names only cells the document actually answered; a requested id is reported
+            // even when it does not answer, because the caller asked about that number.
+            if (layout && !reading.Exists)
             {
-                cell = stamp.get_Text(cellId) as IText;
-                observed = cell?.Str;
-                if (cell is not null)
-                {
-                    linked = CellHasHyperText(cell) || LooksLikeExpression(observed);
-                }
-            }
-            catch (COMException)
-            {
-                // A COM refusal on read is reported as "not read", never smoothed into an empty string:
-                // the absence of a value and the absence of a readable cell are different states.
-                observed = null;
-            }
-            finally
-            {
-                ComApartment.Release(cell);
+                continue;
             }
 
-            // Exists is true only when the cell yielded an IText; an unknown id yields null and reads empty.
-            readings.Add(new TitleBlockCellReadingDto(cellIdText, observed, cell is not null, linked));
+            readings.Add(new TitleBlockCellReadingDto(
+                cellId.ToString(CultureInfo.InvariantCulture), reading.Value, reading.Exists,
+                reading.Link is not null));
         }
 
         var checks = new List<NamedCheck>
         {
             new("cells_read", readings.Count > 0, readings.Count.ToString(CultureInfo.InvariantCulture), ">0"),
         };
+        var unverified = new List<string>
+        {
+            "stamp_cell_ids_not_documented — соответствие «наименование/обозначение/материал» номерам "
+            + "ячеек справка не документирует; сервер только читает переданные номера",
+        };
+        if (layout)
+        {
+            // The scan is the ONLY way to learn which numbers exist: the numeric ids are not documented
+            // and IStamp.GetNextColumnId(0) did not walk a populated stamp (MEASURED).
+            unverified.Add(
+                "layout_scanned — cell_ids пуст: возвращены ВСЕ ячейки, ответившие IText в диапазоне "
+                + $"0…{StampCellScanLimit - 1}; это и есть перечень годных номеров раскладки");
+        }
+
         var verification = new VerificationDto(
             readings.Count > 0 ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
             checks,
-            new List<string>
-            {
-                "stamp_cell_ids_not_documented — соответствие «наименование/обозначение/материал» номерам "
-                + "ячеек справка не документирует; сервер только читает переданные номера",
-            });
+            unverified);
         var (tablesGabarits, stampNotes) = ReadStampTablesGabarits(stamp, document);
         return new GetTitleBlockResult(readings, verification, tablesGabarits, stampNotes);
     }
@@ -3515,6 +3677,57 @@ public sealed partial class Api5Session
             // Named by the re-read in the caller: the write is a parameter, not the verdict.
             return false;
         }
+    }
+
+    /// <summary>Whether a re-read box is the requested one, corner by corner.</summary>
+    /// <remarks>INVARIANT: the comparison normalises the corner order and allows the kernel's own
+    /// rounding step, so a written box that arrived is not called "not applied" over float noise.
+    /// History: docs/decisions/drawings.md#technical-demand-placement</remarks>
+    private static bool SameBox(IReadOnlyList<double> read, IReadOnlyList<double> wanted)
+    {
+        static (double Left, double Right) X(IReadOnlyList<double> box) =>
+            box[0] <= box[2] ? (box[0], box[2]) : (box[2], box[0]);
+        static (double Bottom, double Top) Y(IReadOnlyList<double> box) =>
+            box[1] <= box[3] ? (box[1], box[3]) : (box[3], box[1]);
+
+        var (readLeft, readRight) = X(read);
+        var (readBottom, readTop) = Y(read);
+        var (wantLeft, wantRight) = X(wanted);
+        var (wantBottom, wantTop) = Y(wanted);
+        return Math.Abs(readLeft - wantLeft) <= DemandBlockPlacement.ToleranceMm
+            && Math.Abs(readRight - wantRight) <= DemandBlockPlacement.ToleranceMm
+            && Math.Abs(readBottom - wantBottom) <= DemandBlockPlacement.ToleranceMm
+            && Math.Abs(readTop - wantTop) <= DemandBlockPlacement.ToleranceMm;
+    }
+
+    /// <summary>Names of the views whose box shares area with the block, empty when none or unreadable.</summary>
+    /// <remarks>MEASURED: an auto-placed block can lie over the drawing's main view, and the answer used to
+    /// say nothing about it. INVARIANT: this is a WARNING — only the client knows the layout it wants, so the
+    /// block is not moved on its behalf; a view collection that cannot be read yields no names, not a claim
+    /// that nothing overlaps. History: docs/decisions/drawings.md#technical-demand-placement</remarks>
+    private IReadOnlyList<string> OverlappedViews(DocumentEntry document, IReadOnlyList<double>? block)
+    {
+        if (block is not { Count: 4 })
+        {
+            return Array.Empty<string>();
+        }
+
+        var rows = TryReadAllViewRows(document);
+        if (rows is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var names = new List<string>();
+        foreach (var row in rows)
+        {
+            if (BoxOverlap.Intersects(block, RowGabarit(row)))
+            {
+                names.Add(ViewLabel(row.Name, row.Number));
+            }
+        }
+
+        return names;
     }
 
     /// <summary>The sheet's free area inside the frames, in sheet mm; <c>null</c> when unreadable.</summary>

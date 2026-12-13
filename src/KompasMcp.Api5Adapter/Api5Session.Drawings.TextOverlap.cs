@@ -86,7 +86,7 @@ public sealed partial class Api5Session
     /// boxes taken BEFORE the call with those read after it, so the same caption elsewhere is not mistaken
     /// for it. History: docs/decisions/drawings.md#text-overlap</remarks>
     private (IReadOnlyList<TextOverlapDto> Overlaps, IReadOnlyList<string>? Warnings) OverlapsOfNewCaptions(
-        DocumentEntry document, IReadOnlyList<SheetText> before)
+        DocumentEntry document, IReadOnlyList<SheetText> before, string dimensionType)
     {
         try
         {
@@ -130,8 +130,8 @@ public sealed partial class Api5Session
                 return "caption_overlaps — надпись нового размера «" + mine.Label + "» пересекается с «"
                        + other.Label + "» (" + KindName(other.Kind) + ") на "
                        + overlap.DepthMm.ToString("F2", CultureInfo.InvariantCulture)
-                       + " мм: размер ПОСТАВЛЕН, решает клиент. Сдвиньте position (положение размерной линии) "
-                       + "так, чтобы надпись встала в свободное место листа.";
+                       + " мм: размер ПОСТАВЛЕН, решает клиент. "
+                       + DimensionCaptionAdvice.For(dimensionType);
             }).ToList();
 
             return (collisions.Select(ToOverlapDto).ToList(), warnings);

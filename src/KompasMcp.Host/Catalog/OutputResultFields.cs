@@ -606,7 +606,7 @@ public static class OutputResultFields
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("rebuild_returned", "boolean"), ("revision", "integer"), ("route", "string"),
                 ("title_block_changes", "array"), ("verification", "object"), ("view_after", "object"),
-                ("view_before", "object")
+                ("view_before", "object"), ("views_anchor_unread", "array"), ("views_moved", "array")
             },
             ["kompas_replace_component"] = new[]
             {

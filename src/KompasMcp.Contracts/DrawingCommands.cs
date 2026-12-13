@@ -252,8 +252,16 @@ public sealed record AddDimensionCommand
     /// <summary>Second attachment point (linear only). Diametral/radial dimensions ignore it.</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
 
-    /// <summary>Dimension-line position: linear — X3/Y3, radial/diametral — the shelf point.</summary>
+    /// <summary>Dimension-line position: linear — X3/Y3, radial — the shelf point.</summary>
     public IReadOnlyList<double>? Position { get; init; }
+
+    /// <summary>Angle of the dimension line in DEGREES, <c>diametral</c> only.</summary>
+    /// <remarks>DOC: <c>idiametraldimension_angle.html</c> — <c>Angle</c> is a read/write property of
+    /// <c>IDiametralDimension</c> («Угол наклона размерной линии»). MEASURED: a diametral dimension has no
+    /// shelf, so this is the ONLY documented way to turn its caption away from another inscription; the
+    /// value is re-read after <c>Update()</c> and a mismatch is a refusal.
+    /// History: docs/decisions/drawings.md#dimension-angle</remarks>
+    public double? AngleDeg { get; init; }
 
     /// <summary>Measured value to set: linear — the dimension line offset is derived from the points;
     /// radial/diametral — the radius. Null means "let the kernel measure from the points".</summary>
@@ -435,6 +443,14 @@ public sealed record SetTechnicalDemandCommand
 
     /// <summary>Full text of the technical requirements block. Lines are separated by newlines.</summary>
     public required string Text { get; init; }
+
+    /// <summary>Explicit block bounds, <c>[x1, y1, x2, y2]</c> in sheet mm; null — auto placement.</summary>
+    /// <remarks>DOC: <c>itechnicaldemand_blocksgabarits.html</c> — <c>BlocksGabarits</c> is a WRITABLE
+    /// <c>VT_ARRAY|VT_R8</c> of the block's bounds, and <c>itechnicaldemand_autoplacement.html</c> — the
+    /// auto-placement flag. MEASURED: four numbers per block are the two corner pairs ({0,2} = X, {1,3} = Y),
+    /// and an explicit write turns <c>AutoPlacement</c> off, so a request cannot ask for both.
+    /// History: docs/decisions/drawings.md#technical-demand-placement</remarks>
+    public IReadOnlyList<double>? Position { get; init; }
 }
 
 /// <summary>Result of writing the technical requirements: the text re-read after Update().</summary>
@@ -606,7 +622,28 @@ public sealed record RebuildDrawingViewsResult(
     DrawingViewRowDto ViewAfter,
     string Route,
     VerificationDto Verification,
-    IReadOnlyList<TitleBlockCellChangeDto>? TitleBlockChanges = null);
+    IReadOnlyList<TitleBlockCellChangeDto>? TitleBlockChanges = null)
+{
+    /// <summary>Views whose anchor moved during the rebuild, with both readings.</summary>
+    /// <remarks>MEASURED: a rebuild moved А-А from y 255 to 199.88 and Б-Б from x 300 to 260.04, so a
+    /// client that expected only a redrawn picture lost its layout. INVARIANT: every view that moved is named
+    /// with the OLD and the NEW anchor; a view whose anchor could not be read before or after is not called
+    /// "moved" — it is named in <c>views_anchor_unread</c> instead.
+    /// History: docs/decisions/drawings.md#rebuild-moves-views</remarks>
+    public IReadOnlyList<MovedViewDto>? ViewsMoved { get; init; }
+
+    /// <summary>View numbers whose anchor was unreadable on one side of the rebuild.</summary>
+    public IReadOnlyList<int>? ViewsAnchorUnread { get; init; }
+}
+
+/// <summary>One view whose anchor a rebuild moved: identity plus the anchor before and after.</summary>
+public sealed record MovedViewDto(
+    string? Name,
+    int? Number,
+    double? XBefore,
+    double? XAfter,
+    double? YBefore,
+    double? YAfter);
 
 /// <summary>Create an associative SECTION view of an existing associative view's model.</summary>
 /// <remarks>DOC: the trace is a cut line of the base view (<c>isymbols2dcontainer_cutlines.html</c>,

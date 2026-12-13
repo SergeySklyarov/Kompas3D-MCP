@@ -539,9 +539,10 @@ def add_finding(row, kind, suggested, seq=None, why=None):
 def tool_table(rows, judge=None, review=None):
     """One row per operation: calls, refusals, schema refusals, repeats, warnings, false successes.
 
-    INVARIANT: a repeat is counted when the same operation is called again right after itself; the
-    same call with the same answer already given is a finding, because it says the model did not
-    believe a success. A repeat after a refusal is check 6 and is not counted here twice.
+    INVARIANT: a repeat is the SAME call — same operation and the same arguments — made again right
+    after itself, as `docs/decisions/bench.md#methodology-v2` defines it. Two different calls of one
+    operation in a row are ordinary work: a model that places 24 different dimensions calls
+    `kompas_add_dimension` 24 times, and counting that as repeats said 32 on a run with none.
     """
     table, previous = {}, None
     for row in rows:
@@ -563,9 +564,9 @@ def tool_table(rows, judge=None, review=None):
         if isinstance(envelope, dict) and envelope.get("warnings"):
             item["warnings"] += 1
         signature = (tool, json.dumps(comparable_arguments(row), sort_keys=True, default=str))
-        if previous is not None and previous[0] == tool:
+        if previous is not None and previous[0] == tool and previous[1] == signature:
             item["repeats"] += 1
-            if previous[1] == signature and status == "succeeded" and previous[2] == "succeeded":
+            if status == "succeeded" and previous[2] == "succeeded":
                 add_finding(item, "repeat", CLASS_DESCRIPTION, row.get("seq"),
                             "the same call repeated after a success")
         previous = (tool, signature, status)
@@ -866,6 +867,27 @@ def self_test():
                                {"id": "symdiff", "status": "failed"}]}
         check(not [item for item in audit(green, body_judge)["tools"] if item["false_success"]],
               "a whole-body judge blames no tool: the mapping does not exist")
+        # The reported defect: 24 DIFFERENT calls of one operation in a row are work, not repeats.
+        envelope = {"contract_version": "1.0", "operation_id": None, "status": "succeeded",
+                    "application_id": None, "document_id": "d" * 32, "revision_before": 0,
+                    "revision_after": 1, "result": {"document_id": "d" * 32},
+                    "verification": {}, "warnings": [], "artifacts": [], "error": None}
+        many = []
+        for index in range(24):
+            item = make_row("kompas_add_dimension",
+                            {"document_id": "d" * 32, "dimension_type": "linear",
+                             "point1": [index, 0, 0], "point2": [index, 10, 0]},
+                            dict(envelope), schema)
+            item["seq"] = index + 1
+            many.append(item)
+        many_report = audit(many)
+        many_row = [item for item in many_report["tools"] if item["tool"] == "kompas_add_dimension"]
+        check(bool(many_row) and many_row[0]["repeats"] == 0,
+              "24 different calls of one operation are not repeats (%s)"
+              % (many_row[0]["repeats"] if many_row else "no row"))
+        check(not any(finding["kind"] == "repeat" for item in many_report["tools"]
+                      for finding in item["findings"]),
+              "24 different calls raise no repeat finding")
         empty = audit(green, None, {"file": "out/mcp_review.json", "read": True, "error": None,
                                     "findings": []})
         check(empty["candidates"] == 0, "a review with no finding adds no candidate")

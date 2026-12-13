@@ -455,4 +455,47 @@ public class ToolCatalogTests
         Assert.False(field.ContainsKey("default"));
         Assert.DoesNotContain("по умолчанию", field["description"]!.GetValue<string>(), StringComparison.Ordinal);
     }
+
+    /// <summary>The sketch description must name the MEASURED axis directions of the three standard planes:
+    /// a client that reads them from the description stops guessing by fingerprint.</summary>
+    /// <remarks>MEASURED: on <c>xz</c> the local Y runs along <c>-Z</c>, and neither the schema nor the answer
+    /// said so. History: docs/decisions/adapter-sketch.md#plane-axes</remarks>
+    [Fact]
+    public void CreateSketch_Description_NamesTheMeasuredAxisDirections()
+    {
+        var text = Tool("kompas_create_sketch").Description;
+
+        Assert.Contains("ИЗМЕРЕНО", text, StringComparison.Ordinal);
+        Assert.Contains("Y → −Z", text, StringComparison.Ordinal);
+        Assert.Contains("X → −Z", text, StringComparison.Ordinal);
+        Assert.Contains("справка", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>The fillet description must promise STRICT growth, not "exactly one face per edge": the
+    /// check counts any growth, and converging edges add corner faces.</summary>
+    /// <remarks>MEASURED: 12 edges of a cube give +20 faces. History:
+    /// docs/decisions/adapter-features.md#face-count-growth-rule</remarks>
+    [Fact]
+    public void Fillet_Description_PromisesStrictGrowthOfTheFaceCount()
+    {
+        var text = Tool("kompas_fillet").Description;
+
+        Assert.Contains("СТРОГО вырасти", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ровно на число рёбер, а ПОВЕРХНОСТЬ", text, StringComparison.Ordinal);
+        Assert.Contains("угловые грани", text, StringComparison.Ordinal);
+    }
+
+    /// <summary><c>kompas_run</c> must say that an operation's own <c>operation_id</c> goes INSIDE
+    /// <c>args</c>: the wrapper does not add it, and a client that omits it is refused.</summary>
+    /// <remarks>MEASURED: an <c>kompas_export_image</c> call through the wrapper failed with "Обязательное
+    /// поле operation_id отсутствует". History: docs/decisions/host.md#catalog-mechanism</remarks>
+    [Fact]
+    public void Run_Description_SaysOperationIdGoesInsideArgs()
+    {
+        var text = CompactCatalog.Tools.First(tool => tool.Name == CompactCatalog.RunTool).Description;
+
+        Assert.Contains("args", text, StringComparison.Ordinal);
+        Assert.Contains("operation_id", text, StringComparison.Ordinal);
+        Assert.Contains("НЕ подставляется", text, StringComparison.Ordinal);
+    }
 }

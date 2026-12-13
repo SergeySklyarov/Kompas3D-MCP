@@ -600,27 +600,70 @@ public sealed partial class Api5Session
             BumpRevision(document, "drawing.update_section_view");
 
             var after = ReadSection(document, view, line, mode: null);
+            var wantedTrace = command.TraceView is { Count: > 0 } traceWanted ? traceWanted : null;
             var checks = new List<NamedCheck>
             {
                 new("cut_line_updated", lineUpdated, lineUpdated.ToString(), "true"),
-                // INVARIANT: view_updated applies to edits that change the view's GEOMETRY (trace_view,
-                // scale, x, y). A look-only edit rebuilds no picture, so Update() answering false there
-                // is a read fact, not a failed edit, and it stays in this check's observed text.
+                // INVARIANT: view_updated is REQUIRED where the view's own picture must follow the write:
+                // a trace edit rebuilds the section, so Update() answering false means the contour was not
+                // rebuilt (MEASURED: it stayed stale until kompas_rebuild_drawing_views). A look-only edit
+                // rebuilds no picture, and for scale/x/y the written property is verified below by
+                // RE-READING it, which is what kompas_edit_view does with the same unreliable boolean.
                 // History: docs/decisions/drawings.md#section-view-look-only
-                ChangesViewGeometry(command)
+                wantedTrace is not null
                     ? new NamedCheck("view_updated", viewUpdated, viewUpdated.ToString(), "true")
                     : new NamedCheck("view_updated", true,
-                        Observed: "неприменима: правка меняет только свойства линии разреза (look), "
-                            + $"геометрию вида не трогает; IView.Update() вернул {viewUpdated}",
+                        Observed: ChangesViewGeometry(command)
+                            ? $"неприменима: IView.Update() вернул {viewUpdated}; правка подтверждается "
+                              + "перечитыванием записанного свойства"
+                            : "неприменима: правка меняет только свойства линии разреза (look), "
+                              + $"геометрию вида не трогает; IView.Update() вернул {viewUpdated}",
                         Expected: "—"),
-                new("trace_matches_request", command.TraceView is not { Count: > 0 } wanted
-                        || (after.TraceView is not null && after.TraceView.Count == wanted.Count),
-                    (after.TraceView?.Count ?? 0).ToString(CultureInfo.InvariantCulture),
-                    (command.TraceView?.Count ?? 0).ToString(CultureInfo.InvariantCulture)),
+                new("trace_matches_request", wantedTrace is null || TraceMatches(after.TraceView, wantedTrace),
+                    after.TraceView is null ? "не прочитана" : string.Join(",", after.TraceView),
+                    wantedTrace is null ? "—" : string.Join(",", wantedTrace)),
                 new("objects_still_drawn", SectionTrace.Built(after.ObjectCount),
                     after.ObjectCount?.ToString(CultureInfo.InvariantCulture), "> 0"),
                 new("kind_kept", after.Kind == before.Kind, after.Kind, before.Kind ?? "не прочитан"),
             };
+
+            // The view's own properties are the proof for scale/x/y: the boolean of Update() is not a
+            // verdict across view types (MEASURED on kompas_edit_view), a re-read value is.
+            if (command.Scale is double requestedScale)
+            {
+                checks.Add(new NamedCheck("scale_changed", Reads(after.Scale, requestedScale),
+                    after.Scale?.ToString(CultureInfo.InvariantCulture) ?? "не прочитан",
+                    requestedScale.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            if (command.X is double requestedX)
+            {
+                checks.Add(new NamedCheck("x_changed", Reads(after.X, requestedX),
+                    after.X?.ToString(CultureInfo.InvariantCulture) ?? "не прочитан",
+                    requestedX.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            if (command.Y is double requestedY)
+            {
+                checks.Add(new NamedCheck("y_changed", Reads(after.Y, requestedY),
+                    after.Y?.ToString(CultureInfo.InvariantCulture) ?? "не прочитан",
+                    requestedY.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            // INVARIANT: a geometry edit whose evidence did not arrive is a FAILED operation, not a
+            // success with a false check: the client reads `status`, and "succeeded" over a stale
+            // contour is exactly the false success this row exists for.
+            // History: docs/decisions/drawings.md#section-view-update-truth
+            var failures = new List<string>();
+            if (wantedTrace is not null && !viewUpdated)
+            {
+                failures.Add("вид не обновил изображение разреза: IView.Update() вернул false");
+            }
+
+            if (checks.Any(check => check.Name is "scale_changed" or "x_changed" or "y_changed" && !check.Passed))
+            {
+                failures.Add("перечитанное свойство вида расходится с заданным");
+            }
 
             // A moved or rescaled section can leave the sheet, so the same rule runs after the edit.
             var placement = CheckViewsWithinSheet(
@@ -638,6 +681,34 @@ public sealed partial class Api5Session
                 + "объектов, а не сверкой контура",
             };
             unverified.AddRange(placement.Notes);
+
+            if (failures.Count > 0)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.VerificationFailed,
+                    "Правка разреза записана, но её результат не подтверждён: " + string.Join("; ", failures)
+                    + ". Что делать: перестройте чертёж kompas_rebuild_drawing_views (он перестроит "
+                    + "изображение вида и, возможно, сдвинет точки привязки видов) и перечитайте разрез "
+                    + "kompas_get_section_view. Трасса линии разреза и ревизия уже изменены (частичный "
+                    + "эффект).",
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: true,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["view_ref"] = command.ViewRef,
+                        ["view_updated"] = viewUpdated,
+                        ["cut_line_updated"] = lineUpdated,
+                        ["checks"] = checks.Select(check => new Dictionary<string, object?>
+                        {
+                            ["name"] = check.Name,
+                            ["passed"] = check.Passed,
+                            ["observed"] = check.Observed,
+                            ["expected"] = check.Expected,
+                        }).ToArray(),
+                        ["remedy"] = "kompas_rebuild_drawing_views, затем kompas_get_section_view",
+                        ["partial_effects"] = true,
+                    });
+            }
 
             var verification = new VerificationDto(
                 SectionTrace.Built(after.ObjectCount)
@@ -659,6 +730,31 @@ public sealed partial class Api5Session
     private static bool ChangesViewGeometry(UpdateSectionViewCommand command) =>
         command.TraceView is { Count: > 0 } || command.Scale is not null
         || command.X is not null || command.Y is not null;
+
+    /// <summary>Whether the re-read trace is the requested one. INVARIANT: the coordinates are compared,
+    /// not only their count: a trace of the same length at another place is a DIFFERENT cut line, and the
+    /// count alone would call it a match (the old check did).</summary>
+    private static bool TraceMatches(IReadOnlyList<double>? read, IReadOnlyList<double> wanted)
+    {
+        if (read is null || read.Count != wanted.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < read.Count; index++)
+        {
+            if (Math.Abs(read[index] - wanted[index]) > 1e-6)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a re-read view coordinate is the requested one, within the kernel's own step.</summary>
+    private static bool Reads(double? read, double wanted) =>
+        read is not null && Math.Abs(read.Value - wanted) <= 1e-6;
 
     private static SectionMode ParseMode(string mode) => mode switch
     {

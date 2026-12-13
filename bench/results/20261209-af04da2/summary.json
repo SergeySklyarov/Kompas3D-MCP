@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-09T17:07:07Z",
+  "generated_utc": "2026-12-13T00:01:46Z",
   "runs": 4,
   "tasks": {
     "korpus-2d": {
@@ -12,7 +12,22 @@
       "limit": 0,
       "calls": 139,
       "tokens": 360268,
-      "seconds": 1323.06
+      "seconds": 1323.06,
+      "iou": {
+        "measured": 0,
+        "na": 1,
+        "mean": null,
+        "na_codes": [
+          "not_3d"
+        ]
+      },
+      "drawing": {
+        "measured": 1,
+        "mean": 90.9,
+        "verdicts": [
+          "partial"
+        ]
+      }
     },
     "korpus-3d": {
       "runs": 3,
@@ -24,7 +39,13 @@
       "limit": 0,
       "calls": 227,
       "tokens": 1049308,
-      "seconds": 4333.14
+      "seconds": 4333.14,
+      "iou": {
+        "measured": 3,
+        "na": 0,
+        "mean": 45.2913,
+        "na_codes": []
+      }
     }
   },
   "agents": [

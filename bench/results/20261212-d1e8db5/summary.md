@@ -9,6 +9,6 @@ audit: runs audited 1, defect candidates 2
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | korpus-3d | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 92 | 8502155 | 471.1 | 97.1908 (1) |
 
-| task | repeat | verdict | calls | tokens | s | agent | IoU |
+| task | repeat | verdict | calls | tokens | s | agent | мера |
 |---|---|---|---|---|---|---|---|
 | korpus-3d | 1 | fail | 92 | 8502155 | 471.1 | google-ai-studio/Gemini 4 Hydrogen | 97.1908 |

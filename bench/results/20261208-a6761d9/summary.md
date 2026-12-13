@@ -5,10 +5,10 @@ agent: unknown/unknown (1)
 
 audit: runs audited 0, defect candidates 0
 
-| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s |
-|---|---|---|---|---|---|---|---|---|---|---|
-| korpus-3d | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 60 | 282591 | 962.2 |
+| task | runs | pass | fail | partial | error | timeout | limit | calls | tokens | s | IoU mean (n) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| korpus-3d | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 60 | 282591 | 962.2 | 30.0705 (1) |
 
-| task | repeat | verdict | calls | tokens | s | agent |
-|---|---|---|---|---|---|---|
-| korpus-3d | 1 | fail | 60 | 282591 | 962.2 | unknown/unknown |
+| task | repeat | verdict | calls | tokens | s | agent | мера |
+|---|---|---|---|---|---|---|---|
+| korpus-3d | 1 | fail | 60 | 282591 | 962.2 | unknown/unknown | 30.0705 |

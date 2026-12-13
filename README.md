@@ -37,7 +37,12 @@
 > conical holes, STEP/DXF/IGES export, visibility control (a model snapshot without auxiliary
 > geometry, plus hiding and showing an assembly instance or a body) and colour and optical properties
 > (diffuse, specularity, shininess, transparency, emission) of a model, a body or an assembly
-> instance. A specification document (`.spw`) is linked to an assembly or a drawing, a drawing sheet
+> instance. A checkpoint saves a copy of a model file and restores it - a part or a drawing as a
+> file, an assembly together with the files of its components - and checkpoints are listed with their
+> limit and cost. A selection reference needs no body address: the resolver takes the only body of the
+> document, takes the document from the reference itself and answers `NO_MATCH` with the body make-up
+> instead of an empty list. A specification document (`.spw`) is linked to an assembly or a drawing, a
+> drawing sheet
 > format is set, changed and read back, and a name-overlap check lists captions that collide on the
 > sheet. On KOMPAS-3D v25 it also reads
 > thread designation and standard, thread limit points, an arbitrary dimension text and the stamp
@@ -47,7 +52,9 @@
 > announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp). A benchmark site
 > ([sergeysklyarov.github.io/Kompas3D-MCP](https://sergeysklyarov.github.io/Kompas3D-MCP/)) shows
 > tasks that are real drawings: an AI agent may build the model or the drawing only with these
-> tools, and an instrument - not the agent's own words - judges the result.
+> tools, and an instrument - not the agent's own words - judges the result. The site also carries a
+> model leaderboard built from scored runs: a place is given only when the coverage is complete and
+> comparable, otherwise the page says so.
 
 ## Быстрая установка
 
@@ -107,6 +114,13 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 
 ## Что умеет
 
+- **Контрольные точки.** Копия файла модели снимается перед рискованной правкой и возвращается
+  обратно: деталь и чертёж - файлом, сборка - вместе с файлами компонентов. Точки перечисляются,
+  лимит и цена записи названы в ответе; несохранённый документ не копируется молча, путь вне
+  разрешённого корня отвергается, а испорченная точка не восстанавливается наполовину.
+- **Адресация по смыслу.** Ссылку на грань или ребро можно получить без адреса тела: резолвер берёт
+  единственное тело документа и документ из самой ссылки, а если подходящего нет - честно отвечает
+  `NO_MATCH` с составом тела вместо пустого списка.
 - **Детали.** Эскизы, выдавливание, вращение, по траектории и по сечениям, оболочка, скругления,
   фаски, отверстия, резьба, уклоны, булевы операции, массивы.
 - **Правка, а не пересоздание.** Параметры существующего признака читаются и меняются на месте;
@@ -126,10 +140,11 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   Документ-спецификация подключается к сборке или чертежу связью с пересчётом позиций или без него.
 - **Листовой металл.** Листовое тело, сгибы, отверстия и вырезы, развёртка и её выгрузка в DXF.
 - **Чертежи.** Ассоциативные виды (в том числе виды сборки по её сохранённой модели), разрезы,
-  размеры (у диаметрального ответ называет и число на чертеже), основная надпись, технические
-  требования, которые вписываются в свободное место листа, экспорт в DXF/DWG. Формат листа
-  задаётся при создании, меняется и читается обратно; наложения надписей лист называет сам, а
-  постановка размера предупреждает о наложении, не отказывая.
+  размеры (у диаметрального ответ называет и число на чертеже, и угол надписи), основная надпись,
+  технические требования, которые вписываются в свободное место листа, экспорт в DXF/DWG. Формат
+  листа задаётся при создании, меняется и читается обратно; наложения надписей лист называет сам, а
+  постановка размера предупреждает о наложении, не отказывая. Правка, которая не применилась, - отказ
+  с названным выходом, а перестроение называет виды, которые сдвинулись.
 - **Видимость.** Снимок модели без вспомогательной геометрии (общий флаг документа возвращается после
   снимка, в том числе при отказе) и адресное скрытие или показ экземпляра сборки либо тела детали;
   признак `hidden` читается. Скрытие - не удаление: состав и объём не меняются.
@@ -163,12 +178,15 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 чтение выпущенного чертежа. Числа сайта берутся из файлов прогонов, а не правятся руками; неудачные
 прогоны видны наравне с удачными, потому что сайт существует и для них. У каждой задачи на странице
 есть вход, 3D-просмотр эталона и модели агента и журнал вызовов MCP. Первой страницей - «Корпус».
+Там же рейтинг моделей: он собирается по методике из зачётных прогонов, а место даётся только при
+полном сопоставимом покрытии - иначе страница честно говорит, что сопоставимых результатов
+недостаточно.
 
-Текущий выпуск - **0.19.0**: 140 операций, 14 прямых инструментов, 24 профиля приёмки, режимов
-**150/150** и зависимостей **82/82**, открытых нет. Одна поставка работает с КОМПАС-3D **v24 и v25**, а
+Текущий выпуск - **0.20.0**: 142 операции, 14 прямых инструментов, 24 профиля приёмки, режимов
+**151/151** и зависимостей **82/82**, открытых нет. Одна поставка работает с КОМПАС-3D **v24 и v25**, а
 ответ сервера называет версию, с которой он работает. Кроме архива сервер поставляется пакетом `.mcpb`
 для официального каталога MCP, а в файлах выпуска лежит SBOM (CycloneDX 1.6). Заметки выпуска:
-[distribution/v0.19.0.md](docs/distribution/v0.19.0.md).
+[distribution/v0.20.0.md](docs/distribution/v0.20.0.md).
 
 ## Почему ему можно доверять
 

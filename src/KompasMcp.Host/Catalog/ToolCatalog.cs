@@ -5207,18 +5207,27 @@ public static class ToolCatalog
                 "СУЖЕНИЕ ЗАПРОСА (полный список того же тела стоит десятки тысяч символов, а нужны обычно единицы строк): curve_types - вид кривой ребра (line/arc/circle/other), surface_types - вид поверхности грани (plane/cylinder/cone/sphere/torus/other), region_mm - рёбра, ОБА конца которых лежат в габаритном ящике (мм, в системе координат тела), radius_range_mm - радиус ребра или цилиндрической грани в [мин, макс] мм, limit - предел числа строк каждого вида. " +
                 "ОТВЕТ ГОВОРИТ, ЧТО ОСТАЛОСЬ ЗА ФИЛЬТРОМ: matched_face_count/matched_edge_count - сколько элементов прошло фильтр ДО предела строк, truncated - список урезан пределом, а notes называют ЧИСЛОМ каждую причину выброса: вид поверхности или кривой, область, радиус не прочитан, радиус прочитан но вне диапазона, вид грани не прочитан. Поэтому «такого ребра нет» и «оно вне области» не читаются одинаково, а matched плюс числа notes равны прочитанному составу вида (граней face_count, рёбер unique_edge_count). " +
                 "detail=brief публикует ТОЛЬКО адрес и вид элемента (геометрия не читается вовсе): годится, чтобы получить адреса, а числа взять kompas_measure или kompas_resolve_selection. " +
+                "ОБЫЧНЫЙ СЛУЧАЙ - БЕЗ АДРЕСА ТЕЛА: body_ref и component_ref взаимоисключающие, но оба могут отсутствовать, и тогда читаются тела ДОКУМЕНТА. Ровно одно тело - оно и берётся, ответ называет body_source=only_body; ни одного - NO_BODY; больше одного - AMBIGUOUS_BODY с candidates (те же строки, что у kompas_list_bodies: ссылка, габарит, число граней и рёбер), потому что выбрать за клиента значило бы угадать. " +
+                "document_id НЕОБЯЗАТЕЛЕН, когда дан body_ref или component_ref: документ - тот, на который указывает ссылка. Названный document_id, расходящийся со ссылкой, - STALE_REFERENCE, как и раньше; без ссылки document_id обязателен. " +
                 "ВТОРАЯ ФОРМА АДРЕСА - component_ref: первое тело КОМПОНЕНТА сборки (ksPart.BodyCollection → ksBody.FaceCollection → ksFaceDefinition.EdgeCollection). " +
                 "Она нужна потому, что единственная траектория, которую принимает kompas_pattern_path, - РЕБРО компонента, а у тела компонента нет ссылки body: " +
-                "(список тел документа его не перечисляет). ГРАНИЦЫ: ровно одно из body_ref и component_ref, обе сразу или ни одной - INVALID_ARGUMENT; " +
+                "(список тел документа его не перечисляет). ГРАНИЦЫ: body_ref и component_ref вместе - INVALID_ARGUMENT; " +
                 "curve_types при include=faces и surface_types при include=edges отвергаются INVALID_ARGUMENT, а не игнорируются; region_mm применим только к рёбрам (у грани не измерены ни точка, ни габарит); " +
                 "вложенный в подсборку компонент отвергается CAPABILITY_UNAVAILABLE, потому что плоский PartCollection вложенных не перечисляет. " +
                 "КООРДИНАТЫ: строки компонента - в ЕГО СОБСТВЕННЫХ координатах, размещение компонента к ним не применено, и это названо в notes (component_frame); " +
                 "числа строк тела документа - в координатах модели.",
                 Sch.Props(
-                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("document_id", Sch.Described(
+                        Sch.Nullable(Sch.Ref("#/$defs/document_id")),
+                        "Документ, тела которого читаются. Можно не задавать, когда дан body_ref или "
+                        + "component_ref: документ - тот, на который указывает ссылка (расходящийся "
+                        + "document_id - STALE_REFERENCE). Без ссылки обязателен: без него нечего читать.")),
                     ("body_ref", Sch.Described(
                         Sch.Nullable(Sch.Ref("#/$defs/reference")),
-                        "Тело ЭТОГО документа из kompas_list_bodies. Взаимоисключающе с component_ref.")),
+                        "Тело ЭТОГО документа из kompas_list_bodies. Взаимоисключающе с component_ref; не "
+                        + "задано - по правилу одного тела берётся единственное тело документа "
+                        + "(body_source=only_body), а 0 тел - NO_BODY, 2 и больше - AMBIGUOUS_BODY с "
+                        + "candidates.")),
                     ("component_ref", Sch.Described(
                         Sch.Nullable(Sch.Ref("#/$defs/reference")),
                         "Компонент сборки верхнего уровня из kompas_list_components: читается его ПЕРВОЕ тело. " +
@@ -5261,15 +5270,55 @@ public static class ToolCatalog
             // Declaring them through Mutation() with requiresOperationId:false made IsMutation true
             // while the schema never published the field, so every legitimate call died in the journal.
             ReadOnly("kompas_resolve_selection", "Однозначный выбор",
-                                "Структурный предикат по граням тела: surface_type, area_range_mm2, normal_direction, " +
-                "normal_angle_tolerance_deg - это весь предикат; нормаль задаётся в системе координат детали, " +
-                "которой принадлежит тело. Два подходящих кандидата - AMBIGUOUS_SELECTION, а не молчаливый выбор " +
-                "первого. Поле вне набора отвергается схемой (additionalProperties=false) с INVALID_ARGUMENT, а не " +
-                "игнорируется.",
+                                "Выбирает ОДИН элемент тела ПО СМЫСЛУ и выдаёт его ссылку: грань - структурным предикатом, ребро - " +
+                "словарём ЧТЕНИЯ ТОПОЛОГИИ (curve_types, radius_range_mm, region_mm, те же имена и смысл, что у kompas_read_topology). " +
+                "Что выбрать, задаёт element: face (по умолчанию) или edge. Успех - РОВНО ОДНА строка со ссылкой (id, kind) и её подсказкой " +
+                "(semantic_hint), " +
+                "мутирующие инструменты принимают эту ссылку как обычную. ТРИ ИСХОДА, и каждый говорит, что делать: ровно один подошёл - " +
+                "одна строка; несколько - AMBIGUOUS_SELECTION с candidates (строки с теми же полями, что у чтения: площади, радиусы, вершины) - " +
+                "выбор делает клиент, а не сервер; ни одного - NO_MATCH с present: сколько граней и рёбер прочитано, сколько по каждому виду " +
+                "поверхности и кривой, какие диапазоны площади и радиуса наблюдались и сколько элементов выброшено из-за непрочитанных чисел " +
+                "(те же notes, что у чтения). Ранжирования и полей pick/order НЕТ: «самая большая» - это выбор клиента, а не ссылка по смыслу. " +
+                "ТЕЛО: body_ref необязателен по правилу одного тела (единственное тело документа берётся и называется body_source=only_body); " +
+                "document_id нужен только тогда, когда не дана ссылка на тело. " +
+                "ПРЕДИКАТ ГРАНИ: surface_type, area_range_mm2, normal_direction, normal_angle_tolerance_deg; нормаль - в системе координат детали, " +
+                "которой принадлежит тело. Предикат отвечает только на вопрос о ГРАНИ: для ребра он не применяется. " +
+                "ПОЛЕ ВНЕ СЛОВАРЯ ВЫБРАННОГО element ОТВЕРГАЕТСЯ INVALID_ARGUMENT с foreign_fields и allowed_fields: у ребра нет площади и нормали, " +
+                "у грани нет вида кривой, области и радиуса ребра. Принятое и проигнорированное поле выглядело бы как выполненная работа, " +
+                "поэтому проверка идёт до КОМПАС.",
                 Sch.Props(
-                    ("body_ref", Sch.Ref("#/$defs/reference")),
-                    ("predicate", Sch.Ref("#/$defs/selection_predicate")),
-                    ("require_unique", Sch.Bool("Требовать ровно одного совпадения.", true)),
+                    ("document_id", Sch.Described(
+                        Sch.Nullable(Sch.Ref("#/$defs/document_id")),
+                        "Документ, тела которого просматриваются. Можно не задавать при body_ref: документ - "
+                        + "тот, на который указывает ссылка.")),
+                    ("body_ref", Sch.Described(
+                        Sch.Nullable(Sch.Ref("#/$defs/reference")),
+                        "Тело из kompas_list_bodies. Не задано - по правилу одного тела берётся единственное "
+                        + "тело документа (0 тел - NO_BODY, 2 и больше - AMBIGUOUS_BODY с candidates).")),
+                    ("element", Sch.Nullable(Sch.Enum(
+                        "Что выбирается: face - грань по predicate (по умолчанию), edge - ребро по словарю "
+                        + "чтения топологии. Не задано - face.", "face", "edge"))),
+                    ("predicate", Sch.Described(
+                        Sch.Nullable(Sch.Ref("#/$defs/selection_predicate")),
+                        "Предикат ГРАНИ. Обязателен при element=face, при element=edge отвергается: у ребра "
+                        + "нет ни поверхности, ни площади, ни нормали.")),
+                    ("curve_types", Sch.Nullable(Sch.Arr(
+                        Sch.Enum("Вид кривой ребра.", "line", "arc", "circle", "other"),
+                        "Только для element=edge: оставить рёбра этих видов кривой, как у kompas_read_topology. "
+                        + "При element=face - INVALID_ARGUMENT с перечнем допустимых полей.", 1, 4, unique: true))),
+                    ("radius_range_mm", Sch.Nullable(Sch.Arr(
+                        Sch.Num("Граница радиуса, мм.", 0, 1e9),
+                        "Только для element=edge: радиус ребра в [мин, макс] мм, как у kompas_read_topology. "
+                        + "Ребро с непрочитанным радиусом фильтр не проходит. При element=face - INVALID_ARGUMENT.",
+                        2, 2))),
+                    ("region_mm", Sch.Described(
+                        Sch.Nullable(Sch.Ref("#/$defs/bbox")),
+                        "Только для element=edge: рёбра, ОБА конца которых лежат в ящике (мм, система координат "
+                        + "тела), как у kompas_read_topology. Ребро без читаемых концов в область не доказано. "
+                        + "При element=face - INVALID_ARGUMENT.")),
+                    ("require_unique", Sch.Bool(
+                        "Требовать ровно одного совпадения (по умолчанию true). false - несколько совпадений "
+                        + "возвращаются списком rows, а resolved остаётся null, если их не одно.", true)),
                     ("limit", Sch.Ref("#/$defs/limit"))),
                 WorkerCommands.ResolveSelection),
 

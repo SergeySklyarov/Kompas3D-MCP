@@ -1207,6 +1207,11 @@ RUN_GROUPS = (
      "Приёмка CP: контрольная точка сценария на конфигурации УСТАНОВКИ - каталог копий вне всех "
      "корней: копия детали и сборки с манифестом, восстановление, прямой путь и путь шага "
      "по-прежнему PATH_NOT_ALLOWED, недоступный каталог назван (наряд SCENARIO_CHECKPOINT_PATHS)"),
+    ("semref", "semref", "semref-acceptance.json",
+     "Приёмка SEM: ссылки по смыслу - одно тело читается без body_ref (два - AMBIGUOUS_BODY, ноль - "
+     "NO_BODY), document_id необязателен при ссылке, ребро выбирается словарём чтения (одна ссылка, "
+     "AMBIGUOUS_SELECTION с кандидатами, NO_MATCH с present), ссылка принимается скруглением и "
+     "подтверждается геометрией, поле вне словаря element отвергается с перечнем (наряд SEMREF_0_20)"),
     ("flat_part", "flat-part", "flat-part-acceptance.json",
      "Приёмка FLT: DXF контура плоской детали - вид по оси нормали, петли и габарит, отверстие и "
      "скругления, площадь контура против площади грани, сторонний разбор ezdxf, отказы по плоскости "
@@ -1309,6 +1314,9 @@ ALL_GROUPS_EXTRA = (
     # start, and the rows compare behaviour with a directory OUTSIDE every root (where the installer
     # puts it).
     ("checkpoint_paths", ["--checkpoint-paths-only"]),
+    # Группа SEM строит свою деталь (плита со сквозным отверстием) и не зависит от общего сеанса:
+    # свежий сеанс ей подходит.
+    ("semref", ["--semref-only"]),
     # Группа IGES строит свою деталь и не зависит от общего сеанса: свежий сеанс ей не нужен.
     ("iges", ["--iges-only"]),
     # Группа OPS ведёт свой Хост со своим журналом и малым бюджетом синхронизации: состояния
@@ -2771,6 +2779,8 @@ FLAGS = (
      "группа CPK: контрольные точки детали и чертежа - копия файла, восстановление, предел 8"),
     ("--checkpoint-paths-only", False,
      "группа CP: контрольная точка сценария при каталоге копий вне корней"),
+    ("--semref-only", False,
+     "группа SEM: ссылки по смыслу - одно тело, документ из ссылки, ребро в резолвере, NO_MATCH"),
     ("--iges-only", False, "группа IGES: экспорт модели в IGES"),
     ("--flat-part-only", False, "группа FLT: DXF контура плоской детали"),
     ("--diag-only", False, "группа DG: диагностический пакет без содержимого моделей"),
@@ -23122,6 +23132,9 @@ def main():
     # Блок CPK (контрольные точки детали и чертежа вне сценария): группа на своём сеансе,
     # строки `CPC.<NN>` — копия файла, восстановление, предел и drop.
     checkpoint_only = "--checkpoint-only" in sys.argv
+    # Блок SEM (ссылки по смыслу): группа на своём сеансе, строки `SEM.<NN>` — одно тело, документ из
+    # ссылки, ребро в резолвере и NO_MATCH.
+    semref_only = "--semref-only" in sys.argv
 
     # То же для блока G2 (массовая геометрия эскиза: пределы, нативная полилиния, сплайн; профиль
     # `sketch-bulk-minimal-v1`): одна группа SB на своём сеансе. Отдельная ветка нужна по той же
@@ -23303,6 +23316,7 @@ def main():
         "events": events_only,
         "scenario": scenario_only,
         "asm_checkpoint": asm_checkpoint_only,
+        "semref": semref_only,
         "checkpoint": checkpoint_only,
         "checkpoint_paths": checkpoint_paths_only,
         "sketch_bulk": sketch_bulk_only,
@@ -24177,6 +24191,14 @@ def main():
 
         if asm_checkpoint_only:
             assembly_checkpoint_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if semref_only:
+            semantic_reference_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -72226,6 +72248,342 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
 
 
 
+def semantic_reference_checks(client, rep, app_id, workdir):
+    """SEM.01-SEM.04 - ссылки по смыслу: одно тело, документ из ссылки, ребро в резолвере, NO_MATCH.
+
+    ЧТО ДОКАЗЫВАЕТСЯ (roadmap.md#checkpoint-semantic, пункты 1-5 «Принятой формы»).
+    SEM.01 - правило одного тела: чтение БЕЗ body_ref берёт единственное тело документа
+    (body_source=only_body) и отвечает теми же строками, что чтение по ссылке; два тела - AMBIGUOUS_BODY с
+    кандидатами, ноль - NO_BODY. SEM.02 - document_id необязателен при ссылке (документ - тот, на который
+    она указывает), а расходящийся document_id отвергается. SEM.03 - ребро по словарю ЧТЕНИЯ
+    (curve_types/radius_range_mm/region_mm): одна ссылка, две - AMBIGUOUS_SELECTION с кандидатами,
+    ни одной - NO_MATCH с present; ссылка из ответа принимается kompas_fillet, и результат подтверждается
+    ГЕОМЕТРИЕЙ (объём по аналитике и цилиндрическая грань радиуса скругления), а не успехом вызова.
+    SEM.04 - поле вне словаря выбранного element отвергается INVALID_ARGUMENT с перечнем допустимых.
+
+    ЧЕГО ЗДЕСЬ НЕТ. Смежности граней ребра, «верхней грани» и ранжирования (§7.5 объясняет, почему их не
+    бывает): выбор «самая большая» остаётся за клиентом.
+    """
+    def call(tool, args, timeout=600):
+        payload = dict(args)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return env, error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def emsg(env):
+        err = (env or {}).get("error") or {}
+        return err.get("message") if isinstance(err, dict) else None
+
+    def error_details(env):
+        err = (env or {}).get("error") or {}
+        return (err.get("details") or {}) if isinstance(err, dict) else {}
+
+    def violations(env):
+        return ((error_details(env) or {}).get("violations") or [])
+
+    def doc_of(env):
+        r = result(env)
+        return r.get("document_id") or r.get("id") or (env or {}).get("document_id")
+
+    def rev_of(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def bodies(doc):
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": doc})
+        rows = result(env)
+        return rows if isinstance(rows, list) else []
+
+    def close(doc):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
+    def near(value, expected, tolerance=0.01):
+        return (isinstance(value, (int, float)) and isinstance(expected, (int, float))
+                and abs(value - expected) <= tolerance)
+
+    def new_part(name):
+        env, code = call("kompas_create_document",
+                         {"application_id": app_id, "kind": "part", "name": name})
+        return doc_of(env), code
+
+    def box_sketch(doc, name, x0, y0, width, height, offset_mm=0.0):
+        """Эскиз-прямоугольник на плоскости XY со смещением offset_mm."""
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev_of(doc),
+            "plane": {"base": "xy", "offset_mm": offset_mm}, "name": name})
+        sketch = result(env).get("id")
+        if code or not sketch:
+            return None, f"эскиз: {code} {emsg(env)}"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev_of(doc), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [x0, y0],
+                          "width_mm": width, "height_mm": height}]})
+        if code:
+            return None, f"прямоугольник: {code} {emsg(env)}"
+        return sketch, None
+
+    def add_box(doc, name, x0=0.0, y0=0.0, width=40.0, height=30.0, depth=20.0,
+                operation="base", sense="positive"):
+        sketch, problem = box_sketch(doc, name, x0, y0, width, height)
+        if problem:
+            return problem
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev_of(doc), "operation": operation,
+            "depth_mm": depth, "direction": sense})
+        return None if code is None else f"выдавливание: {code} {emsg(env)}"
+
+    def body_ref(doc, index=0):
+        rows = bodies(doc)
+        return rows[index].get("body_ref") if len(rows) > index else None
+
+    def body_ref_by_box(doc, max_mm):
+        """Тело по габариту: после перестроения порядок тел в списке не адрес, а габарит - измерение."""
+        for row in bodies(doc):
+            box = row.get("bbox") or {}
+            got = box.get("max_mm") or []
+            if len(got) == len(max_mm) and all(near(a, b, 0.01) for a, b in zip(got, max_mm)):
+                return row.get("body_ref")
+        return None
+
+    def volume_of(ref):
+        if not ref:
+            return None
+        _e, env, _r = client.tool("kompas_measure", {"target_ref": ref, "properties": ["volume"]})
+        return result(env).get("volume_mm3")
+
+    def volume(doc, index=0):
+        return volume_of(body_ref(doc, index))
+
+    def face_signature(rows):
+        """Строка грани БЕЗ адреса: ссылки выдаются заново на каждое чтение, поэтому сверять их нельзя."""
+        return sorted((str(row.get("surface_type")),
+                       round(float(row["area_mm2"]), 3) if row.get("area_mm2") is not None else None)
+                      for row in rows)
+
+    def read_topology(args):
+        env, code = call("kompas_read_topology", args)
+        rows = result(env)
+        return (rows if isinstance(rows, dict) else {}), code, env
+
+    def resolve(args):
+        env, code = call("kompas_resolve_selection", args)
+        rows = result(env)
+        return (rows if isinstance(rows, list) else []), code, env
+
+    # ── постановка: плита 40x30x20 и сквозное отверстие R5 в ней ─────────────────────────────────
+    doc, code_part = new_part("sem-box")
+    if not doc:
+        rep.add("SEM.PREP.part", "sem: деталь 40x30x20 со сквозным отверстием R5 построена", "FAIL",
+                f"документ не создан: {code_part}")
+        return
+    plate_problem = add_box(doc, "sem-plate")
+    hole_problem = None
+    if not plate_problem:
+        hole_sketch, hole_problem = box_sketch(doc, "sem-hole-sketch", 20.0, 15.0, 1.0, 1.0)
+        if hole_sketch:
+            env, code = call("kompas_edit_sketch", {
+                "sketch_ref": hole_sketch, "expected_revision": rev_of(doc), "mode": "replace",
+                "entities": [{"kind": "circle", "center_mm": [20.0, 15.0], "radius_mm": 5.0}]})
+            if code is None:
+                call("kompas_finish_sketch", {"sketch_ref": hole_sketch, "require_closed_profile": False})
+                env, code = call("kompas_extrude", {
+                    "sketch_ref": hole_sketch, "expected_revision": rev_of(doc), "operation": "cut",
+                    "target_body_ref": body_ref(doc), "end_condition": "through",
+                    "direction": "symmetric"})
+                hole_problem = None if code is None else f"вырез: {code} {emsg(env)}"
+            else:
+                hole_problem = f"окружность: {code} {emsg(env)}"
+    if plate_problem or hole_problem:
+        rep.add("SEM.PREP.part", "sem: деталь 40x30x20 со сквозным отверстием R5 построена", "FAIL",
+                f"плита={plate_problem} отверстие={hole_problem}")
+        close(doc)
+        return
+    rep.add("SEM.PREP.part", "sem: деталь 40x30x20 со сквозным отверстием R5 построена", "PASS",
+            f"document_id={doc} тел={len(bodies(doc))}")
+
+    # ── SEM.01 (TN.09): одно тело читается без body_ref, два - AMBIGUOUS_BODY, ноль - NO_BODY ──
+    # require_unique и limit - ОБЯЗАТЕЛЬНЫЕ поля контракта (они были такими до наряда), поэтому
+    # передаются везде: вызов без них отвергается схемой и проверял бы не то.
+    answer_defaults = {"require_unique": True, "limit": 10}
+    only, code_only, env_only = read_topology({"document_id": doc, "include": "faces"})
+    by_ref, code_ref, _env_ref = read_topology(
+        {"document_id": doc, "body_ref": body_ref(doc), "include": "faces"})
+    faces_only = [row.get("face_ref") for row in (only.get("faces") or [])]
+    faces_ref = [row.get("face_ref") for row in (by_ref.get("faces") or [])]
+    one_body_ok = (
+        code_only is None and only.get("body_source") == "only_body"
+        and isinstance(only.get("face_count"), int) and only.get("face_count") >= 6
+        and len(faces_only) == only.get("face_count")
+        and code_ref is None and by_ref.get("body_source") == "body_ref"
+        # Ссылки выдаются заново на каждое чтение, поэтому «та же строка» доказывается СОСТАВОМ:
+        # вид поверхности и площадь каждой грани совпадают у обоих чтений.
+        and face_signature(only.get("faces") or []) == face_signature(by_ref.get("faces") or []))
+    # Резолвер по тому же правилу: body_ref не задан, но document_id назван.
+    resolved_only, code_resolved_only, _r_env = resolve(
+        dict(answer_defaults, document_id=doc,
+             predicate={"surface_type": "plane", "normal_direction": [0, 0, 1]}))
+    resolve_only_ok = code_resolved_only is None and len(resolved_only) == 1
+    second_problem = add_box(doc, "sem-second", x0=60.0, y0=0.0, width=10.0, height=10.0, depth=5.0)
+    many, code_many, env_many = read_topology({"document_id": doc, "include": "faces"})
+    candidates = (error_details(env_many).get("candidates") or [])
+    candidate_rows_ok = (
+        len(candidates) == 2
+        and all(row.get("body_ref") and row.get("bbox") is not None
+                and isinstance(row.get("face_count"), int) and isinstance(row.get("edge_count"), int)
+                for row in candidates))
+    empty_doc, _code_empty = new_part("sem-empty")
+    _none, code_none, _env_none = read_topology({"document_id": empty_doc, "include": "faces"}) \
+        if empty_doc else (None, None, None)
+    one_body_problem = (
+        "плита не построена" if plate_problem else
+        ("второе тело не построено: " + str(second_problem) if second_problem else None))
+    rep.add("SEM.01",
+            "одно тело читается БЕЗ body_ref (body_source=only_body, строки те же, что по ссылке); "
+            "два тела - AMBIGUOUS_BODY с кандидатами; документ без тел - NO_BODY",
+            "PASS" if (one_body_ok and resolve_only_ok and candidate_rows_ok
+                       and code_many == "AMBIGUOUS_BODY" and code_none == "NO_BODY"
+                       and not one_body_problem) else "FAIL",
+            f"only_body={only.get('body_source')} граней={only.get('face_count')}/"
+            f"{len(faces_only)} по_ссылке={by_ref.get('face_count')}/{len(faces_ref)} "
+            f"резолвер_без_body_ref={len(resolved_only)} тел_после_второго={len(bodies(doc))} "
+            f"AMBIGUOUS_BODY={code_many} кандидатов={len(candidates)} с_полями={candidate_rows_ok} "
+            f"NO_BODY={code_none} проблема={one_body_problem}",
+            {"first_read": {key: only.get(key) for key in ("body_source", "face_count")},
+             "candidates": candidates[:2]})
+
+    # ── SEM.02 (TN.10): body_ref без document_id читается, расходящийся document_id - отказ ───────
+    ref_only, code_ref_only, _env_r2 = read_topology({"body_ref": body_ref(doc), "include": "edges"})
+    ref_only_ok = (code_ref_only is None and ref_only.get("body_source") == "body_ref"
+                   and len(ref_only.get("edges") or []) > 0)
+    _wrong, code_wrong, env_wrong = read_topology(
+        {"document_id": empty_doc, "body_ref": body_ref(doc), "include": "edges"}) \
+        if empty_doc else (None, None, None)
+    _nothing, code_nothing, env_nothing = read_topology({"include": "faces"})
+    nothing_ok = (code_nothing == "INVALID_ARGUMENT"
+                  and "document_id" in (emsg(env_nothing) or ""))
+    rep.add("SEM.02",
+            "body_ref БЕЗ document_id читается (документ - тот, на который указывает ссылка); чужой "
+            "document_id - STALE_REFERENCE; ни ссылки, ни документа - INVALID_ARGUMENT с названием поля",
+            "PASS" if (ref_only_ok and code_wrong == "STALE_REFERENCE" and nothing_ok) else "FAIL",
+            f"без_document_id={ref_only.get('body_source')} рёбер={len(ref_only.get('edges') or [])} "
+            f"чужой_документ={code_wrong} без_всего={code_nothing} msg={emsg(env_nothing)}")
+
+    # ── SEM.03 (TN.11): ребро по словарю чтения - одна ссылка, две, ни одной и мутация по ссылке ──
+    # Плита адресуется ГАБАРИТОМ, а не номером в списке: после перестроения порядок тел не адрес.
+    plate = body_ref_by_box(doc, [40.0, 30.0, 20.0])
+    circle_args = dict(answer_defaults, element="edge", body_ref=plate,
+                       curve_types=["circle"], radius_range_mm=[4.9, 5.1])
+    one_edge, code_one, env_one = resolve(dict(circle_args,
+                                               region_mm={"min_mm": [0, 0, 19], "max_mm": [40, 30, 21]}))
+    hint = (one_edge[0] or {}).get("semantic_hint") if one_edge else None
+    one_ok = (code_one is None and len(one_edge) == 1
+              and str((one_edge[0] or {}).get("kind")) == "edge"
+              and isinstance(hint, str) and "circle" in hint and "5" in hint)
+    two_edges, code_two, env_two = resolve(circle_args)
+    amb_candidates = (error_details(env_two).get("candidates") or [])
+    two_ok = (code_two == "AMBIGUOUS_SELECTION" and len(amb_candidates) == 2
+              and all(row.get("edge_ref") and row.get("curve_type") == "circle"
+                      and near(row.get("radius_mm"), 5.0, 0.01) for row in amb_candidates))
+    _none, code_none_edge, env_none_edge = resolve(
+        dict(answer_defaults, element="edge", body_ref=plate, curve_types=["circle"],
+             radius_range_mm=[9.0, 10.0]))
+    present = (error_details(env_none_edge).get("present") or {})
+    read_for_count, _code_count, _env_count = read_topology(
+        {"document_id": doc, "body_ref": plate, "include": "edges"})
+    read_edges = len(read_for_count.get("edges") or [])
+    none_ok = (code_none_edge == "NO_MATCH"
+               and present.get("edge_count") == read_edges
+               and (present.get("edges_by_curve_type") or {}).get("circle") == 2
+               and isinstance(present.get("radius_range_mm"), list)
+               and near((present.get("radius_range_mm") or [None])[0], 5.0, 0.01)
+               and near((present.get("radius_range_mm") or [None, None])[1], 5.0, 0.01)
+               and (present.get("dropped") or {}).get("edges_radius_out_of_range") == 2
+               and bool(present.get("notes") is not None))
+
+    # Ссылка из ответа принимается МУТИРУЮЩИМ инструментом. Угловое вертикальное ребро высотой 20
+    # адресуется словарём (вид кривой + область вокруг угла), скругление R2 по нему снимает
+    # (1−π/4)·r²·h, а в модели появляется цилиндрическая грань радиуса 2 - это и есть подтверждение
+    # геометрией: успех вызова ничего не доказывает.
+    corner, code_corner, env_corner = resolve(
+        dict(answer_defaults, element="edge", body_ref=plate, curve_types=["line"],
+             region_mm={"min_mm": [-1.0, -1.0, -1.0], "max_mm": [1.0, 1.0, 21.0]}))
+    corner_ref = (corner[0] or {}).get("id") if len(corner) == 1 else None
+    fillet_radius = 2.0
+    expected_delta = (1 - math.pi / 4) * fillet_radius ** 2 * 20.0
+    volume_before = volume_of(plate)
+    env_fillet, code_fillet = (call("kompas_fillet", {
+        "edge_refs": [corner_ref], "expected_revision": rev_of(doc), "radius_mm": fillet_radius,
+        "expected_volume_delta_mm3": expected_delta}) if corner_ref else (None, None))
+    fillet_result = result(env_fillet)
+    fillet_verification = (env_fillet or {}).get("verification") or {}
+    fillet_checks = {c.get("name"): c for c in (fillet_verification.get("checks") or [])}
+    # Объём берётся по ТОМУ ЖЕ телу, что адресовано габаритом: перестроение меняет порядок в списке.
+    volume_after = volume_of(body_ref_by_box(doc, [40.0, 30.0, 20.0]))
+    radius_face = False
+    if code_fillet is None:
+        fresh, _code_fresh, _env_fresh = read_topology({
+            "document_id": doc, "body_ref": body_ref_by_box(doc, [40.0, 30.0, 20.0]),
+            "include": "faces", "surface_types": ["cylinder"],
+            "radius_range_mm": [fillet_radius - 0.01, fillet_radius + 0.01]})
+        radius_face = any(near(row.get("radius_mm"), fillet_radius, 0.01)
+                          for row in (fresh.get("faces") or []))
+    geometry_ok = (
+        volume_before is not None and volume_after is not None
+        and near(volume_after, volume_before - expected_delta, 0.05)
+        and fillet_verification.get("level") == "geometry_checked"
+        and (fillet_checks.get("radius_read_back") or {}).get("passed") is True
+        and radius_face)
+    rep.add("SEM.03",
+            "ребро по curve_types/radius_range_mm/region_mm: одна ссылка (circle R5 в области), две - "
+            "AMBIGUOUS_SELECTION с кандидатами, ни одной - NO_MATCH с present (состав, диапазоны, "
+            "выбросы); ссылка углового ребра принята kompas_fillet и подтверждена ГЕОМЕТРИЕЙ",
+            "PASS" if (one_ok and two_ok and none_ok and code_corner is None
+                       and len(corner) == 1 and geometry_ok) else "FAIL",
+            f"одна={len(one_edge)}/{code_one} hint={hint} две={code_two} кандидатов="
+            f"{len(amb_candidates)} ни_одной={code_none_edge} present.edge_count="
+            f"{present.get('edge_count')}/{read_edges} present.circle="
+            f"{(present.get('edges_by_curve_type') or {}).get('circle')} "
+            f"present.radius={present.get('radius_range_mm')} "
+            f"present.dropped={present.get('dropped')} углов={len(corner)}/{code_corner} "
+            f"скругление={code_fillet} объём={volume_after}/{volume_before} - {expected_delta:.4f} "
+            f"уровень={fillet_verification.get('level')} грань_R2={radius_face}",
+            {"ambiguous_candidates": amb_candidates[:2], "present": present,
+             "fillet": {key: fillet_result.get(key)
+                        for key in ("radius_read_back_mm", "volume_mm3")}})
+
+    # ── SEM.04 (TN.12): поле вне словаря выбранного element - INVALID_ARGUMENT с перечнем ────────
+    _bad, code_bad, env_bad = resolve(dict(answer_defaults, element="edge", body_ref=plate,
+                                           normal_mm=[0, 0, 1]))
+    bad_violations = violations(env_bad)
+    bad_message = " ".join(str(row.get("message") or "") for row in bad_violations)
+    normal_ok = (code_bad == "INVALID_ARGUMENT"
+                 and any(str(row.get("path")) == "/normal_mm" for row in bad_violations)
+                 and "element=edge" in bad_message
+                 and all(field in bad_message
+                         for field in ("curve_types", "radius_range_mm", "region_mm")))
+    _foreign, code_foreign, env_foreign = resolve(dict(answer_defaults, element="edge",
+                                                       body_ref=plate,
+                                                       predicate={"surface_type": "plane"}))
+    foreign_message = " ".join(str(row.get("message") or "") for row in violations(env_foreign))
+    predicate_ok = (code_foreign == "INVALID_ARGUMENT" and "predicate" in foreign_message
+                    and "curve_types" in foreign_message)
+    rep.add("SEM.04",
+            "поле вне словаря element=edge (normal_mm и предикат грани) отвергнуто INVALID_ARGUMENT с "
+            "перечнем допустимых полей ребра, до КОМПАС",
+            "PASS" if (normal_ok and predicate_ok) else "FAIL",
+            f"normal_mm={code_bad} violations={len(bad_violations)} предикат_грани={code_foreign} "
+            f"msg_normal={bad_message[:220]} msg_predicate={foreign_message[:220]}",
+            {"violations": bad_violations[:3]})
+
+    close(empty_doc)
+    close(doc)
+
+
 EXTRA_GROUP_CHECKS = {
     "assembly": lambda c, r, a, w, v, p: assembly_checks(c, r, a, w),
     "pattern_components": lambda c, r, a, w, v, p: pattern_components_checks(c, r, a, w),
@@ -72279,6 +72637,7 @@ EXTRA_GROUP_CHECKS = {
     "scenario": lambda c, r, a, w, v, p: scenario_checks(c, r, a, w),
     "asm_checkpoint": lambda c, r, a, w, v, p: assembly_checkpoint_checks(c, r, a, w),
     "checkpoint": lambda c, r, a, w, v, p: checkpoint_document_checks(c, r, a, w),
+    "semref": lambda c, r, a, w, v, p: semantic_reference_checks(c, r, a, w),
     # Group CP runs its own Hosts: the copy directory comes from the configuration at process start, so
     # it needs the executable path and the configuration rather than the shared session's app_id.
     "checkpoint_paths": lambda c, r, a, w, v, p: checkpoint_paths_checks(c.host_exe, c.config, w, r),

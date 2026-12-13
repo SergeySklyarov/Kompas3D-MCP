@@ -534,7 +534,8 @@ public sealed class ToolInvoker : IAsyncDisposable
     private List<SchemaViolation> Validate(ToolDefinition tool, JsonObject arguments)
     {
         FoldMaterialTowardMinus(arguments);
-        var violations = new List<SchemaViolation>(JsonSchemaValidator.Validate(tool.InputSchema, arguments));
+
+        var violations = ArgumentViolations(tool, arguments);
 
         if (ReadString(arguments, "operation_id") is { Length: > 0 } operationIdValue && !Guid.TryParse(operationIdValue, out _))
         {
@@ -544,6 +545,71 @@ public sealed class ToolInvoker : IAsyncDisposable
         violations.AddRange(ModeViolations(tool, arguments));
         violations.AddRange(SignViolations(tool, arguments));
         return violations;
+    }
+
+    /// <summary>The published schema plus the vocabulary of the requested <c>element</c>, for ONE call.</summary>
+    /// <remarks>WHY IT IS SHARED: the compact mode (<c>kompas_run</c>) validates the same operation's
+    /// arguments before re-entering, so the element vocabulary has to reach BOTH paths — otherwise a field the
+    /// direct tool refuses with its allowed list would be refused through the catalog with a generic sentence.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    internal static List<SchemaViolation> ArgumentViolations(ToolDefinition tool, JsonObject arguments)
+    {
+        // The element vocabulary comes FIRST: the published schema declares both vocabularies, so only this
+        // check can name the fields the CHOSEN element accepts. The generic unknown-field refusal for the same
+        // field is dropped, so the answer carries one refusal per field, and it is the specific one.
+        var vocabulary = SelectionVocabularyViolations(tool, arguments).ToList();
+        var reported = vocabulary.Select(violation => WithoutRoot(violation.Path))
+            .ToHashSet(StringComparer.Ordinal);
+        var violations = new List<SchemaViolation>(vocabulary);
+        violations.AddRange(JsonSchemaValidator.Validate(tool.InputSchema, arguments)
+            .Where(violation => !(violation.Keyword == "additionalProperties"
+                && reported.Contains(WithoutRoot(violation.Path)))));
+        return violations;
+    }
+
+    /// <summary>A JSON pointer without the <c>$</c> root two writers spell differently, so one field is not
+    /// refused twice.</summary>
+    private static string WithoutRoot(string path) => path.StartsWith('$') ? path[1..] : path;
+
+    /// <summary>A request field outside the vocabulary of the requested <c>element</c>, refused with the
+    /// allowed fields.</summary>
+    /// <remarks>WHY: the two vocabularies share one published schema (<c>element</c> picks the half), so an
+    /// unknown field and a field of the other element are the same error, and the caller can only act when the
+    /// answer names what its element does take. History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private static IEnumerable<SchemaViolation> SelectionVocabularyViolations(
+        ToolDefinition tool, JsonObject arguments)
+    {
+        if (!string.Equals(tool.Name, "kompas_resolve_selection", StringComparison.Ordinal))
+        {
+            yield break;
+        }
+
+        SelectionElement? element = ReadString(arguments, "element") switch
+        {
+            null or "" or "face" => SelectionElement.Face,
+            "edge" => SelectionElement.Edge,
+            // An unnamed word is the enum refusal's business, and it names the two values.
+            _ => null,
+        };
+        if (element is null)
+        {
+            yield break;
+        }
+
+        var allowed = SemanticSelection.AllowedFields(element.Value);
+        foreach (var pair in arguments)
+        {
+            if (allowed.Contains(pair.Key, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            yield return new SchemaViolation(
+                "/" + pair.Key,
+                "additionalProperties",
+                $"Поле '{pair.Key}' вне словаря element={SemanticSelection.Name(element.Value)}: допустимо "
+                + string.Join(", ", allowed) + ".");
+        }
     }
 
     /// <summary>The sign rule of <c>expected_volume_delta_mm3</c> for the tools that can move material in

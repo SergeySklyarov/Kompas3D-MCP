@@ -1417,18 +1417,99 @@ public sealed record MeasureCommand
 
 public sealed record ResolveSelectionCommand
 {
-    public required string BodyRef { get; init; }
+    /// <summary>Document whose bodies are searched. Optional when <see cref="BodyRef"/> is given: a
+    /// reference already names its document.</summary>
+    public string? DocumentId { get; init; }
 
-    public required SelectionPredicateDto Predicate { get; init; }
+    /// <summary>Body to search (<c>kompas_list_bodies</c>). Optional by the ONE-BODY rule: without it the
+    /// document's bodies are read, and exactly one is used.</summary>
+    /// <remarks>INVARIANT: with no body_ref and no document_id there is nothing to search, and that is a
+    /// refusal naming the missing field, never "the only open document".
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    public string? BodyRef { get; init; }
+
+    /// <summary><c>face</c> (the default) or <c>edge</c>. The two use different vocabularies and a field
+    /// outside the chosen one is refused.</summary>
+    public string? Element { get; init; }
+
+    /// <summary>Face predicate. Required for <c>element=face</c>; refused for <c>element=edge</c>.</summary>
+    public SelectionPredicateDto? Predicate { get; init; }
+
+    /// <summary>Edge vocabulary, the SAME dictionary as <c>kompas_read_topology</c>
+    /// (<see cref="ReadTopologyCommand.CurveTypes"/>).</summary>
+    public IReadOnlyList<string>? CurveTypes { get; init; }
+
+    /// <summary>Edge vocabulary, the same meaning as <see cref="ReadTopologyCommand.RegionMm"/>.</summary>
+    public BoundingBoxDto? RegionMm { get; init; }
+
+    /// <summary>Edge vocabulary, the same meaning as <see cref="ReadTopologyCommand.RadiusRangeMm"/>.</summary>
+    public IReadOnlyList<double>? RadiusRangeMm { get; init; }
 
     public bool RequireUnique { get; init; } = true;
 
     public int Limit { get; init; } = 100;
 }
 
+/// <summary>What a selection that matched nothing actually read — the numbers behind <c>NO_MATCH</c>.</summary>
+/// <remarks>INVARIANT: "nothing matched" is a statement about the MODEL, so it says how much was read, which
+/// kinds it held, which ranges were observed and how many elements were left out because their numbers were
+/// not read. The same <c>notes</c> the read answers with travel here verbatim.
+/// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+public sealed record SelectionPresentDto
+{
+    /// <summary>Faces the body answered.</summary>
+    public required int FaceCount { get; init; }
+
+    /// <summary>Edges the read took by identity, each one once.</summary>
+    public required int EdgeCount { get; init; }
+
+    /// <summary>Surface kinds the READ rows held and how many of each.</summary>
+    public required IReadOnlyDictionary<string, int> FacesBySurfaceType { get; init; }
+
+    /// <summary>Curve kinds the READ rows held and how many of each.</summary>
+    public required IReadOnlyDictionary<string, int> EdgesByCurveType { get; init; }
+
+    /// <summary>Observed area range over the rows, mm², or null when no row carried a read area.</summary>
+    public IReadOnlyList<double>? AreaRangeMm2 { get; init; }
+
+    /// <summary>Observed radius range over the rows, mm, or null when no row carried a read radius.</summary>
+    public IReadOnlyList<double>? RadiusRangeMm { get; init; }
+
+    /// <summary>Elements each test dropped — the numbers the reading notes are worded from.</summary>
+    public required SelectionDroppedDto Dropped { get; init; }
+
+    public required IReadOnlyList<string> Notes { get; init; }
+}
+
+/// <summary>Counts of elements a selection dropped, cause by cause.</summary>
+/// <remarks>INVARIANT: "not read" and "read and outside the request" are separate numbers — the first can be
+/// re-asked for, the second cannot. History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+public sealed record SelectionDroppedDto
+{
+    public required int FacesUnread { get; init; }
+
+    public required int FacesBySurfaceType { get; init; }
+
+    public required int FacesWithoutRadius { get; init; }
+
+    public required int FacesRadiusOutOfRange { get; init; }
+
+    public required int EdgesByCurveType { get; init; }
+
+    public required int EdgesOutsideRegion { get; init; }
+
+    public required int EdgesWithoutPoints { get; init; }
+
+    public required int EdgesWithoutRadius { get; init; }
+
+    public required int EdgesRadiusOutOfRange { get; init; }
+}
+
 public sealed record ReadTopologyCommand
 {
-    public required string DocumentId { get; init; }
+    /// <summary>Document to read. Optional when <see cref="BodyRef"/> or <see cref="ComponentRef"/> is
+    /// given: the reference names its document, and a named id that disagrees is refused.</summary>
+    public string? DocumentId { get; init; }
 
     /// <summary>Body of THIS document (<c>kompas_list_bodies</c>). Exactly one of this and
     /// <see cref="ComponentRef"/>. Coordinates in the rows are the body's own — for a part, model coordinates.</summary>

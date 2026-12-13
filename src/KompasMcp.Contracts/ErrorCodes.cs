@@ -20,6 +20,17 @@ public static class ErrorCodes
     public const string StaleReference = "STALE_REFERENCE";
     public const string AmbiguousSelection = "AMBIGUOUS_SELECTION";
     public const string NoBody = "NO_BODY";
+
+    /// <summary>The document holds MORE than one body and no body was named: the one-body rule cannot pick
+    /// one, so the answer names the candidates instead of choosing the first.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</summary>
+    public const string AmbiguousBody = "AMBIGUOUS_BODY";
+
+    /// <summary>The selection read the model and nothing matched. Separate from an empty list and from
+    /// <see cref="AmbiguousSelection"/>: "nothing is there" and "several are there" are different actions for
+    /// the caller, and the refusal carries what was read (<c>present</c>).
+    /// History: docs/decisions/adapter-core.md#semantic-selection</summary>
+    public const string NoMatch = "NO_MATCH";
     public const string GeometryFailed = "GEOMETRY_FAILED";
     public const string NoGeometryChange = "NO_GEOMETRY_CHANGE";
     public const string IntersectionUnknown = "INTERSECTION_UNKNOWN";
@@ -215,6 +226,13 @@ public static class ErrorMessages
         [ErrorCodes.StaleReference] = "Ссылка на топологию относится к предыдущей ревизии документа.",
         [ErrorCodes.AmbiguousSelection] = "Предикате удовлетворяют несколько элементов; выбор не выполнен.",
         [ErrorCodes.NoBody] = "В документе нет ожидаемого твёрдого тела.",
+        [ErrorCodes.AmbiguousBody] =
+            "В документе несколько тел, и ни одно не названо: правило одного тела не может выбрать, а угадывать "
+            + "запрещено. Передайте body_ref одного из тел из details.candidates.",
+        [ErrorCodes.NoMatch] =
+            "Ни один элемент не подошёл под словарь выбора. Ответ перечисляет, что прочитано (details.present): "
+            + "число граней и рёбер, их виды, наблюдённые диапазоны площади и радиуса и сколько элементов "
+            + "выброшено из-за непрочитанных чисел. Расширьте словарь или проверьте тело.",
         [ErrorCodes.GeometryFailed] = "КОМПАС не смог построить геометрию по заданным параметрам.",
         [ErrorCodes.NoGeometryChange] = "Ожидаемое изменение геометрии не подтверждено после операции.",
         [ErrorCodes.IntersectionUnknown] = "Результат проверки пересечения получить не удалось.",

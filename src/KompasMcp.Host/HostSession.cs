@@ -321,7 +321,10 @@ public sealed class HostSession : IAsyncDisposable
         // this schema check runs before the re-entry, so without it the same argument would be
         // refused through kompas_run and accepted directly.
         ToolInvoker.FoldMaterialTowardMinus(args);
-        var violations = JsonSchemaValidator.Validate(operation.InputSchema, args);
+        // The SAME rule the direct call applies, vocabulary of `element` included: a refusal that names the
+        // allowed fields must not depend on which of the two routes the client took.
+        // History: docs/decisions/adapter-core.md#semantic-selection
+        var violations = ToolInvoker.ArgumentViolations(operation, args);
         if (violations.Count > 0)
         {
             return Refusal(

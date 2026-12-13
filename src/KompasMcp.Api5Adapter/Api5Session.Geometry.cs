@@ -4353,9 +4353,12 @@ public sealed partial class Api5Session
 
     public TopologyReadResult ReadTopology(ReadTopologyCommand command)
     {
-        var document = RequireDocument(command.DocumentId);
+        var target = SemanticSelection.ReadTarget(command.DocumentId, command.BodyRef, command.ComponentRef);
+        var document = target.DocumentId is { } named
+            ? RequireDocument(named)
+            : RequireReferenceDocument(target.BodyRef!);
         var filter = TopologyFilter.From(command);
-        var (body, notes) = TopologyBody(document, command);
+        var (body, bodySource, notes) = TopologyBody(document, command.BodyRef, command.ComponentRef);
 
         var faces = new List<FaceRowDto>();
         var edges = new List<EdgeRowDto>();
@@ -4501,29 +4504,27 @@ public sealed partial class Api5Session
         // same. History: docs/decisions/adapter-core.md#topology-filter
         var truncated = (includeFaces && matchedFaces > faces.Count)
             || (includeEdges && matchedEdges > edges.Count);
-        TopologyNotes.Append(
-            notes,
-            filter,
-            new TopologyReadCounts
-            {
-                FacesRequested = includeFaces,
-                EdgesRequested = includeEdges,
-                FaceCount = faceCount,
-                UniqueEdgeCount = seenEdges.Count,
-                MatchedFaces = matchedFaces,
-                FaceRows = faces.Count,
-                MatchedEdges = matchedEdges,
-                EdgeRows = edges.Count,
-                FacesUnread = facesUnread,
-                FacesBySurfaceType = facesBySurfaceType,
-                FacesWithoutRadius = facesWithoutRadius,
-                FacesRadiusOutOfRange = facesRadiusOutOfRange,
-                EdgesByCurveType = edgesByCurveType,
-                EdgesOutsideRegion = edgesOutsideRegion,
-                EdgesWithoutPoints = edgesWithoutPoints,
-                EdgesWithoutRadius = edgesWithoutRadius,
-                EdgesRadiusOutOfRange = edgesRadiusOutOfRange,
-            });
+        var counts = new TopologyReadCounts
+        {
+            FacesRequested = includeFaces,
+            EdgesRequested = includeEdges,
+            FaceCount = faceCount,
+            UniqueEdgeCount = seenEdges.Count,
+            MatchedFaces = matchedFaces,
+            FaceRows = faces.Count,
+            MatchedEdges = matchedEdges,
+            EdgeRows = edges.Count,
+            FacesUnread = facesUnread,
+            FacesBySurfaceType = facesBySurfaceType,
+            FacesWithoutRadius = facesWithoutRadius,
+            FacesRadiusOutOfRange = facesRadiusOutOfRange,
+            EdgesByCurveType = edgesByCurveType,
+            EdgesOutsideRegion = edgesOutsideRegion,
+            EdgesWithoutPoints = edgesWithoutPoints,
+            EdgesWithoutRadius = edgesWithoutRadius,
+            EdgesRadiusOutOfRange = edgesRadiusOutOfRange,
+        };
+        TopologyNotes.Append(notes, filter, counts);
 
         return new TopologyReadResult(faceCount, rawEdgeRefs, seenEdges.Count, faces, edges, notes)
         {
@@ -4531,6 +4532,8 @@ public sealed partial class Api5Session
             MatchedEdgeCount = includeEdges ? matchedEdges : null,
             Truncated = truncated,
             Detail = filter.Brief ? "brief" : "full",
+            BodySource = bodySource,
+            Counts = counts,
             // INVARIANT: the body was obtained (the read refuses otherwise), so the level says what the
             // collection answered; every face or edge the read could not describe is named in the notes.
             // History: docs/decisions/contracts.md#read-verification
@@ -4544,45 +4547,49 @@ public sealed partial class Api5Session
         };
     }
 
-    /// <summary>The body whose topology is read: a <c>body:</c> of this document, or the FIRST body of an
-    /// assembly component (<c>ksPart.BodyCollection()</c>).</summary>
-    /// <remarks>WHY THE COMPONENT BRANCH EXISTS: the only trajectory <c>kompas_pattern_path</c> accepts is an
-    /// edge of a component (measured), and a component body has no <c>body:</c> reference. INVARIANT: exactly one
-    /// of the two fields — both or neither is the caller's error and is named, not guessed.
+    /// <summary>The body whose topology is read: a <c>body:</c>, a component's FIRST body, or the document's only
+    /// body when neither reference is given.</summary>
+    /// <remarks>INVARIANT: both references at once is the caller's error and is named; with neither, exactly one
+    /// body is taken and "none"/"many" are refused with their own codes — the first body is never chosen for the
+    /// caller. The component branch exists because a component edge is the only trajectory
+    /// <c>kompas_pattern_path</c> accepts and a component body has no <c>body:</c> reference.
     /// DOC: <c>kspart_bodycollection.html</c>, <c>ksbody_facecollection.html</c>, <c>ksface_edgecollection.html</c>.
-    /// History: docs/decisions/assembly-ext.md#path-pattern</remarks>
-    private (ksBody Body, List<string> Notes) TopologyBody(
-        DocumentEntry document, ReadTopologyCommand command)
+    /// History: docs/decisions/assembly-ext.md#path-pattern, docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private (ksBody Body, string BodySource, List<string> Notes) TopologyBody(
+        DocumentEntry document, string? bodyRef, string? componentRef)
     {
         var notes = new List<string>();
-        var byBody = !string.IsNullOrEmpty(command.BodyRef);
-        var byComponent = !string.IsNullOrEmpty(command.ComponentRef);
-        if (byBody == byComponent)
+        var byBody = !string.IsNullOrEmpty(bodyRef);
+        var byComponent = !string.IsNullOrEmpty(componentRef);
+        if (byBody && byComponent)
         {
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 "Топология читается либо по body_ref (тело этого документа), либо по component_ref "
-                + "(первое тело компонента сборки) — задан "
-                + (byBody ? "только body_ref и component_ref" : byComponent ? "только component_ref" : "ни один")
-                + ". Ровно одно из двух.",
+                + "(первое тело компонента сборки) — заданы оба. Ровно одно из двух.",
                 RetryPolicy.Never,
                 details: new Dictionary<string, object?>
                 {
-                    ["has_body_ref"] = byBody,
-                    ["has_component_ref"] = byComponent,
+                    ["has_body_ref"] = true,
+                    ["has_component_ref"] = true,
                 });
+        }
+
+        if (!byBody && !byComponent)
+        {
+            return OnlyBody(document, notes);
         }
 
         if (byBody)
         {
-            var stored = References.Require(command.BodyRef!, document.Id, document.Revision);
+            var stored = References.Require(bodyRef!, document.Id, document.Revision);
             return stored.Payload is ksBody body
-                ? (body, notes)
+                ? (body, "body_ref", notes)
                 : throw new KompasContractException(
                     ErrorCodes.InvalidArgument, "body_ref указывает не на тело.");
         }
 
-        var storedComponent = References.Require(command.ComponentRef!, document.Id, document.Revision);
+        var storedComponent = References.Require(componentRef!, document.Id, document.Revision);
         if (storedComponent.Payload is not ComponentPayload component)
         {
             throw new KompasContractException(
@@ -4612,7 +4619,60 @@ public sealed partial class Api5Session
 
         notes.Add("component_frame — строки описывают тело КОМПОНЕНТА в его собственных координатах: "
             + "размещение компонента к ним не применено");
-        return (componentBody, notes);
+        return (componentBody, "component_ref", notes);
+    }
+
+    /// <summary>The document's only body, taken by the one-body rule; none and many are refused by name.</summary>
+    /// <remarks>INVARIANT: the body list is the SAME one <c>kompas_list_bodies</c> answers with, so the refusal
+    /// candidates and the accepted body cannot disagree. A body whose list row carries no payload cannot be
+    /// read, and that is named instead of silently reading a neighbour.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private (ksBody Body, string BodySource, List<string> Notes) OnlyBody(
+        DocumentEntry document, List<string> notes)
+    {
+        var rows = ListBodies(new ListBodiesCommand { DocumentId = document.Id });
+        switch (SemanticSelection.ChooseBody(rows.Count))
+        {
+            case BodyChoice.None:
+                throw new KompasContractException(
+                    ErrorCodes.NoBody,
+                    "В документе нет ни одного тела: читать нечего. Тело появляется с первым признаком, "
+                    + "создающим материал (выдавливание, вращение и т. п.).",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["document_id"] = document.Id,
+                        ["body_count"] = 0,
+                    });
+
+            case BodyChoice.Ambiguous:
+                throw new KompasContractException(
+                    ErrorCodes.AmbiguousBody,
+                    $"В документе {rows.Count} тел, и ни одно не названо: правило одного тела не может "
+                    + "выбрать, а угадывать запрещено. Передайте body_ref одного из тел из candidates.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["document_id"] = document.Id,
+                        ["body_count"] = rows.Count,
+                        ["candidates"] = rows,
+                    });
+        }
+
+        var only = rows[0];
+        var stored = References.Require(only.BodyRef, document.Id, document.Revision);
+        if (stored.Payload is not ksBody body)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                $"Единственное тело документа не ответило как ksBody (kind={stored.Kind}): топология не "
+                + "прочитана. Адреса остальных тел не подставлены.",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?> { ["body_ref"] = only.BodyRef });
+        }
+
+        notes.Add("body_source=only_body — тело не названо: документ содержит ровно одно, и взято оно");
+        return (body, "only_body", notes);
     }
 
     /// <summary>One face row. <paramref name="brief"/> publishes ONLY the address and the surface kind:
@@ -5137,66 +5197,256 @@ public sealed partial class Api5Session
         };
     }
 
-    /// <summary>Resolve a body's faces by a structural predicate. Every field the published schema
-    /// declares is applied below; a field the tool does not offer never reaches this method, because the
-    /// Host validates arguments against the closed tool schema before dispatch.</summary>
-    /// <remarks>History: docs/decisions/adapter-core.md#selection-predicate-fields</remarks>
+    /// <summary>Resolve ONE face or edge of a body by meaning: a structural predicate for a face, the
+    /// topology read's dictionary for an edge.</summary>
+    /// <remarks>INVARIANT: the answer is exactly ONE reference — the chosen element. Several matches are
+    /// REFUSED (AMBIGUOUS_SELECTION with the read rows as candidates), none is REFUSED (NO_MATCH with what was
+    /// read): the first match is never chosen, and an empty list never stands in for "there is nothing".
+    /// LIMIT: the answer stays a LIST (the shape already published), so existing clients and the mutating
+    /// consumers keep working; the rows of the read travel in the refusals.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
     public IReadOnlyList<ReferenceDto> ResolveSelection(ResolveSelectionCommand command)
     {
-        var document = RequireReferenceDocument(command.BodyRef);
-        var stored = References.Require(command.BodyRef, document.Id, document.Revision);
-        if (stored.Payload is not ksBody body)
-        {
-            throw new KompasContractException(ErrorCodes.InvalidArgument, "body_ref должен указывать на тело.");
-        }
+        var element = SemanticSelection.ParseElement(command.Element);
+        RefuseForeignVocabulary(element, command);
 
-        var candidates = new List<(ReferenceDto Dto, string SurfaceType, double Area, double[]? Normal)>();
-        var faces = (ksFaceCollection)body.FaceCollection();
-        for (var f = 0; f < faces.GetCount(); f++)
+        var target = SemanticSelection.ReadTarget(command.DocumentId, command.BodyRef, null);
+        var document = target.DocumentId is { } named
+            ? RequireDocument(named)
+            : RequireReferenceDocument(target.BodyRef!);
+        var (body, _, notes) = TopologyBody(document, command.BodyRef, null);
+
+        return element == SelectionElement.Face
+            ? ResolveFaces(command, document, body, notes)
+            : ResolveEdges(command, document, BodyReference(document, body), notes);
+    }
+
+    /// <summary>Faces of the body by the structural predicate.</summary>
+    /// <remarks>INVARIANT: an area or a normal that was NOT read cannot satisfy the field that asks for it —
+    /// "not measured" is not a match, and it is not a quiet pass either. The normal at the middle is read for
+    /// every face (the row publishes it for a plane only), so a predicate on a cylinder keeps the meaning it
+    /// had before the selection learned to read edges.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private IReadOnlyList<ReferenceDto> ResolveFaces(
+        ResolveSelectionCommand command,
+        DocumentEntry document,
+        ksBody body,
+        List<string> notes)
+    {
+        var predicate = command.Predicate ?? throw new KompasContractException(
+            ErrorCodes.InvalidArgument,
+            "element=face требует predicate: грань выбирается структурным предикатом. Для ребра задайте "
+            + "element=edge и словарь ребра.",
+            RetryPolicy.Never,
+            details: new Dictionary<string, object?>
+            {
+                ["element"] = "face",
+                ["allowed_fields"] = SemanticSelection.AllowedFields(SelectionElement.Face),
+            });
+
+        var collection = (ksFaceCollection)body.FaceCollection();
+        var rows = new List<FaceRowDto>(collection.GetCount());
+        var matchedRows = new List<FaceRowDto>();
+        var matched = new List<ReferenceDto>();
+        var unread = 0;
+        for (var f = 0; f < collection.GetCount(); f++)
         {
-            if (AsInterface<ksFaceDefinition>(faces.GetByIndex(f)) is not ksFaceDefinition face)
+            if (AsInterface<ksFaceDefinition>(collection.GetByIndex(f)) is not ksFaceDefinition face)
+            {
+                unread++;
+                continue;
+            }
+
+            var row = DescribeFace(document, face, SurfaceTypeName(face), brief: false);
+            var normal = row.NormalAtCenter ?? SurfaceNormalAtMiddle(face);
+            rows.Add(row);
+            if (!FaceMatches(row, normal, predicate))
             {
                 continue;
             }
 
-            var area = SafeDouble(() => face.GetArea((uint)KompasUnits.LengthMm)) ?? double.NaN;
-            // An unreadable normal stays an absent value, not a zero vector: (0,0,0) would pass the normal
-            // test as "did not match" and be indistinguishable from a measured normal.
-            var normal = SurfaceNormalAtMiddle(face);
-            candidates.Add((
-                ToDto(References.Register("face", document.Id, document.Revision, face), $"area {area:0.####} mm2"),
-                SurfaceTypeName(face), area, normal));
+            matchedRows.Add(row);
+            var stored = References.Register("face", document.Id, document.Revision, face);
+            matched.Add(ToDto(stored, FaceHint(row)));
         }
 
-        var matched = candidates.Where(c => SelectionMatches(c.SurfaceType, c.Area, c.Normal, command.Predicate)).ToList();
+        var counts = new TopologyReadCounts
+        {
+            FacesRequested = true,
+            FaceCount = collection.GetCount(),
+            MatchedFaces = matched.Count,
+            FaceRows = matched.Count,
+            FacesUnread = unread,
+        };
+        var narrowing = new List<string>(notes);
+
+        return SelectionAnswer(
+            SelectionElement.Face, matched, matchedRows, command,
+            SemanticSelection.Present(counts, rows, Array.Empty<EdgeRowDto>(), narrowing));
+    }
+
+    /// <summary>Edges of the body by the topology read's dictionary.</summary>
+    /// <remarks>INVARIANT: the rows come from the SAME read the client could have made
+    /// (<c>kompas_read_topology</c>, full detail), and the vocabulary is applied by that read's own predicates:
+    /// one dictionary, one meaning. The read itself runs UNFILTERED so the answer can name what the body holds
+    /// when nothing matched; the drops are counted here with the read's predicates and worded by the read's
+    /// own <see cref="TopologyNotes"/>.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private IReadOnlyList<ReferenceDto> ResolveEdges(
+        ResolveSelectionCommand command,
+        DocumentEntry document,
+        string bodyRef,
+        List<string> notes)
+    {
+        var filter = SemanticSelection.EdgeFilter(command);
+        var read = ReadTopology(new ReadTopologyCommand
+        {
+            DocumentId = document.Id,
+            BodyRef = bodyRef,
+            Include = "edges",
+            Detail = "full",
+        });
+
+        var narrowed = SemanticSelection.NarrowEdges(read.Edges, filter);
+        var counts = narrowed.Counts with { FaceCount = read.FaceCount, UniqueEdgeCount = read.Edges.Count };
+        var narrowing = new List<string>(notes);
+        narrowing.AddRange(read.Notes ?? Array.Empty<string>());
+        TopologyNotes.Append(narrowing, filter, counts);
+
+        var matched = narrowed.Matched
+            .Select(row => ToDto(
+                References.Require(row.EdgeRef, document.Id, document.Revision), EdgeHint(row)))
+            .ToArray();
+
+        return SelectionAnswer(
+            SelectionElement.Edge, matched, narrowed.Matched, command,
+            SemanticSelection.Present(counts, read.Faces, read.Edges, narrowing));
+    }
+
+    /// <summary>The one-row answer, or the refusal that says why it is not one row.</summary>
+    /// <remarks>INVARIANT: the refusal carries the ROWS (candidates) or the read (present), never only a
+    /// count — the client decides from the numbers, the server does not rank by an invented metric.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private static IReadOnlyList<ReferenceDto> SelectionAnswer<T>(
+        SelectionElement element,
+        IReadOnlyList<ReferenceDto> matched,
+        IReadOnlyList<T> rows,
+        ResolveSelectionCommand command,
+        SelectionPresentDto present)
+        where T : class
+    {
+        var limit = command.Limit < 1 ? 1 : command.Limit;
         if (matched.Count == 0)
         {
-            return Array.Empty<ReferenceDto>();
+            throw new KompasContractException(
+                ErrorCodes.NoMatch,
+                $"element={SemanticSelection.Name(element)}: ни один элемент не подошёл под словарь. "
+                + $"Прочитано {present.FaceCount} граней и {present.EdgeCount} рёбер; что именно и что "
+                + "выброшено - в present.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["element"] = SemanticSelection.Name(element),
+                    ["present"] = present,
+                });
         }
 
         if (command.RequireUnique && matched.Count > 1)
         {
             throw new KompasContractException(
                 ErrorCodes.AmbiguousSelection,
-                $"Предикате удовлетворяют {matched.Count} граней — однозначный выбор не выполнен.",
+                $"element={SemanticSelection.Name(element)}: подходят {matched.Count} элементов — однозначный "
+                + "выбор не выполнен. Кандидаты с их числами в candidates: выбор делает клиент, сервер не "
+                + "ранжирует по выдуманной метрике.",
                 RetryPolicy.ReacquireContext,
-                details: new Dictionary<string, object?> { ["candidates"] = matched.Select(m => m.Dto.Id).Take(command.Limit).ToArray() });
+                details: new Dictionary<string, object?>
+                {
+                    ["element"] = SemanticSelection.Name(element),
+                    ["candidate_count"] = matched.Count,
+                    ["candidates"] = rows.Take(limit).Select(row => KompJson.ToNode(row)).ToArray(),
+                });
         }
 
-        return matched.Select(m => m.Dto).Take(command.Limit).ToArray();
+        return matched.Take(limit).ToArray();
     }
 
-    private static bool SelectionMatches(string surfaceType, double area, double[]? normal, SelectionPredicateDto predicate)
+    /// <summary>The hint a face reference carries: the area it was chosen by, or that it was not read.</summary>
+    private static string FaceHint(FaceRowDto row) => row.AreaMm2 is double area
+        ? $"area {area:0.####} mm2"
+        : "area не прочитана";
+
+    /// <summary>The hint an edge reference carries: the kind it was chosen by and its radius when read.</summary>
+    private static string EdgeHint(EdgeRowDto row) => row.RadiusMm is double radius
+        ? $"{row.CurveType} edge, R{radius:0.####}"
+        : $"{row.CurveType} edge";
+
+    /// <summary>Refuse a request field that the chosen element's vocabulary does not carry.</summary>
+    /// <remarks>INVARIANT: the refusal lists the allowed fields, because the published schema declares both
+    /// vocabularies and a client cannot tell from it which half applies to its <c>element</c>.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    private static void RefuseForeignVocabulary(SelectionElement element, ResolveSelectionCommand command)
+    {
+        var foreign = new List<string>();
+        if (element == SelectionElement.Edge)
+        {
+            if (command.Predicate is not null)
+            {
+                foreign.Add("predicate");
+            }
+        }
+        else
+        {
+            if (command.CurveTypes is not null)
+            {
+                foreign.Add("curve_types");
+            }
+
+            if (command.RegionMm is not null)
+            {
+                foreign.Add("region_mm");
+            }
+
+            if (command.RadiusRangeMm is not null)
+            {
+                foreign.Add("radius_range_mm");
+            }
+        }
+
+        if (foreign.Count == 0)
+        {
+            return;
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.InvalidArgument,
+            $"Поле(-я) {string.Join(", ", foreign)} не входят в словарь element="
+            + SemanticSelection.Name(element) + ": допустимо "
+            + string.Join(", ", SemanticSelection.AllowedFields(element)) + ". Принятое и проигнорированное "
+            + "поле выглядело бы как выполненная работа.",
+            RetryPolicy.Never,
+            details: new Dictionary<string, object?>
+            {
+                ["element"] = SemanticSelection.Name(element),
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = SemanticSelection.AllowedFields(element),
+            });
+    }
+
+    private static bool FaceMatches(FaceRowDto row, IReadOnlyList<double>? normal, SelectionPredicateDto predicate)
     {
         if (predicate.SurfaceType is { Length: > 0 } wanted
-            && !string.Equals(wanted, surfaceType, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(wanted, row.SurfaceType, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        if (predicate.AreaRangeMm2 is { Count: 2 } range && (area < range[0] || area > range[1]))
+        if (predicate.AreaRangeMm2 is { Count: 2 } range)
         {
-            return false;
+            // An area that was not read cannot be proven inside the range: "not measured" is not a match.
+            if (row.AreaMm2 is not double area || area < range[0] || area > range[1])
+            {
+                return false;
+            }
         }
 
         if (predicate.NormalDirection is { Count: 3 } direction)
@@ -5749,4 +5999,13 @@ public sealed record TopologyReadResult(
 
     /// <summary>The detail the answer was read with: <c>full</c> or <c>brief</c>.</summary>
     public string? Detail { get; init; }
+
+    /// <summary>Where the body came from: <c>body_ref</c>, <c>component_ref</c> or <c>only_body</c> (the
+    /// document holds exactly one body and none was named).</summary>
+    public string? BodySource { get; init; }
+
+    /// <summary>What the read counted and dropped, cause by cause — the numbers the notes are worded from, so a
+    /// selection that matched nothing can publish them without re-reading.
+    /// History: docs/decisions/adapter-core.md#semantic-selection</summary>
+    public TopologyReadCounts? Counts { get; init; }
 }

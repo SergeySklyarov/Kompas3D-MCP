@@ -46,6 +46,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -71,8 +72,19 @@ VIEWER_URL = ("https://unpkg.com/@google/model-viewer@%s/dist/model-viewer.min.j
 # The integrity value is the SHA-384 of the pinned file, so a changed CDN file stops the viewer
 # instead of running silently. DOC: model-viewer, Apache-2.0 (docs/decisions/bench.md#site).
 VIEWER_INTEGRITY = "sha384-T4vc5AP9W2o3EVVQC6Is5mbKqFE2eysxg1XHwaZLquK0SjtY+4cLHoN3j1mK/MmB"
-VERDICTS = ("pass", "partial", "fail", "error", "timeout", "limit")
+VERDICTS = ("pass", "fail")
+# The three status fields of methodology v1 p.3: what happened in the run, the engineering verdict and
+# whether the metric was measured. `partial` is a share of points, never a verdict.
+STATUSES = ("completed", "timeout", "limit", "infrastructure_error", "invalid_output", "not_tested")
+STATUS_OF_VERDICT = {"pass": "completed", "fail": "completed", "partial": "completed",
+                     "timeout": "timeout", "limit": "limit", "error": "infrastructure_error"}
+# A status that keeps an attempt out of every mean: the run did not finish the work (methodology v1 p.4).
+UNRATED_STATUSES = ("timeout", "limit", "infrastructure_error")
+DIRECTIONS = ("drawing_to_3d", "drawing_reproduction", "3d_to_drawing")
+MODELS_FILE = os.path.join(BENCH, "config", "models.json")
+SUITE_FILE = os.path.join(BENCH, "suite.json")
 _BENCH_MODULE = None
+_MODEL_NAMES = None
 
 PROVIDER_NAMES = {"deepseek-official": "DeepSeek", "google-ai-studio": "Google",
                   "openrouter": "OpenRouter", "anthropic": "Anthropic", "openai": "OpenAI",
@@ -103,11 +115,17 @@ PAGE_SCRIPT = (
     "document.addEventListener('click',function(e){var a=e.target.closest('a[data-zoom]');"
     "if(a&&box){e.preventDefault();box.querySelector('img').src=a.href;box.hidden=false;return;}"
     "if(box&&!box.hidden&&e.target.closest('.lightbox'))box.hidden=true;});"
-    "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&box)box.hidden=true;});")
+    "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&box)box.hidden=true;});"
+    "var bar=document.querySelector('.filters');"
+    "if(bar){bar.querySelectorAll('select').forEach(function(sel){sel.addEventListener('change',"
+    "function(){var want={};bar.querySelectorAll('select').forEach(function(s){"
+    "if(s.value)want[s.dataset.filter]=s.value;});"
+    "document.querySelectorAll('tr[data-dir]').forEach(function(row){var ok=true;"
+    "for(var key in want){if(row.dataset[key]!==want[key])ok=false;}row.hidden=!ok;});});});}")
 
 CSS = """
 :root{--ink:#0f172a;--muted:#5b6478;--line:#e6e9f2;--bg:#f5f7fb;--card:#fff;--brand:#4f6bff;
---brand2:#22d3ee;--night:#0b1020;--pass:#16a34a;--partial:#d97706;--fail:#dc2626;--error:#7c3aed;
+--brand2:#22d3ee;--night:#0b1020;--pass:#16a34a;--fail:#dc2626;--error:#7c3aed;
 --timeout:#64748b;--limit:#b45309;--radius:18px;--shadow:0 10px 30px rgba(15,23,42,.08)}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -185,12 +203,25 @@ border-bottom:1px dashed var(--line);font-size:15px}
 .more{margin-top:auto;font-weight:600;color:var(--brand)}
 .chip{display:inline-block;min-width:58px;text-align:center;font-weight:700;font-size:13px;
 border-radius:8px;padding:3px 8px;color:#fff;background:var(--timeout)}
-.chip.pass{background:var(--pass)}.chip.partial{background:var(--partial)}.chip.fail{background:var(--fail)}
-.chip.error{background:var(--error)}.chip.limit{background:var(--limit)}
+.chip.pass{background:var(--pass)}.chip.fail{background:var(--fail)}
+.chip.timeout,.chip.not_tested{background:var(--timeout)}.chip.limit{background:var(--limit)}
+.chip.infrastructure_error,.chip.invalid_output{background:var(--error)}
 .pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;
 margin-left:8px;background:#f1f5f9;color:var(--timeout)}
-.pill.pass{background:#dcfce7;color:#166534}.pill.partial{background:#fef3c7;color:#92400e}
-.pill.fail{background:#fee2e2;color:#991b1b}.pill.error{background:#ede9fe;color:#5b21b6}
+.pill.pass{background:#dcfce7;color:#166534}.pill.fail{background:#fee2e2;color:#991b1b}
+.pill.timeout,.pill.not_tested{background:#f1f5f9;color:var(--timeout)}
+.pill.limit{background:#fef3c7;color:#b45309}
+.pill.infrastructure_error,.pill.invalid_output{background:#ede9fe;color:#5b21b6}
+.filters{display:none;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.js .filters{display:flex}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.filters select{font:inherit;font-size:14px;color:var(--ink);background:#fff;border:1px solid var(--line);
+border-radius:10px;padding:7px 10px}
+.rating td.num,.rating th.num{text-align:right;white-space:nowrap}
+.rating th:first-child,.rating td:first-child{width:52px}
+.rating td small{display:block;font-size:12px;color:var(--muted);max-width:420px;line-height:1.5}
+.rating tr.ranked td{background:#fff}
+.none{color:var(--muted);font-weight:600}
 .table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--radius);
 box-shadow:var(--shadow)}
 .matrix{width:100%;border-collapse:collapse}
@@ -327,9 +358,13 @@ TEXT = {
         "levels": {"basic": "Базовый уровень", "intermediate": "Средний уровень",
                    "advanced": "Сложная деталь", "expert": "Экспертный уровень"},
         "iou": "совпадение с эталоном", "drawing_score": "оценка чертежа",
-        "verdicts": {"pass": "Пройдено", "partial": "Частично", "fail": "Не пройдено",
-                     "error": "Ошибка", "timeout": "Время вышло", "limit": "Лимит исчерпан"},
+        "verdicts": {"pass": "Пройдено", "fail": "Не пройдено", "not_tested": "Не проверялось"},
+        "statuses": {"completed": "Завершено", "timeout": "Время вышло", "limit": "Лимит исчерпан",
+                     "infrastructure_error": "Сбой окружения", "invalid_output": "Негодная выгрузка",
+                     "not_tested": "Не проверялось"},
+        "measure": {"measured": "измерено", "na": "не измерено"},
         "open_task": "Открыть задачу →", "back": "← Все задачи",
+        "back_home": "← На главную", "rating_link": "Весь рейтинг и история попыток →",
         "input_title": "Что получила модель", "input_sheet": "Чертёж из задания",
         "input_model": "3D-модель из задания",
         "zoom_hint": "Нажмите на лист, чтобы рассмотреть его в полном размере.",
@@ -363,6 +398,35 @@ TEXT = {
         "cost_none": "не записана", "cost_all": "Всего за все попытки",
         "spent": "Потрачено на все задачи",
         "prompt_title": "Текст задания для модели",
+        "models_page_lead": "Рейтинг моделей по направлениям, история попыток и из чего сложились числа.",
+        "rating_title": "Рейтинг по направлению",
+        "formula_title": "Как считается рейтинг",
+        "formula_lead": "Сначала берётся оценка модели в каждой задаче направления, затем среднее по "
+                        "задачам: задача с несколькими попытками не весит больше задачи с одной. В "
+                        "рейтинг входят только зачётные попытки; попытка, прерванная по времени или "
+                        "лимиту, видна в истории, но в среднее не входит. Место получает модель, у "
+                        "которой есть результат по каждой задаче набора в одном наборе версий; иначе "
+                        "строка видна без места.",
+        "not_comparable": "Недостаточно сопоставимых результатов",
+        "why_missing": "нет результата по задаче: %s",
+        "why_sets": "попытки сделаны в разных наборах версий",
+        "why_unstamped": "в записях нет версии набора и методики",
+        "place": "Место", "model": "Модель", "mean": "Среднее", "median": "Медиана",
+        "best": "Лучший", "pass_rate": "Успешных попыток", "coverage": "Покрытие",
+        "median_time": "Время, медиана", "tokens": "Токены (вход / выход / кэш)",
+        "mcp_version": "Версия MCP", "kompas_version": "Версия КОМПАС", "unknown": "нет данных",
+        "coverage_text": "%d из %d задач, попыток: %d",
+        "overall_title": "Общий рейтинг 50/50",
+        "overall_lead": "Половина оценки - за построение детали по чертежу, половина - за чертёж по "
+                        "модели. Показывается только при полном сопоставимом покрытии.",
+        "score_3d": "Построение детали", "score_2d": "Чертёж", "overall": "Общий балл",
+        "history_title": "История попыток",
+        "history_lead": "Каждая записанная попытка: дата, задача, статус, вердикт, оценка, время и цена. "
+                        "Попытки вне рейтинга помечены.",
+        "outside": "вне рейтинга", "all": "Все",
+        "filters": {"dir": "Направление", "level": "Сложность", "suite": "Версия набора",
+                    "mcp": "Версия MCP", "model": "Модель", "date": "Дата"},
+        "task_col": "Задача", "status": "Статус", "verdict": "Вердикт", "score": "Оценка",
         "footer_about": "KompasMCP - сервер MCP, через который ИИ-модели работают в КОМПАС-3D. "
                         "Сайт собирается автоматически из записанных результатов.",
         "server": "Версия сервера", "built": "Сайт собран",
@@ -406,9 +470,13 @@ TEXT = {
         "levels": {"basic": "Basic", "intermediate": "Intermediate", "advanced": "Complex part",
                    "expert": "Expert"},
         "iou": "match with the reference", "drawing_score": "drawing score",
-        "verdicts": {"pass": "Passed", "partial": "Partial", "fail": "Failed", "error": "Error",
-                     "timeout": "Timed out", "limit": "Limit reached"},
+        "verdicts": {"pass": "Passed", "fail": "Failed", "not_tested": "Not checked"},
+        "statuses": {"completed": "Completed", "timeout": "Timed out", "limit": "Limit reached",
+                     "infrastructure_error": "Environment failure",
+                     "invalid_output": "Unusable export", "not_tested": "Not checked"},
+        "measure": {"measured": "measured", "na": "not measured"},
         "open_task": "Open the task →", "back": "← All tasks",
+        "back_home": "← Home", "rating_link": "The whole rating and the history of attempts →",
         "input_title": "What the model was given", "input_sheet": "The drawing of the task",
         "input_model": "The 3D model of the task",
         "zoom_hint": "Click the sheet to see it full size.",
@@ -442,6 +510,36 @@ TEXT = {
         "cost_none": "not recorded", "cost_all": "All attempts in total",
         "spent": "Spent on all tasks",
         "prompt_title": "The task text given to the model",
+        "models_page_lead": "Model rating by direction, the history of attempts and where the numbers "
+                            "come from.",
+        "rating_title": "Rating in this direction",
+        "formula_title": "How the rating is counted",
+        "formula_lead": "First the model's score in each task of the direction, then the average over "
+                        "tasks: a task with several attempts does not weigh more than a task with one. "
+                        "Only counted attempts enter the rating; an attempt stopped by time or by a "
+                        "limit is shown in the history but stays out of the average. A place is given "
+                        "only when the model has a result for every task of the set in one set of "
+                        "versions; otherwise the row is shown without a place.",
+        "not_comparable": "Not enough comparable results",
+        "why_missing": "no result for the task: %s",
+        "why_sets": "the attempts were made in different sets of versions",
+        "why_unstamped": "the records carry no set or methodology version",
+        "place": "Place", "model": "Model", "mean": "Average", "median": "Median",
+        "best": "Best", "pass_rate": "Pass rate", "coverage": "Coverage",
+        "median_time": "Time, median", "tokens": "Tokens (input / output / cache)",
+        "mcp_version": "MCP version", "kompas_version": "KOMPAS version", "unknown": "no data",
+        "coverage_text": "%d of %d tasks, attempts: %d",
+        "overall_title": "Overall rating 50/50",
+        "overall_lead": "Half of the score is for building a part from a drawing, half for a drawing "
+                        "from a model. It is shown only at full comparable coverage.",
+        "score_3d": "Part built", "score_2d": "Drawing", "overall": "Overall score",
+        "history_title": "History of attempts",
+        "history_lead": "Every recorded attempt: date, task, status, verdict, score, time and price. "
+                        "Attempts outside the rating are marked.",
+        "outside": "outside the rating", "all": "All",
+        "filters": {"dir": "Direction", "level": "Level", "suite": "Set version",
+                    "mcp": "MCP version", "model": "Model", "date": "Date"},
+        "task_col": "Task", "status": "Status", "verdict": "Verdict", "score": "Score",
         "footer_about": "KompasMCP is the MCP server through which AI models work in KOMPAS-3D. "
                         "The site is built automatically from the recorded results.",
         "server": "Server version", "built": "Site built",
@@ -651,10 +749,77 @@ def scored(run):
     return run.get("tree_dirty") is False and bool(commit) and stamp.endswith(commit)
 
 
+def kompas_version(run):
+    """The KOMPAS-3D build a run worked in, read from the `kompas_connect` answer it recorded.
+
+    INVARIANT: the site neither asks the installed KOMPAS nor guesses: the version is evidence of the
+    run, and a run whose journal has no connect answer has no version (the page says so). The answer is
+    cached on the run, because one build asks every table for it.
+    LIMIT: only the recorded connect answer is read; a journal without it gives no version.
+    """
+    if "_kompas_version" in run:
+        return run["_kompas_version"] or None
+    found = None
+    path = os.path.join(run.get("_dir") or "", "calls.jsonl")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if "application_version" not in line:
+                    continue
+                try:
+                    text = json.loads(line).get("text") or ""
+                    answer = json.loads(text[text.index("{"):])
+                    application = (answer.get("result") or {}).get("application") or {}
+                    found = application.get("application_version")
+                except (ValueError, AttributeError):
+                    found = None
+                break
+    run["_kompas_version"] = str(found or "")
+    return found or None
+
+
+def load_suite(path=SUITE_FILE):
+    """The declared benchmark set: its versions and the version of every task in it.
+
+    INVARIANT: a rating is a comparison inside ONE declared set, so the set names its own suite and
+    methodology version and the task version of every task; a set without them cannot rank anything.
+    History: docs/decisions/bench.md#leaderboard
+    """
+    suite = json.loads(read_text(path))
+    for key in ("suite_version", "methodology_version"):
+        if not str(suite.get(key) or "").strip():
+            raise SystemExit("site: bench/suite.json needs %s" % key)
+    versions = {}
+    for item in suite.get("tasks") or []:
+        if item.get("id"):
+            versions[item["id"]] = item.get("task_version")
+    return {"suite_version": str(suite["suite_version"]),
+            "methodology_version": str(suite["methodology_version"]), "tasks": versions}
+
+
+def run_status(run):
+    """What happened in the run: the recorded field, or the verdict it replaced (methodology v1 p.3)."""
+    status = run.get("status")
+    if status in STATUSES:
+        return status
+    return STATUS_OF_VERDICT.get(run.get("verdict") or "", "not_tested")
+
+
+def run_verdict(run):
+    """The engineering verdict: `partial` is a share of points and becomes pass or fail."""
+    verdict = run.get("verdict")
+    if verdict in VERDICTS:
+        return verdict
+    if verdict == "partial":
+        score = (run.get("verify") or {}).get("score")
+        return "pass" if isinstance(score, (int, float)) and score >= 1.0 else "fail"
+    return "not_tested"
+
+
 def verdict_counts(runs):
     counts = {name: 0 for name in VERDICTS}
     for run in runs:
-        name = run.get("verdict") or "error"
+        name = run_verdict(run)
         counts[name] = counts.get(name, 0) + 1
     return counts
 
@@ -662,7 +827,7 @@ def verdict_counts(runs):
 def pass_share(runs):
     if not runs:
         return 0.0
-    return sum(1 for run in runs if run.get("verdict") == "pass") / len(runs)
+    return sum(1 for run in runs if run_verdict(run) == "pass") / len(runs)
 
 
 def run_line(run):
@@ -891,6 +1056,34 @@ def metric_label(text, task):
     return text["iou"] if (task.get("verify") or {}).get("kind") == "geom" else text["drawing_score"]
 
 
+def run_measurement(task, run):
+    """`measured` or `na:<code>`: whether the attempt's metric was actually measured.
+
+    INVARIANT: a number the judge did not produce is N/A with its code, never a zero. The recorded
+    field wins when a run carries it; otherwise the same rule the summary applies decides.
+    History: docs/decisions/bench.md#iou
+    """
+    recorded = run.get("measurement")
+    if isinstance(recorded, str) and recorded:
+        return recorded
+    if (task.get("verify") or {}).get("kind") == "geom":
+        measured = bench_module().iou(run.get("verify") or {})
+        return "measured" if measured["percent"] is not None else "na:%s" % measured["reason"]
+    return "measured" if drawing_score_text(run.get("verify")) else "na:no_measurement"
+
+
+def model_names():
+    """`displayName` of every model in `bench/config/models.json`, by its model id."""
+    global _MODEL_NAMES
+    if _MODEL_NAMES is None:
+        _MODEL_NAMES = {}
+        if os.path.isfile(MODELS_FILE):
+            for item in json.loads(read_text(MODELS_FILE)).get("models") or []:
+                if item.get("id") and item.get("displayName"):
+                    _MODEL_NAMES[item["id"]] = item["displayName"]
+    return _MODEL_NAMES
+
+
 def plural(text, count, key):
     """A counted noun in the page language: Russian picks one of three forms, English one of two."""
     forms = text["plurals"][key]
@@ -909,16 +1102,30 @@ def provider_name(provider):
 
 
 def model_name(run):
-    return (run.get("agent") or {}).get("model") or "unknown"
+    """The model as a visitor reads it: `displayName` of `models.json`, never the raw id."""
+    agent = run.get("agent") or {}
+    for key in ("model_id", "model_resolved", "model"):
+        if agent.get(key) and agent[key] in model_names():
+            return model_names()[agent[key]]
+    return agent.get("model") or "unknown"
 
 
 def model_slug(key):
     return re.sub(r"[^a-z0-9]+", "-", ("%s-%s" % key).lower()).strip("-")
 
 
-def verdict_pill(text, verdict):
-    name = verdict if verdict in VERDICTS else "error"
-    return '<span class="pill %s">%s</span>' % (name, esc(text["verdicts"].get(name, name)))
+def state_pill(text, run):
+    """The execution status when it replaces the verdict, the verdict otherwise.
+
+    INVARIANT: `timeout`, `limit` and `infrastructure_error` are published as the status they are, and
+    only a completed attempt carries the engineering verdict; `partial` is never shown as one.
+    History: docs/decisions/bench.md#methodology-v1
+    """
+    status = run_status(run)
+    if status != "completed":
+        return '<span class="pill %s">%s</span>' % (status, esc(text["statuses"].get(status, status)))
+    verdict = run_verdict(run)
+    return '<span class="pill %s">%s</span>' % (verdict, esc(text["verdicts"].get(verdict, verdict)))
 
 
 def pairs_of(runs):
@@ -986,11 +1193,11 @@ def topbar(text, canonical, prefix=""):
     other = TEXT[text["other_lang"]]
     home = "index.%s.html" % text["lang"]
     return ('<header class="topbar"><div class="wrap bar"><a class="brand" href="%s">%s'
-            '<span>%s</span></a><nav><a href="%s#tasks">%s</a><a href="%s#models">%s</a>'
+            '<span>%s</span></a><nav><a href="%s#tasks">%s</a><a href="models.%s.html">%s</a>'
             '<a href="%s#how">%s</a><a href="%s">GitHub</a>'
             '<a class="lang" href="%s.%s.html">%s</a></nav></div></header>'
             % (esc(home), LOGO, esc(text["brand"]), esc(home), esc(text["nav_tasks"]),
-               esc(home), esc(text["nav_models"]), esc(home), esc(text["nav_how"]),
+               esc(text["lang"]), esc(text["nav_models"]), esc(home), esc(text["nav_how"]),
                esc(REPO_URL), esc(canonical), esc(text["other_lang"]),
                esc(other["lang"].upper())))
 
@@ -1001,6 +1208,9 @@ def page(text, title, body, canonical, built, version):
     if "<model-viewer" in body:
         script = ('<script type="module" src="%s" integrity="%s" crossorigin="anonymous">'
                   '</script>' % (esc(VIEWER_URL), esc(VIEWER_INTEGRITY)))
+    # INVARIANT: the zoom box exists only on a page that has a sheet to zoom, so a page of tables
+    # carries no picture at all - a rating page is text and tables (docs/decisions/bench.md#viewer-diff).
+    lightbox = '<div class="lightbox" hidden><img alt=""></div>' if "data-zoom" in body else ""
     footer = ('<footer class="footer"><div class="wrap foot"><div><div class="brand">%s<span>%s'
               '</span></div><p>%s</p></div><div class="foot-meta"><a href="%s">%s</a>'
               '<span>%s %s</span><span>%s %s</span></div></div></footer>'
@@ -1010,10 +1220,9 @@ def page(text, title, body, canonical, built, version):
     return ("<!DOCTYPE html>\n<html lang=\"%s\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             "<meta name=\"description\" content=\"%s\"><title>%s</title><style>%s</style>"
-            "</head><body>%s%s%s<div class=\"lightbox\" hidden><img alt=\"\"></div>"
-            "<script>%s</script>%s</body></html>\n"
+            "</head><body>%s%s%s%s<script>%s</script>%s</body></html>\n"
             % (esc(text["lang"]), esc(text["hero_lead"]), esc(title), CSS,
-               topbar(text, canonical), body, footer, PAGE_SCRIPT, script))
+               topbar(text, canonical), body, footer, lightbox, PAGE_SCRIPT, script))
 
 
 def landing_page(text):
@@ -1067,7 +1276,7 @@ def how_section(text):
 
 def score_chip(text, task, run):
     value = metric_value(task, run)
-    name = run.get("verdict") if run.get("verdict") in VERDICTS else "error"
+    name = run_status(run) if run_status(run) != "completed" else run_verdict(run)
     return '<span class="chip %s">%s</span>' % (name, esc(pretty_percent(value) or text["no_data"]))
 
 
@@ -1117,19 +1326,373 @@ def models_section(text, tasks, runs_by_task):
                 cells.append('<td class="empty">-</td>')
                 continue
             run, _count = attempt_for(mine)
-            cells.append('<td>%s%s</td>' % (score_chip(text, task, run),
-                                            verdict_pill(text, run.get("verdict"))))
+            cells.append('<td>%s%s</td>' % (score_chip(text, task, run), state_pill(text, run)))
         spent = [run for runs in runs_by_task.values() for run in runs if model_key(run) == key]
         cells.append('<td class="spent"><b>%s</b><small>%s</small></td>'
                      % (esc(money(text, spent) or text["cost_none"]), esc(money_note(text, spent))))
         rows.append('<tr id="model-%s"><th><b>%s</b><span>%s</span></th>%s</tr>'
-                    % (esc(model_slug(key)), esc(key[1]), esc(provider_name(key[0])),
-                       "".join(cells)))
+                    % (esc(model_slug(key)), esc(model_name(spent[0])),
+                       esc(provider_name(key[0])), "".join(cells)))
     return ('<section id="models" class="section"><div class="wrap"><h2>%s</h2>'
-            '<p class="section-lead">%s</p><div class="table-wrap"><table class="matrix"><thead>'
+            '<p class="section-lead">%s <a href="models.%s.html">%s</a></p>'
+            '<div class="table-wrap"><table class="matrix"><thead>'
             '<tr><th>%s</th>%s<th>%s</th></tr></thead><tbody>%s</tbody></table></div></div></section>'
-            % (esc(text["nav_models"]), esc(text["models_lead"]), esc(text["model_col"]), head,
+            % (esc(text["nav_models"]), esc(text["models_lead"]), esc(text["lang"]),
+               esc(text["rating_link"]), esc(text["model_col"]), head,
                esc(text["spent"]), "".join(rows)))
+
+
+def model_attempts(runs, task):
+    """The counted attempt of a model + task pair and, separately, its measured value.
+
+    INVARIANT: a pair has ONE counted attempt (its `official` one), so a task weighs once however many
+    attempts its record holds; an attempt stopped by time, call limit or the environment is published
+    in the history and stays out of every mean. History: docs/decisions/bench.md#methodology-v1
+    """
+    official = [run for run in runs
+                if run.get("official") is True and run.get("role") != "reference"]
+    chosen = official[-1] if official else None
+    if chosen is None:
+        return None, None
+    value = metric_value(task, chosen)
+    if run_status(chosen) in UNRATED_STATUSES or not isinstance(value, (int, float)):
+        return chosen, None
+    return chosen, value
+
+
+def attempt_set(run):
+    """Identity of the comparable set an attempt belongs to; a field that was not recorded stays None."""
+    agent = run.get("agent") or {}
+    return (run.get("suite_version"), run.get("methodology_version"),
+            run.get("mcp_version") or run.get("version"), kompas_version(run),
+            agent.get("kind"), agent.get("reasoning_effort"))
+
+
+def token_sums(runs):
+    """Input, output and cache tokens of a set of attempts; a field nothing recorded stays None."""
+    sums = {"input": None, "output": None, "cache_read": None, "reasoning": None}
+    for run in runs:
+        tokens = run.get("tokens") or {}
+        for name in sums:
+            value = tokens.get(name)
+            if isinstance(value, (int, float)):
+                sums[name] = (sums[name] or 0) + int(value)
+    return sums
+
+
+def versions_of(runs):
+    """The MCP and KOMPAS versions a set of attempts was made with, or None when none was recorded."""
+    mcp = sorted({str(run.get("mcp_version") or run.get("version")) for run in runs
+                  if run.get("mcp_version") or run.get("version")})
+    kompas = sorted({kompas_version(run) for run in runs if kompas_version(run)})
+    return {"mcp": ", ".join(mcp) if mcp else None,
+            "kompas": ", ".join(kompas) if kompas else None}
+
+
+def fmt_count(value):
+    """A token count as a reader sees it: thousands apart, `N/A` when nothing was recorded."""
+    if not isinstance(value, (int, float)):
+        return "N/A"
+    return "{:,}".format(int(value)).replace(",", " ")
+
+
+def rating_rows(tasks, runs_by_task, suite):
+    """One row per model in one direction: the published numbers and whether the model can be ranked.
+
+    INVARIANT: the average is taken over TASKS, never over attempts; a row gets a place only when every
+    published task of the direction has a measured result in ONE declared set of versions.
+    History: docs/decisions/bench.md#leaderboard
+    """
+    keys = sorted({model_key(run) for task in tasks for run in runs_by_task[task["id"]]})
+    rows = []
+    for key in keys:
+        sample = next(run for task in tasks for run in runs_by_task[task["id"]]
+                      if model_key(run) == key)
+        attempts, values = {}, {}
+        for task in tasks:
+            mine = [run for run in runs_by_task[task["id"]] if model_key(run) == key]
+            chosen, value = model_attempts(mine, task)
+            if chosen is None:
+                continue
+            attempts[task["id"]] = chosen
+            if value is not None:
+                values[task["id"]] = value
+        # INVARIANT: only `official` attempts enter the rating, so a model whose runs are all
+        # experimental has no row here; its attempts stay in the history, marked as outside.
+        if not attempts:
+            continue
+        ordered = [values[task["id"]] for task in tasks if task["id"] in values]
+        seconds = [run["elapsed_s"] for run in attempts.values()
+                   if isinstance(run.get("elapsed_s"), (int, float))]
+        passes = sum(1 for run in attempts.values() if run_verdict(run) == "pass")
+        row = {"key": key, "name": model_name(sample),
+               "values": ordered, "done": len(values), "plan": len(tasks),
+               "attempts": len(attempts), "passes": passes, "runs": list(attempts.values()),
+               "mean": statistics.fmean(ordered) if ordered else None,
+               "median": statistics.median(ordered) if ordered else None,
+               "best": max(ordered) if ordered else None,
+               "pass_rate": (passes / len(attempts)) if attempts else None,
+               "seconds": statistics.median(seconds) if seconds else None,
+               "tokens": token_sums(attempts.values()), "versions": versions_of(attempts.values()),
+               "place": None, "ranked": None, "missing": [], "why": None}
+        row["missing"] = [task["id"] for task in tasks if task["id"] not in values]
+        groups = {}
+        for task in tasks:
+            run = attempts.get(task["id"])
+            if run is not None and task["id"] in values:
+                groups.setdefault(attempt_set(run), []).append(task["id"])
+        for identity in groups:
+            if (len(groups[identity]) == len(tasks) and identity[0] == suite["suite_version"]
+                    and identity[1] == suite["methodology_version"]
+                    and all(attempts[task["id"]].get("task_version") == suite["tasks"][task["id"]]
+                            for task in tasks)):
+                row["ranked"] = identity
+                break
+        if row["ranked"] is None:
+            if row["missing"]:
+                row["why"] = "missing"
+            elif all(identity[0] is None and identity[1] is None for identity in groups):
+                row["why"] = "unstamped"
+            else:
+                row["why"] = "sets"
+        rows.append(row)
+    return rows
+
+
+def leaderboard(tasks, runs_by_task, suite):
+    """The rating of each direction and the overall 50/50 where it is allowed."""
+    tables = []
+    for direction in DIRECTIONS:
+        mine = [task for task in tasks if task.get("direction") == direction]
+        if not mine:
+            continue
+        rows = rating_rows(mine, runs_by_task, suite)
+        ranked = sorted([row for row in rows if row["ranked"] is not None],
+                        key=lambda row: -row["mean"])
+        for row in ranked:
+            row["place"] = 1 + sum(1 for other in ranked if other["mean"] > row["mean"])
+        tables.append({"direction": direction, "tasks": mine, "rows": rows})
+    return {"tables": tables, "overall": overall_rows(tables)}
+
+
+def overall_rows(tables):
+    """The 50/50 rating: only a model ranked in EVERY direction, on one declared set, has a row.
+
+    INVARIANT: 50 % of the score is building the part from a drawing, 50 % is the drawing itself, and
+    the number is withheld rather than shown over a partial set. History: docs/decisions/bench.md#leaderboard
+    """
+    if len(tables) < 2:
+        return []
+    drawing = [table for table in tables if table["direction"] != "drawing_to_3d"]
+    third = [table for table in tables if table["direction"] == "drawing_to_3d"]
+    if not drawing or not third:
+        return []
+    keys = sorted({row["key"] for table in tables for row in table["rows"] if row["ranked"]})
+    rows = []
+    for key in sorted(keys):
+        per = {}
+        for table in tables:
+            row = next((row for row in table["rows"] if row["key"] == key), None)
+            if row is None or row["ranked"] is None:
+                per = None
+                break
+            per[table["direction"]] = row
+        if not per:
+            continue
+        third_values = per["drawing_to_3d"]["values"]
+        drawing_values = [value for table in drawing for value in per[table["direction"]]["values"]]
+        rows.append({"key": key, "name": per["drawing_to_3d"]["name"],
+                     "score_3d": statistics.fmean(third_values),
+                     "score_2d": statistics.fmean(drawing_values),
+                     "overall": 0.5 * statistics.fmean(third_values)
+                     + 0.5 * statistics.fmean(drawing_values)})
+    ranked = sorted(rows, key=lambda row: -row["overall"])
+    for row in rows:
+        row["place"] = 1 + sum(1 for other in ranked if other["overall"] > row["overall"])
+    return ranked
+
+
+def comparable_note(text, row, tasks):
+    """Why a row has no place: the missing tasks or the set that could not be confirmed."""
+    reason = text["why_unstamped"]
+    if row["why"] == "missing":
+        titles = {task["id"]: task_title(task, text["lang"]) for task in tasks}
+        reason = text["why_missing"] % ", ".join(titles.get(item, item) for item in row["missing"])
+    elif row["why"] == "sets":
+        reason = text["why_sets"]
+    return ('<small><b>%s</b> %s</small>' % (esc(text["not_comparable"]), esc(reason)))
+
+
+def rating_table(text, table):
+    """One direction as a text table: the numbers in columns, the money and versions under the name.
+
+    INVARIANT: every published number of the rating is on the page, yet the table stays readable:
+    tokens, cost and both versions are small lines under the model name, not five more columns.
+    History: docs/decisions/bench.md#leaderboard
+    """
+    head = "".join("<th%s>%s</th>" % (' class="num"' if name in ("place", "mean", "median", "best",
+                                                                 "pass_rate") else "", esc(text[name]))
+                   for name in ("place", "model", "mean", "median", "best", "pass_rate", "coverage",
+                                "median_time"))
+    rows = []
+    for row in sorted(table["rows"], key=lambda item: (item["place"] is None,
+                                                       item["place"] or 0,
+                                                       -(item["mean"] or 0.0), item["name"])):
+        tokens = row["tokens"]
+        facts = "%s: %s, reasoning: %s" % (
+            text["tokens"],
+            " / ".join(fmt_count(tokens[name]) for name in ("input", "output", "cache_read")),
+            fmt_count(tokens["reasoning"]) if isinstance(tokens["reasoning"], (int, float)) else "N/A")
+        facts += " · %s: %s (%s)" % (text["cost"],
+                                     money(text, row["runs"]) or text["cost_none"],
+                                     money_note(text, row["runs"]) or "-")
+        facts += " · %s %s · %s %s" % (text["mcp_version"], row["versions"]["mcp"] or text["unknown"],
+                                       text["kompas_version"],
+                                       row["versions"]["kompas"] or text["unknown"])
+        note = comparable_note(text, row, table["tasks"]) if row["ranked"] is None else ""
+        cells = [
+            '<td class="num">%s</td>' % (row["place"] if row["place"] else '<span class="none">-</span>'),
+            '<td><b>%s</b>%s<small>%s</small></td>' % (esc(row["name"]), note, esc(facts)),
+            '<td class="num">%s</td>' % esc(pretty_percent(row["mean"]) or text["unknown"]),
+            '<td class="num">%s</td>' % esc(pretty_percent(row["median"]) or text["unknown"]),
+            '<td class="num">%s</td>' % esc(pretty_percent(row["best"]) or text["unknown"]),
+            '<td class="num">%s</td>' % esc(pretty_percent(
+                100.0 * row["pass_rate"]) if row["pass_rate"] is not None else text["unknown"]),
+            '<td class="num">%s</td>' % esc(text["coverage_text"] % (row["done"], row["plan"],
+                                                                     row["attempts"])),
+            '<td class="num">%s</td>' % esc(text["minutes"] % (row["seconds"] / 60.0)
+                                            if isinstance(row["seconds"], (int, float))
+                                            else text["unknown"]),
+        ]
+        rows.append('<tr class="%s">%s</tr>'
+                    % ("ranked" if row["ranked"] is not None else "unranked", "".join(cells)))
+    return ('<div class="table-wrap"><table class="matrix rating"><thead><tr>%s</tr></thead>'
+            '<tbody>%s</tbody></table></div>' % (head, "".join(rows)))
+
+
+def overall_table(text, rows):
+    head = "".join('<th%s>%s</th>' % (' class="num"' if index else "", esc(name))
+                   for index, name in enumerate(("place", "model", "score_3d", "score_2d", "overall")))
+    body = []
+    for row in rows:
+        body.append('<tr>%s</tr>' % "".join([
+            '<td class="num">%s</td>' % row["place"],
+            '<td><b>%s</b></td>' % esc(row["name"]),
+            '<td class="num">%s</td>' % esc(pretty_percent(row["score_3d"])),
+            '<td class="num">%s</td>' % esc(pretty_percent(row["score_2d"])),
+            '<td class="num"><b>%s</b></td>' % esc(pretty_percent(row["overall"])),
+        ]))
+    return ('<div class="table-wrap"><table class="matrix rating"><thead><tr>%s</tr></thead>'
+            '<tbody>%s</tbody></table></div>' % (head, "".join(body)))
+
+
+def filter_bar(text, options):
+    """One select per published field; the table is visible without it, so it needs no script."""
+    fields = ("dir", "level", "suite", "mcp", "model", "date")
+    selects = []
+    for name in fields:
+        values = options.get(name) or []
+        if not values:
+            continue
+        choices = "".join('<option value="%s">%s</option>' % (esc(value), esc(label))
+                          for value, label in values)
+        selects.append('<label>%s<select data-filter="%s"><option value="">%s</option>%s</select>'
+                       '</label>' % (esc(text["filters"][name]), name, esc(text["all"]), choices))
+    return '<div class="filters">%s</div>' % "".join(selects)
+
+
+def history_section(text, tasks, runs_by_task):
+    """Every recorded attempt as a table row, filterable in the page and complete without the script."""
+    rows, options = [], {name: {} for name in ("dir", "level", "suite", "mcp", "model", "date")}
+    for task in tasks:
+        for run in runs_by_task[task["id"]]:
+            status = run_status(run)
+            verdict = run_verdict(run)
+            value = metric_value(task, run)
+            key = model_key(run)
+            date = (run.get("started_utc") or "")[:10]
+            cells = [
+                "<td>%s%s</td>" % (esc(date),
+                                   "" if run.get("official") is True
+                                   else '<small>%s</small>' % esc(text["outside"])),
+                '<td><a href="task-%s.%s.html">%s</a></td>' % (esc(task["id"]), esc(text["lang"]),
+                                                               esc(task_title(task, text["lang"]))),
+                '<td><b>%s</b><small>%s</small></td>'
+                % (esc(model_name(run)), esc(model_detail(run))),
+                "<td>%s</td>" % esc(text["statuses"].get(status, status)),
+                "<td>%s</td>" % esc(text["verdicts"].get(verdict, verdict)),
+                '<td class="num">%s<small>%s</small></td>'
+                % (esc(pretty_percent(value) or text["no_data"]),
+                   esc(text["measure"]["measured"] if run_measurement(task, run) == "measured"
+                       else text["measure"]["na"])),
+                '<td class="num">%s</td>' % esc(text["minutes"] % (float(run["elapsed_s"]) / 60.0)
+                                                if isinstance(run.get("elapsed_s"), (int, float))
+                                                else text["unknown"]),
+                '<td class="num">%s</td>' % esc(money(text, [run]) or text["cost_none"]),
+            ]
+            rows.append((run.get("started_utc") or "", "<tr%s>%s</tr>" % (
+                ' data-model="%s" data-date="%s" data-dir="%s" data-level="%s" data-suite="%s"'
+                ' data-mcp="%s"' % (esc(model_slug(key)), esc(date), esc(task["direction"]),
+                                    esc(task.get("level") or ""), esc(run.get("suite_version") or ""),
+                                    esc(run.get("mcp_version") or run.get("version") or "")),
+                "".join(cells))))
+            options["dir"][task["direction"]] = text["directions"].get(task["direction"], task["direction"])
+            options["level"][task.get("level") or ""] = text["levels"].get(task.get("level") or "", "")
+            options["suite"][run.get("suite_version") or ""] = run.get("suite_version") or ""
+            options["mcp"][run.get("mcp_version") or run.get("version") or ""] = (
+                run.get("mcp_version") or run.get("version") or "")
+            options["model"][model_slug(key)] = model_name(run)
+            options["date"][date] = date
+    ordered = {name: sorted(((value, label) for value, label in values.items() if value))
+               for name, values in options.items()}
+    head = "".join("<th>%s</th>" % esc(text[name])
+                   for name in ("date", "task_col", "model", "status", "verdict", "score", "time", "cost"))
+    table = ""
+    if rows:
+        table = ('<div class="table-wrap"><table class="matrix"><thead><tr>%s</tr></thead><tbody>%s'
+                 '</tbody></table></div>'
+                 % (head, "".join(row for _date, row in sorted(rows, reverse=True))))
+    return ('<section id="history" class="section alt"><div class="wrap"><h2>%s</h2>'
+            '<p class="section-lead">%s</p>%s%s</div></section>'
+            % (esc(text["history_title"]), esc(text["history_lead"]), filter_bar(text, ordered), table))
+
+
+def model_detail(run):
+    """The attempt's own model identity: id, provider and reasoning level, as the page words it."""
+    agent = run.get("agent") or {}
+    parts = [agent.get("model_id") or agent.get("model_resolved") or agent.get("model"),
+             agent.get("provider_resolved") or provider_name(agent.get("provider")),
+             agent.get("reasoning_effort")]
+    return " · ".join(str(part) for part in parts if part)
+
+
+def models_page(text, tasks, runs_by_task, suite, built, version):
+    """The `AI models` page: a rating per direction, the overall 50/50 and the history of attempts.
+
+    INVARIANT: text and tables only - no diagram, picture, `<canvas>`, `<model-viewer>` or icon: the
+    site shows graphics of the model and the drawing alone (a customer decision).
+    History: docs/decisions/bench.md#viewer-diff
+    """
+    board = leaderboard(tasks, runs_by_task, suite)
+    body = ('<section class="task-hero"><div class="wrap"><a class="back" href="index.%s.html">%s</a>'
+            '<h1>%s</h1><p class="lead">%s</p></div></section>'
+            % (esc(text["lang"]), esc(text["back_home"]), esc(text["nav_models"]),
+               esc(text["models_page_lead"])))
+    body += ('<section class="section"><div class="wrap"><h2>%s</h2><p class="section-lead">%s</p>'
+             '</div></section>' % (esc(text["formula_title"]), esc(text["formula_lead"])))
+    for table in board["tables"]:
+        inner = rating_table(text, table) if table["rows"] else '<p class="muted">%s</p>' % esc(
+            text["no_runs"])
+        body += ('<section class="section alt"><div class="wrap"><h2>%s: %s</h2>'
+                 '<p class="section-lead">%s</p>%s</div></section>'
+                 % (esc(text["rating_title"]), esc(text["directions"].get(table["direction"], "-")),
+                    esc(text["direction_blurbs"].get(table["direction"], "")), inner))
+    if board["overall"]:
+        body += ('<section class="section"><div class="wrap"><h2>%s</h2><p class="section-lead">%s</p>'
+                 '%s</div></section>' % (esc(text["overall_title"]), esc(text["overall_lead"]),
+                                         overall_table(text, board["overall"])))
+    body += history_section(text, tasks, runs_by_task)
+    return page(text, text["nav_models"], body, "models", built, version)
 
 
 def home_page(text, tasks, runs_by_task, entries, built, version):
@@ -1232,7 +1795,7 @@ def result_panel(text, task, pair, entry, active):
             % (" active" if active else "", esc(run["_key"]), esc(model_slug(pair["key"])), visual,
                esc(model_name(run)), esc(provider_name(pair["key"][0])),
                esc(pretty_percent(value) or text["no_data"]), esc(metric_label(text, task)),
-               verdict_pill(text, run.get("verdict")), run_facts(text, run, pair["facts"]), detail))
+               state_pill(text, run), run_facts(text, run, pair["facts"]), detail))
 
 
 def results_section(text, task, runs, entry):
@@ -1278,7 +1841,7 @@ def attempts_section(text, task, runs, tasks_dir):
         rows.append('<tr><td>%s</td><td>%s</td><td>%s</td><td class="num">%s</td>'
                     '<td class="num">%s</td><td class="num">%s</td></tr>'
                     % (esc(model_name(current)), esc((current.get("started_utc") or "-")[:10]),
-                       verdict_pill(text, current.get("verdict")),
+                       state_pill(text, current),
                        esc(pretty_percent(value) or text["no_data"]),
                        esc(text["minutes"] % (float(current.get("elapsed_s") or 0) / 60.0)),
                        esc(money(text, [current]) or text["cost_none"])))
@@ -1327,12 +1890,18 @@ def clear_output(out_dir):
 
 
 def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None, verbose=True,
-             previewer=None):
+             previewer=None, suite=None):
     """Build the site into a CLEAN `out_dir`; returns the written page names."""
     if base is None:
         base = os.environ.get("KOMPAS_MCP_BENCH_DIR") or os.path.abspath(
             os.path.expanduser(os.path.join("~", "KompasMCP-bench")))
     tasks = load_tasks(tasks_dir)
+    suite = suite or load_suite()
+    # INVARIANT: a published task that the declared set does not version cannot be compared, so the
+    # build refuses instead of printing a rating over a set it does not know.
+    for task in tasks:
+        if not isinstance(suite["tasks"].get(task["id"]), int):
+            raise SystemExit("site: task %s is not versioned in bench/suite.json" % task["id"])
     runs = load_runs(results_dir, {task["id"] for task in tasks})
     # INVARIANT: the site compares AI models, so a run whose record names no model is not shown:
     # the page could not say who made it. History: docs/decisions/bench.md#site-design
@@ -1356,6 +1925,10 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
         name = "index.%s.html" % lang
         write_text(os.path.join(out_dir, name),
                    home_page(text, tasks, runs_by_task, entries, built, version))
+        written.append(name)
+        name = "models.%s.html" % lang
+        write_text(os.path.join(out_dir, name),
+                   models_page(text, tasks, runs_by_task, suite, built, version))
         written.append(name)
         for task in tasks:
             name = "task-%s.%s.html" % (task["id"], lang)
@@ -1493,11 +2066,14 @@ def fixture(root):
     ]
     for task_id, repeat, verdict, calls, tokens, seconds, verify, copied in samples:
         run_dir = os.path.join(day, task_id, repeat)
-        result = {"task": task_id, "repeat": int(repeat), "task_version": 2 if repeat == "2" else None,
+        result = {"task": task_id, "repeat": int(repeat), "task_version": 1,
                   "verdict": verdict, "reason": None,
                   "started_utc": "2026-12-01T0%s:00:00Z" % repeat, "elapsed_s": seconds,
                   "commit": "abcdef1234567890", "version": "0.19.0", "tree_dirty": False,
                   "build_stamp": "0.19.0+abcdef1234567890",
+                  "suite_version": "fixture-set", "methodology_version": "1",
+                  "official": (task_id, repeat) in (("korpus-3d", "1"), ("korpus-2d", "1"),
+                                                    ("korpus-3d-to-2d", "1")),
                   "agent": {"provider": "fixture", "model": "flash"},
                   "calls": {"mcp_calls": calls}, "tokens": {"total": tokens},
                   "audit": {"candidates": 0}, "artifacts_copied": copied, "verify": verify}
@@ -1508,6 +2084,16 @@ def fixture(root):
                    json.dumps(result, ensure_ascii=False, indent=2))
         for name in copied:
             write_text(os.path.join(run_dir, name), "ISO-10303-21;" if name.endswith(".step") else "x")
+    # An attempt stopped by the call limit: published with its status, counted in no mean.
+    write_text(os.path.join(day, "korpus-2d", "2", "result.json"), json.dumps({
+        "task": "korpus-2d", "repeat": 2, "task_version": 1, "verdict": "limit",
+        "status": "limit", "official": False, "reason": "max_calls",
+        "started_utc": "2026-12-01T02:00:00Z", "elapsed_s": 60.0, "suite_version": "fixture-set",
+        "methodology_version": "1", "commit": "abcdef1234567890", "version": "0.19.0",
+        "tree_dirty": False, "build_stamp": "0.19.0+abcdef1234567890",
+        "agent": {"provider": "fixture", "model": "flash"}, "calls": {"mcp_calls": 10},
+        "tokens": {}, "audit": {"candidates": 0}, "artifacts_copied": [], "verify": None,
+        "cost": None}, ensure_ascii=False, indent=2))
     # The per-tool findings and the model's review: the page's main indicator, from the run's own
     # `audit.json`. Only one run has them here, so "a run without the table says so" is measured too.
     write_text(os.path.join(day, "korpus-3d", "1", "audit.json"), json.dumps({
@@ -1563,7 +2149,7 @@ def self_test():
     def build(target=None):
         return generate(target or os.path.join(root, "site"), tasks_dir, results_dir,
                         base=os.path.join(root, "base"), occt=None, verbose=False,
-                        previewer=stub_previewer)
+                        previewer=stub_previewer, suite=suite)
 
     def refused(call, wanted):
         try:
@@ -1575,6 +2161,9 @@ def self_test():
     def read(name):
         return read_text(os.path.join(out, name))
 
+    suite = {"suite_version": "fixture-set", "methodology_version": "1",
+             "tasks": {"korpus-3d": 1, "korpus-2d": 1, "korpus-3d-to-2d": 1}}
+
     # TEST: the GLB tool needs OCCT, so the self-test stands in for it the way it does for previews.
     real_glb = Artifacts.glb
     Artifacts.glb = stub_glb
@@ -1584,13 +2173,14 @@ def self_test():
         results_dir = os.path.join(root, "results")
         out = os.path.join(root, "site")
         names = build()
-        check(len(names) == 9, "pages written: %s" % ", ".join(names))
+        check(len(names) == 11, "pages written: %s" % ", ".join(names))
         landing = read("index.html")
         check("index.ru.html" in landing and "index.en.html" in landing,
               "the site root points at both language home pages")
         home, english_home = read("index.ru.html"), read("index.en.html")
         task, english = read("task-korpus-3d.ru.html"), read("task-korpus-3d.en.html")
         drawing, scored_page = read("task-korpus-2d.ru.html"), read("task-korpus-3d-to-2d.ru.html")
+        models, english_models = read("models.ru.html"), read("models.en.html")
         check("KompasMCP - AI CAD Benchmark" in home, "the home page carries the site title")
         check("Корпус: модель" in home and "Корпус: чертёж" in home,
               "home lists the published tasks")
@@ -1600,7 +2190,7 @@ def self_test():
               "every direction of a published task is named on the home page")
         # INVARIANT: the site is a showcase - the internal review of a run stays out of it
         # (a customer decision). History: docs/decisions/bench.md#site-design
-        every = home + english_home + task + english + drawing + scored_page
+        every = home + english_home + task + english + drawing + scored_page + models + english_models
         check("Находки" not in every and "Findings" not in every and "kompas_extrude" not in every,
               "no per-tool findings on any page")
         check("Тестовые детали" not in home and "Test parts" not in english_home,
@@ -1616,6 +2206,8 @@ def self_test():
               in home and "60%" in home, "the first screen turns the best agent model and names its match")
         check('id="models"' in home and 'id="model-fixture-flash"' in home,
               "the models table has a row per model")
+        check('href="models.ru.html"' in home and 'id="history"' in models,
+              "the models menu points at the rating page, which carries the attempt history")
         check(plural(TEXT["ru"], 1, "models") == "модель ИИ" and plural(TEXT["ru"], 3, "tasks") == "задачи"
               and plural(TEXT["ru"], 11, "runs") == "прогонов" and plural(TEXT["en"], 1, "runs") == "run",
               "counted nouns agree with their numbers")
@@ -1627,11 +2219,11 @@ def self_test():
               == task.count("<model-viewer "), "every viewer of the task starts from the same camera")
         check('data-tab="fixture-flash"' in task and 'id="run-' in task,
               "the results are tabs by model, each panel anchored by its run")
-        check("Модель не выгрузила деталь." in task,
-              "the shown attempt without an exported model says so")
+        check("<dd>81</dd>" in task and "<dd>62</dd>" not in task,
+              "the task page shows the pair's OFFICIAL attempt, not the newest recorded one")
         check("пройдено 1 из 2" in task, "the pass count comes from the two runs of the task")
-        check("нет данных" in task, "an unmeasured metric is shown as no data, not as zero")
-        check("Действий в КОМПАС" in task and "<dd>62</dd>" in task,
+        check("нет данных" in models, "an unmeasured metric is shown as no data, not as zero")
+        check("Действий в КОМПАС" in task and "<dd>81</dd>" in task,
               "the shown attempt's call count reaches the page")
         check("Модели ИИ" in task and "What the models made" in english and "Korpus: model" in english,
               "the english page is translated and uses title_en")
@@ -1648,8 +2240,8 @@ def self_test():
         # The drawing pages: the sheet opens full size, the score is shown by criterion.
         check('data-zoom' in drawing and "files/korpus-2d/drawing.png" in drawing,
               "the drawing of the task opens full size")
-        check("90.9%" in drawing and "Частично" in drawing,
-              "the drawing score and the partial verdict reach the page")
+        check("90.9%" in drawing and "Не пройдено" in drawing,
+              "the drawing score stays a score, and a partial attempt is not a verdict of its own")
         check("Снимок листа для этой попытки не сохранён." in drawing,
               "an attempt without a sheet picture says so")
         check("files/korpus-3d-to-2d/20261201-abcdef1-1/sheet.png" in scored_page,
@@ -1676,7 +2268,7 @@ def self_test():
         check(pretty_percent(99.987) == "99.9%" and pretty_percent(60.0) == "60%"
               and pretty_percent(None) is None, "a percentage is cut down, never rounded up to 100")
         # A geometry miss is said in words, from the judge's own row.
-        record = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "2", "result.json")
+        record = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "1", "result.json")
         before = read_text(record)
         rejudged = json.loads(before)
         rejudged["verify"]["rows"] = [
@@ -1712,7 +2304,7 @@ def self_test():
         write_text(record, json.dumps(result, ensure_ascii=False, indent=2))
         build()
         task = read("task-korpus-3d.ru.html")
-        check("<dd>8123</dd>" in task and "<dd>62</dd>" not in task,
+        check("<dd>8123</dd>" in task and "<dd>81</dd>" not in task,
               "the mutated call count reached the page and the old one is gone")
         check("999999" not in task, "a number no file holds is absent from the page")
         # A run whose record names no model is not on the site: nobody could say who made it.
@@ -1725,7 +2317,8 @@ def self_test():
               "a run without a named model is left out of the counts and the tables")
         # Refusals: no renderer, and a published task that breaks the level rule.
         check(refused(lambda: generate(os.path.join(root, "no-preview"), tasks_dir, results_dir,
-                                       base=os.path.join(root, "base"), occt=None, verbose=False),
+                                       base=os.path.join(root, "base"), occt=None, verbose=False,
+                                       suite=suite),
                       "previews"),
               "a build without the renderer refuses instead of publishing without previews")
         task_path = os.path.join(tasks_dir, "korpus-3d", "task.json")
@@ -1735,7 +2328,7 @@ def self_test():
         write_text(task_path, json.dumps(broken, ensure_ascii=False, indent=2))
         check(refused(lambda: generate(os.path.join(root, "no-level"), tasks_dir, results_dir,
                                        base=os.path.join(root, "base"), occt=None, verbose=False,
-                                       previewer=stub_previewer),
+                                       previewer=stub_previewer, suite=suite),
                       "advanced or expert"),
               "a published task below advanced stops the build")
         pending = json.loads(original)
@@ -1743,10 +2336,83 @@ def self_test():
         write_text(task_path, json.dumps(pending, ensure_ascii=False, indent=2))
         check(refused(lambda: generate(os.path.join(root, "pending"), tasks_dir, results_dir,
                                        base=os.path.join(root, "base"), occt=None, verbose=False,
-                                       previewer=stub_previewer),
+                                       previewer=stub_previewer, suite=suite),
                       "pending"),
               "a published task with a pending reference stops the build")
         write_text(task_path, original)
+        # --- the rating page: numbers come from the attempts, and the place obeys the declared set.
+        check("Общий рейтинг 50/50" in models and "74.2%" in models,
+              "at full comparable coverage the overall 50/50 is shown and counted from the tasks")
+        check("60%" in models and "90.9%" in models and "86%" in models
+              and "Среднее" in models and "Медиана" in models and "Успешных попыток" in models
+              and "Покрытие" in models and "Версия КОМПАС" in models,
+              "the rating publishes average, median, best, pass rate, coverage and versions")
+        check(models.count('data-dir="') == 5 and ".filters{display:none;" in models,
+              "the history lists every attempt without a script and the filters need one")
+        check(all('data-filter="%s"' % name in models
+                  for name in ("dir", "level", "suite", "mcp", "model", "date")),
+              "every declared filter - direction, level, set, MCP, model, date - is on the page")
+        check("Лимит исчерпан" in models and "вне рейтинга" in models,
+              "an attempt stopped by the limit is published with its status and marked outside")
+        # INVARIANT: the rating is text and tables - the site's only graphics are the model and the
+        # drawing. History: docs/decisions/bench.md#viewer-diff
+        check("<img" not in models and "<canvas" not in models and "<model-viewer" not in models
+              and "<svg" not in models.replace(LOGO, ""),
+              "the rating page has no picture, canvas, viewer or icon: only the logo is a picture")
+        # A model whose attempts are not one declared set loses its place and the page says why.
+        record = os.path.join(results_dir, "20261201-abcdef1", "korpus-2d", "1", "result.json")
+        before = read_text(record)
+        other = json.loads(before)
+        other["suite_version"] = "other-set"
+        write_text(record, json.dumps(other, ensure_ascii=False, indent=2))
+        build()
+        split = read("models.ru.html")
+        check("Недостаточно сопоставимых результатов" in split
+              and "попытки сделаны в разных наборах версий" in split,
+              "a row whose attempts are not from one declared set has no place and says why")
+        check("Общий рейтинг 50/50" not in split,
+              "the overall 50/50 is withheld when a direction cannot be ranked")
+        write_text(record, before)
+        # TEST: the aggregator on its own - a task weighs once, a stopped attempt stays out, a set
+        # without its version is shown without a place, and an unknown cost is never a zero.
+        def probe_task(task_id):
+            return {"id": task_id, "direction": "drawing_reproduction", "level": "advanced",
+                    "title": task_id, "verify": {"kind": "drawing"}}
+
+        def probe_run(score, **extra):
+            run = {"agent": {"kind": "openrouter", "model": "probe", "model_id": "probe/model"},
+                   "official": True, "status": "completed", "verdict": "pass",
+                   "suite_version": "fixture-set", "methodology_version": "1", "task_version": 1,
+                   "mcp_version": "0.19.0", "elapsed_s": 60.0, "cost": None,
+                   "tokens": {"input": 10, "output": 5, "cache_read": 0},
+                   "verify": {"score": score}}
+            run.update(extra)
+            return run
+
+        probe = {"suite_version": "fixture-set", "methodology_version": "1",
+                 "tasks": {"one": 1, "two": 1}}
+        board = leaderboard([probe_task("one"), probe_task("two")],
+                            {"one": [probe_run(1.0), probe_run(0.0)], "two": [probe_run(0.5)]},
+                            probe)
+        row = board["tables"][0]["rows"][0]
+        check(abs(row["mean"] - 25.0) < 1e-9 and row["done"] == 2 and row["place"] == 1,
+              "a task with two attempts weighs once: the average is over tasks, not attempts")
+        board = leaderboard([probe_task("one"), probe_task("two")],
+                            {"one": [probe_run(1.0)],
+                             "two": [probe_run(0.9, status="limit", verdict="limit")]}, probe)
+        row = board["tables"][0]["rows"][0]
+        check(abs(row["mean"] - 100.0) < 1e-9 and row["done"] == 1 and row["place"] is None
+              and row["why"] == "missing",
+              "an attempt stopped by the limit stays out of the average and the places")
+        board = leaderboard([probe_task("one")],
+                            {"one": [probe_run(1.0, suite_version=None, methodology_version=None)]},
+                            probe)
+        row = board["tables"][0]["rows"][0]
+        check(row["place"] is None and row["why"] == "unstamped",
+              "a result recorded without the set version is shown without a place")
+        check(money(TEXT["ru"], [probe_run(1.0)]) is None
+              and "не записана" in models,
+              "an unknown cost stays without a number and is never counted as zero")
     finally:
         Artifacts.glb = real_glb
         shutil.rmtree(root, ignore_errors=True)

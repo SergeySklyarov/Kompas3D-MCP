@@ -2310,3 +2310,14 @@ FAIL 0.
 
 Очередь: `CP_COPY_0_20` -> `CP_ASM_0_20` -> `SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` ->
 `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».
+
+**ДАТИРОВАННАЯ ПОПРАВКА 13.12.2026, сто шестьдесят четвёртая (`CP_COPY_0_20` принят, выдан `CP_ASM_0_20`).**
+
+`CP_COPY_0_20` принят попыткой 1 (страж): `kompas_checkpoint` и `kompas_list_checkpoints` для детали и чертежа,
+`CPC.08` прошёл по измерению (чертёж не отказывается), `dirty` - отслеживаемый признак
+(`docs/decisions/files.md#checkpoint-dirty`); `--all` Release чистого `1966c231` - PASS 2459, NAMED 9, UNKNOWN 3,
+FAIL 0. Контракт: 0 ломок, +2 инструмента - вклад в MINOR цикла 0.20.0. Наряд `CP_ASM_0_20` записан по
+`docs/decisions/roadmap.md#checkpoint-contract` и строке `CP_ASM_0_20` в `#checkpoint-cost`.
+
+Очередь: `CP_ASM_0_20` -> `SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` -> `RELEASE_0_20_0`; затем
+`DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».

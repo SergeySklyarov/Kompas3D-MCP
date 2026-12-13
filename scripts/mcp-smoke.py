@@ -70590,9 +70590,9 @@ def pattern_path_checks(client, rep, app_id, workdir):
     else:
         refusals.append(("документ-деталь", part_code or "нет документа", "INVALID_ARGUMENT"))
 
-    # Чтение топологии без адреса тела здесь БОЛЬШЕ не отказ: по контракту SEMREF_0_20 читается
-    # единственное тело документа (SEM.01/SEM.02), а у сборки своих тел нет - NO_BODY. Старое
-    # требование INVALID_ARGUMENT снято вместе с этим контрактом, проверки - в группе SEM.
+    # INVARIANT: a topology read without body_ref/component_ref is not a refusal here: the contract
+    # reads the only body of the document (assembly: NO_BODY). Rows SEM.01/SEM.02 hold it.
+    # History: docs/decisions/adapter-core.md#semantic-selection
 
     bad = [f"{name}: {got} (ждали {want})" for name, got, want in refusals if got != want]
     rep.add("ASM.13.negative_tests",

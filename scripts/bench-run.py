@@ -2747,6 +2747,10 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
         "task": task_id,
         "repeat": repeat,
         "task_version": task.get("task_version"),
+        # INVARIANT: an attempt carries the declared set it was made in, so the rating can prove two
+        # results are comparable; the versions live in `bench/suite.json`, never in the run.
+        "suite_version": suite_config().get("suite_version"),
+        "methodology_version": suite_config().get("methodology_version"),
         "verdict": verdict,
         "reason": reason,
         "started_utc": started_utc,

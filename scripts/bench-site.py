@@ -373,7 +373,6 @@ TEXT = {
         "input_title": "Что получила модель", "input_sheet": "Чертёж из задания",
         "input_model": "3D-модель из задания",
         "zoom_hint": "Нажмите на лист, чтобы рассмотреть его в полном размере.",
-        "rotate_hint": "Модель можно вращать мышью или пальцем.",
         "results_title": "Что сделали модели",
         "no_model": "Модель не выгрузила деталь.",
         "no_sheet": "Снимок листа для этой попытки не сохранён.",
@@ -485,7 +484,6 @@ TEXT = {
         "input_title": "What the model was given", "input_sheet": "The drawing of the task",
         "input_model": "The 3D model of the task",
         "zoom_hint": "Click the sheet to see it full size.",
-        "rotate_hint": "Turn the model with the mouse or a finger.",
         "results_title": "What the models made",
         "no_model": "The model exported no part.",
         "no_sheet": "No sheet picture was saved for this attempt.",
@@ -786,11 +784,12 @@ def kompas_version(run):
     return found or None
 
 
-def load_suite(path=SUITE_FILE):
-    """The declared benchmark set: its versions and the version of every task in it.
+def load_suite(path=SUITE_FILE, tasks_dir=TASKS):
+    """The declared benchmark set: its versions, its tasks and the version of every task in it.
 
     INVARIANT: a rating is a comparison inside ONE declared set, so the set names its own suite and
-    methodology version and the task version of every task; a set without them cannot rank anything.
+    methodology version and the ids of the tasks it holds; a task's version lives in its `task.json`
+    only, so the set and the task cannot disagree silently.
     History: docs/decisions/bench.md#leaderboard
     """
     suite = json.loads(read_text(path))
@@ -799,8 +798,12 @@ def load_suite(path=SUITE_FILE):
             raise SystemExit("site: bench/suite.json needs %s" % key)
     versions = {}
     for item in suite.get("tasks") or []:
-        if item.get("id"):
-            versions[item["id"]] = item.get("task_version")
+        task_id = item.get("id")
+        if not task_id:
+            continue
+        task_file = os.path.join(tasks_dir, task_id, "task.json")
+        versions[task_id] = (json.loads(read_text(task_file)).get("task_version")
+                             if os.path.isfile(task_file) else None)
     return {"suite_version": str(suite["suite_version"]),
             "methodology_version": str(suite["methodology_version"]), "tasks": versions}
 
@@ -964,7 +967,12 @@ def collect(task, runs, artifacts, base, tasks_dir=TASKS):
         entry["reference"] = {"step": relative, "glb": artifacts.glb(relative, "reference.glb")}
     for current in runs:
         mine = {"files": [], "glb": None, "step": None, "preview": None, "sheet": None}
-        for name in current.get("artifacts_copied") or []:
+        # MEASURED: a sheet picture can be exported after the attempt was recorded
+        # (`bench-run.py --sheet-preview`), so it is read from the attempt's own directory too.
+        names = list(current.get("artifacts_copied") or [])
+        if "sheet.png" not in names and os.path.isfile(os.path.join(current["_dir"], "sheet.png")):
+            names.append("sheet.png")
+        for name in names:
             if os.path.splitext(name)[1].lower() not in (".step", ".cdw", ".png"):
                 continue
             source = os.path.join(current["_dir"], name)
@@ -1137,7 +1145,11 @@ def state_pill(text, run):
 
 
 def pairs_of(runs):
-    """The model + task pairs of one task: the shown attempt and the facts of every attempt."""
+    """The model + task pairs of one task: the shown attempt and the facts of every attempt.
+
+    INVARIANT: the pair whose shown attempt is `official` comes first, the experimental pairs after -
+    the first tab of a task is the attempt the rating counts (a customer decision).
+    """
     groups = {}
     for run in runs:
         groups.setdefault(model_key(run), []).append(run)
@@ -1147,6 +1159,7 @@ def pairs_of(runs):
         facts = pair_facts(groups[key])
         facts["runs"] = groups[key]
         pairs.append({"key": key, "run": chosen, "facts": facts, "runs": groups[key]})
+    pairs.sort(key=lambda pair: (pair["run"].get("official") is not True, pair["key"]))
     return pairs
 
 
@@ -1817,10 +1830,13 @@ def results_section(text, task, runs, entry):
                    for index, pair in enumerate(pairs))
     panels = "".join(result_panel(text, task, pair, entry, index == 0)
                      for index, pair in enumerate(pairs))
-    hint = text["rotate_hint"] if (task.get("verify") or {}).get("kind") == "geom" else text["zoom_hint"]
-    return ('<section class="section"><div class="wrap"><h2>%s</h2><p class="section-lead">%s</p>'
+    # INVARIANT: a hint is printed only where it names something on the page: the sheet hint for a
+    # drawing, nothing under a model (a customer decision).
+    hint = "" if (task.get("verify") or {}).get("kind") == "geom" else text["zoom_hint"]
+    return ('<section class="section"><div class="wrap"><h2>%s</h2>%s'
             '<div class="tabs">%s</div><div class="panels">%s</div></div></section>'
-            % (esc(text["results_title"]), esc(hint), tabs, panels))
+            % (esc(text["results_title"]),
+               '<p class="section-lead">%s</p>' % esc(hint) if hint else "", tabs, panels))
 
 
 def input_section(text, task, entry):
@@ -1830,15 +1846,19 @@ def input_section(text, task, entry):
         visual = (viewer(glb, text["input_model"], entry.get("camera"),
                          (entry.get("reference") or {}).get("preview")) if glb
                   else '<div class="noimg tall">%s</div>' % esc(text["no_preview"]))
-        caption, hint = text["input_model"], text["rotate_hint"]
+        caption, hint = "", ""
     else:
         sheet = sheet_input(entry)
         visual = (zoom_image(sheet["path"], text["input_sheet"], "sheet wide") if sheet
                   else '<div class="noimg tall">%s</div>' % esc(text["no_preview"]))
         caption, hint = text["input_sheet"], text["zoom_hint"]
-    return ('<section class="section alt"><div class="wrap"><h2>%s</h2><p class="section-lead">%s'
-            '</p><figure class="input">%s<figcaption>%s</figcaption></figure></div></section>'
-            % (esc(text["input_title"]), esc(hint), visual, esc(caption)))
+    # INVARIANT: a caption or a hint is printed only where it names something on the page: a model
+    # carries neither, a sheet carries both.
+    return ('<section class="section alt"><div class="wrap"><h2>%s</h2>%s'
+            '<figure class="input">%s%s</figure></div></section>'
+            % (esc(text["input_title"]),
+               '<p class="section-lead">%s</p>' % esc(hint) if hint else "", visual,
+               '<figcaption>%s</figcaption>' % esc(caption) if caption else ""))
 
 
 def attempts_section(text, task, runs, tasks_dir):
@@ -1904,12 +1924,12 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
         base = os.environ.get("KOMPAS_MCP_BENCH_DIR") or os.path.abspath(
             os.path.expanduser(os.path.join("~", "KompasMCP-bench")))
     tasks = load_tasks(tasks_dir)
-    suite = suite or load_suite()
-    # INVARIANT: a published task that the declared set does not version cannot be compared, so the
-    # build refuses instead of printing a rating over a set it does not know.
+    suite = suite or load_suite(tasks_dir=tasks_dir)
+    # INVARIANT: a published task that the declared set does not hold cannot be compared, so the build
+    # refuses instead of printing a rating over a set it does not know.
     for task in tasks:
         if not isinstance(suite["tasks"].get(task["id"]), int):
-            raise SystemExit("site: task %s is not versioned in bench/suite.json" % task["id"])
+            raise SystemExit("site: published task %s is not declared in bench/suite.json" % task["id"])
     runs = load_runs(results_dir, {task["id"] for task in tasks})
     # INVARIANT: the site compares AI models, so a run whose record names no model is not shown:
     # the page could not say who made it. History: docs/decisions/bench.md#site-design
@@ -2209,6 +2229,13 @@ def self_test():
               "the reference is not shown as an answer")
         check("files/korpus-3d-to-2d/reference.glb" in scored_page,
               "in the 3D -> drawing direction the part the model was given turns in a viewer")
+        # INVARIANT: no hint text and no caption under a model (a customer decision); the sheet keeps
+        # its own hint and caption. History: docs/decisions/bench.md#site-design
+        check("вращать мышью" not in every and "Turn the model" not in every,
+              "no hint text under a model on any page")
+        check("<figcaption>3D-модель" not in scored_page
+              and "<figcaption>The 3D model" not in scored_page,
+              "no caption under a model")
         # The hero turns the best agent body that has a model, with its own number.
         check('<model-viewer class="viewer hero-viewer" src="files/korpus-3d/20261201-abcdef1-1/model.glb"'
               in home and "60%" in home, "the first screen turns the best agent model and names its match")
@@ -2254,6 +2281,16 @@ def self_test():
               "an attempt without a sheet picture says so")
         check("files/korpus-3d-to-2d/20261201-abcdef1-1/sheet.png" in scored_page,
               "the result panel shows the sheet the instrument exported from the drawing")
+        # MEASURED: an attempt recorded before the instrument exported a sheet can still get one
+        # (`bench-run.py --sheet-preview`); the site reads the picture from the attempt directory.
+        sheet_path = os.path.join(results_dir, "20261201-abcdef1", "korpus-2d", "1", "sheet.png")
+        write_text(sheet_path, "png")
+        build()
+        with_sheet = read("task-korpus-2d.ru.html")
+        check("files/korpus-2d/20261201-abcdef1-1/sheet.png" in with_sheet
+              and "Снимок листа для этой попытки не сохранён." not in with_sheet,
+              "a sheet exported after the attempt is shown and the page stops saying it is missing")
+        os.remove(sheet_path)
         check("Оценка по критериям" in scored_page and "26 / 30" in scored_page and "86%" in scored_page,
               "the score is shown by criterion, points out of weight")
         check("Геометрия проекций" in scored_page and "Компоновка и оформление" in scored_page,
@@ -2450,6 +2487,23 @@ def self_test():
           "a pair counts its environment retries and the money of every attempt")
     check(pair_facts([{"cost": {"usd": None}}])["usd"] is None,
           "a pair without a single known cost stays without a number, not at zero")
+    # TEST: the official attempt's tab comes first; a probe sorts the experimental pair first by its
+    # model key, so only the rule can put the official one ahead.
+    tabs = pairs_of([{"agent": {"provider": "a", "model": "experimental"}, "official": False},
+                     {"agent": {"provider": "b", "model": "official"}, "official": True}])
+    check([pair["run"]["official"] for pair in tabs] == [True, False],
+          "the official attempt's tab comes first, the experimental pairs after")
+    # TEST: one source of a task version - its `task.json`; the declared set names only the tasks, so
+    # the two files cannot disagree silently. History: docs/decisions/bench.md#leaderboard
+    with tempfile.TemporaryDirectory(prefix="bench-suite-") as temp:
+        write_text(os.path.join(temp, "tasks", "one", "task.json"),
+                   json.dumps({"id": "one", "task_version": 3}))
+        declared = os.path.join(temp, "suite.json")
+        write_text(declared, json.dumps({"suite_version": "s", "methodology_version": "m",
+                                         "tasks": [{"id": "one"}, {"id": "gone"}]}))
+        loaded = load_suite(declared, os.path.join(temp, "tasks"))
+    check(loaded["tasks"] == {"one": 3, "gone": None},
+          "the declared set takes every task version from task.json")
     say("%d checks, %d failed" % (len(checks), len(checks) - sum(checks)))
     return 0 if all(checks) else 1
 

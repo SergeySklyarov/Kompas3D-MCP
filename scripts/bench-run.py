@@ -33,6 +33,7 @@ Usage:
   PY -I scripts/bench-run.py --prepare korpus-3d
   PY -I scripts/bench-run.py --run korpus-3d --repeat 3
   PY -I scripts/bench-run.py --reference-run korpus-3d
+  PY -I scripts/bench-run.py --sheet-preview bench/results/<day>/<task>/<repeat>
   PY -I scripts/bench-run.py --summary
 
 Exit code 0 - the action succeeded (whatever the run verdicts); 2 - the instrument refused to run.
@@ -1750,6 +1751,26 @@ def export_sheet_preview(client, document, run_dir, revision):
     return {"path": os.path.basename(target), "bytes": os.path.getsize(target)}
 
 
+def preview_attempt_sheet(client, application, result_dir, drawing):
+    """Export one attempt's sheet picture next to it; nothing else of the attempt is written.
+
+    INVARIANT: the mode writes ONE file - `sheet.png` in the attempt's directory - and reads
+    `result.json` only, so the recorded result, its verdict and `rejudged.json` stay as they are.
+    """
+    opened = mcp_must("open", mcp_call(client, "kompas_open_document", {
+        "application_id": application, "path": drawing, "access": "read_only"}, timeout=900))
+    document = opened.get("id")
+    if not document:
+        raise SystemExit("bench: the drawing was not opened")
+    try:
+        context = mcp_must("context", mcp_call(client, "kompas_get_context", {
+            "document_id": document, "detail": "minimal"}))
+        return export_sheet_preview(client, document, result_dir, context.get("revision"))
+    finally:
+        mcp_call(client, "kompas_close_document", {"document_id": document,
+                                                   "dirty_policy": "discard"})
+
+
 def verify_drawing(run_dir, task, host, export=None, scratch=None):
     """Read the produced drawing through the product and score the declared items.
 
@@ -3092,6 +3113,53 @@ def rejudge(result_dir, base, occt, copy=False):
     return 0
 
 
+def sheet_preview(result_dir, base):
+    """The sheet picture of a FINISHED attempt, exported without judging it again.
+
+    WHY IT EXISTS: attempts recorded before the instrument exported a sheet picture still have their
+    `.cdw` on disk, and the site can show the drawing the judge read instead of "no picture".
+    INVARIANT: only `sheet.png` is added to the attempt; `result.json` and `rejudged.json` are read,
+    never rewritten, so this is not `--rejudge`.
+    """
+    result_dir = os.path.abspath(result_dir)
+    result_file = os.path.join(result_dir, "result.json")
+    if not os.path.isfile(result_file):
+        raise SystemExit("bench: no result.json at %s" % result_dir)
+    with open(result_file, encoding="utf-8") as handle:
+        result = json.load(handle)
+    task = load_task(result["task"])
+    drawing = os.path.join(result_dir, os.path.basename(task["export"]))
+    if not os.path.isfile(drawing):
+        raise SystemExit("bench: no export %s in %s" % (task["export"], result_dir))
+    stamp = build_stamp()
+    host = ensure_host(base, stamp) if stamp else None
+    if not host:
+        raise SystemExit("bench: --sheet-preview needs a stamped Release build at %s" % BUILD)
+    # INVARIANT: the Host's config and journal go OUTSIDE the attempt directory - it is evidence.
+    day = os.path.basename(os.path.dirname(os.path.dirname(result_dir)))
+    scratch = os.path.join(base, "sheet-preview", day, result["task"], str(result.get("repeat")))
+    os.makedirs(scratch, exist_ok=True)
+    config = os.path.join(scratch, "kompas-mcp.json")
+    write_config(result_dir, config, journal_root=scratch)
+    client = None
+    preview = {}
+    try:
+        client = smoke_client(host, config)
+        mcp_call(client, "kompas_acquire_session", {})
+        application = mcp_must("connect", mcp_call(client, "kompas_connect", {
+            "mode": "launch", "make_visible": False}))
+        preview = preview_attempt_sheet(client, application.get("application_id"), result_dir,
+                                        drawing)
+        mcp_call(client, "kompas_release_session", {})
+    finally:
+        if client is not None:
+            client.close()
+    if not preview.get("path"):
+        raise SystemExit("bench: %s" % (preview.get("note") or "the sheet preview failed"))
+    say("SHEET %s: %s" % (os.path.relpath(result_dir, RESULTS), preview["path"]))
+    return 0
+
+
 def results_of(day_dir):
     found = []
     if not os.path.isdir(day_dir):
@@ -3973,6 +4041,54 @@ def self_test():
               "openrouter: every attempt of the pair is found, the official one of the pair only")
     RESULTS = saved_results
 
+    # TEST: `--sheet-preview` writes one file into the attempt - its sheet picture - and leaves the
+    # record and the rejudged file byte-identical. History: docs/decisions/bench.md#leaderboard
+    class SheetClient:
+        """An MCP server that answers the four calls of the sheet preview and exports a file."""
+
+        def __init__(self):
+            self.calls = []
+
+        def declares_operation_id(self, tool):
+            return False
+
+        def tool(self, name, arguments, timeout=180):
+            self.calls.append(name)
+            if name == "kompas_open_document":
+                return False, {"status": "succeeded", "result": {"id": "0" * 32}}, {}
+            if name == "kompas_get_context":
+                return False, {"status": "succeeded", "result": {"revision": 1}}, {}
+            if name == "kompas_export_image":
+                with open(arguments["save_path"], "wb") as handle:
+                    handle.write(b"\x89PNG")
+                return False, {"status": "succeeded", "result": {"saved": 1}}, {}
+            return False, {"status": "succeeded", "result": {}}, {}
+
+    with tempfile.TemporaryDirectory(prefix="bench-sheet-preview-") as temp:
+        attempt = os.path.join(temp, "20261201-abcdef1", "korpus-2d", "1")
+        os.makedirs(attempt)
+        write_json_file(os.path.join(attempt, "result.json"),
+                        {"task": "korpus-2d", "repeat": 1, "verdict": "partial"})
+        write_json_file(os.path.join(attempt, "rejudged.json"),
+                        {"task": "korpus-2d", "repeat": 1, "verdict": "fail"})
+        with open(os.path.join(attempt, "korpus.cdw"), "w", encoding="utf-8") as handle:
+            handle.write("cdw")
+        before = {name: open(os.path.join(attempt, name), "rb").read()
+                  for name in os.listdir(attempt)}
+        client = SheetClient()
+        preview = preview_attempt_sheet(client, "0" * 32, attempt,
+                                        os.path.join(attempt, "korpus.cdw"))
+        check(preview.get("path") == "sheet.png"
+              and os.path.isfile(os.path.join(attempt, "sheet.png")),
+              "sheet preview: the picture lands next to the attempt")
+        check(sorted(os.listdir(attempt)) == sorted(list(before) + ["sheet.png"]) and all(
+                  open(os.path.join(attempt, name), "rb").read() == data
+                  for name, data in before.items()),
+              "sheet preview: only sheet.png is written, the record and the rejudge stay as they were")
+        check(client.calls == ["kompas_open_document", "kompas_get_context",
+                               "kompas_export_image", "kompas_close_document"],
+              "sheet preview: one open, one context, one export, one close")
+
     say("SELF-TEST %s %d/%d" % ("PASS" if not failures else "FAIL", sum(checks), len(checks)))
     return 0 if not failures else 1
 
@@ -4003,6 +4119,8 @@ def main(argv):
                         help="judge a finished run again from its own export")
     parser.add_argument("--rejudge-copy", action="store_true",
                         help="write the new judgement to rejudged.json, leaving result.json as recorded")
+    parser.add_argument("--sheet-preview", action="append", default=[],
+                        help="result directory: export its sheet picture, leaving the result as recorded")
     parser.add_argument("--base", help="bench base directory for run directories and the host copy")
     parser.add_argument("--occt-python", help="interpreter of the OCCT environment outside the repo")
     parser.add_argument("--date", help="results day directory for --summary (default: today)")
@@ -4036,6 +4154,8 @@ def main(argv):
         code = max(code, backfill(result_dir))
     for result_dir in args.rejudge:
         code = max(code, rejudge(result_dir, base, occt, args.rejudge_copy))
+    for result_dir in args.sheet_preview:
+        code = max(code, sheet_preview(result_dir, base))
     for task_id in args.prepare:
         code = max(code, prepare(task_id, base, occt))
     for task_id in args.reference_run:

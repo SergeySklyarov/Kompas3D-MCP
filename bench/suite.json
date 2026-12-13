@@ -5,14 +5,14 @@
   "drawing_score_version": 1,
   "drawing_score": "Оценка чертежа v1 (ТЗ §6.1): веса 30/30/20/10/10, порог pass 80 из 100 и ни одной критической ошибки. Правила и доводы - docs/decisions/bench.md#drawing-score-v1",
   "tasks": [
-    {"id": "korpus-3d", "task_version": 2},
-    {"id": "korpus-2d", "task_version": 2},
-    {"id": "korpus-3d-to-2d", "task_version": 1},
-    {"id": "loop-pocket", "task_version": 1},
-    {"id": "loop-holes-diagonal", "task_version": 1},
-    {"id": "loop-holes-swapped", "task_version": 1},
-    {"id": "tsilindr-3d", "task_version": 1},
-    {"id": "tsilindr-2d", "task_version": 1}
+    {"id": "korpus-3d"},
+    {"id": "korpus-2d"},
+    {"id": "korpus-3d-to-2d"},
+    {"id": "loop-pocket"},
+    {"id": "loop-holes-diagonal"},
+    {"id": "loop-holes-swapped"},
+    {"id": "tsilindr-3d"},
+    {"id": "tsilindr-2d"}
   ],
-  "why": "Метод суда объявлен ДО зачётного прогона: версия живёт здесь, а не в задании, чтобы правка метода была видна всем задачам сразу, а задача, назвавшая чужую версию, была отвергнута прибором до обращения к КОМПАС. Версия набора и методики и версии задач - по docs/decisions/bench.md#leaderboard: рейтинг сравнивает попытки только внутри одного объявленного набора."
+  "why": "Метод суда объявлен ДО зачётного прогона: версия живёт здесь, а не в задании, чтобы правка метода была видна всем задачам сразу, а задача, назвавшая чужую версию, была отвергнута прибором до обращения к КОМПАС. Версия набора, методики и список задач - по docs/decisions/bench.md#leaderboard: рейтинг сравнивает попытки только внутри одного объявленного набора, а версия задачи записана только в её task.json."
 }

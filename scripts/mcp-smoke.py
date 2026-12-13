@@ -44945,16 +44945,23 @@ def dirty_close_checks(client, rep, workdir, host, config):
                 f"bytes={(sv2_env.get('result') or {}).get('byte_length')} err={ctx_err}")
 
         # ═══════════ DL.07: отказ сохранения состояние не очищает ═══════════
-        # Причина отказа безопасна и воспроизводима: каталог назначения не существует. Прав
-        # пользовательских файлов никто не меняет, путь лежит внутри разрешённого корня, поэтому
-        # отказ приходит от CAD, а не от политики путей.
+        # TEST: the refusal must be a REAL save failure, which folder creation cannot fix: a regular
+        # FILE sits where the target's folder would go, so the folder cannot be created at any
+        # permission and the product refuses SAVE_FAILED naming it (`target_directory_unavailable`).
+        # An absent folder is no longer a refusal: the product creates it, as every export does.
+        # History: docs/decisions/files.md#save-directory
         doc4, rev4, refs4, _, err4 = plate("DL_failed_save")
-        missing_dir = os.path.join(workdir, "dl-missing-directory")
+        blocker = os.path.join(workdir, "dl-blocked-directory")
+        if os.path.isdir(blocker):
+            shutil.rmtree(blocker, ignore_errors=True)
+        if not os.path.exists(blocker):
+            with open(blocker, "w", encoding="utf-8") as file:
+                file.write("not a directory\n")
         if err4 or not doc4 or not refs4:
             rep.add("DL.07", "неудачное сохранение не очищает состояние и не закрывает документ", "FAIL",
                     f"заготовка: doc={doc4} err={err4}")
         else:
-            bad_path = os.path.join(missing_dir, "DL_failed.m3d")
+            bad_path = os.path.join(blocker, "DL_failed.m3d")
             _env, bad_code, rev4 = save(doc4, rev4, bad_path)
             ctx, _, ctx_err = context(doc4)
             refuse_after_failure = close(doc4, "refuse")

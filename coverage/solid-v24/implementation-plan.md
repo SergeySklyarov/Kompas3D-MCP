@@ -2300,3 +2300,13 @@ FAIL 0.
 Очередь: `BENCH_3D_TO_DRAWING` -> `BENCH_FINDINGS_FIX_0_20` -> `CP_COPY_0_20` -> `CP_ASM_0_20` -> `SEMREF_0_20` ->
 `BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` -> `RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` ->
 возврат «Цилиндра».
+
+**ДАТИРОВАННАЯ ПОПРАВКА 13.12.2026, сто шестьдесят третья (`BENCH_FINDINGS_FIX_0_20` принят, выдан `CP_COPY_0_20`).**
+
+`BENCH_FINDINGS_FIX_0_20` принят попыткой 1 (страж): строки OR1-OR7 и D1-D4 исправлены или закрыты `LIMIT` по справке,
+прибор benchmark поправлен; `--all` Release чистого `35f530bf` - PASS 2450, NAMED 9, UNKNOWN 3, FAIL 0. Контракт -
+необязательные поля (`angle_deg`, `position`, `views_moved`) - вклад в MINOR цикла 0.20.0. Наряд `CP_COPY_0_20`
+записан по `docs/decisions/roadmap.md#checkpoint-contract` и `#checkpoint-cost`.
+
+Очередь: `CP_COPY_0_20` -> `CP_ASM_0_20` -> `SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` ->
+`RELEASE_0_20_0`; затем `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».

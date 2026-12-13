@@ -15,8 +15,8 @@ public sealed record ViewAnchorMove(int? Number, string? SourcePath, double? XBe
 /// TEST: <c>ViewAnchorMoveTests</c>. History: docs/decisions/drawings.md#rebuild-moves-views</remarks>
 public static class ViewAnchorChanges
 {
-    /// <summary>A tenth of a millimetre: the kernel writes anchors as doubles, and a difference below that
-    /// is not a moved view.</summary>
+    /// <summary>A millionth of a millimetre: the kernel writes anchors as doubles, and a difference below
+    /// that is floating-point noise, not a moved view.</summary>
     public const double ToleranceMm = 1e-6;
 
     public static (IReadOnlyList<ViewAnchorMove> Moved, IReadOnlyList<int> Unread) Compare(

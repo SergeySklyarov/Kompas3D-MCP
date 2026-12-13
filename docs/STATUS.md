@@ -14,6 +14,27 @@
 
 ## Текущее состояние
 
+- **Наряд `SEMREF_0_20` (13.12.2026): ссылки по смыслу - одно тело, документ из ссылки, ребро в резолвере,
+  `NO_MATCH`.** Код продукта, полный прогон `--all` - на Release чистого коммита. Сделано:
+  (1) `kompas_read_topology` без `body_ref`/`component_ref` читает тела документа по правилу одного тела:
+  одно - `body_source=only_body`, ноль - `NO_BODY`, больше - `AMBIGUOUS_BODY` с `candidates` (строки
+  `kompas_list_bodies`); (2) `document_id` необязателен при ссылке (документ - ссылкин; расходящийся -
+  `STALE_REFERENCE`); (3) `kompas_resolve_selection` получил `element` (`face`|`edge`), для ребра - словарь
+  чтения топологии (`curve_types`, `radius_range_mm`, `region_mm`), `body_ref` необязателен, добавлено
+  необязательное `document_id`; (4) ответ: одна ссылка (`semantic_hint` - вид и радиус/площадь) /
+  `AMBIGUOUS_SELECTION` с `candidates` (строки чтения) / `NO_MATCH` с `present` (состав, виды, диапазоны,
+  выбросы, `notes`); поле вне словаря `element` - `INVALID_ARGUMENT` с `allowed_fields` на обоих путях
+  (и `kompas_run`); (5) описания обоих инструментов. Коды: `AMBIGUOUS_BODY`, `NO_MATCH` (`NO_BODY` был).
+  Приёмка: группа `SEM` (`SEM.01`-`SEM.04` = `TN.09`-`TN.12`; те заняты) входит в `--all`; строка
+  `ASM.13.negative_tests` больше не требует отказа на чтение топологии без адреса - требование снято
+  вместе с контрактом (`bd50c843`), а не переписано под ответ. Проверки: сборка Debug/Release - 0,
+  тесты Debug 2499/2499, схемы 142/145, `docs/TOOLS.md` 146, `contract-diff` - 0 ломок, `--self-test`
+  136/0, стражи - 0; `--all` на `fcd549f9`: PASS 2466, NAMED 9, UNKNOWN 3, FAIL 1 (единственный -
+  `ASM.13`, разобран и снят; группа `pattern_path` после правки - PASS 42), 42 мин,
+  `scratch/mcp-smoke/runs/20261213-120001-all-fcd549f9`. Решение -
+  `docs/decisions/adapter-core.md#semantic-selection`. Отчёт - `SEMREF_0_20_REPORT_20261213.md`; коммиты -
+  `fcd549f9`, `bd50c843`.
+
 - **Наряд `CP_ASM_0_20` (13.12.2026): контрольная точка сборки вне сценария.** Код продукта, полный прогон
   `--all` - на Release чистого коммита. Сделано: (1) `kompas_checkpoint create` снимает отказ сборке: план
   файлов - граф (`kompas_list_components` с `recursive=true`), верхний файл плюс каждый уникальный файл

@@ -220,6 +220,11 @@ border-radius:10px;padding:7px 10px}
 .rating td.num,.rating th.num{text-align:right;white-space:nowrap}
 .rating th:first-child,.rating td:first-child{width:52px}
 .rating td small{display:block;font-size:12px;color:var(--muted);max-width:420px;line-height:1.5}
+.history td small{display:block;font-size:12px;color:var(--muted);line-height:1.45}
+.history td:first-child{white-space:nowrap}
+.history td.num,.history td:nth-child(4),.history td:nth-child(5){white-space:nowrap}
+.history td:nth-child(2){min-width:210px}
+.history td:nth-child(3){min-width:190px}
 .rating tr.ranked td{background:#fff}
 .none{color:var(--muted);font-weight:600}
 .table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:var(--radius);
@@ -1649,8 +1654,8 @@ def history_section(text, tasks, runs_by_task):
                    for name in ("date", "task_col", "model", "status", "verdict", "score", "time", "cost"))
     table = ""
     if rows:
-        table = ('<div class="table-wrap"><table class="matrix"><thead><tr>%s</tr></thead><tbody>%s'
-                 '</tbody></table></div>'
+        table = ('<div class="table-wrap"><table class="matrix history"><thead><tr>%s</tr></thead>'
+                 '<tbody>%s</tbody></table></div>'
                  % (head, "".join(row for _date, row in sorted(rows, reverse=True))))
     return ('<section id="history" class="section alt"><div class="wrap"><h2>%s</h2>'
             '<p class="section-lead">%s</p>%s%s</div></section>'

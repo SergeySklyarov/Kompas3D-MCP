@@ -72079,8 +72079,8 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
     point_asm = ""
     if asm_setup is not None:
         rep.add("CPA.01", "сборка: create снимает копию ГРАФА (верхний файл и файл компонента), "
-                "ссылки в копии те же, что в сборке, файлы клиента не изменены", "FAIL",
-                f"постановка: {asm_setup}")
+                "копия открывается и находит скопированный компонент рядом, файлы клиента не изменены",
+                "FAIL", f"постановка: {asm_setup}")
         close(asm)
     else:
         sha_part_before = sha(asm_part_path)
@@ -72098,19 +72098,31 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
             copy = _os.path.join(asm_folder, row.get("copy_name") or "") if asm_folder else ""
             copies_ok = (copies_ok and bool(copy) and _os.path.isfile(copy) and sha(copy) == digest
                          and row.get("sha256") == digest)
-        # ССЫЛКИ В КОПИИ читаются ИЗ КОПИИ: открыть её и перечислить структуру. Копия — байтовая,
-        # поэтому её ссылки обязаны совпасть с ссылками исходной сборки: restore пишет файлы обратно
-        # по путям клиента, и переназначенные ссылки указывали бы на каталог точки.
+        # ССЫЛКИ В КОПИИ читаются ИЗ КОПИИ: открыть её и перечислить структуру. Ссылка в файле
+        # сборки хранится ИМЕНЕМ файла (измерено в .a3d: <path>cpk-asm-part.m3d</path>), поэтому
+        # открытая из каталога точки копия находит там же СВОИ копии компонентов. Проверяется это:
+        # каждый путь копии — внутри каталога точки и совпадает по sha256 с записью манифеста.
+        # Файлы клиента при этом не тронуты, а после restore ссылки вновь указывают на них (CPA.02).
         copy_top = (_os.path.join(asm_folder, (by_path.get(asm_path) or {}).get("copy_name") or "")
                     if asm_folder else "")
         links_copy = None
         copy_open_code = None
+        copy_selfcontained = False
         if copies_ok and _os.path.isfile(copy_top):
             env, copy_open_code = call("kompas_open_document", {
                 "application_id": app_id, "path": copy_top, "access": "read_only"})
             copy_doc = doc_of(env)
             if copy_doc:
-                links_copy = source_paths(copy_doc)
+                rows_copy = components_of(copy_doc)
+                links_copy = sorted(r.get("source_path") for r in rows_copy if r.get("source_path"))
+                sha_by_copy_name = {row.get("copy_name"): row.get("sha256") for row in asm_files}
+                folder_norm = _os.path.normcase(_os.path.abspath(asm_folder)) + _os.sep
+                copy_selfcontained = (
+                    len(links_copy) == len(links_before) and bool(links_copy)
+                    and all(_os.path.normcase(_os.path.abspath(p)).startswith(folder_norm)
+                            and _os.path.isfile(p)
+                            and sha_by_copy_name.get(_os.path.basename(p)) == sha(p)
+                            for p in links_copy))
                 close(copy_doc)
         cpa1_ok = (
             code_asm_point is None
@@ -72118,15 +72130,16 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
             and asm_point.get("external_parts") == "copy"
             and copies_ok
             and bool(links_before)
-            and links_copy == links_before
+            and copy_selfcontained
             and sha(asm_path) == sha_top_before
             and sha(asm_part_path) == sha_part_before)
         rep.add("CPA.01", "сборка: create снимает копию ГРАФА (верхний файл и файл компонента), "
-                "ссылки в копии те же, что в сборке, файлы клиента не изменены",
+                "копия открывается и находит скопированный компонент рядом, файлы клиента не изменены",
                 "PASS" if cpa1_ok else "FAIL",
                 f"id={point_asm} folder={asm_folder} файлов={len(asm_files)} "
                 f"external_parts={asm_point.get('external_parts')} "
-                f"ссылки={links_copy} ожидались={links_before} копия_открыта={copy_open_code} "
+                f"ссылки_копии={links_copy} ссылки_клиента={links_before} "
+                f"копия_самодостаточна={copy_selfcontained} копия_открыта={copy_open_code} "
                 f"sha_верх={sha(asm_path)}/{sha_top_before} sha_детали={sha(asm_part_path)}/"
                 f"{sha_part_before} точка={code_asm_point} msg={emsg(env)}")
 

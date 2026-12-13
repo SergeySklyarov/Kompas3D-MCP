@@ -771,14 +771,17 @@ def kompas_version(run):
             for line in handle:
                 if "application_version" not in line:
                     continue
+                # MEASURED: a health answer also carries `application_version`, as null, before the
+                # connect answer does; the first non-empty one is the version the run worked in.
                 try:
                     text = json.loads(line).get("text") or ""
                     answer = json.loads(text[text.index("{"):])
                     application = (answer.get("result") or {}).get("application") or {}
-                    found = application.get("application_version")
+                    if application.get("application_version"):
+                        found = application["application_version"]
+                        break
                 except (ValueError, AttributeError):
-                    found = None
-                break
+                    continue
     run["_kompas_version"] = str(found or "")
     return found or None
 
@@ -2418,6 +2421,17 @@ def self_test():
         check(money(TEXT["ru"], [probe_run(1.0)]) is None
               and "не записана" in models,
               "an unknown cost stays without a number and is never counted as zero")
+        # MEASURED: `kompas_health` names `application_version` as null before `kompas_connect` answers
+        # with the real one, so the reader skips the empty answer instead of reporting "no version".
+        probe_dir = os.path.join(root, "probe-run")
+        write_text(os.path.join(probe_dir, "calls.jsonl"), "\n".join([
+            json.dumps({"text": 'kompas_health: succeeded\n'
+                               '{"result": {"application": {"application_version": null}}}'}),
+            json.dumps({"text": 'kompas_connect: succeeded\n'
+                               '{"result": {"application": {"application_version": "24.0.7.0"}}}'}),
+        ]) + "\n")
+        check(kompas_version({"_dir": probe_dir}) == "24.0.7.0",
+              "the KOMPAS version comes from the connect answer, not from the empty health answer")
     finally:
         Artifacts.glb = real_glb
         shutil.rmtree(root, ignore_errors=True)

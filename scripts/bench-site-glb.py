@@ -1,4 +1,4 @@
-"""Convert one STEP file to a GLB for the benchmark site, inside the OCCT environment.
+"""Convert STEP bodies to a GLB for the benchmark site, inside the OCCT environment.
 
 WHY A SEPARATE PROCESS. `bench-site.py` runs on the plain interpreter, while the kernel lives in the
 OCCT environment outside the product tree (`docs/decisions/geometry.md#occt-verify`). The site
@@ -23,6 +23,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 READER = os.path.join(HERE, "geom-verify.py")
+# MEASURED: an uncoloured GLB renders white on the page's light background and the shading tells
+# little; one grey material gives the body readable edges without pretending to be its colour.
+GREY = (0.55, 0.58, 0.62)
 
 
 def load_reader():
@@ -32,8 +35,14 @@ def load_reader():
     return module
 
 
-def convert(source, target, deflection):
-    gv = load_reader()
+def write_glb_bodies(bodies, target, deflection):
+    """Write several coloured bodies as ONE scene: each body a node with its own RGB colour (0..1).
+
+    INVARIANT: one scene means one depth buffer and one scale. MEASURED: `model-viewer` frames every
+    model by its own bounding box - a requested distance is clamped to about 1,05 of that framing, so
+    two viewers of one page can never share one scale. Bodies of one scene keep their proportions
+    exactly as built, which is what `docs/decisions/bench.md#viewer-diff` relies on.
+    """
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.Message import Message_ProgressRange
     from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
@@ -44,26 +53,38 @@ def convert(source, target, deflection):
     from OCP.XCAFApp import XCAFApp_Application
     from OCP.XCAFDoc import XCAFDoc_ColorGen, XCAFDoc_DocumentTool
 
-    shape, info = gv.read_shape(source, "model")
     # MEASURED: without a mesh the writer produces an empty file; the deviation is coarse on purpose,
     # a site picture needs the shape, not a surface deviation a hundredth of a millimetre wide.
-    BRepMesh_IncrementalMesh(shape, deflection, False, deflection, True)
+    for shape, _colour in bodies:
+        BRepMesh_IncrementalMesh(shape, deflection, False, deflection, True)
     application = XCAFApp_Application.GetApplication_s()
     document = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
     application.NewDocument(TCollection_ExtendedString("XmlXCAF"), document)
     tool = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
-    tool.AddShape(shape, False)
+    for shape, _colour in bodies:
+        tool.AddShape(shape, False)
     tool.UpdateAssemblies()
-    # MEASURED: an uncoloured GLB renders white on the page's light background and the shading tells
-    # little; one grey material gives the body readable edges without pretending to be its colour.
     colours = XCAFDoc_DocumentTool.ColorTool_s(document.Main())
-    colours.SetColor(shape, Quantity_Color(0.55, 0.58, 0.62, Quantity_TOC_RGB), XCAFDoc_ColorGen)
+    for shape, colour in bodies:
+        colours.SetColor(shape, Quantity_Color(float(colour[0]), float(colour[1]), float(colour[2]),
+                                              Quantity_TOC_RGB), XCAFDoc_ColorGen)
     writer = RWGltf_CafWriter(TCollection_AsciiString(target), True)
     writer.SetParallel(True)
     written = writer.Perform(document, TColStd_IndexedDataMapOfStringString(),
                              Message_ProgressRange())
     if not written or not os.path.isfile(target) or os.path.getsize(target) == 0:
         raise RuntimeError("the writer produced no file: %s" % target)
+
+
+def write_glb(shape, target, deflection, colour=GREY):
+    """One body as a GLB of its own, in the colour given."""
+    write_glb_bodies([(shape, colour)], target, deflection)
+
+
+def convert(source, target, deflection):
+    gv = load_reader()
+    shape, info = gv.read_shape(source, "model")
+    write_glb(shape, target, deflection)
     return info
 
 

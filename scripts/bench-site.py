@@ -18,9 +18,18 @@ review (docs/decisions/bench.md#site-design). The home page turns the best agent
 benchmark in three steps, shows a card per task and a table of models against tasks. A task page shows
 what the model was given (the sheet, or the part in the 3D -> drawing direction) and one tab per model:
 its model turning in the browser or its sheet, the metric, the verdict, time, actions and cost, the
-shape check in words or the drawing score by criterion. Every attempt and the task text are folded
+shape check in words or the drawing score by criterion. Below the tabs of a 3D task, a folded mode
+shows the EXACT difference from the reference - the extra and the missing material as boolean bodies
+of the kernel, with a legend and layer switches - and a compare section puts the best part of every
+model side by side in one scale and one point of view. Every attempt and the task text are folded
 below. Per-tool findings, judge rows, the reference as an answer and runs without a named model are
 not published.
+
+WHY THE DIFFERENCES AGREE WITH THE JUDGE. `scripts/bench-site-diff.py` cuts the extra material
+(`result` minus `reference`) and the missing one (`reference` minus `result`) in the frame
+`geom-verify.py` aligned the pair in, so their volumes add up to the `symdiff` row of the same result
+file. A build where they do not add up is refused: a page that shows a number no measurement holds is
+worse than no page.
 
 WHY PREVIEWS EXIST. A browser without WebGL, and a reader who does not wait for a model, must still
 see the shape. `scripts/bench-site-preview.py` renders the reference and every agent model with ONE
@@ -54,6 +63,7 @@ TASKS = os.path.join(BENCH, "tasks")
 RESULTS = os.path.join(BENCH, "results")
 GLB_TOOL = os.path.join(ROOT, "scripts", "bench-site-glb.py")
 PREVIEW_TOOL = os.path.join(ROOT, "scripts", "bench-site-preview.py")
+DIFF_TOOL = os.path.join(ROOT, "scripts", "bench-site-diff.py")
 # One frame for every picture of every task: the aspect ratio is part of the camera the pages share.
 PREVIEW_WIDTH = 640
 PREVIEW_HEIGHT = 480
@@ -70,6 +80,12 @@ VIEWER_URL = ("https://unpkg.com/@google/model-viewer@%s/dist/model-viewer.min.j
 # instead of running silently. DOC: model-viewer, Apache-2.0 (docs/decisions/bench.md#site).
 VIEWER_INTEGRITY = "sha384-T4vc5AP9W2o3EVVQC6Is5mbKqFE2eysxg1XHwaZLquK0SjtY+4cLHoN3j1mK/MmB"
 VERDICTS = ("pass", "partial", "fail", "error", "timeout", "limit")
+# INVARIANT: the instrument measures the judge's own symmetric difference of the same pair next to
+# the two cuts, and that number must be the one the result file recorded. A row beyond this share of
+# the reference is a changed file, not a rounding, and stops the build.
+# MEASURED: the recomputation is deterministic on the same files, so the fuzz of the two boolean
+# routes stays inside the instrument (`bench-site-diff.py CUT_AGREEMENT`) and never reaches here.
+DIFF_AGREEMENT = 0.001
 _BENCH_MODULE = None
 
 PROVIDER_NAMES = {"deepseek-official": "DeepSeek", "google-ai-studio": "Google",
@@ -84,9 +100,14 @@ LOGO = ('<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearG
         'fill="none" opacity=".9"/></svg>')
 
 # The tabs and the zoom are progressive: without scripts every result is listed and a sheet is a
-# plain link, so the page never depends on this code to show a number.
+# plain link, so the page never depends on this code to show a number. The `webgl` class swaps the
+# static difference pictures for the turning layers, so a browser without WebGL keeps the pictures
+# (TZ §9.2); the camera helper makes two viewers share one scale and one point of view (TZ §4.2).
 PAGE_SCRIPT = (
     "document.documentElement.classList.add('js');"
+    "var probe=document.createElement('canvas');"
+    "if(probe.getContext('webgl2')||probe.getContext('webgl'))"
+    "document.documentElement.classList.add('webgl');"
     "document.querySelectorAll('.tabs').forEach(function(bar){"
     "var root=bar.parentNode;bar.addEventListener('click',function(e){"
     "var b=e.target.closest('.tab');if(!b)return;"
@@ -97,7 +118,23 @@ PAGE_SCRIPT = (
     "document.addEventListener('click',function(e){var a=e.target.closest('a[data-zoom]');"
     "if(a&&box){e.preventDefault();box.querySelector('img').src=a.href;box.hidden=false;return;}"
     "if(box&&!box.hidden&&e.target.closest('.lightbox'))box.hidden=true;});"
-    "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&box)box.hidden=true;});")
+    "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&box)box.hidden=true;});"
+    "document.querySelectorAll('.diff-legend input[data-layer]').forEach(function(toggle){"
+    "toggle.addEventListener('change',function(){"
+    "var box=toggle.closest('.diff-box');"
+    "var viewer=box&&box.querySelector('model-viewer');if(!viewer)return;"
+    "var pick=function(name){return box.querySelector('input[data-layer=\"'+name+'\"]');};"
+    "var extra=pick('extra'),missing=pick('missing');"
+    "var showExtra=!!(extra&&extra.checked),showMissing=!!(missing&&missing.checked);"
+    "var name=!showExtra&&!showMissing?'part':(showExtra&&showMissing?'all':"
+    "(showExtra?'extra':'missing'));"
+    "var src=viewer.getAttribute('data-src-'+name);"
+    "if(src)viewer.setAttribute('src',src);});});"
+    "document.querySelectorAll('[data-reset]').forEach(function(button){"
+    "button.addEventListener('click',function(){"
+    "var root=button.closest('section')||document;"
+    "root.querySelectorAll('model-viewer[data-orbit]').forEach(function(v){"
+    "v.cameraOrbit=v.dataset.orbit;if(v.jumpCameraToGoal)v.jumpCameraToGoal();});});});")
 
 CSS = """
 :root{--ink:#0f172a;--muted:#5b6478;--line:#e6e9f2;--bg:#f5f7fb;--card:#fff;--brand:#4f6bff;
@@ -266,6 +303,34 @@ margin:8px 0}
 td.num{white-space:nowrap}
 .prompt{white-space:pre-wrap;margin:0;padding:20px 22px;font:13px/1.6 Consolas,"SFMono-Regular",monospace;
 color:#334155;max-height:480px;overflow:auto}
+.diff-box{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:16px}
+.diff-box summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none;display:flex;
+gap:10px;flex-wrap:wrap;align-items:baseline}
+.diff-box summary span{color:var(--muted);font-weight:400;font-size:14px}
+.diff-box summary::after{content:"\203A";margin-left:auto;transition:transform .2s ease}
+.diff-box[open] summary::after{transform:rotate(90deg)}
+.diff-body{padding:0 18px 18px}
+.diff-note{color:var(--muted);font-size:14px;margin:0 0 12px}
+.diff-live{display:none}
+.webgl .diff-live{display:block}
+.webgl .diff-static{display:none}
+.diff-static{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0}
+.diff-static img{width:100%;border-radius:12px;border:1px solid var(--line);background:#f1f4fb}
+.diff-static figcaption{font-size:13px;color:var(--muted);margin-top:6px;text-align:center}
+.diff-static figcaption b{display:block;color:var(--ink)}
+.diff-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 0;font-size:14px;
+list-style:none;padding:0}
+.diff-legend li{display:inline-flex;align-items:center;gap:8px}
+.diff-legend li.empty{color:var(--muted)}
+.diff-legend input{margin:0}
+.diff-legend b{font-weight:600}
+.sw{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.sw.base{background:#8c949e}.sw.extra{background:#dc2626}.sw.missing{background:#2563eb}
+.diff-reset,.compare-reset{margin-top:12px;border:1px solid var(--line);background:#fff;
+border-radius:10px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);
+cursor:pointer}
+.diff-viewer,.compare-viewer{margin-top:4px}
+.compare-legend li{gap:10px}
 .lightbox{position:fixed;inset:0;z-index:50;background:rgba(11,16,32,.92);display:flex;align-items:center;
 justify-content:center;padding:24px;cursor:zoom-out}
 .lightbox[hidden]{display:none}
@@ -277,6 +342,7 @@ justify-content:center;padding:24px;cursor:zoom-out}
 .foot-meta a{color:#c7d2fe}
 @media (max-width:900px){.hero-grid,.panel{grid-template-columns:1fr}.steps{grid-template-columns:1fr}
 .topbar nav a:not(.lang){display:none}.hero-viewer{height:340px}.viewer{height:380px}
+.diff-static{grid-template-columns:1fr}
 .stats{gap:24px}.foot-meta{text-align:left}}
 """
 
@@ -336,6 +402,22 @@ TEXT = {
         "time": "Время", "minutes": "%.1f мин", "calls": "Действий в КОМПАС", "cost": "Стоимость",
         "date": "Дата", "attempts_label": "Попыток", "result": "Результат",
         "checks_title": "Проверка формы",
+        "diff_title": "Отличия от эталона",
+        "diff_base": "построенная деталь",
+        "diff_extra": "лишний материал",
+        "diff_missing": "недостающий материал",
+        "diff_none": "нет",
+        "diff_amount": "%s мм³, %s объёма эталона",
+        "diff_note": "Отличия построены булевой операцией по тем же файлам и в том же совмещении, "
+                     "что и оценка: красное - материал, которого нет в эталоне, синее - материал "
+                     "эталона, которого нет в детали. Сам эталон отдельной моделью не показан.",
+        "diff_failed": "Отличия не построены: %s",
+        "compare_title": "Сравнить модели",
+        "compare_lead": "Лучшая деталь каждой модели в одном масштабе и ракурсе: камера общая по "
+                        "габаритам всех деталей. Вращайте любую - остальные повторяют.",
+        "compare_reset": "Сброс камеры",
+        "compare_note": "Детали приведены к системе координат эталона тем же совмещением, с которым "
+                        "считали совпадение.",
         "check_names": {"topology": "Число тел", "volume": "Объём", "area": "Площадь поверхности",
                         "bbox": "Габариты", "moments": "Распределение массы",
                         "hausdorff": "Точность поверхности",
@@ -415,6 +497,24 @@ TEXT = {
         "time": "Time", "minutes": "%.1f min", "calls": "Actions in KOMPAS", "cost": "Cost",
         "date": "Date", "attempts_label": "Attempts", "result": "Result",
         "checks_title": "Shape check",
+        "diff_title": "Difference from the reference",
+        "diff_base": "the built part",
+        "diff_extra": "extra material",
+        "diff_missing": "missing material",
+        "diff_none": "none",
+        "diff_amount": "%s mm³, %s of the reference volume",
+        "diff_note": "The difference is built by a boolean operation on the same files and in the "
+                     "same alignment as the score: red is material the reference has not, blue is "
+                     "material of the reference the part has not. The reference itself is not shown "
+                     "as a model of its own.",
+        "diff_failed": "The difference was not built: %s",
+        "compare_title": "Compare the models",
+        "compare_lead": "The best part of every model in one scale and one point of view: the "
+                        "camera is shared by the bounding box of all parts. Turn any of them and "
+                        "the others follow.",
+        "compare_reset": "Reset the camera",
+        "compare_note": "The parts are moved into the reference frame by the same alignment the "
+                        "score was measured with.",
         "check_names": {"topology": "Number of bodies", "volume": "Volume", "area": "Surface area",
                         "bbox": "Overall size", "moments": "Mass distribution",
                         "hausdorff": "Surface accuracy",
@@ -696,6 +796,70 @@ class Artifacts:
             say("  glb %s" % relative)
         return relative
 
+    def diff(self, reference_relative, model_relative, folder, verify):
+        """The difference bodies of one attempt, built next to its model in the OCCT environment.
+
+        INVARIANT: the instrument reads the same two files the judge read, with the task's own
+        alignment and tolerance, so `extra + missing` is the judge's symmetric difference and not a
+        second measurement. A refusal comes back as a record: the page then says the difference was
+        not built instead of showing an approximation of it (TZ §4.3).
+        History: docs/decisions/bench.md#viewer-diff
+        """
+        if not self.occt:
+            return None
+        target = os.path.join(self.out_dir, folder)
+        job = {"reference": os.path.join(self.out_dir, reference_relative),
+               "align": verify.get("align") or "none",
+               "tol": float(verify.get("tol_mm") or 0.0),
+               "orbit": PREVIEW_ORBIT, "field_of_view": FIELD_OF_VIEW,
+               "width": PREVIEW_WIDTH, "height": PREVIEW_HEIGHT, "fill": 0.92,
+               "items": [{"model": os.path.join(self.out_dir, model_relative), "out": target}]}
+        job_path = os.path.join(target, "diff.job.json")
+        write_text(job_path, json.dumps(job, ensure_ascii=False, indent=2))
+        code, out, err = run([self.occt, "-I", DIFF_TOOL, job_path])
+        record_path = os.path.join(target, "diff.json")
+        if code != 0 or not os.path.isfile(record_path):
+            raise SystemExit("site: the difference failed for %s: %s"
+                             % (model_relative, (out + err).strip()[-400:]))
+        os.remove(job_path)
+        record = json.loads(read_text(record_path))
+        if self.verbose:
+            say("  diff %s: %s" % (folder, record["refused"] if "refused" in record
+                                   else "extra %.1f mm3, missing %.1f mm3"
+                                   % (record["extra"]["volume"], record["missing"]["volume"])))
+        return record
+
+    def compare(self, reference_relative, model_steps, folder, verify):
+        """The parts of several models in ONE scene, in the order given, in the OCCT environment.
+
+        INVARIANT: the scene is one model, so the browser frames it once and every part keeps its own
+        size next to the others (TZ §4.2). A refusal comes back as a record; the page then publishes
+        no comparison rather than one framed per part.
+        History: docs/decisions/bench.md#viewer-diff
+        """
+        if not self.occt or len(model_steps) < 2:
+            return None
+        target = os.path.join(self.out_dir, folder)
+        job = {"reference": os.path.join(self.out_dir, reference_relative),
+               "align": verify.get("align") or "none",
+               "tol": float(verify.get("tol_mm") or 0.0),
+               "orbit": PREVIEW_ORBIT, "field_of_view": FIELD_OF_VIEW,
+               "width": PREVIEW_WIDTH, "height": PREVIEW_HEIGHT, "fill": 0.92,
+               "items": [], "compare": {"out": target, "items": [{"model": step}
+                                                                 for step in model_steps]}}
+        job_path = os.path.join(target, "compare.job.json")
+        write_text(job_path, json.dumps(job, ensure_ascii=False, indent=2))
+        code, out, err = run([self.occt, "-I", DIFF_TOOL, job_path])
+        record_path = os.path.join(target, "compare.json")
+        if code != 0 or not os.path.isfile(record_path):
+            raise SystemExit("site: the comparison failed for %s: %s"
+                             % (folder, (out + err).strip()[-400:]))
+        os.remove(job_path)
+        record = json.loads(read_text(record_path))
+        if self.verbose:
+            say("  compare %s: %s" % (folder, record.get("refused") or record["glb"]))
+        return record
+
     def previews(self, task_id, reference_relative, items):
         """Render every picture of one task with one camera; returns the camera the page reuses.
 
@@ -744,6 +908,7 @@ def bench_module():
         spec.loader.exec_module(module)
         _BENCH_MODULE = module
     return _BENCH_MODULE
+
 
 
 def reference_step(task, base, occt, tasks_dir=TASKS):
@@ -801,6 +966,25 @@ def collect(task, runs, artifacts, base, tasks_dir=TASKS):
                 mine["step"] = relative
                 mine["glb"] = artifacts.glb(relative, "model.glb")
         entry["runs"][current["_key"]] = mine
+    verify = task.get("verify") or {}
+    if verify.get("kind") == "geom" and entry["reference"]:
+        for current in runs:
+            mine = entry["runs"].get(current["_key"]) or {}
+            if not mine.get("step"):
+                continue
+            mine["folder"] = os.path.dirname(mine["step"])
+            mine["diff"] = artifacts.diff(entry["reference"]["step"], mine["step"],
+                                          mine["folder"], verify)
+        chosen = compare_bodies(task, runs, entry)
+        if len(chosen) >= 2:
+            folder = os.path.join("files", task["id"], "compare").replace(os.sep, "/")
+            record = artifacts.compare(entry["reference"]["step"],
+                                       [os.path.join(artifacts.out_dir,
+                                                     entry["runs"][run["_key"]]["step"])
+                                        for _key, run, _record in chosen], folder, verify)
+            if record:
+                record["glb"] = site_path(folder, record["glb"]) if record.get("glb") else None
+                entry["compare"] = record
     entry["camera"] = render_previews(task, entry, artifacts)
     return entry
 
@@ -956,25 +1140,41 @@ def hero_model(tasks, runs_by_task, entries):
     return best
 
 
-def orbit(camera):
+def angles_of(camera):
+    """The point of view of a task: the same two numbers for every viewer of its pages."""
+    return "%sdeg %sdeg" % (fmt_number(camera["theta"]), fmt_number(camera["phi"]))
+
+
+def orbit(camera, scene=False):
+    """The orbit attribute of a viewer: the task's angles and the distance its own framing solves.
+
+    INVARIANT: every viewer of a task looks from the same side, so two pictures of one task are
+    comparable. MEASURED: `model-viewer` 4.1.0 clamps a requested distance to about 1,05 of the
+    framing it solves for the model itself (asked 210,482 and 400 for one body, got 164,37), so a
+    radius in millimetres is not honoured and each model is framed by its own box. A scene therefore
+    takes the angles alone (`auto`): its bodies are ONE model, so they share the scale by
+    construction. History: docs/decisions/bench.md#viewer-diff
+    """
     if not camera:
         return ""
-    return 'camera-orbit="%sdeg %sdeg 140%%"' % (fmt_number(camera["theta"]),
-                                                fmt_number(camera["phi"]))
+    return 'camera-orbit="%s%s"' % (angles_of(camera), "" if scene else " 140%")
 
 
-def viewer(source, caption, camera, css="viewer"):
+def viewer(source, caption, camera, css="viewer", scene=False, still=False, extra=""):
     """One interactive model: it turns by itself until touched, and the mouse or a finger takes over.
 
-    INVARIANT: every viewer of one task starts from the camera the previews were rendered with, so
-    two models are first seen from the same side. Zoom is off: a wheel over a model must scroll the
-    page, not trap the reader inside the viewer. History: docs/decisions/bench.md#site-design
+    INVARIANT: a viewer shows ONE model, so the browser frames it by that model's box; the page never
+    puts two models in two viewers and calls them one scale (TZ §4.2). Zoom is off: a wheel over a
+    model must scroll the page. `scene` is a one-model scene of several bodies; `still` keeps the
+    parts where they stand, because a row of bodies that turns hides one behind another (TZ §4.2);
+    `extra` carries attributes only that viewer uses. History: docs/decisions/bench.md#site-design
     """
-    return ('<model-viewer class="%s" src="%s" alt="%s" %s camera-controls disable-zoom auto-rotate '
-            'auto-rotate-delay="1500" rotation-per-second="18deg" interaction-prompt="none" '
-            'touch-action="pan-y" shadow-intensity="0.6" exposure="1.05" '
-            'environment-image="neutral" loading="lazy"></model-viewer>'
-            % (esc(css), esc(source), esc(caption), orbit(camera)))
+    reset = ' data-orbit="%s%s"' % (angles_of(camera), "" if scene else " 140%") if camera else ""
+    motion = "" if still else ('auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg" ')
+    return ('<model-viewer class="%s" src="%s" alt="%s" %s camera-controls disable-zoom %s'
+            'interaction-prompt="none" touch-action="pan-y" shadow-intensity="0.6" exposure="1.05" '
+            'environment-image="neutral" loading="lazy"%s%s></model-viewer>'
+            % (esc(css), esc(source), esc(caption), orbit(camera, scene), motion, reset, extra))
 
 
 def zoom_image(source, caption, css="sheet"):
@@ -1212,6 +1412,136 @@ def run_facts(text, run, facts=None):
     return '<dl class="facts">%s</dl>' % "".join(cells)
 
 
+def site_path(folder, name):
+    """A site-relative path of a file in `folder`: a page addresses files with forward slashes."""
+    return folder.rstrip("/") + "/" + name if folder else name
+
+
+def layer_amount(text, layer, reference_volume):
+    """`нет`, or a layer's volume and its share of the reference volume - from the built body."""
+    if not layer or layer.get("empty"):
+        return text["diff_none"]
+    share = 100.0 * float(layer["volume"]) / reference_volume if reference_volume else 0.0
+    return text["diff_amount"] % (fmt_number(round(float(layer["volume"]), 1)), pretty_percent(share))
+
+
+def diff_block(text, mine, entry):
+    """The difference of one attempt: the exact bodies in one scene, a legend with words and switches.
+
+    INVARIANT: the numbers are the volumes of the built difference bodies, read from the record of the
+    instrument that cut them; a refused cut says so instead of drawing an approximation, and an empty
+    one says `нет` instead of naming a file it does not have. The layer switches swap the ONE scene
+    the page turns, because separate viewers would be framed one by one and lose the common scale.
+    The static pictures keep the difference visible in a browser without WebGL (TZ §4.3, §9.2).
+    History: docs/decisions/bench.md#viewer-diff
+    """
+    record = mine.get("diff") or {}
+    if not record:
+        return ""
+    if "refused" in record:
+        return ('<p class="diff-note diff-refused">%s</p>'
+                % esc(text["diff_failed"] % record["refused"]))
+    reference_volume = record.get("reference_volume") or 0.0
+    camera = entry.get("camera") or record.get("camera")
+    folder = mine.get("folder") or ""
+    scenes = record.get("scenes") or {}
+    part = record.get("aligned") or {}
+    extra = record.get("extra") or {}
+    missing = record.get("missing") or {}
+    def scene_of(name, fallback):
+        chosen = scenes.get(name) or fallback
+        return site_path(folder, chosen) if chosen else None
+    sources = {"part": site_path(folder, part["glb"]) if part.get("glb") else None,
+               "extra": scene_of("extra", part.get("glb")),
+               "missing": scene_of("missing", part.get("glb")),
+               "all": scene_of("all", part.get("glb"))}
+    layers = (("base", text["diff_base"], part, None),
+              ("extra", text["diff_extra"], extra, "extra"),
+              ("missing", text["diff_missing"], missing, "missing"))
+    pictures, legend, summary = [], [], []
+    for name, caption, layer, css in layers:
+        amount = layer_amount(text, layer, reference_volume)
+        if css:
+            summary.append("%s: %s" % (caption, amount))
+        picture = site_path(folder, layer["png"]) if layer.get("png") else None
+        if picture:
+            pictures.append('<figure><img src="%s" alt="%s" loading="lazy"><figcaption><b>%s</b>%s'
+                            '</figcaption></figure>'
+                            % (esc(picture), esc(caption), esc(caption), esc(amount)))
+        else:
+            pictures.append('<figure><div class="noimg">%s</div><figcaption><b>%s</b>%s'
+                            '</figcaption></figure>'
+                            % (esc(text["diff_none"]), esc(caption), esc(amount)))
+        swatch = '<i class="sw %s"></i>' % name
+        if css and layer.get("glb"):
+            legend.append('<li><label><input type="checkbox" data-layer="%s" checked>%s%s</label></li>'
+                          % (esc(css), swatch, esc("%s: %s" % (caption, amount))))
+        elif css:
+            legend.append('<li class="empty">%s%s</li>'
+                          % (swatch, esc("%s: %s" % (caption, amount))))
+        else:
+            legend.append('<li class="empty">%s%s</li>'
+                          % (swatch, esc("%s: %s" % (caption, amount))))
+    attributes = "".join(' data-src-%s="%s"' % (name, esc(value))
+                         for name, value in sources.items() if value)
+    return ('<details class="diff-box"><summary>%s <span>%s</span></summary><div class="diff-body">'
+            '<p class="diff-note">%s</p><div class="diff-static">%s</div>'
+            '<div class="diff-live">%s<ul class="diff-legend">%s</ul></div></div></details>'
+            % (esc(text["diff_title"]), esc(" · ".join(summary)), esc(text["diff_note"]),
+               "".join(pictures),
+               viewer(sources["all"], text["diff_title"], camera, "viewer diff-viewer",
+                      scene=True, extra=attributes),
+               "".join(legend)))
+
+
+def compare_bodies(task, runs, entry):
+    """One part per model that has an aligned body: the best attempt of that model, up to three."""
+    chosen = []
+    for pair in pairs_of(runs):
+        best = None
+        for run in pair["runs"]:
+            record = (entry["runs"].get(run["_key"]) or {}).get("diff") or {}
+            if not record.get("aligned") or "refused" in record:
+                continue
+            value = metric_value(task, run)
+            score = value if isinstance(value, float) else -1.0
+            if best is None or score > best[0]:
+                best = (score, run, record)
+        if best:
+            chosen.append((pair["key"], best[1], best[2]))
+    return chosen[:3]
+
+
+def compare_section(text, task, runs, entry):
+    """The compared parts in ONE scene: one scale, one point of view, turned together (TZ §4.2).
+
+    INVARIANT: the parts are bodies of one model, so the browser cannot frame them one by one, and a
+    part that is twice too big looks twice too big. The legend names each part and its colour in
+    words, because the colour alone is not a label (TZ §9.2).
+    History: docs/decisions/bench.md#viewer-diff
+    """
+    record = entry.get("compare") or {}
+    bodies = compare_bodies(task, runs, entry)
+    if record.get("refused") or not record.get("glb") or len(bodies) < 2:
+        return ""
+    shades = record.get("bodies") or []
+    rows = []
+    for index, (key, run, _record) in enumerate(bodies):
+        shade = (shades[index] or {}).get("colour") if index < len(shades) else None
+        swatch = ('<i class="sw" style="background:%s"></i>' % esc(shade)) if shade else ""
+        rows.append('<li>%s<b>%s</b> %s - %s</li>'
+                    % (swatch, esc(model_name(run)), esc(provider_name(key[0])),
+                       esc(pretty_percent(metric_value(task, run)) or text["no_data"])))
+    return ('<section class="section alt"><div class="wrap"><h2>%s</h2><p class="section-lead">%s</p>'
+            '%s<ul class="diff-legend compare-legend">%s</ul>'
+            '<button class="compare-reset" data-reset type="button">%s</button>'
+            '<p class="diff-note">%s</p></div></section>'
+            % (esc(text["compare_title"]), esc(text["compare_lead"]),
+               viewer(record["glb"], text["compare_title"], entry.get("camera"),
+                      "viewer compare-viewer", True, True),
+               "".join(rows), esc(text["compare_reset"]), esc(text["compare_note"])))
+
+
 def result_panel(text, task, pair, entry, active):
     run = pair["run"]
     mine = entry["runs"].get(run["_key"]) or {}
@@ -1219,6 +1549,7 @@ def result_panel(text, task, pair, entry, active):
     if kind == "geom":
         visual = (viewer(mine["glb"], model_name(run), entry.get("camera"))
                   if mine.get("glb") else '<div class="noimg tall">%s</div>' % esc(text["no_model"]))
+        visual += diff_block(text, mine, entry)
     else:
         visual = (zoom_image(mine["sheet"], model_name(run)) if mine.get("sheet")
                   else '<div class="noimg tall">%s</div>' % esc(text["no_sheet"]))
@@ -1304,8 +1635,33 @@ def task_page(text, task, runs, entry, built, version, tasks_dir=TASKS):
                esc(text["levels"].get(task.get("level"), "-")), esc(task_title(task, text["lang"])),
                esc(text["direction_blurbs"].get(task.get("direction"), ""))))
     body = head + input_section(text, task, entry) + results_section(text, task, runs, entry)
+    body += compare_section(text, task, runs, entry)
     body += attempts_section(text, task, runs, tasks_dir)
     return page(text, task_title(task, text["lang"]), body, "task-%s" % task["id"], built, version)
+
+
+def diff_problems(task, runs, entry):
+    """Attempts whose recomputed symmetric difference the result file tells differently.
+
+    INVARIANT: `judge_symdiff` is the symmetric difference of the same pair, measured by the judge's
+    own function in the frame the judge used, so it repeats the `symdiff` row of the run. A row that
+    no longer matches was changed in the file, and a page must not show a number that file denies.
+    History: docs/decisions/bench.md#viewer-diff
+    """
+    problems = []
+    for run in runs:
+        record = (entry["runs"].get(run["_key"]) or {}).get("diff") or {}
+        if not record or "refused" in record or "judge_symdiff" not in record:
+            continue
+        rows = {row.get("id"): row for row in (run.get("verify") or {}).get("rows") or []}
+        recorded = (rows.get("symdiff") or {}).get("model")
+        if not isinstance(recorded, (int, float)) or isinstance(recorded, bool):
+            continue
+        limit = max(DIFF_AGREEMENT * abs(record.get("reference_volume") or 0.0), 1e-6)
+        if abs(record["judge_symdiff"] - recorded) > limit:
+            problems.append("%s: the measured symmetric difference is %.3f mm3, the result file "
+                            "says %.3f mm3" % (run["_key"], record["judge_symdiff"], recorded))
+    return problems
 
 
 def clear_output(out_dir):
@@ -1347,6 +1703,10 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
         if verbose:
             say("task %s: %d runs" % (task["id"], len(runs_by_task[task["id"]])))
         entries[task["id"]] = collect(task, runs_by_task[task["id"]], artifacts, base, tasks_dir)
+        problems = diff_problems(task, runs_by_task[task["id"]], entries[task["id"]])
+        if problems:
+            raise SystemExit("site: the differences of %s disagree with the judge: %s"
+                             % (task["id"], "; ".join(problems)))
     written = []
     write_text(os.path.join(out_dir, "index.html"), landing_page(TEXT["ru"]))
     written.append("index.html")
@@ -1377,11 +1737,15 @@ def check_dashes(out_dir, names):
 
 
 def broken_links(out_dir, names):
-    """Relative links that name no file in the site: a page must not promise what it does not ship."""
+    """Relative links that name no file in the site: a page must not promise what it does not ship.
+
+    INVARIANT: `data-src-*` are links too - the difference mode swaps the scene through them, so a
+    missing scene file is a broken link exactly like an `<img src>` that leads nowhere.
+    """
     broken = []
     for name in names:
         text = read_text(os.path.join(out_dir, name))
-        for target in re.findall(r'(?:href|src)="([^"]+)"', text):
+        for target in re.findall(r'(?:href|src|data-src-[a-z]+)="([^"]+)"', text):
             if target.startswith(("http://", "https://", "#", "mailto:")):
                 continue
             path = os.path.join(out_dir, target.split("#")[0].replace("/", os.sep))
@@ -1469,6 +1833,18 @@ def fixture(root):
              {"id": "symdiff", "status": "inconclusive", "model": None, "reference": 0.0,
               "note": "boolean_inconsistent"}]},
          []),
+        # A second and a third model of the same task: one with a built difference and one whose
+        # boolean failed, so both states of the difference mode are on the page.
+        ("korpus-3d", "4", "fail", 40, 100000, 400.0,
+         {"verdict": "fail", "tolerance_mm": 1.1, "rows": [
+             {"id": "volume", "status": "passed", "model": 70.0, "reference": 100.0},
+             {"id": "symdiff", "status": "failed", "model": 60.0, "reference": 0.0}]},
+         ["model.step"]),
+        ("korpus-3d", "5", "error", 12, 20000, 90.0,
+         {"verdict": "error", "tolerance_mm": 1.1, "rows": [
+             {"id": "volume", "status": "passed", "model": 100.0, "reference": 100.0},
+             {"id": "symdiff", "status": "failed", "model": 90.0, "reference": 0.0}]},
+         ["model.step"]),
         ("korpus-2d", "1", "partial", 30, 51925, 219.4,
          {"verdict": "partial", "score": 0.909, "items_passed": 10, "items_total": 11, "items": [
              {"id": "sheet_format", "passed": True, "expected": "a2", "read": "a2"},
@@ -1507,6 +1883,12 @@ def fixture(root):
                    json.dumps(result, ensure_ascii=False, indent=2))
         for name in copied:
             write_text(os.path.join(run_dir, name), "ISO-10303-21;" if name.endswith(".step") else "x")
+    # The two extra runs are other models of the same task: a pair is a model AND a task.
+    for repeat, name in (("4", "pro"), ("5", "slow")):
+        path = os.path.join(day, "korpus-3d", repeat, "result.json")
+        result = json.loads(read_text(path))
+        result["agent"] = {"provider": "fixture", "model": name}
+        write_text(path, json.dumps(result, ensure_ascii=False, indent=2))
     # The per-tool findings and the model's review: the page's main indicator, from the run's own
     # `audit.json`. Only one run has them here, so "a run without the table says so" is measured too.
     write_text(os.path.join(day, "korpus-3d", "1", "audit.json"), json.dumps({
@@ -1526,6 +1908,14 @@ def fixture(root):
              "findings": []}],
         "classes": {"description_defect": 1, "tool_defect": 1}}, ensure_ascii=False, indent=2))
     return day
+
+
+# TEST: the difference volumes of the fixture's attempts, keyed by attempt; `None` is a refused cut.
+# The numbers come from this table and not from `result.json`, so the page's volume and the judge's
+# `symdiff` row are two readings of one measurement rather than one reading of itself.
+FIXTURE_DIFFS = {"20261201-abcdef1-1": (30.0, 20.0, [0.0, 0.0, 0.0, 100.0, 60.0, 10.0]),
+                 "20261201-abcdef1-4": (15.0, 45.0, [0.0, 0.0, 0.0, 100.0, 60.0, 12.0]),
+                 "20261201-abcdef1-5": None}
 
 
 def stub_previewer(reference, rendered, camera_path):
@@ -1559,6 +1949,62 @@ def self_test():
         write_text(os.path.join(self.out_dir, relative), "glb")
         return relative
 
+    stub_camera = {"target": [0.0, 0.0, 10.0], "radius": 120.0, "theta": PREVIEW_ORBIT["theta"],
+                   "phi": PREVIEW_ORBIT["phi"], "field_of_view": FIELD_OF_VIEW}
+
+    def stub_diff(self, reference_relative, model_relative, folder, verify):
+        """The OCCT instrument, stood in for: the record and the files of the fixture's attempt.
+
+        INVARIANT: the volumes come from `FIXTURE_DIFFS`, not from the run's `result.json`, so the
+        build's agreement check compares two files rather than a file with itself. TEST: the refusal
+        branch is what puts `отличия не построены` on a page without a body to draw.
+        """
+        key = os.path.basename(folder)
+        target = os.path.join(self.out_dir, folder)
+        volumes = FIXTURE_DIFFS.get(key)
+        if volumes is None:
+            record = {"refused": "boolean_failed", "detail": "the stub cut did not build",
+                      "reference_volume": 100.0, "camera": stub_camera}
+        else:
+            extra, missing, box = volumes
+            record = {"align": verify.get("align") or "none", "camera": stub_camera,
+                      "reference_volume": 100.0, "symdiff": extra + missing,
+                      "judge_symdiff": extra + missing,
+                      "aligned": {"volume": 100.0, "empty": False, "glb": "aligned.glb",
+                                  "png": "aligned.png", "bbox": box},
+                      "extra": {"volume": extra, "empty": extra == 0.0, "bbox": box,
+                                "glb": None if extra == 0.0 else "extra.glb",
+                                "png": None if extra == 0.0 else "extra.png"},
+                      "missing": {"volume": missing, "empty": missing == 0.0, "bbox": box,
+                                  "glb": None if missing == 0.0 else "missing.glb",
+                                  "png": None if missing == 0.0 else "missing.png"}}
+            for name in ("aligned", "extra", "missing"):
+                for kind in ("glb", "png"):
+                    if record[name][kind]:
+                        write_text(os.path.join(target, record[name][kind]), kind)
+            record["scenes"] = {}
+            for name in ("all", "extra", "missing"):
+                record["scenes"][name] = "diff-%s.glb" % name
+                write_text(os.path.join(target, record["scenes"][name]), "glb")
+        write_text(os.path.join(target, "diff.json"),
+                   json.dumps(record, ensure_ascii=False, indent=2))
+        return record
+
+    def stub_compare(self, reference_relative, model_steps, folder, verify):
+        """The one scene of the compared parts, stood in for: a GLB and the record of its bodies.
+
+        INVARIANT: the record names one file for all bodies, which is what makes the compared parts
+        share a scale; the stub keeps that shape so the page is built around it.
+        """
+        record = {"glb": "compare.glb", "align": verify.get("align") or "none",
+                  "models": list(model_steps),
+                  "bodies": [{"model": step, "width": 100.0, "volume": 100.0, "colour": "#8c949e"}
+                             for step in model_steps]}
+        write_text(os.path.join(self.out_dir, folder, "compare.glb"), "glb")
+        write_text(os.path.join(self.out_dir, folder, "compare.json"),
+                   json.dumps(record, ensure_ascii=False, indent=2))
+        return record
+
     def build(target=None):
         return generate(target or os.path.join(root, "site"), tasks_dir, results_dir,
                         base=os.path.join(root, "base"), occt=None, verbose=False,
@@ -1574,9 +2020,13 @@ def self_test():
     def read(name):
         return read_text(os.path.join(out, name))
 
-    # TEST: the GLB tool needs OCCT, so the self-test stands in for it the way it does for previews.
-    real_glb = Artifacts.glb
+    # TEST: the GLB and the difference tools need OCCT, so the self-test stands in for them the way
+    # it does for the previews.
+    real_glb, real_diff = Artifacts.glb, Artifacts.diff
+    real_compare = Artifacts.compare
     Artifacts.glb = stub_glb
+    Artifacts.diff = stub_diff
+    Artifacts.compare = stub_compare
     try:
         fixture(root)
         tasks_dir = os.path.join(root, "tasks")
@@ -1621,20 +2071,69 @@ def self_test():
         # The 3D task page: the model turns, the miss is said in words, the camera is shared.
         check("files/korpus-3d/20261201-abcdef1-1/model.glb" not in task or "<model-viewer" in task,
               "an agent model on the page is an interactive viewer")
-        check(task.count('camera-orbit="%sdeg %sdeg 140%%"' % (PREVIEW_ORBIT["theta"],
-                                                              PREVIEW_ORBIT["phi"]))
-              == task.count("<model-viewer "), "every viewer of the task starts from the same camera")
+        # INVARIANT: a single model is framed by the viewer (a share of its own box); a scene of
+        # several bodies is ONE model, so the browser frames it once and its parts keep the scale.
+        # MEASURED: an absolute distance is clamped per model, so two viewers cannot share one scale.
+        orbits = re.findall(r'camera-orbit="([^"]+)"', task)
+        check(orbits and all(value.endswith("140%") or re.fullmatch(r"\d+deg \d+deg", value)
+                             for value in orbits),
+              "every viewer asks either for the task's margin or for the framing of its one model")
+        check('camera-orbit="35deg 62deg" camera-controls' in task.replace("\n", " "),
+              "a difference scene takes the angles alone: its bodies are one model")
         check('data-tab="fixture-flash"' in task and 'id="run-' in task,
               "the results are tabs by model, each panel anchored by its run")
         check("Модель не выгрузила деталь." in task,
               "the shown attempt without an exported model says so")
-        check("пройдено 1 из 2" in task, "the pass count comes from the two runs of the task")
+        check("пройдено 1 из 4" in task, "the pass count comes from the four runs of the task")
         check("нет данных" in task, "an unmeasured metric is shown as no data, not as zero")
         check("Действий в КОМПАС" in task and "<dd>62</dd>" in task,
               "the shown attempt's call count reaches the page")
         check("Модели ИИ" in task and "What the models made" in english and "Korpus: model" in english,
               "the english page is translated and uses title_en")
         check("Построй корпус" in task, "the task text is on the page, folded")
+        # The difference mode: exact bodies, their volumes, the legend, and an honest refusal.
+        check("Отличия от эталона" in task and "лишний материал: 15 мм³, 15% объёма эталона" in task
+              and "недостающий материал: 45 мм³, 45% объёма эталона" in task,
+              "the difference block shows the volumes of the built difference bodies")
+        check("files/korpus-3d/20261201-abcdef1-4/diff-all.glb" in task
+              and "files/korpus-3d/20261201-abcdef1-4/diff-extra.glb" in task
+              and "files/korpus-3d/20261201-abcdef1-4/extra.png" in task
+              and os.path.isfile(os.path.join(out, "files", "korpus-3d", "20261201-abcdef1-4",
+                                              "missing.glb")),
+              "the difference is a scene of its own, a body GLB and a static picture")
+        check('data-src-extra=' in task and 'data-src-missing=' in task and 'data-src-part=' in task,
+              "the layer switches name the scene each combination turns")
+        check('<input type="checkbox" data-layer="missing" checked>' in task
+              and 'class="sw base"' in task and 'class="sw extra"' in task
+              and "построенная деталь" in task,
+              "the legend names every layer in words and switches it")
+        check('<details class="diff-box">' in task and 'diff-box" open' not in task,
+              "the difference mode is folded until the reader opens it")
+        check("Отличия не построены: boolean_failed" in task,
+              "a boolean that failed says the difference was not built, not a picture of one")
+        check("Difference from the reference" in english and "<h2>Compare the models</h2>" in english,
+              "the english page names both new modes")
+        check("<h2>Сравнить модели</h2>" in task
+              and "files/korpus-3d/compare/compare.glb" in task
+              and len(re.findall(r'class="viewer compare-viewer"', task)) == 1,
+              "the compared parts are ONE scene, so the browser cannot frame them one by one")
+        check("data-reset" in task and "Сброс камеры" in task,
+              "the compared scene can be returned to its first point of view")
+        # A recorded `symdiff` that the built difference denies stops the build: the two numbers are
+        # one measurement, and a changed result file must not reach a page.
+        pro = os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "4", "result.json")
+        original_pro = read_text(pro)
+        mutated = json.loads(original_pro)
+        for row in mutated["verify"]["rows"]:
+            if row["id"] == "symdiff":
+                row["model"] = 80.0
+        write_text(pro, json.dumps(mutated, ensure_ascii=False, indent=2))
+        check(refused(build, "disagree with the judge"),
+              "a mutated symdiff in a result file stops the build")
+        write_text(pro, original_pro)
+        build()
+        check("15 мм³, 15% объёма эталона" in read("task-korpus-3d.ru.html"),
+              "the restored result file builds the page again")
         check("1.25 USD" in scored_page and "фактически, по счёту" in scored_page,
               "a billed cost is shown as it is and named as the bill")
         check("≈ 0.50 USD" in drawing and "оценка по тарифу" in drawing,
@@ -1689,6 +2188,13 @@ def self_test():
         missing = broken_links(out, names)
         check(not missing, "every relative link names a shipped file%s"
               % (": " + ", ".join(missing) if missing else ""))
+        # A difference GLB the page names must be shipped: a page must not promise a body it lost.
+        lost = os.path.join(out, "files", "korpus-3d", "20261201-abcdef1-4", "diff-all.glb")
+        kept = read_text(lost)
+        os.remove(lost)
+        check(any("diff-all.glb" in item for item in broken_links(out, names)),
+              "a difference GLB that the site lacks is a broken link and stops the build")
+        write_text(lost, kept)
         # The mutation check: a changed file must change the page, and a number that no file holds
         # must not appear at all. This is what "no number in a template" means in practice.
         result = json.loads(read_text(record))
@@ -1705,7 +2211,7 @@ def self_test():
         write_text(os.path.join(results_dir, "20261201-abcdef1", "korpus-3d", "3", "result.json"),
                    json.dumps(unnamed, ensure_ascii=False, indent=2))
         build()
-        check("unknown" not in read("index.ru.html") and "пройдено 1 из 2" in read("task-korpus-3d.ru.html"),
+        check("unknown" not in read("index.ru.html") and "пройдено 1 из 4" in read("task-korpus-3d.ru.html"),
               "a run without a named model is left out of the counts and the tables")
         # Refusals: no renderer, and a published task that breaks the level rule.
         check(refused(lambda: generate(os.path.join(root, "no-preview"), tasks_dir, results_dir,
@@ -1733,6 +2239,8 @@ def self_test():
         write_text(task_path, original)
     finally:
         Artifacts.glb = real_glb
+        Artifacts.diff = real_diff
+        Artifacts.compare = real_compare
         shutil.rmtree(root, ignore_errors=True)
 
     # TEST: a pair shows its official attempt, and the page's money is the sum over every attempt.

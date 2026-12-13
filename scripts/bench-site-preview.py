@@ -155,12 +155,8 @@ def project(point, camera, aspect):
             dot(view, up) / depth * focal, depth)
 
 
-def render(triangles, camera, width, height, colour=BODY):
-    """RGB rows of the shape seen through `camera`; a z-buffer keeps the nearest triangle.
-
-    INVARIANT: the colour is a parameter because the difference layers of one attempt are three
-    pictures of three bodies through ONE camera (`docs/decisions/bench.md#viewer-diff`).
-    """
+def render(triangles, camera, width, height):
+    """RGB rows of the shape seen through `camera`; a z-buffer keeps the nearest triangle."""
     import numpy as np
 
     eye, forward, right, up = view_axes(camera)
@@ -198,7 +194,7 @@ def render(triangles, camera, width, height, colour=BODY):
         second = [corners[2][k] - corners[0][k] for k in range(3)]
         normal = normalize(cross(first, second))
         shade = AMBIENT + (1.0 - AMBIENT) * abs(dot(normal, light))
-        shaded = np.array([colour[k] * shade for k in range(3)], dtype=np.float32)
+        colour = np.array([BODY[k] * shade for k in range(3)], dtype=np.float32)
         xs = np.arange(left, right_edge + 1, dtype=np.float32) + 0.5
         ys = np.arange(top, bottom + 1, dtype=np.float32) + 0.5
         grid_x, grid_y = np.meshgrid(xs, ys)
@@ -216,7 +212,7 @@ def render(triangles, camera, width, height, colour=BODY):
         nearer = candidate < window
         window[nearer] = candidate[nearer]
         pixels = image[top:bottom + 1, left:right_edge + 1]
-        pixels[nearer] = shaded
+        pixels[nearer] = colour
     return image
 
 

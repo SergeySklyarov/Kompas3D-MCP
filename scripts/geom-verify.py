@@ -449,14 +449,8 @@ def confirmed_intersection(shared, joined, total):
     return abs(joined - (total - shared)) <= UNION_IDENTITY_TOLERANCE * total
 
 
-def symmetric_difference(model, reference, model_volume, reference_volume, confirm=True):
-    """Volume of the symmetric difference of the two solids, by the kernel's boolean operation.
-
-    INVARIANT: with `confirm` the empty intersection is checked against the union before it becomes
-    a difference; a caller that only needs the NUMBER of the same formula may pass `False`, and then
-    the pair whose booleans disagree answers a number instead of `Refused`. The site's difference
-    instrument uses it that way: its number decides nothing, it confirms two cuts of its own.
-    """
+def symmetric_difference(model, reference, model_volume, reference_volume):
+    """Volume of the symmetric difference of the two solids, by the kernel's boolean operation."""
     common = BRepAlgoAPI_Common(model, reference)
     common.Build()
     if not common.IsDone() or common.Shape().IsNull():
@@ -472,7 +466,7 @@ def symmetric_difference(model, reference, model_volume, reference_volume, confi
     # MEASURED: `Common` answered an empty body for two pairs whose `Fuse` was smaller than Vr + Va,
     # i.e. the solids do share material; a difference of Vr + Va there is the boolean's failure, not
     # a measurement. History: docs/decisions/bench.md#iou
-    if confirm and shared <= UNION_IDENTITY_TOLERANCE * total:
+    if shared <= UNION_IDENTITY_TOLERANCE * total:
         union = BRepAlgoAPI_Fuse(model, reference)
         union.Build()
         if not union.IsDone() or union.Shape().IsNull():

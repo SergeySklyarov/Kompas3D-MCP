@@ -2,20 +2,20 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-11T17:09:10+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-14T00:13:20+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 184, маршрутов 869.
-- Измеряемая сборка: `delivery`; поставка 0.19.0, коммит 3999338 из штампа сборки; путь `../KompasMCP-accept/run-v0.19.0-3999338e`; `KompasMcp.Host.dll` sha256 `002910936ccf6625268f6d390ccac667be86c490908cb59173137ed47d517a24`.
+- Измеряемая сборка: `release_build`; сборка дерева, коммит ba3496e, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `f42c4594a260d622e01dc498cbc314fe186e9a3500a6378b9fec663bab8f253b`.
 
 ## 2. Сверка полноты
 
 | Показатель | Значение |
 |---|---|
 | tools_on_wire | 14 |
-| schemas_on_disk | 140 |
+| schemas_on_disk | 142 |
 | tools_with_schema | 11 |
 | schemas_matching_wire_by_property_names | 11 |
 | schemas_matching_wire_by_shape | 11 |
@@ -37,10 +37,10 @@
 | rows_action_without_dedicated_row | 35 |
 | rows_actions_without_required_calls | 42 |
 | rows_status_lowered_by_unsupported_actions | 42 |
-| acceptance_rows | 2461 |
-| acceptance_calls_journal | 21297 |
-| acceptance_rows_with_call_window | 2461 |
-| required_of_mismatches_matrix_vs_profile | 16 |
+| acceptance_rows | 2479 |
+| acceptance_calls_journal | 21486 |
+| acceptance_rows_with_call_window | 2479 |
+| required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
@@ -1344,7 +1344,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 17 | Подтверждено | перечень интерфейса |
 | `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 16 | Подтверждено | перечень интерфейса |
 | `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 21 | Подтверждено | перечень интерфейса |
-| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 24 | Подтверждено | перечень интерфейса |
+| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 26 | Подтверждено | перечень интерфейса |
 | `ksPlacement.GetMatrix3D` | api5 | method | `Boolean GetMatrix3D(Object& Result)` | 3 | Подтверждено | named_name_mismatch |
 | `ksDocument3D.PartCollection` | api5 | method | `Object PartCollection(Boolean refresh)` | 2 | Подтверждено | перечень интерфейса |
 | `ksPartCollection.GetCount` | api5 | method | `Int32 GetCount()` | 2 | Подтверждено | перечень интерфейса |
@@ -1489,10 +1489,11 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IDiametralDimension.Valid` | api7 | property | `prop Boolean Valid` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Radius` | api7 | property | `prop Double Radius` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
-| `IStamp.get_Text` | api7 | method | `Text get_Text(Int32 Id)` | 3 | Подтверждено | перечень интерфейса |
+| `IStamp.get_Text` | api7 | method | `Text get_Text(Int32 Id)` | 2 | Подтверждено | перечень интерфейса |
 | `IStamp.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.Text` | api7 | property | `prop Text Text` | 3 | Подтверждено | перечень интерфейса |
-| `ITechnicalDemand.AutoPlacement` | api7 | property | `prop Boolean AutoPlacement` | 2 | Подтверждено | перечень интерфейса |
+| `ITechnicalDemand.AutoPlacement` | api7 | property | `prop Boolean AutoPlacement` | 3 | Подтверждено | перечень интерфейса |
+| `ITechnicalDemand.BlocksGabarits` | api7 | property | `prop Object BlocksGabarits` | 3 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.IsCreated` | api7 | property | `prop Boolean IsCreated` | 2 | Подтверждено | перечень интерфейса |
 | `IStampTwin.get_TablesGabarits` | adapter-twins | method | `Object get_TablesGabarits()` | 1 | не проверено | - |
@@ -1522,7 +1523,6 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ITextLine.Count` | api7 | property | `prop Int32 Count` | 1 | Подтверждено | перечень интерфейса |
 | `ITextLine.get_TextItem` | api7 | method | `TextItem get_TextItem(Int32 Index)` | 1 | Подтверждено | перечень интерфейса |
 | `ITextItem.ItemType` | api7 | property | `prop ksTextItemEnum ItemType` | 1 | Подтверждено | перечень интерфейса |
-| `ITechnicalDemand.BlocksGabarits` | api7 | property | `prop Object BlocksGabarits` | 2 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.BlocksStartLineNumbers` | api7 | property | `prop Object BlocksStartLineNumbers` | 1 | Подтверждено | перечень интерфейса |
 | `ILayoutSheet.GetPlaceInsideFrames` | api7 | method | `Boolean GetPlaceInsideFrames(Double& Left, Double& Top, Double& Right,` | 2 | Подтверждено | перечень интерфейса |
 | `ILayoutSheet.Format` | api7 | property | `prop SheetFormat Format` | 2 | Подтверждено | перечень интерфейса |
@@ -1549,7 +1549,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ksPlacement.GetVector` | api5 | method | `Boolean GetVector(Int32 type, Double& x, Double& y, Double& z)` | 8 | Подтверждено | перечень интерфейса |
 | `ksCylinderParam.radius` | api5 | property | `prop Double radius` | 9 | Подтверждено | перечень интерфейса |
 | `ksPlaneParam.GetPlacement` | api5 | method | `Object GetPlacement()` | 5 | Подтверждено | перечень интерфейса |
-| `ksFaceDefinition.GetArea` | api5 | method | `Double GetArea(UInt32 bitVector)` | 6 | Подтверждено | перечень интерфейса |
+| `ksFaceDefinition.GetArea` | api5 | method | `Double GetArea(UInt32 bitVector)` | 5 | Подтверждено | перечень интерфейса |
 | `ksSurface.IsCylinder` | api5 | method | `Boolean IsCylinder()` | 6 | Подтверждено | перечень интерфейса |
 | `ksCylinderParam.height` | api5 | property | `prop Double height` | 5 | Подтверждено | перечень интерфейса |
 | `ksSurface.IsCone` | api5 | method | `Boolean IsCone()` | 1 | Подтверждено | перечень интерфейса |

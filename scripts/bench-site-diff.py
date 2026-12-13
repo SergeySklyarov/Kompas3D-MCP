@@ -6,6 +6,12 @@ that the judge measured. `result \\ reference` is the material the part has and 
 not (red on the page), `reference \\ result` is the material the reference has and the part has not
 (blue). A picture of an approximation would claim a measurement it does not have (TZ §4.3).
 
+WHY THE GREY LAYER IS `result ∩ reference` AND NOT THE WHOLE PART. INVARIANT: the layers of the
+scene must not share a face with the same normal side. MEASURED: the whole part carries the extra
+material's own outer surface, so the grey and red bodies fight for the same depth and the part is
+covered with a grey-red moire. The common material touches the extra and the missing layer only on
+a face that their own outer surface hides, so each layer reads on its own.
+
 WHY THE ALIGNMENT IS `geom-verify.py`'s. The judge put the model into the reference frame before
 measuring the IoU, so the cuts are made in that frame and nowhere else: a second alignment would be
 a second measurement of the same pair. `--align` takes the task's mode, exactly as the judge's call.
@@ -41,18 +47,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GREY = ((0.55, 0.58, 0.62), (140, 148, 158))
 RED = ((0.86, 0.15, 0.12), (220, 38, 38))
 BLUE = ((0.13, 0.39, 0.92), (37, 99, 235))
+COLOURS = {"shared": GREY, "extra": RED, "missing": BLUE}
 # The parts of one comparison are told apart by a shade, because one scene has no captions per body.
 # INVARIANT: the shade is a LABEL next to the words of the page's legend, never the only label.
 COMPARE_SHADES = ((0.55, 0.58, 0.62), (0.78, 0.80, 0.84), (0.33, 0.35, 0.39))
 # INVARIANT: a cut smaller than this share of the reference is the kernel's noise, not material.
-# MEASURED: two identical solids answer a symmetric difference of about 1e-11 mm3 and a cut of that
+# MEASURED: two identical solids answer a symmetric difference that is pure fuzz, and a cut of that
 # size has no body to show, so the page must say `нет` instead of naming a volume it cannot draw.
 EMPTY_SHARE = 1e-6
 # INVARIANT: the two cuts and the kernel's own symmetric difference describe the same pair, so their
 # volumes may differ by the kernel's fuzz and nothing more; beyond this share of the reference the
 # booleans contradict each other and no body of theirs may be shown.
-# MEASURED: the largest disagreement on the recorded runs is 0,14 % of the reference volume, while a
-# pair whose faces coincide made one cut report a shared volume the other did not see (67 %).
+# MEASURED: a pair whose faces coincide made one cut report shared material that the other did not
+# see, while the recorded runs stay inside the kernel's fuzz.
+# History: docs/decisions/bench.md#viewer-diff
 CUT_AGREEMENT = 0.005
 
 
@@ -78,15 +86,15 @@ def modules():
     return READER, WRITER, PREVIEW
 
 
-def cut(body, tool):
-    """`body` minus `tool` by the kernel's boolean operation; None when nothing is left."""
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+def boolean(kind, body, tool):
+    """The kernel's boolean of two solids - `cut` or `common`; None when no solid is left."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut
     from OCP.TopAbs import TopAbs_SOLID
 
-    operation = BRepAlgoAPI_Cut(body, tool)
+    operation = {"cut": BRepAlgoAPI_Cut, "common": BRepAlgoAPI_Common}[kind](body, tool)
     operation.Build()
     if not operation.IsDone() or operation.Shape().IsNull():
-        raise RuntimeError("boolean_failed: the cut did not build")
+        raise RuntimeError("boolean_failed: the %s did not build" % kind)
     result = operation.Shape()
     gv, _, _ = modules()
     if gv.count_of(result, TopAbs_SOLID) == 0:
@@ -120,7 +128,7 @@ def layer(shape, out_dir, name, colours, camera, job):
 
 
 def measure_attempt(job, item, reference_shape, reference_measure, camera):
-    """The record of one attempt: the aligned body and the two differences, or a named refusal."""
+    """The record of one attempt: the common material, the two differences, or a named refusal."""
     gv, _, _ = modules()
     record = {"model": item["model"], "align": job["align"], "tolerance_mm": job["tol"],
               "camera": camera, "reference_volume": reference_measure["volume"]}
@@ -144,16 +152,17 @@ def measure_attempt(job, item, reference_shape, reference_measure, camera):
     bodies = {}
     try:
         volumes = {}
-        for name, body, tool in (("extra", aligned, reference_shape),
-                                 ("missing", reference_shape, aligned)):
-            difference = cut(body, tool)
+        for name, kind, body, tool in (("extra", "cut", aligned, reference_shape),
+                                       ("missing", "cut", reference_shape, aligned),
+                                       ("shared", "common", aligned, reference_shape)):
+            difference = boolean(kind, body, tool)
             volumes[name] = 0.0 if difference is None else gv.volume_of(difference)
             bodies[name] = None if volumes[name] <= floor else difference
-        # INVARIANT: the judge's own symmetric difference of the SAME pair confirms the two cuts.
-        # MEASURED: the kernel contradicts itself on coincident faces - one cut found 54 000 mm3 of
-        # shared material that the other and the common-volume route did not. Such a pair gets a
-        # named refusal, because two numbers that disagree are not a measurement (TZ §4.3).
-        # The number is read without the judge's unmeasurable-pair guard: it decides nothing here.
+        # INVARIANT: the judge's own symmetric difference of the SAME pair confirms the cuts.
+        # MEASURED: the kernel contradicts itself on coincident faces - one cut found shared material
+        # that the other and the common-volume route did not. Such a pair gets a named refusal,
+        # because two numbers that disagree are not a measurement (TZ §4.3). The number is read
+        # without the judge's unmeasurable-pair guard: it decides nothing here.
         judge = gv.symmetric_difference(aligned, reference_shape, model_measure["volume"],
                                         reference_measure["volume"], confirm=False)
     except Exception as exc:  # noqa: BLE001 - a kernel failure is a named refusal
@@ -168,13 +177,12 @@ def measure_attempt(job, item, reference_shape, reference_measure, camera):
                                  % (total, judge)})
         return record
     os.makedirs(item["out"], exist_ok=True)
-    record["aligned"] = layer(aligned, item["out"], "aligned", GREY, camera, job)
-    for name, colour in (("extra", RED), ("missing", BLUE)):
+    for name in ("shared", "extra", "missing"):
         if bodies[name] is None:
             record[name] = {"volume": 0.0, "empty": True, "glb": None, "png": None, "bbox": None}
         else:
-            record[name] = layer(bodies[name], item["out"], name, colour, camera, job)
-    record["scenes"] = scenes(item["out"], aligned, bodies, job)
+            record[name] = layer(bodies[name], item["out"], name, COLOURS[name], camera, job)
+    record["scenes"] = scenes(item["out"], bodies, job)
     record["symdiff"] = total
     return record
 
@@ -183,26 +191,29 @@ def copies(pairs):
     """Deep copies of the bodies: a writer meshes what it gets, and a mesh on a shared face is what
     makes the next boolean of the same reference answer a wrong volume (see `layer`). MEASURED: a
     batch whose first attempt wrote its scenes read the second attempt's reference as already meshed
-    and cut it into 80 496 mm3 of "extra" material on a part that differs by 641 mm3.
+    and reported a difference many times larger than the one that pair has.
+    History: docs/decisions/bench.md#viewer-diff
     """
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
     return [(BRepBuilderAPI_Copy(shape).Shape(), colour) for shape, colour in pairs]
 
 
-def scenes(out_dir, aligned, bodies, job):
-    """The one scene the page turns: the part and the differences together, and each layer alone.
+def scenes(out_dir, bodies, job):
+    """The one scene the page turns: the common material with the differences, and with each alone.
 
     INVARIANT: the bodies share ONE coordinate system and one depth buffer, so a layer sits exactly
-    where it was cut and hides behind the part where the part is in front of it. MEASURED: separate
-    viewers cannot do this - `model-viewer` frames every model by its own box.
+    where it was cut and a difference sits on the material it belongs to. MEASURED: separate viewers
+    cannot do this - `model-viewer` frames every model by its own box. The grey body is the common
+    material, never the whole part (see the module docstring).
     History: docs/decisions/bench.md#viewer-diff
     """
-    gv, writer, _ = modules()
+    _, writer, _ = modules()
     written = {}
-    for name, parts in (("all", ((aligned, GREY), (bodies["extra"], RED), (bodies["missing"], BLUE))),
-                        ("extra", ((aligned, GREY), (bodies["extra"], RED))),
-                        ("missing", ((aligned, GREY), (bodies["missing"], BLUE)))):
-        present = [(shape, colour[0]) for shape, colour in parts if shape is not None]
+    for name, layers in (("all", ("shared", "extra", "missing")),
+                         ("extra", ("shared", "extra")),
+                         ("missing", ("shared", "missing"))):
+        present = [(bodies[layer], COLOURS[layer][0]) for layer in layers
+                   if bodies[layer] is not None]
         glb = "diff-%s.glb" % name
         writer.write_glb_bodies(copies(present), os.path.join(out_dir, glb), job["deflection"])
         written[name] = glb
@@ -284,8 +295,10 @@ def self_test():
     """A moved pocket, an identical part and a rotated copy: the volumes and the files, measured.
 
     INVARIANT: `extra + missing` is the judge's own symmetric difference of the same pair, so the two
-    pictures and the `symdiff` row of a run are one measurement; an empty difference writes no file.
+    pictures and the `symdiff` row of a run are one measurement; the common material plus the extra
+    one is the part; an empty difference writes no file.
     """
+    import struct
     import tempfile
 
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
@@ -302,6 +315,12 @@ def self_test():
         checks.append(ok)
 
     root = tempfile.mkdtemp(prefix="bench-diff-")
+
+    def materials(path):
+        """The materials of a GLB: one per coloured body, so the count is the count of bodies."""
+        data = open(path, "rb").read()
+        length = struct.unpack("<I", data[12:16])[0]
+        return json.loads(data[20:20 + length].decode("utf-8")).get("materials") or []
 
     def write(shape, name):
         path = os.path.join(root, name + ".step")
@@ -332,13 +351,18 @@ def self_test():
     check(abs(first["extra"]["volume"] - 2000.0) < 1e-6
           and abs(first["missing"]["volume"] - 2000.0) < 1e-6,
           "a pocket moved by 10 mm leaves 2000 mm3 extra and 2000 mm3 missing")
+    check(abs(first["shared"]["volume"] - 54000.0) < 1e-6
+          and abs(first["shared"]["volume"] + first["extra"]["volume"]
+                  - first["model_volume"]) < 1e-6,
+          "the common material is the part minus its extra material, %s mm3"
+          % first["shared"]["volume"])
     judge = gv.symmetric_difference(gv.read_shape(moved, "model")[0],
                                     gv.read_shape(reference, "reference")[0],
                                     first["model_volume"], first["reference_volume"])
     check(abs(first["symdiff"] - judge) <= 1e-6 * first["reference_volume"],
           "the two cuts add up to the judge's symmetric difference: %.3f against %.3f"
           % (first["symdiff"], judge))
-    for name in ("aligned", "extra", "missing"):
+    for name in ("shared", "extra", "missing"):
         path = os.path.join(root, "moved", name + ".glb")
         check(os.path.isfile(path) and os.path.getsize(path) > 0,
               "the %s layer has a GLB with a body in it" % name)
@@ -346,6 +370,7 @@ def self_test():
         check(image[:8] == b"\x89PNG\r\n\x1a\n", "the %s layer has a PNG" % name)
     same = written[1]
     check(same["extra"]["empty"] and same["missing"]["empty"]
+          and not same["shared"]["empty"]
           and not os.path.isfile(os.path.join(root, "same", "extra.glb")),
           "an identical part has no difference and writes no empty file")
     check(same["extra"]["volume"] == 0.0 and abs(same["symdiff"]) <= 1e-6,
@@ -362,7 +387,10 @@ def self_test():
     for name in ("all", "extra", "missing"):
         path = os.path.join(root, "moved", "diff-%s.glb" % name)
         check(os.path.isfile(path) and os.path.getsize(path) > 0,
-              "the scene %s has one GLB with the part and that layer" % name)
+              "the scene %s has one GLB with the common material and that layer" % name)
+    check(len(materials(os.path.join(root, "moved", "diff-all.glb"))) == 3
+          and len(materials(os.path.join(root, "moved", "diff-extra.glb"))) == 2,
+          "the all-scene holds three bodies and the extra scene two")
     # INVARIANT: the compared parts keep their own sizes and are only moved apart (TZ §4.2).
     two = dict(job, compare={"out": os.path.join(root, "compare"),
                              "items": [{"model": moved}, {"model": reference}]})

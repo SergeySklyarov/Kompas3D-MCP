@@ -307,7 +307,7 @@ color:#334155;max-height:480px;overflow:auto}
 .diff-box summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none;display:flex;
 gap:10px;flex-wrap:wrap;align-items:baseline}
 .diff-box summary span{color:var(--muted);font-weight:400;font-size:14px}
-.diff-box summary::after{content:"\203A";margin-left:auto;transition:transform .2s ease}
+.diff-box summary::after{content:"\\203A";margin-left:auto;transition:transform .2s ease}
 .diff-box[open] summary::after{transform:rotate(90deg)}
 .diff-body{padding:0 18px 18px}
 .diff-note{color:var(--muted);font-size:14px;margin:0 0 12px}
@@ -320,9 +320,11 @@ gap:10px;flex-wrap:wrap;align-items:baseline}
 .diff-static figcaption b{display:block;color:var(--ink)}
 .diff-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 0;font-size:14px;
 list-style:none;padding:0}
-.diff-legend li{display:inline-flex;align-items:center;gap:8px}
+.diff-legend li{display:flex;align-items:center;gap:8px}
 .diff-legend li.empty{color:var(--muted)}
+.diff-legend label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .diff-legend input{margin:0}
+.diff-legend .tick{width:13px;height:13px;flex:none}
 .diff-legend b{font-weight:600}
 .sw{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.15)}
 .sw.base{background:#8c949e}.sw.extra{background:#dc2626}.sw.missing{background:#2563eb}
@@ -403,14 +405,15 @@ TEXT = {
         "date": "Дата", "attempts_label": "Попыток", "result": "Результат",
         "checks_title": "Проверка формы",
         "diff_title": "Отличия от эталона",
-        "diff_base": "построенная деталь",
+        "diff_shared": "совпадающий с эталоном материал",
         "diff_extra": "лишний материал",
         "diff_missing": "недостающий материал",
         "diff_none": "нет",
         "diff_amount": "%s мм³, %s объёма эталона",
         "diff_note": "Отличия построены булевой операцией по тем же файлам и в том же совмещении, "
-                     "что и оценка: красное - материал, которого нет в эталоне, синее - материал "
-                     "эталона, которого нет в детали. Сам эталон отдельной моделью не показан.",
+                     "что и оценка: серое - материал, который совпал с эталоном, красное - материал "
+                     "сверх эталона, синее - материал эталона, которого нет в детали. Сам эталон "
+                     "отдельной моделью не показан.",
         "diff_failed": "Отличия не построены: %s",
         "compare_title": "Сравнить модели",
         "compare_lead": "Лучшая деталь каждой модели в одном масштабе и ракурсе: камера общая по "
@@ -498,15 +501,15 @@ TEXT = {
         "date": "Date", "attempts_label": "Attempts", "result": "Result",
         "checks_title": "Shape check",
         "diff_title": "Difference from the reference",
-        "diff_base": "the built part",
+        "diff_shared": "material that matches the reference",
         "diff_extra": "extra material",
         "diff_missing": "missing material",
         "diff_none": "none",
         "diff_amount": "%s mm³, %s of the reference volume",
         "diff_note": "The difference is built by a boolean operation on the same files and in the "
-                     "same alignment as the score: red is material the reference has not, blue is "
-                     "material of the reference the part has not. The reference itself is not shown "
-                     "as a model of its own.",
+                     "same alignment as the score: grey is the material that matches the reference, "
+                     "red is material beyond it, blue is material of the reference the part has not. "
+                     "The reference itself is not shown as a model of its own.",
         "diff_failed": "The difference was not built: %s",
         "compare_title": "Compare the models",
         "compare_lead": "The best part of every model in one scale and one point of view: the "
@@ -1432,7 +1435,8 @@ def diff_block(text, mine, entry):
     instrument that cut them; a refused cut says so instead of drawing an approximation, and an empty
     one says `нет` instead of naming a file it does not have. The layer switches swap the ONE scene
     the page turns, because separate viewers would be framed one by one and lose the common scale.
-    The static pictures keep the difference visible in a browser without WebGL (TZ §4.3, §9.2).
+    The grey body is the material the part shares with the reference, not the whole part: the whole
+    part would put a second surface under the extra layer (see `bench-site-diff.py`).
     History: docs/decisions/bench.md#viewer-diff
     """
     record = mine.get("diff") or {}
@@ -1445,17 +1449,17 @@ def diff_block(text, mine, entry):
     camera = entry.get("camera") or record.get("camera")
     folder = mine.get("folder") or ""
     scenes = record.get("scenes") or {}
-    part = record.get("aligned") or {}
+    shared = record.get("shared") or {}
     extra = record.get("extra") or {}
     missing = record.get("missing") or {}
     def scene_of(name, fallback):
         chosen = scenes.get(name) or fallback
         return site_path(folder, chosen) if chosen else None
-    sources = {"part": site_path(folder, part["glb"]) if part.get("glb") else None,
-               "extra": scene_of("extra", part.get("glb")),
-               "missing": scene_of("missing", part.get("glb")),
-               "all": scene_of("all", part.get("glb"))}
-    layers = (("base", text["diff_base"], part, None),
+    sources = {"part": shared.get("glb") and site_path(folder, shared["glb"]),
+               "extra": scene_of("extra", shared.get("glb")),
+               "missing": scene_of("missing", shared.get("glb")),
+               "all": scene_of("all", shared.get("glb"))}
+    layers = (("base", text["diff_shared"], shared, None),
               ("extra", text["diff_extra"], extra, "extra"),
               ("missing", text["diff_missing"], missing, "missing"))
     pictures, legend, summary = [], [], []
@@ -1476,12 +1480,10 @@ def diff_block(text, mine, entry):
         if css and layer.get("glb"):
             legend.append('<li><label><input type="checkbox" data-layer="%s" checked>%s%s</label></li>'
                           % (esc(css), swatch, esc("%s: %s" % (caption, amount))))
-        elif css:
-            legend.append('<li class="empty">%s%s</li>'
-                          % (swatch, esc("%s: %s" % (caption, amount))))
         else:
-            legend.append('<li class="empty">%s%s</li>'
-                          % (swatch, esc("%s: %s" % (caption, amount))))
+            empty = ' class="empty"' if layer.get("empty") else ""
+            legend.append('<li%s><span class="tick" aria-hidden="true"></span>%s%s</li>'
+                          % (empty, swatch, esc("%s: %s" % (caption, amount))))
     attributes = "".join(' data-src-%s="%s"' % (name, esc(value))
                          for name, value in sources.items() if value)
     return ('<details class="diff-box"><summary>%s <span>%s</span></summary><div class="diff-body">'
@@ -1495,13 +1497,13 @@ def diff_block(text, mine, entry):
 
 
 def compare_bodies(task, runs, entry):
-    """One part per model that has an aligned body: the best attempt of that model, up to three."""
+    """One part per model that has a built difference: the best attempt of that model, up to three."""
     chosen = []
     for pair in pairs_of(runs):
         best = None
         for run in pair["runs"]:
             record = (entry["runs"].get(run["_key"]) or {}).get("diff") or {}
-            if not record.get("aligned") or "refused" in record:
+            if not record.get("shared") or "refused" in record:
                 continue
             value = metric_value(task, run)
             score = value if isinstance(value, float) else -1.0
@@ -1913,8 +1915,8 @@ def fixture(root):
 # TEST: the difference volumes of the fixture's attempts, keyed by attempt; `None` is a refused cut.
 # The numbers come from this table and not from `result.json`, so the page's volume and the judge's
 # `symdiff` row are two readings of one measurement rather than one reading of itself.
-FIXTURE_DIFFS = {"20261201-abcdef1-1": (30.0, 20.0, [0.0, 0.0, 0.0, 100.0, 60.0, 10.0]),
-                 "20261201-abcdef1-4": (15.0, 45.0, [0.0, 0.0, 0.0, 100.0, 60.0, 12.0]),
+FIXTURE_DIFFS = {"20261201-abcdef1-1": (30.0, 20.0, 80.0, [0.0, 0.0, 0.0, 100.0, 60.0, 10.0]),
+                 "20261201-abcdef1-4": (15.0, 45.0, 55.0, [0.0, 0.0, 0.0, 100.0, 60.0, 12.0]),
                  "20261201-abcdef1-5": None}
 
 
@@ -1966,19 +1968,20 @@ def self_test():
             record = {"refused": "boolean_failed", "detail": "the stub cut did not build",
                       "reference_volume": 100.0, "camera": stub_camera}
         else:
-            extra, missing, box = volumes
+            extra, missing, shared, box = volumes
             record = {"align": verify.get("align") or "none", "camera": stub_camera,
                       "reference_volume": 100.0, "symdiff": extra + missing,
                       "judge_symdiff": extra + missing,
-                      "aligned": {"volume": 100.0, "empty": False, "glb": "aligned.glb",
-                                  "png": "aligned.png", "bbox": box},
+                      "shared": {"volume": shared, "empty": shared == 0.0, "bbox": box,
+                                 "glb": None if shared == 0.0 else "shared.glb",
+                                 "png": None if shared == 0.0 else "shared.png"},
                       "extra": {"volume": extra, "empty": extra == 0.0, "bbox": box,
                                 "glb": None if extra == 0.0 else "extra.glb",
                                 "png": None if extra == 0.0 else "extra.png"},
                       "missing": {"volume": missing, "empty": missing == 0.0, "bbox": box,
                                   "glb": None if missing == 0.0 else "missing.glb",
                                   "png": None if missing == 0.0 else "missing.png"}}
-            for name in ("aligned", "extra", "missing"):
+            for name in ("shared", "extra", "missing"):
                 for kind in ("glb", "png"):
                     if record[name][kind]:
                         write_text(os.path.join(target, record[name][kind]), kind)
@@ -2093,20 +2096,27 @@ def self_test():
         check("Построй корпус" in task, "the task text is on the page, folded")
         # The difference mode: exact bodies, their volumes, the legend, and an honest refusal.
         check("Отличия от эталона" in task and "лишний материал: 15 мм³, 15% объёма эталона" in task
-              and "недостающий материал: 45 мм³, 45% объёма эталона" in task,
+              and "недостающий материал: 45 мм³, 45% объёма эталона" in task
+              and "совпадающий с эталоном материал: 55 мм³, 55% объёма эталона" in task,
               "the difference block shows the volumes of the built difference bodies")
         check("files/korpus-3d/20261201-abcdef1-4/diff-all.glb" in task
               and "files/korpus-3d/20261201-abcdef1-4/diff-extra.glb" in task
               and "files/korpus-3d/20261201-abcdef1-4/extra.png" in task
+              and "files/korpus-3d/20261201-abcdef1-4/shared.png" in task
               and os.path.isfile(os.path.join(out, "files", "korpus-3d", "20261201-abcdef1-4",
                                               "missing.glb")),
               "the difference is a scene of its own, a body GLB and a static picture")
-        check('data-src-extra=' in task and 'data-src-missing=' in task and 'data-src-part=' in task,
+        check('data-src-extra=' in task and 'data-src-missing=' in task and 'data-src-part=' in task
+              and 'data-src-part="files/korpus-3d/20261201-abcdef1-4/shared.glb"' in task,
               "the layer switches name the scene each combination turns")
         check('<input type="checkbox" data-layer="missing" checked>' in task
               and 'class="sw base"' in task and 'class="sw extra"' in task
-              and "построенная деталь" in task,
+              and "совпадающий с эталоном материал" in task,
               "the legend names every layer in words and switches it")
+        check('<span class="tick" aria-hidden="true"></span><i class="sw base"></i>' in task,
+              "a layer without a switch keeps the checkbox column, so the rows line up")
+        check('content:"\\203A"' in task,
+              "the folded title of the difference mode ends in a chevron, not a stray glyph")
         check('<details class="diff-box">' in task and 'diff-box" open' not in task,
               "the difference mode is folded until the reader opens it")
         check("Отличия не построены: boolean_failed" in task,

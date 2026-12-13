@@ -163,6 +163,32 @@ public static class ErrorCodes
     /// <see cref="OutcomeUnknown"/>: the outcome of the refused call is known (nothing happened), and the
     /// caller's remedy is <c>kompas_operation_reconcile</c> on the named operation.</summary>
     public const string DocumentNeedsReconciliation = "DOCUMENT_NEEDS_RECONCILIATION";
+
+    /// <summary>The document never had a file saved, so a file checkpoint has nothing to copy. A separate
+    /// code, not <see cref="SaveFailed"/>: nothing failed — the point copies the FILE, and the remedy is to
+    /// save the document first (the message names the tool).</summary>
+    public const string CheckpointNoFile = "CHECKPOINT_NO_FILE";
+
+    /// <summary>The document has unsaved changes and the caller did not ask to save them first: the copy
+    /// would hold the file's OLD state, not the model the caller sees. A separate code, not
+    /// <see cref="DocumentDirty"/>: the refusal is about the COPY, not about closing the document, and its
+    /// remedy is <c>save_first=true</c>.</summary>
+    public const string CheckpointNeedsSave = "CHECKPOINT_NEEDS_SAVE";
+
+    /// <summary>No checkpoint of that id exists (or the id is not shaped like one). A separate code, not
+    /// <see cref="InvalidArgument"/>: the id is checked for FORMAT first and the answer names the ids that
+    /// do exist, because the caller's remedy is to read the list.</summary>
+    public const string CheckpointNotFound = "CHECKPOINT_NOT_FOUND";
+
+    /// <summary>The checkpoint folder is incomplete or its copies no longer match the manifest. A separate
+    /// code, not <see cref="CheckpointNotFound"/>: the point EXISTS and is named, but restoring it would
+    /// write something other than what was taken, so nothing is written.</summary>
+    public const string CheckpointDamaged = "CHECKPOINT_DAMAGED";
+
+    /// <summary>The document already holds the maximum number of points. A separate code, not
+    /// <see cref="QueueFull"/>: the caller must DROP a point by name; dropping the oldest silently would
+    /// cancel the point it was taken for.</summary>
+    public const string CheckpointLimit = "CHECKPOINT_LIMIT";
 }
 
 /// <summary>Default Russian wording per error code. Callers may override the message when they have more specific
@@ -278,6 +304,22 @@ public static class ErrorMessages
             "причина названа по собственной метке файла (AppFullVersion), а не по ответу ядра. " +
             "Откройте файл тем выпуском, которым он записан, либо подключитесь к нему " +
             "(kompas_connect mode=attach): конвертировать вниз эта версия не умеет.",
+        [ErrorCodes.CheckpointNoFile] =
+            "У документа нет файла на диске: контрольная точка копирует ФАЙЛ, и копировать нечего. " +
+            "Сохраните документ (kompas_save_document с target_path) и повторите.",
+        [ErrorCodes.CheckpointNeedsSave] =
+            "В документе есть несохранённые изменения, а копия снимается с ФАЙЛА: она содержала бы " +
+            "прежнее состояние, а не то, что видит клиент. Сохраните документ (save_first=true) либо " +
+            "откажитесь от точки.",
+        [ErrorCodes.CheckpointNotFound] =
+            "Контрольной точки с таким идентификатором нет. Ответ называет существующие идентификаторы " +
+            "и каталог точек; идентификатор выдаётся ответом create и переписывать его нельзя.",
+        [ErrorCodes.CheckpointDamaged] =
+            "Контрольная точка неполна или её копии не совпадают с манифестом: восстановление не " +
+            "выполнено, файлы не записаны. Снимите точку заново.",
+        [ErrorCodes.CheckpointLimit] =
+            "У документа уже предел контрольных точек. Удалите ненужную явно (kompas_checkpoint с " +
+            "action=drop): молчаливое удаление старейшей отменило бы точку, ради которой её снимали.",
     };
 
     public static string For(string code) =>

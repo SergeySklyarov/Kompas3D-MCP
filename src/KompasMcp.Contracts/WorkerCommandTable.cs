@@ -133,6 +133,12 @@ public static class WorkerCommandTable
         Cad(WorkerCommands.GetContext, WorkerAction.Read);
         Cad(WorkerCommands.SaveDocument, WorkerAction.ModelMutation);
         Cad(WorkerCommands.CloseDocument, WorkerAction.ModelMutation);
+        // A checkpoint WRITES the service directory and a restore closes and reopens documents, so an
+        // unexpected exception can leave both the files and the session changed: the honest class is the
+        // model mutation, not a file write. A create with a changed model is still a FILE copy only.
+        // History: docs/decisions/files.md#checkpoint-tool
+        Cad(WorkerCommands.Checkpoint, WorkerAction.ModelMutation, 240_000);
+        Cad(WorkerCommands.ListCheckpoints, WorkerAction.Read);
         Cad(WorkerCommands.Shutdown, WorkerAction.Read);
 
         // ---- reads of the model ----

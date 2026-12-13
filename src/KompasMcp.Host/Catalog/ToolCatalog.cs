@@ -500,6 +500,70 @@ public static class ToolCatalog
                 WorkerCommands.CloseDocument,
                 requiresDocument: true),
 
+            Mutation("kompas_checkpoint", "Контрольная точка документа",
+                "Контрольная точка — КОПИЯ ФАЙЛА документа в служебном каталоге, а не снимок модели в "
+                + "памяти: create копирует файл с диска, restore пишет его обратно и открывает заново, "
+                + "drop удаляет точку. Поддерживаются ДЕТАЛЬ и ЧЕРТЁЖ (один файл); сборка отказывает "
+                + "честно — копия графа будет следующим выпуском. "
+                + "create: у документа без файла — CHECKPOINT_NO_FILE (сначала kompas_save_document с "
+                + "target_path); у изменённого документа без save_first — CHECKPOINT_NEEDS_SAVE, потому "
+                + "что копия сняла бы ПРЕЖНЕЕ состояние файла, а save_first=true сначала сохраняет. "
+                + "Манифест точки пишется последним, bytes и sha256 снимаются с копии. "
+                + "restore: манифест и копии проверяются ДО записи (не сходится — CHECKPOINT_DAMAGED, не "
+                + "записано ничего); открытые документы этого пути закрываются с dirty_policy=discard, "
+                + "поэтому НЕСОХРАНЁННЫЕ ПРАВКИ ПОСЛЕ ТОЧКИ ТЕРЯЮТСЯ — это и есть смысл восстановления. "
+                + "Пишутся только пути внутри записываемого корня, файл «только чтение» не перезаписывается. "
+                + "Хотя бы один файл не записался — partial_effects=true и files_failed, документ не "
+                + "открывается, точка остаётся. После успеха: document_id_after НОВЫЙ, поэтому ВСЕ ссылки "
+                + "(body_ref, face_ref, edge_ref, sketch_ref, feature_ref, component_ref) мертвы, а шаги с "
+                + "ПРЕЖНИМИ operation_id повторять нельзя — журнал вернёт записанный исход, и модель "
+                + "останется прежней. История отмены КОМПАСа не используется. "
+                + "drop: манифест удаляется первым, чтобы недоделанное удаление не выглядело целой точкой; "
+                + "занятый файл называется в files_failed. "
+                + "ПРЕДЕЛ — 8 точек на путь документа, девятая отказывает CHECKPOINT_LIMIT с перечнем; "
+                + "автоматической уборки нет, старейшую точка не удаляет (это отменило бы точку, ради "
+                + "которой её снимали) — удаляйте явно через drop. Точки переживают переоткрытие и "
+                + "перезапуск сервера: они лежат по ХЕШУ ПУТИ, а не по document_id.",
+                Sch.Props(
+                    ("action", Sch.Enum(
+                        "create — снять точку; restore — вернуть файл к точке; drop — удалить точку.",
+                        "create", "restore", "drop")),
+                    ("document_id", Sch.Described(Sch.Nullable(Sch.Ref("#/$defs/document_id")),
+                        "Документ. Обязателен для create; для restore необязателен — путь берётся из "
+                        + "манифеста, и если документ этого пути не открыт, закрывать нечего.")),
+                    ("checkpoint_id", Sch.Nullable(Sch.Str(
+                        "Идентификатор точки из ответа create (create/restore/drop). Для restore и drop "
+                        + "обязателен; create его отвергает.", maxLength: 64))),
+                    ("label", Sch.Nullable(Sch.Str(
+                        "Метка точки, до 64 символов: попадает в манифест и в список. Только create.",
+                        maxLength: 64))),
+                    ("save_first", Sch.Nullable(Sch.Bool(
+                        "Сохранить документ перед копией. По умолчанию false: изменённый документ без "
+                        + "этого флага отвергается CHECKPOINT_NEEDS_SAVE. Только create.", false))),
+                    ("reopen", Sch.Nullable(Sch.Bool(
+                        "Открыть файл заново после записи. По умолчанию true; false оставляет документ "
+                        + "закрытым. Только restore.", true)))),
+                WorkerCommands.Checkpoint,
+                requiresDocument: false),
+
+            ReadOnly("kompas_list_checkpoints", "Список контрольных точек",
+                "Точки одного документа: те же, что снимает kompas_checkpoint (копии ФАЙЛА в служебном "
+                + "каталоге). Задаётся РОВНО ОДНО поле: document_id (путь берётся из контекста документа) "
+                + "либо path (файл документа, абсолютный). Ответ: document_path, каталог точек, предел "
+                + "(8) и массив checkpoints с checkpoint_id, created_at, label, revision, document_id, "
+                + "kind, saved (снималась ли копия после сохранения), dirty_before, files (path, bytes, "
+                + "sha256) и bytes_total. Каталоги без манифеста или с неразобранным манифестом — "
+                + "отдельный список unreadable с причиной: незавершённая точка не выдаётся за целую. "
+                + "Список находит точки и ПОСЛЕ восстановления: каталог документа называется хешем ПУТИ, "
+                + "а не document_id, который восстановление меняет.",
+                Sch.Props(
+                    ("document_id", Sch.Nullable(Sch.Ref("#/$defs/document_id"))),
+                    ("path", Sch.Described(Sch.Nullable(Sch.Ref("#/$defs/path")),
+                        "Абсолютный путь файла документа, чьи точки читаются."))),
+                WorkerCommands.ListCheckpoints,
+                requiresDocument: false,
+                requiresOperationId: false),
+
             ReadOnly("kompas_list_features", "Признаки",
                 "ОПЕРАЦИИ дерева модели с непрозрачными ссылками, привязанными к ревизии: "
                 + "перечисляется коллекция типа o3d_operationElement = 110 — по obj3dtype.html "

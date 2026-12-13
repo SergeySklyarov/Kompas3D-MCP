@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 140
+EXPECTED_TOOL_COUNT = 142
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -1199,6 +1199,10 @@ RUN_GROUPS = (
      "Приёмка ASC: контрольная точка сборки - копия графа зависимостей, ссылки перечитаны из заново "
      "открытой копии, файлы клиента не изменены, режим read_only назван, чертёж отказывает "
      "(наряд ASSEMBLY_CHECKPOINT, спека §1.9)"),
+    ("checkpoint", "checkpoint", "checkpoint-acceptance.json",
+     "Приёмка CPK: контрольные точки ДЕТАЛИ и ЧЕРТЕЖА вне сценария - копия файла и сверка sha256, "
+     "отказ документу без файла и изменённому без save_first, восстановление с новым document_id и "
+     "мёртвыми ссылками, повтор с прежним operation_id, предел 8 и drop, список после восстановления"),
     ("checkpoint_paths", "checkpoint-paths", "checkpoint-paths-acceptance.json",
      "Приёмка CP: контрольная точка сценария на конфигурации УСТАНОВКИ - каталог копий вне всех "
      "корней: копия детали и сборки с манифестом, восстановление, прямой путь и путь шага "
@@ -1298,6 +1302,9 @@ ALL_GROUPS_EXTRA = (
     ("scenario", ["--scenario-only"]),
     # Группа ASC строит свои детали и двухуровневую сборку сама, общий сеанс ей не нужен.
     ("asm_checkpoint", ["--asm-checkpoint-only"]),
+    # Группа CPK строит свою деталь и свой чертёж и не зависит от общего сеанса: свежий сеанс ей
+    # подходит. Точки лежат в служебном каталоге копий, а не рядом с документом.
+    ("checkpoint", ["--checkpoint-only"]),
     # Group CP runs its own Host: the control-copy directory comes from the configuration at process
     # start, and the rows compare behaviour with a directory OUTSIDE every root (where the installer
     # puts it).
@@ -2760,6 +2767,8 @@ FLAGS = (
     ("--e5-only", False, "группа E5: прямое редактирование граней тела"),
     ("--scenario-only", False, "группа SC: ограниченный сценарий kompas_run_scenario"),
     ("--asm-checkpoint-only", False, "группа ASC: контрольная точка сборки - копия графа"),
+    ("--checkpoint-only", False,
+     "группа CPK: контрольные точки детали и чертежа - копия файла, восстановление, предел 8"),
     ("--checkpoint-paths-only", False,
      "группа CP: контрольная точка сценария при каталоге копий вне корней"),
     ("--iges-only", False, "группа IGES: экспорт модели в IGES"),
@@ -23110,6 +23119,9 @@ def main():
     scenario_only = "--scenario-only" in sys.argv
     # Блок ASC (контрольная точка сборки): группа на своём сеансе, строки `ASC.<NN>.<действие>`.
     asm_checkpoint_only = "--asm-checkpoint-only" in sys.argv
+    # Блок CPK (контрольные точки детали и чертежа вне сценария): группа на своём сеансе,
+    # строки `CPC.<NN>` — копия файла, восстановление, предел и drop.
+    checkpoint_only = "--checkpoint-only" in sys.argv
 
     # То же для блока G2 (массовая геометрия эскиза: пределы, нативная полилиния, сплайн; профиль
     # `sketch-bulk-minimal-v1`): одна группа SB на своём сеансе. Отдельная ветка нужна по той же
@@ -23291,6 +23303,7 @@ def main():
         "events": events_only,
         "scenario": scenario_only,
         "asm_checkpoint": asm_checkpoint_only,
+        "checkpoint": checkpoint_only,
         "checkpoint_paths": checkpoint_paths_only,
         "sketch_bulk": sketch_bulk_only,
         "sketch_constraints": sketch_constraints_only,
@@ -24164,6 +24177,14 @@ def main():
 
         if asm_checkpoint_only:
             assembly_checkpoint_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if checkpoint_only:
+            checkpoint_document_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -25211,6 +25232,10 @@ READ_BLOCK_TOOLS = (
     "kompas_list_drawing_views", "kompas_list_aux_geometry", "kompas_list_sketch_entities",
     "kompas_list_sketch_constraints", "kompas_list_copies_geometry", "kompas_list_variables",
     "kompas_get_material", "kompas_list_feature_parameters", "kompas_get_sketch_status",
+    # The checkpoint listing re-reads every manifest and measures every copy, and it publishes its own
+    # block: `checkpoint_manifests_read` with `structure_checked`, or `call_returned` naming the folders
+    # that were not published. History: docs/decisions/files.md#checkpoint-tool
+    "kompas_list_checkpoints",
     # The colour read publishes `color_state_read` and `structure_checked` (or `call_returned` with the
     # unread properties named), so it is held to the same rule as every other reader.
     "kompas_get_color",
@@ -71575,6 +71600,443 @@ def assembly_nested_checks(client, rep, app_id, workdir):
     call("kompas_close_document", {"document_id": reopened2, "dirty_policy": "discard"})
 
 
+def checkpoint_document_checks(client, rep, app_id, workdir):
+    """CPK.* — контрольные точки ДЕТАЛИ и ЧЕРТЕЖА вне сценария (наряд CP_COPY_0_20, roadmap §7.4).
+
+    ЧТО ДОКАЗЫВАЕТСЯ. Точка — копия ФАЙЛА на диске, а не `SaveAs` живого документа: CPC.01 сверяет
+    sha256 копии, манифеста и файла клиента и требует, чтобы файл клиента не изменился; restore
+    пишет файл обратно, закрывает документы с discard и открывает заново, поэтому document_id_after
+    другой, а ссылка прежнего документа мертва (STALE_REFERENCE). Предел и уборка проверяются
+    числами: восьмая точка принимается, девятая отвергается CHECKPOINT_LIMIT, после drop точка
+    создаётся снова.
+
+    ЧЕГО ЗДЕСЬ НЕТ. Сборки: её точка (копия графа) — отдельный наряд, поэтому здесь проверяется
+    только честный отказ сборке. Атомарность restore контрактом не обещана и не проверяется.
+    """
+    import hashlib
+    import json
+    import os as _os
+
+    def call(tool, args, timeout=600):
+        payload = dict(args)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return env, error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def emsg(env):
+        err = (env or {}).get("error") or {}
+        return err.get("message") if isinstance(err, dict) else None
+
+    def error_details(env):
+        err = (env or {}).get("error") or {}
+        return (err.get("details") or {}) if isinstance(err, dict) else {}
+
+    def doc_of(env):
+        r = result(env)
+        return r.get("document_id") or r.get("id") or (env or {}).get("document_id")
+
+    def rev_of(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def context_of(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "full"})
+        return (env or {}).get("result") or {}
+
+    def close(doc, policy="discard"):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": policy})
+
+    def sha(path):
+        with open(path, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+
+    def checkpoint(action, **kwargs):
+        payload = {"action": action}
+        payload.update(kwargs)
+        return call("kompas_checkpoint", payload)
+
+    def list_points(document_id=None, path=None):
+        payload = {}
+        if document_id:
+            payload["document_id"] = document_id
+        if path:
+            payload["path"] = path
+        return call("kompas_list_checkpoints", payload)
+
+    def point_ids(document_id=None, path=None):
+        env, code = list_points(document_id=document_id, path=path)
+        rows = result(env).get("checkpoints") or []
+        return sorted(row.get("checkpoint_id") for row in rows), code
+
+    def body_row(doc):
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": doc})
+        rows = result(env)
+        return rows[0] if isinstance(rows, list) and rows else {}
+
+    def measure(doc):
+        row = body_row(doc)
+        if not row.get("body_ref"):
+            return {}
+        _e, env, _r = client.tool("kompas_measure", {
+            "target_ref": row["body_ref"], "properties": ["volume", "bbox"]})
+        value = result(env)
+        return value if isinstance(value, dict) else {}
+
+    def new_document(kind, name):
+        env, code = call("kompas_create_document",
+                         {"application_id": app_id, "kind": kind, "name": name})
+        return doc_of(env), code, emsg(env)
+
+    def make_box(name, path, width=40.0, height=30.0, depth=20.0):
+        _os.makedirs(_os.path.dirname(path), exist_ok=True)
+        doc, code, message = new_document("part", name)
+        if not doc:
+            return None, f"документ не создан: {code} {message}"
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev_of(doc),
+            "plane": {"base": "xy", "offset_mm": 0.0}, "name": name + "-sketch"})
+        sketch = result(env).get("id")
+        if code or not sketch:
+            return doc, f"эскиз не создан: {code} {emsg(env)}"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev_of(doc), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [0.0, 0.0],
+                          "width_mm": width, "height_mm": height}]})
+        if code:
+            return doc, f"прямоугольник: {code} {emsg(env)}"
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev_of(doc), "operation": "base",
+            "depth_mm": depth, "direction": "positive"})
+        if code:
+            return doc, f"выдавливание: {code} {emsg(env)}"
+        env, code = call("kompas_save_document", {
+            "document_id": doc, "expected_revision": rev_of(doc), "target_path": path})
+        return doc, None if not code else f"сохранение: {code} {emsg(env)}"
+
+    def cut(doc, name, x0=5.0, y0=5.0):
+        """Сквозной вырез 10x10 в СВОЁМ месте: документ становится ИЗМЕНЁННЫМ, файл отстаёт от модели.
+
+        Место задаётся: два выреза в одной точке неразличимы (второй нечего снимать), и признак отказал бы
+        на пустом месте, а не на постановке.
+        """
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev_of(doc),
+            "plane": {"base": "xy", "offset_mm": 0.0}, "name": name})
+        sketch = result(env).get("id")
+        if code or not sketch:
+            return f"эскиз не создан: {code} {emsg(env)}"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev_of(doc), "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [x0, y0],
+                          "width_mm": 10.0, "height_mm": 10.0}]})
+        if code:
+            return f"прямоугольник выреза: {code} {emsg(env)}"
+        call("kompas_finish_sketch", {"sketch_ref": sketch, "require_closed_profile": False})
+        # Сквозной вырез в СИММЕТРИЧНОМ направлении: сквозь тело 20 мм, как в других группах приёмки.
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev_of(doc), "operation": "cut",
+            "target_body_ref": body_row(doc).get("body_ref"),
+            "end_condition": "through", "direction": "symmetric"})
+        return None if not code else f"вырез: {code} {emsg(env)}"
+
+    def near(value, expected, tolerance=0.01):
+        return (isinstance(value, (int, float)) and isinstance(expected, (int, float))
+                and abs(value - expected) <= tolerance)
+
+    # Каталог постановки уникален для ПРОГОНА. Точка лежит в служебном каталоге по ХЕШУ ПУТИ документа и
+    # переживает прогон, поэтому общий путь сделал бы предел 8 зависимым от прошлых прогонов на этой
+    # машине: девятая точка отказала бы там, где постановка только началась.
+    run_stamp = _os.path.basename(str(rep.context.get("run_directory") or "").rstrip("\\/")) \
+        or uuid.uuid4().hex[:8]
+    folder = _os.path.join(workdir, "cpk-checkpoints", run_stamp)
+    _os.makedirs(folder, exist_ok=True)
+    part_path = _os.path.join(folder, "cpk-box.m3d")
+
+    # ── постановка: деталь 40x30x20, сохранённая на диск ─────────────────────────────────────────
+    doc, problem = make_box("cpk-box", part_path)
+    if problem:
+        rep.add("CPK.PREP.part", "cpk: деталь 40x30x20 сохранена на диск", "FAIL", problem)
+        close(doc)
+        return
+    rep.add("CPK.PREP.part", "cpk: деталь 40x30x20 сохранена на диск", "PASS", f"path={part_path}")
+
+    # ── CPC.01: копия и sha256 совпадают, файл клиента не тронут ────────────────────────────────
+    hash_before = sha(part_path)
+    size_before = _os.path.getsize(part_path)
+    env, code = checkpoint("create", document_id=doc, label="cpk-01")
+    answer = result(env)
+    point = answer.get("checkpoint_id") or ""
+    point_folder = answer.get("path") or ""
+    files = answer.get("files") or []
+    copy_path = _os.path.join(point_folder, _os.path.basename(part_path)) if point_folder else ""
+    copy_exists = bool(copy_path) and _os.path.isfile(copy_path)
+    client_folder = _os.path.abspath(folder) + _os.sep
+    outside_client_folder = bool(point_folder) and not _os.path.abspath(point_folder).startswith(client_folder)
+    row_one = (
+        code is None
+        and len(files) == 1
+        and files[0].get("sha256") == hash_before
+        and files[0].get("bytes") == size_before
+        and copy_exists
+        and sha(copy_path) == hash_before
+        and sha(part_path) == hash_before
+        and answer.get("document_path") == part_path
+        and answer.get("saved") is False
+        and answer.get("dirty_before") is False
+        and outside_client_folder
+        and "control-copies" in point_folder and "checkpoints" in point_folder)
+    rep.add("CPC.01", "деталь: create снимает копию ФАЙЛА (sha256 и bytes копии совпадают с манифестом "
+            "и с файлом клиента), файл клиента не изменён, точка лежит в служебном каталоге",
+            "PASS" if row_one else "FAIL",
+            f"id={point} folder={point_folder} files={len(files)} "
+            f"sha_манифеста={files[0].get('sha256') if files else None} sha_файла={hash_before} "
+            f"bytes={files[0].get('bytes') if files else None}/{size_before} "
+            f"sha_после={sha(part_path)} error={code} msg={emsg(env)}",
+            {"checkpoint": {key: value for key, value in answer.items() if key != "files"},
+             "copy_path": copy_path, "sha256_expected": hash_before})
+
+    # ── CPC.02: документ без пути — отказ CHECKPOINT_NO_FILE ────────────────────────────────────
+    fresh, code_new, msg_new = new_document("part", "cpk-no-file")
+    env, code = checkpoint("create", document_id=fresh) if fresh else (None, code_new)
+    details = error_details(env)
+    rep.add("CPC.02", "документ без файла на диске: create отказывает CHECKPOINT_NO_FILE и называет "
+            "документ, а не выдаёт точку",
+            "PASS" if (fresh and code == "CHECKPOINT_NO_FILE"
+                       and details.get("document_id") == fresh) else "FAIL",
+            f"document_id={fresh} code={code} details={json.dumps(details, ensure_ascii=False)[:300]} "
+            f"msg={emsg(env) or msg_new}")
+    close(fresh)
+
+    # ── CPC.03: dirty без save_first — отказ; с save_first — сохранение и копия ─────────────────
+    dirty_problem = cut(doc, "cpk-cut-01")
+    env, code = checkpoint("create", document_id=doc) if not dirty_problem else (None, None)
+    details = error_details(env)
+    refused = (dirty_problem is None and code == "CHECKPOINT_NEEDS_SAVE"
+               and details.get("dirty_state") is not None)
+    hash_before_save = sha(part_path)
+    env, code_saved = (checkpoint("create", document_id=doc, save_first=True, label="cpk-03")
+                       if not dirty_problem else (None, None))
+    saved_answer = result(env)
+    saved_files = saved_answer.get("files") or []
+    saved_copy = (_os.path.join(saved_answer.get("path") or "", _os.path.basename(part_path))
+                  if saved_answer.get("path") else "")
+    saved_ok = (not dirty_problem and code_saved is None
+                and saved_answer.get("saved") is True
+                and saved_answer.get("dirty_before") is True
+                and sha(part_path) != hash_before_save
+                and bool(saved_copy) and _os.path.isfile(saved_copy)
+                and bool(saved_files) and saved_files[0].get("sha256") == sha(part_path)
+                and sha(saved_copy) == sha(part_path))
+    rep.add("CPC.03", "изменённый документ: без save_first — CHECKPOINT_NEEDS_SAVE, с save_first — "
+            "файл сохранён и копия снята с НОВОГО файла",
+            "PASS" if refused and saved_ok else "FAIL",
+            f"dirty_problem={dirty_problem} отказ={code} dirty_state={details.get('dirty_state')} "
+            f"saved={saved_answer.get('saved')} dirty_before={saved_answer.get('dirty_before')} "
+            f"sha_диска={sha(part_path)} "
+            f"sha_копии={saved_files[0].get('sha256') if saved_files else None} "
+            f"save_error={code_saved} msg={emsg(env)}")
+
+    # ── CPC.04: мутация, восстановление, объём и габарит как у точки, новый document_id ─────────
+    state_before = measure(doc)
+    context_before = context_of(doc)
+    volume_at_point = state_before.get("volume_mm3")
+    features_at_point = context_before.get("feature_count")
+    bodies_at_point = context_before.get("body_count")
+    gabarit_at_point = ((context_before.get("gabarit") or {}).get("bodies") or {}).get("size_mm")
+    old_body_ref = body_row(doc).get("body_ref")
+    env, code_point = checkpoint("create", document_id=doc, label="cpk-04-point")
+    point_id = result(env).get("checkpoint_id") or ""
+    ids_before_restore, _ids_code = point_ids(path=part_path)
+    mutate_problem = cut(doc, "cpk-cut-02", x0=25.0, y0=5.0)
+    volume_after_mutation = measure(doc).get("volume_mm3")
+    restore_args = {"checkpoint_id": point_id, "document_id": doc, "reopen": True}
+    env, code_restore = (checkpoint("restore", **restore_args)
+                         if point_id and not mutate_problem else (None, None))
+    restore_operation = (env or {}).get("operation_id")
+    restored = result(env)
+    document_after = restored.get("document_id_after")
+    volume_after = measure(document_after).get("volume_mm3") if document_after else None
+    context_after = context_of(document_after) if document_after else {}
+    gabarit_after = ((context_after.get("gabarit") or {}).get("bodies") or {}).get("size_mm")
+    feature_count_after = context_after.get("feature_count")
+    body_count_after = context_after.get("body_count")
+    stale_code = None
+    if old_body_ref:
+        _e, env_stale, _r = client.tool("kompas_measure", {
+            "target_ref": old_body_ref, "properties": ["volume"]})
+        stale_code = error_code(env_stale)
+    gabarit_ok = (isinstance(gabarit_at_point, list) and isinstance(gabarit_after, list)
+                  and len(gabarit_at_point) == len(gabarit_after)
+                  and all(near(left, right, 1e-6)
+                          for left, right in zip(gabarit_at_point, gabarit_after)))
+    row_four = (
+        not mutate_problem and bool(point_id) and code_restore is None
+        and restored.get("reopened") is True
+        and restored.get("partial_effects") is False
+        and bool(document_after) and document_after != doc
+        and doc in (restored.get("closed") or [])
+        and near(volume_after, volume_at_point)
+        and feature_count_after == features_at_point
+        and body_count_after == bodies_at_point
+        and gabarit_ok
+        and stale_code == "STALE_REFERENCE")
+    rep.add("CPC.04", "мутация -> restore: объём, число признаков, тел и габарит как у точки, "
+            "document_id_after ДРУГОЙ, документ переоткрыт, ссылка прежнего документа — STALE_REFERENCE",
+            "PASS" if row_four else "FAIL",
+            f"point={point_id} V_точки={volume_at_point} V_после_мутации={volume_after_mutation} "
+            f"V_после_restore={volume_after} признаков={feature_count_after}/{features_at_point} "
+            f"тел={body_count_after}/{bodies_at_point} габарит={gabarit_after}/{gabarit_at_point} "
+            f"id_было={doc} id_стало={document_after} старые_ссылки={stale_code} "
+            f"мутация={mutate_problem} restore={code_restore} msg={emsg(env)}")
+    if not document_after:
+        document_after = doc
+
+    # ── CPC.05: повтор с прежним operation_id не меняет модель ─────────────────────────────────
+    # Повторяется ТОТ ЖЕ вызов с ТЕМИ ЖЕ аргументами: журнал возвращает записанный исход, и второго
+    # закрытия/переоткрытия не происходит. Иная пара «id + аргументы» была бы не повтором, а новой
+    # операцией (OPERATION_ID_CONFLICT), и строка проверяла бы не то.
+    repeat_env = None
+    if restore_operation:
+        _e, repeat_env, _r = client.tool("kompas_checkpoint", {
+            "action": "restore", "checkpoint_id": point_id, "document_id": doc, "reopen": True,
+            "operation_id": restore_operation})
+    first = restored
+    second = result(repeat_env)
+    document_after_first = first.get("document_id_after")
+    document_after_second = second.get("document_id_after")
+    volume_first = measure(document_after_first).get("volume_mm3") if document_after_first else None
+    volume_second = measure(document_after_second).get("volume_mm3") if document_after_second else None
+    features_second = (context_of(document_after_second).get("feature_count")
+                       if document_after_second else None)
+    rep.add("CPC.05", "повтор restore с ПРЕЖНИМ operation_id возвращает записанный исход и не меняет "
+            "модель: document_id_after тот же, объём и число признаков прежние",
+            "PASS" if (code_restore is None and bool(restore_operation)
+                       and error_code(repeat_env) is None
+                       and document_after_second == document_after_first
+                       and near(volume_second, volume_first)
+                       and features_second == features_at_point) else "FAIL",
+            f"operation_id={restore_operation} id1={document_after_first} id2={document_after_second} "
+            f"V1={volume_first} V2={volume_second} признаков={features_second}/{features_at_point} "
+            f"первый={code_restore} повтор={error_code(repeat_env)} msg={emsg(repeat_env)}")
+    if document_after_second:
+        document_after = document_after_second
+
+    # ── CPC.07: список после восстановления находит ТЕ ЖЕ точки ────────────────────────────────
+    by_path_env, by_path_code = list_points(path=part_path)
+    by_path = result(by_path_env)
+    ids_by_path, _unused = point_ids(path=part_path)
+    ids_by_id, by_id_code = point_ids(document_id=document_after)
+    rep.add("CPC.07", "после восстановления список находит ТЕ ЖЕ точки и по path, и по новому "
+            "document_id (каталог назван хешем ПУТИ, а не прежним document_id)",
+            "PASS" if (by_path_code is None and by_id_code is None
+                       and ids_by_path == ids_before_restore
+                       and ids_by_id == ids_before_restore) else "FAIL",
+            f"до_restore={ids_before_restore} по_path={ids_by_path} по_id={ids_by_id} "
+            f"folder={by_path.get('path')} limit={by_path.get('limit')} "
+            f"errors={by_path_code}/{by_id_code}")
+
+    # ── CPC.06: девятая точка — CHECKPOINT_LIMIT, после drop точка создаётся ────────────────────
+    created = 0
+    limit_error = None
+    while created < 20:
+        env, code = checkpoint("create", document_id=document_after, label=f"cpk-limit-{created}")
+        if code is None:
+            created += 1
+            continue
+        limit_error = (code, error_details(env), emsg(env))
+        break
+    listed_env, listed_code = list_points(path=part_path)
+    listed = sorted((result(listed_env).get("checkpoints") or []),
+                    key=lambda row: row.get("checkpoint_id"))
+    limit_ok = (limit_error is not None and limit_error[0] == "CHECKPOINT_LIMIT"
+                and len(limit_error[1].get("checkpoint_ids") or []) == 8
+                and limit_error[1].get("limit") == 8
+                and len(listed) == 8)
+    dropped_id = listed[0].get("checkpoint_id") if listed else None
+    env, code_drop = checkpoint("drop", checkpoint_id=dropped_id) if dropped_id else (None, None)
+    drop_answer = result(env)
+    after_drop, _after_code = point_ids(path=part_path)
+    env, code_again = checkpoint("create", document_id=document_after, label="cpk-after-drop")
+    created_again = result(env).get("checkpoint_id")
+    rep.add("CPC.06", "девятая точка отвергается CHECKPOINT_LIMIT с перечнем; после drop точка "
+            "создаётся снова",
+            "PASS" if (limit_ok and code_drop is None and drop_answer.get("dropped") is True
+                       and dropped_id not in after_drop and len(after_drop) == 7
+                       and code_again is None and bool(created_again)) else "FAIL",
+            f"создано_до_отказа={created} отказ={(limit_error or [None])[0]} "
+            f"перечень={len((limit_error or [None, {}])[1].get('checkpoint_ids') or [])} "
+            f"в_списке={len(listed)} drop={dropped_id}->{code_drop} "
+            f"dropped={drop_answer.get('dropped')} после_drop={len(after_drop)} "
+            f"новая={created_again} код={code_again} "
+            f"msg={(limit_error or [None, None, None])[2]}")
+
+    # ── CPC.08: чертёж — копия и восстановление ────────────────────────────────────────────────
+    drawing_path = _os.path.join(folder, "cpk-drawing.cdw")
+    drw, code_drw, msg_drw = new_document("drawing", "cpk-drawing")
+    if not drw:
+        rep.add("CPC.08", "чертёж: копия и восстановление .cdw", "FAIL",
+                f"чертёж не создан: {code_drw} {msg_drw}")
+        return
+    _e, env_cells, _r = client.tool("kompas_get_title_block", {
+        "document_id": drw, "cell_ids": [str(index) for index in range(0, 13)]})
+    cells = result(env_cells).get("cells") or []
+    blank = next((cell for cell in cells if (cell.get("read_back") or "") == ""), None)
+    stamp_cell = str((blank or {}).get("cell_id") or "1")
+    base_text = "CPK-BASE"
+    changed_text = "CPK-CHANGED"
+    env_write, code_write = call("kompas_set_title_block", {
+        "document_id": drw, "expected_revision": rev_of(drw), "cells": {stamp_cell: base_text}})
+    env_save, code_save = call("kompas_save_document", {
+        "document_id": drw, "expected_revision": rev_of(drw), "target_path": drawing_path})
+    drawing_hash = sha(drawing_path) if _os.path.isfile(drawing_path) else None
+    env_point, code_point = checkpoint("create", document_id=drw, label="cpk-08-drawing")
+    drawing_answer = result(env_point)
+    drawing_files = drawing_answer.get("files") or []
+    drawing_copy = (_os.path.join(drawing_answer.get("path") or "", _os.path.basename(drawing_path))
+                    if drawing_answer.get("path") else "")
+    env_change, code_change = call("kompas_set_title_block", {
+        "document_id": drw, "expected_revision": rev_of(drw), "cells": {stamp_cell: changed_text}})
+    env_restore, code_restore_drw = (checkpoint(
+        "restore", checkpoint_id=drawing_answer.get("checkpoint_id") or "", document_id=drw,
+        reopen=True) if drawing_answer.get("checkpoint_id") else (None, None))
+    restored_drw = result(env_restore)
+    drawing_after = restored_drw.get("document_id_after")
+    read_back = None
+    if drawing_after:
+        _e, env_read, _r = client.tool("kompas_get_title_block",
+                                       {"document_id": drawing_after, "cell_ids": [stamp_cell]})
+        read_cells = result(env_read).get("cells") or []
+        read_back = read_cells[0].get("read_back") if read_cells else None
+    drawing_copy_ok = (bool(drawing_copy) and _os.path.isfile(drawing_copy)
+                       and bool(drawing_files)
+                       and drawing_files[0].get("sha256") == sha(drawing_copy)
+                       and drawing_files[0].get("sha256") == drawing_hash)
+    drawing_ok = (
+        code_write is None and code_save is None and code_point is None
+        and drawing_copy_ok
+        and code_change is None and code_restore_drw is None
+        and restored_drw.get("reopened") is True
+        and bool(drawing_after) and drawing_after != drw
+        and read_back == base_text)
+    rep.add("CPC.08", "чертёж: копия .cdw снята и совпадает по sha256, restore записывает файл, "
+            "переоткрывает документ и возвращает значение ячейки штампа точки",
+            "PASS" if drawing_ok else "FAIL",
+            f"id={drawing_answer.get('checkpoint_id')} cell={stamp_cell} "
+            f"sha_файла={drawing_hash} "
+            f"sha_копии={drawing_files[0].get('sha256') if drawing_files else None} "
+            f"id_было={drw} id_стало={drawing_after} штамп={read_back!r} ожидалось={base_text!r} "
+            f"запись={code_write} сохранение={code_save} точка={code_point} правка={code_change} "
+            f"restore={code_restore_drw} msg={emsg(env_restore) or emsg(env_point)}")
+    close(drawing_after or drw)
+    close(document_after)
+
+
+
 EXTRA_GROUP_CHECKS = {
     "assembly": lambda c, r, a, w, v, p: assembly_checks(c, r, a, w),
     "pattern_components": lambda c, r, a, w, v, p: pattern_components_checks(c, r, a, w),
@@ -71627,6 +72089,7 @@ EXTRA_GROUP_CHECKS = {
     "ops": lambda c, r, a, w, v, p: ops_checks(c.host_exe, c.config, w, r),
     "scenario": lambda c, r, a, w, v, p: scenario_checks(c, r, a, w),
     "asm_checkpoint": lambda c, r, a, w, v, p: assembly_checkpoint_checks(c, r, a, w),
+    "checkpoint": lambda c, r, a, w, v, p: checkpoint_document_checks(c, r, a, w),
     # Group CP runs its own Hosts: the copy directory comes from the configuration at process start, so
     # it needs the executable path and the configuration rather than the shared session's app_id.
     "checkpoint_paths": lambda c, r, a, w, v, p: checkpoint_paths_checks(c.host_exe, c.config, w, r),

@@ -45,6 +45,7 @@ public static class CompactCatalog
         ["kompas_create_document"] = "document", ["kompas_open_document"] = "document",
         ["kompas_close_document"] = "document", ["kompas_save_document"] = "document",
         ["kompas_get_context"] = "document", ["kompas_list_documents"] = "document",
+        ["kompas_checkpoint"] = "document", ["kompas_list_checkpoints"] = "document",
         ["kompas_capabilities"] = "document",
         ["kompas_diagnostic_package"] = "session",
         ["kompas_probe_units"] = "document",

@@ -13,13 +13,14 @@ using KompasMcp.Domain.Documents;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Paths;
 using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Worker;
 
 /// <summary>Translates an IPC command frame into one call on the COM session. The only place a command may reach
 /// KOMPAS: everything is serialised onto one STA thread, and an unobserved result is OUTCOME_UNKNOWN.</summary>
-public sealed class CommandDispatcher
+public sealed partial class CommandDispatcher
 {
     // INVARIANT: the lane, the action kind and the budget of a command are read from the single table
     // in Contracts, never restated here. Two copies are what let the Host give up on a command before
@@ -60,11 +61,20 @@ public sealed class CommandDispatcher
     /// History: docs/decisions/host.md#client-shutdown</summary>
     public SessionEndState End { get; } = new();
 
-    public CommandDispatcher(StaExecutor sta, WorkerLog log, string controlCopyDirectory)
+    public CommandDispatcher(StaExecutor sta, WorkerLog log, string controlCopyDirectory,
+        IReadOnlyList<string>? writableRoots = null)
     {
         _sta = sta;
         _log = log;
         _controlCopies = new DocumentControlCopies(controlCopyDirectory);
+        _checkpoints = new CheckpointStore(controlCopyDirectory);
+
+        // INVARIANT: a restore writes the recorded paths back, so the SAME root policy the Host applies to
+        // a client path is applied here to a path read from a manifest. Only writable roots are passed:
+        // a path inside a read-only root is refused as "outside the writable root", which is stricter and
+        // needs no second list to stay in step with the Host's.
+        // History: docs/decisions/files.md#checkpoint-store
+        _restorePolicy = new PathPolicy(Array.Empty<string>(), writableRoots ?? Array.Empty<string>());
 
         // A refused event release is the one fact about the subscription that no answer carries.
         _session.Warn = message => log.Write("warn", message, new { source = "document-events" });
@@ -471,6 +481,8 @@ public sealed class CommandDispatcher
             WorkerCommands.GetContext => _sta.Run(() => Context(request), "doc.context", cancellationToken),
             WorkerCommands.SaveDocument => _sta.Run(() => Save(request), "doc.save", cancellationToken),
             WorkerCommands.CloseDocument => _sta.Run(() => Close(request), "doc.close", cancellationToken),
+            WorkerCommands.Checkpoint => _sta.Run(() => Checkpoint(request), "doc.checkpoint", cancellationToken),
+            WorkerCommands.ListCheckpoints => _sta.Run(() => Checkpoints(request), "doc.checkpoints", cancellationToken),
             WorkerCommands.ListFeatures => _sta.Run(() => Features(request), "feat.list", cancellationToken),
             WorkerCommands.ListSketches => _sta.Run(() => Sketches(request), "sketch.list", cancellationToken),
             WorkerCommands.ListBodies => _sta.Run(() => Bodies(request), "body.list", cancellationToken),

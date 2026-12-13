@@ -191,6 +191,19 @@ public sealed class WorkerSupervisor : IAsyncDisposable
         startInfo.ArgumentList.Add(PipeName);
         startInfo.ArgumentList.Add("--copies");
         startInfo.ArgumentList.Add(_options.ControlCopyDirectory);
+
+        // The roots a checkpoint RESTORE may write into. A restore writes paths recorded in a manifest, so
+        // the Host's per-call path check never sees them; the same configured roots go to the Worker.
+        // INVARIANT: passed as one path-separator list, and absent turns into an empty policy (fail closed).
+        // History: docs/decisions/files.md#checkpoint-store
+        var writableRoots = _options.WritableRoots.Concat(_options.ExportRoots)
+            .Where(root => !string.IsNullOrWhiteSpace(root))
+            .ToArray();
+        if (writableRoots.Length > 0)
+        {
+            startInfo.ArgumentList.Add("--write-roots");
+            startInfo.ArgumentList.Add(string.Join(Path.PathSeparator, writableRoots));
+        }
         if (_options.WorkerLogPath is { Length: > 0 } logPath)
         {
             startInfo.ArgumentList.Add("--log");

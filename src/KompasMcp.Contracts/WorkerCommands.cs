@@ -33,6 +33,17 @@ public static class WorkerCommands
     public const string ReferenceDocuments = "ref.documents";
     public const string SaveDocument = "doc.save";
     public const string CloseDocument = "doc.close";
+
+    /// <summary>A file checkpoint of a PART or a DRAWING outside any scenario: create, restore or drop.</summary>
+    /// <remarks>The point is a copy of the document FILE, not a <c>SaveAs</c> of the live document: MEASURED,
+    /// <c>SaveAs</c> moves the live document into the copy, so a point taken that way would be overwritten by
+    /// the client's next ordinary save. The copy lives in the service directory under
+    /// <c>&lt;control_copy_directory&gt;/control-copies/checkpoints/</c>.
+    /// History: docs/decisions/files.md#checkpoint-store</remarks>
+    public const string Checkpoint = "doc.checkpoint";
+
+    /// <summary>Read-only listing of the checkpoints of one document path.</summary>
+    public const string ListCheckpoints = "doc.checkpoints";
     public const string ListFeatures = "feat.list";
 
     /// <summary>Enumerates a part's SKETCHES — the objects <c>kompas_list_features</c> deliberately does not
@@ -1028,6 +1039,44 @@ public sealed record CloseDocumentCommand
     public required string DocumentId { get; init; }
 
     public required DirtyPolicy DirtyPolicy { get; init; }
+}
+
+/// <summary>One <c>kompas_checkpoint</c> call: the action plus only the fields that action uses.</summary>
+/// <remarks>INVARIANT: a field of a FOREIGN action is rejected with <c>INVALID_ARGUMENT</c> listing the
+/// allowed ones — an accepted and ignored field survives to acceptance looking like completed work.
+/// History: docs/decisions/files.md#checkpoint-tool</remarks>
+public sealed record CheckpointCommand
+{
+    public required string OperationId { get; init; }
+
+    /// <summary><c>create</c>, <c>restore</c> or <c>drop</c>.</summary>
+    public required string Action { get; init; }
+
+    /// <summary>The document. Required for <c>create</c>; optional for <c>restore</c>, where the point's
+    /// manifest names the path and a document that is not open only means there is nothing to close.</summary>
+    public string? DocumentId { get; init; }
+
+    /// <summary>The point to restore or drop, as issued by <c>create</c>. Required there, refused by
+    /// <c>create</c>.</summary>
+    public string? CheckpointId { get; init; }
+
+    /// <summary>Free-form note kept in the manifest, up to 64 characters. <c>create</c> only.</summary>
+    public string? Label { get; init; }
+
+    /// <summary>Save the document before copying it. <c>create</c> only.</summary>
+    public bool? SaveFirst { get; init; }
+
+    /// <summary>Open the restored file again after writing it back. <c>restore</c> only.</summary>
+    public bool? Reopen { get; init; }
+}
+
+/// <summary>Arguments of the checkpoint LISTING: exactly one of the two names the document.</summary>
+public sealed record ListCheckpointsCommand
+{
+    public string? DocumentId { get; init; }
+
+    /// <summary>Absolute path of the document file, already policy-checked by the Host.</summary>
+    public string? Path { get; init; }
 }
 
 public sealed record ListFeaturesCommand

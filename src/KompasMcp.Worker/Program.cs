@@ -48,7 +48,7 @@ public static class Program
             lifetime.Cancel();
         };
 
-        var session = new CommandDispatcher(sta, log, options.ControlCopyDirectory);
+        var session = new CommandDispatcher(sta, log, options.ControlCopyDirectory, options.WritableRoots);
         try
         {
             Serve(options, session, log, lifetime.Token).GetAwaiter().GetResult();
@@ -240,11 +240,19 @@ public sealed class WorkerOptions
     /// document" means writing to the user's folder.</summary>
     public required string ControlCopyDirectory { get; init; }
 
+    /// <summary>Roots a checkpoint RESTORE may write a document file into — the Host's writable roots.</summary>
+    /// <remarks>INVARIANT: a restore writes paths recorded in a manifest, not client arguments, so the Host's
+    /// own path check never sees them; the same roots are handed here instead of judged again against a
+    /// second list. Empty means "nothing may be written back", which fails closed.
+    /// History: docs/decisions/files.md#checkpoint-store</remarks>
+    public IReadOnlyList<string> WritableRoots { get; init; } = Array.Empty<string>();
+
     public static WorkerOptions Parse(string[] args)
     {
         string? pipe = null;
         string? log = null;
         string? copies = null;
+        var writable = new List<string>();
 
         for (var i = 0; i < args.Length - 1; i++)
         {
@@ -258,6 +266,10 @@ public sealed class WorkerOptions
                     break;
                 case "--copies":
                     copies = args[++i];
+                    break;
+                case "--write-roots":
+                    writable.AddRange(args[++i].Split(Path.PathSeparator,
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                     break;
             }
         }
@@ -276,6 +288,12 @@ public sealed class WorkerOptions
             Environment.Exit(2);
         }
 
-        return new WorkerOptions { PipeName = pipe, LogPath = log, ControlCopyDirectory = copies };
+        return new WorkerOptions
+        {
+            PipeName = pipe,
+            LogPath = log,
+            ControlCopyDirectory = copies,
+            WritableRoots = writable,
+        };
     }
 }

@@ -2321,3 +2321,14 @@ FAIL 0. Контракт: 0 ломок, +2 инструмента - вклад �
 
 Очередь: `CP_ASM_0_20` -> `SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` -> `RELEASE_0_20_0`; затем
 `DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».
+
+**ДАТИРОВАННАЯ ПОПРАВКА 13.12.2026, сто шестьдесят пятая (`CP_ASM_0_20` принят, выдан `SEMREF_0_20`).**
+
+`CP_ASM_0_20` принят попыткой 1 (страж): `kompas_checkpoint` для сборки - граф файлами, `external_parts`
+(`copy` | `read_only`), restore с `partial_effects`; ссылки внутри копии не переназначаются - довод и измерение в
+`docs/decisions/files.md#checkpoint-assembly`. `--all` Release чистого `28db8c25` - PASS 2462, NAMED 9, UNKNOWN 3,
+FAIL 0. Контракт: 0 ломок, необязательное поле `external_parts` - вклад в MINOR цикла 0.20.0. Наряд `SEMREF_0_20`
+записан по `docs/decisions/roadmap.md#checkpoint-semantic` и строке `SEMREF_0_20` в `#checkpoint-cost`.
+
+Очередь: `SEMREF_0_20` -> `BENCH_VIEWER_DIFF` -> `BENCH_LEADERBOARD` -> `RELEASE_0_20_0`; затем
+`DEBT_REVIEW_0_20_0` -> `TOOLS_DRAWING_GAPS` -> возврат «Цилиндра».

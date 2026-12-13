@@ -70590,14 +70590,14 @@ def pattern_path_checks(client, rep, app_id, workdir):
     else:
         refusals.append(("документ-деталь", part_code or "нет документа", "INVALID_ARGUMENT"))
 
-    # топология: ровно одно из body_ref и component_ref
-    env, code = call("kompas_read_topology", {"document_id": asm, "include": "edges"})
-    refusals.append(("топология без тела и компонента", code, "INVALID_ARGUMENT"))
+    # Чтение топологии без адреса тела здесь БОЛЬШЕ не отказ: по контракту SEMREF_0_20 читается
+    # единственное тело документа (SEM.01/SEM.02), а у сборки своих тел нет - NO_BODY. Старое
+    # требование INVALID_ARGUMENT снято вместе с этим контрактом, проверки - в группе SEM.
 
     bad = [f"{name}: {got} (ждали {want})" for name, got, want in refusals if got != want]
     rep.add("ASM.13.negative_tests",
             "каждый отказ назван своим кодом до мутации: пустая траектория, две кривые, count<2, "
-            "by_step без шага, кривая не ребро, документ-деталь, топология без адреса",
+            "by_step без шага, кривая не ребро, документ-деталь",
             "PASS" if not bad else "FAIL",
             "коды: " + "; ".join(f"{n}={g}" for n, g, _w in refusals)
             + ("; РАСХОЖДЕНИЯ: " + ", ".join(bad) if bad else ""))

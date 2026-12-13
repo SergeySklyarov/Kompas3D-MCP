@@ -5317,8 +5317,9 @@ public static class ToolCatalog
                         + "тела), как у kompas_read_topology. Ребро без читаемых концов в область не доказано. "
                         + "При element=face - INVALID_ARGUMENT.")),
                     ("require_unique", Sch.Bool(
-                        "Требовать ровно одного совпадения (по умолчанию true). false - несколько совпадений "
-                        + "возвращаются списком rows, а resolved остаётся null, если их не одно.", true)),
+                        "Требовать ровно одного совпадения (по умолчанию true). true - несколько подходящих "
+                        + "элементов дают AMBIGUOUS_SELECTION с candidates. false - клиент явно разрешает "
+                        + "несколько: они возвращаются списком до limit (не первый!), с теми же подсказками.", true)),
                     ("limit", Sch.Ref("#/$defs/limit"))),
                 WorkerCommands.ResolveSelection),
 

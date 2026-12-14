@@ -67,7 +67,10 @@ FAIL -> PASS по снятому ожиданию. «Подавить -> сня�
 
 Клиентская приёмка `dsh web` на файлах поставки (промпт `RELEASE_0_20_0_CLIENT_PROMPT.md`, 18
 зачётных строк, три части): **6 PASS и 12 PASS_WITH_NOTE, FAIL 0**, строку «конец сеанса» выполнил
-техлид - PASS, вердикт свода `PASS_WITH_NOTES`; паспорт поставки `fully_ready=true`.
+техлид - PASS, вердикт свода `PASS_WITH_NOTES`. Паспорт поставки: `fully_ready=false` по одной
+причине - гейт клиентской приёмки (`scripts/acceptance-levels.py`) принимает слова `PASS` и
+`ACCEPTED`, а свод назван `PASS_WITH_NOTES`; остальные уровни паспорта - `PASS`, `PASS` и
+`COMPLETE`.
 
 ## Чего пока нет
 

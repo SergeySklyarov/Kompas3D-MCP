@@ -32,7 +32,9 @@
   на файлах поставки (техлид, 14.12.2026): 18 зачётных строк - 6 PASS и 12 PASS_WITH_NOTE, FAIL 0, строку
   «конец сеанса» выполнил техлид - PASS (8 копий спасения, несохранённые документы не потеряны), вердикт
   свода `PASS_WITH_NOTES`; `verify-client-entry.py` - 0 на временно переключённой записи; паспорт
-  `docs/acceptance/delivery-v0.20.0-ba3496e5` - `fully_ready=true`. Сдача - `blocked` на стоп-докладе
+  `docs/acceptance/delivery-v0.20.0-ba3496e5` - `fully_ready=false` по одной причине: гейт
+  `scripts/acceptance-levels.py` принимает слова `PASS`/`ACCEPTED`, а свод назван `PASS_WITH_NOTES`
+  (остальные уровни - `PASS`/`PASS`/`COMPLETE`, `client_entry PASS`). Сдача - `blocked` на стоп-докладе
   перед публикацией: разрешения нет (`publish_authorized` в `dispatch.json` отсутствует). Попутно: проза
   `TECH_DEBT.md` цитировала личные пути и красила `verify-publish-set.py` (5a) - переписана без префикса
   диска. Чужой коммит `3a71828a` (сайт benchmark) пришёл в дерево во время прогонов; `PRODUCT_SOURCES` не

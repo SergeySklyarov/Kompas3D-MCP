@@ -51,10 +51,8 @@
 > arbitrary code execution. Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release
 > announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp). A benchmark site
 > ([sergeysklyarov.github.io/Kompas3D-MCP](https://sergeysklyarov.github.io/Kompas3D-MCP/)) shows
-> tasks that are real drawings: an AI agent may build the model or the drawing only with these
-> tools, and an instrument - not the agent's own words - judges the result. The site also carries a
-> model leaderboard built from scored runs: a place is given only when the coverage is complete and
-> comparable, otherwise the page says so.
+> each AI model’s best work on real CAD tasks. Inspect the part or sheet next to the input,
+> see which dimensions or surfaces differ, and download the drawings and models.
 
 ## Быстрая установка
 
@@ -172,15 +170,13 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 
 ## Benchmark
 
-[Сайт benchmark](https://sergeysklyarov.github.io/Kompas3D-MCP/) - задачи, которые проверяют не слова
-агента, а модель. Задача начинается с настоящего чертежа; ИИ-агент видит лист и строит модель или
-чертёж ТОЛЬКО инструментами KompasMCP, а результат судит прибор - сверка геометрии с эталоном и
-чтение выпущенного чертежа. Числа сайта берутся из файлов прогонов, а не правятся руками; неудачные
-прогоны видны наравне с удачными, потому что сайт существует и для них. У каждой задачи на странице
-есть вход, 3D-просмотр эталона и модели агента и журнал вызовов MCP. Первой страницей - «Корпус».
-Там же рейтинг моделей: он собирается по методике из зачётных прогонов, а место даётся только при
-полном сопоставимом покрытии - иначе страница честно говорит, что сопоставимых результатов
-недостаточно.
+На [сайте benchmark](https://sergeysklyarov.github.io/Kompas3D-MCP/) можно посмотреть, как ИИ с
+KompasMCP строит корпус по чертежу, воспроизводит лист по образцу и оформляет чертёж по 3D-модели.
+Выберите задачу и модель ИИ. Рядом с заданием откроется её лучшая работа. Деталь можно повернуть,
+чертёж увеличить, а в разборе увидеть расхождения и допуски. Чертежи доступны в PDF и JPEG,
+детали в форматах КОМПАС и STEP.
+
+[Как добавить задачу или модель ИИ](bench/SITE.md)
 
 Текущий выпуск - **0.20.0**: 142 операции, 14 прямых инструментов, 24 профиля приёмки, режимов
 **151/151** и зависимостей **82/82**, открытых нет. Одна поставка работает с КОМПАС-3D **v24 и v25**, а

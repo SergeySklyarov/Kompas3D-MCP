@@ -62,13 +62,14 @@ function build() {
     const known = catalog.families.find(f=>f.id===id);
     return {id,title:names[id]?.[0]||known?.title||id,description:names[id]?.[1]||known?.title||'',queue:entries[0].queue,
       modes:entries,closed:closed(entries),total:entries.length,state:state(entries.map(e=>e.state==='done'?'verified':e.state==='blocked'?'blocked_api':e.state==='partial'?'implemented':'not_started'))};
-  }).sort((a,b)=>a.queue.localeCompare(b.queue)||a.id.localeCompare(b.id));
+  }).sort((a,b)=>(a.queue===undefined)-(b.queue===undefined)||(a.queue||'').localeCompare(b.queue||'')||a.id.localeCompare(b.id));
   const queues = [...new Set(modes.map(m=>m.queue))].sort().map(id=>{
     const entries=modes.filter(m=>m.queue===id);
     return {id,total:entries.length,closed:closed(entries),started:entries.some(e=>['partial','blocked'].includes(e.state)),blocked:entries.some(e=>e.state==='blocked')};
   });
-  const passports = fs.readdirSync(path.join(root,'docs/acceptance'),{withFileTypes:true}).filter(d=>d.isDirectory())
-    .map(d=>'docs/acceptance/'+d.name+'/delivery-passport.json').filter(p=>fs.existsSync(path.join(root,p)));
+  const accDir=path.join(root,'docs/acceptance');
+  const passports=(fs.existsSync(accDir)?fs.readdirSync(accDir,{withFileTypes:true}):[])
+    .filter(d=>d.isDirectory()).map(d=>'docs/acceptance/'+d.name+'/delivery-passport.json').filter(p=>fs.existsSync(path.join(root,p)));
   passports.sort((a,b)=>fs.statSync(path.join(root,b)).mtimeMs-fs.statSync(path.join(root,a)).mtimeMs);
   let delivery=null;
   if(passports.length){

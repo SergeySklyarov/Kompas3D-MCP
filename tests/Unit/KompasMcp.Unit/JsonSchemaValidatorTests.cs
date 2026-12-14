@@ -104,7 +104,11 @@ public class JsonSchemaValidatorTests
         var schema = Sch.Obj("args", new[] { "mode" }, Sch.Props(("mode", Sch.Enum("режим", "append", "replace"))));
 
         Assert.Empty(JsonSchemaValidator.Validate(schema, JsonNode.Parse("""{"mode":"replace"}""")!.AsObject()));
-        Assert.NotEmpty(JsonSchemaValidator.Validate(schema, JsonNode.Parse("""{"mode":"sideways"}""")!.AsObject()));
+        var violation = Assert.Single(
+            JsonSchemaValidator.Validate(schema, JsonNode.Parse("""{"mode":"sideways"}""")!.AsObject()));
+        Assert.Equal("enum", violation.Keyword);
+        Assert.Equal(new[] { "append", "replace" },
+            violation.Allowed!.Select(node => node!.GetValue<string>()).ToArray());
     }
 
     [Fact]

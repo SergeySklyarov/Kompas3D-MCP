@@ -6,7 +6,11 @@ using KompasMcp.Contracts;
 namespace KompasMcp.Domain.Schema;
 
 /// <summary>One validation violation, addressed by JSON pointer so a client can fix the right field.</summary>
-public sealed record SchemaViolation(string Path, string Keyword, string Message);
+/// <param name="Allowed">Allowed values of a failed <c>enum</c> when the schema declares them.</param>
+/// <param name="Details">Additional refusal fields the Host publishes beside <c>violations</c>.</param>
+/// <remarks>History: docs/decisions/adapter-core.md#selection-refusal-details</remarks>
+public sealed record SchemaViolation(
+    string Path, string Keyword, string Message, JsonArray? Allowed = null, JsonObject? Details = null);
 
 /// <summary>Validator for the JSON Schema subset this project publishes (spec 2.1): <c>type</c>, <c>properties</c>,
 /// <c>required</c>, <c>additionalProperties:false</c>, <c>enum</c>, numeric bounds, <c>items</c>/<c>minItems</c>/
@@ -138,10 +142,13 @@ public static class JsonSchemaValidator
         if (nodeSchema["enum"] is JsonArray enumValues)
         {
             var rendered = value?.ToJsonString() ?? "null";
-            var allowed = enumValues.Where(e => e is not null).Select(e => e!.ToJsonString()).ToList();
+            var allowedValues = enumValues.Where(e => e is not null).ToArray();
+            var allowed = allowedValues.Select(e => e!.ToJsonString()).ToList();
             if (!allowed.Contains(rendered, StringComparer.Ordinal))
             {
-                errors.Add(new SchemaViolation(path, "enum", $"Значение {rendered} не входит в [{string.Join(", ", allowed)}]."));
+                errors.Add(new SchemaViolation(path, "enum",
+                    $"Значение {rendered} не входит в [{string.Join(", ", allowed)}].",
+                    new JsonArray(allowedValues.Select(e => e!.DeepClone()).ToArray())));
             }
         }
 

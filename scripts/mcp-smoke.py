@@ -72354,7 +72354,8 @@ def semantic_reference_checks(client, rep, app_id, workdir):
     (curve_types/radius_range_mm/region_mm): одна ссылка, две - AMBIGUOUS_SELECTION с кандидатами,
     ни одной - NO_MATCH с present; ссылка из ответа принимается kompas_fillet, и результат подтверждается
     ГЕОМЕТРИЕЙ (объём по аналитике и цилиндрическая грань радиуса скругления), а не успехом вызова.
-    SEM.04 - поле вне словаря выбранного element отвергается INVALID_ARGUMENT с перечнем допустимых.
+    SEM.04 - поле вне словаря выбранного element отвергается INVALID_ARGUMENT с foreign_fields и
+    allowed_fields на обоих путях; недопустимый element несёт violations[].allowed без allowed_fields.
 
     ЧЕГО ЗДЕСЬ НЕТ. Смежности граней ребра, «верхней грани» и ранжирования (§7.5 объясняет, почему их не
     бывает): выбор «самая большая» остаётся за клиентом.
@@ -72651,29 +72652,58 @@ def semantic_reference_checks(client, rep, app_id, workdir):
              "fillet": {key: fillet_result.get(key)
                         for key in ("radius_read_back_mm", "volume_mm3")}})
 
-    # ── SEM.04 (TN.12): поле вне словаря выбранного element - INVALID_ARGUMENT с перечнем ────────
+    # ── SEM.04 (TN.12): отказ резолвера несёт поля словаря и allowed перечисления ────────────────
+    edge_allowed = ["document_id", "body_ref", "element", "require_unique", "limit", "timeout_ms",
+                    "curve_types", "radius_range_mm", "region_mm"]
     _bad, code_bad, env_bad = resolve(dict(answer_defaults, element="edge", body_ref=plate,
                                            normal_mm=[0, 0, 1]))
+    bad_details = error_details(env_bad)
     bad_violations = violations(env_bad)
     bad_message = " ".join(str(row.get("message") or "") for row in bad_violations)
     normal_ok = (code_bad == "INVALID_ARGUMENT"
                  and any(str(row.get("path")) == "/normal_mm" for row in bad_violations)
                  and "element=edge" in bad_message
                  and all(field in bad_message
-                         for field in ("curve_types", "radius_range_mm", "region_mm")))
+                         for field in ("curve_types", "radius_range_mm", "region_mm"))
+                 and bad_details.get("foreign_fields") == ["normal_mm"]
+                 and bad_details.get("allowed_fields") == edge_allowed)
     _foreign, code_foreign, env_foreign = resolve(dict(answer_defaults, element="edge",
                                                        body_ref=plate,
                                                        predicate={"surface_type": "plane"}))
+    foreign_details = error_details(env_foreign)
     foreign_message = " ".join(str(row.get("message") or "") for row in violations(env_foreign))
     predicate_ok = (code_foreign == "INVALID_ARGUMENT" and "predicate" in foreign_message
-                    and "curve_types" in foreign_message)
+                    and "curve_types" in foreign_message
+                    and foreign_details.get("foreign_fields") == ["predicate"]
+                    and foreign_details.get("allowed_fields") == edge_allowed)
+    _enum, code_enum, env_enum = resolve(dict(answer_defaults, element="vertex"))
+    enum_details = error_details(env_enum)
+    enum_violations = violations(env_enum)
+    enum_ok = (code_enum == "INVALID_ARGUMENT"
+               and "allowed_fields" not in enum_details
+               and any(str(row.get("keyword")) == "enum"
+                       and row.get("allowed") == ["face", "edge"] for row in enum_violations))
+    _run_env, code_run = call("kompas_run", {
+        "id": "kompas_resolve_selection",
+        "args": dict(answer_defaults, element="edge", body_ref=plate, normal_mm=[0, 0, 1])})
+    run_details = error_details(_run_env)
+    run_ok = (code_run == "INVALID_ARGUMENT"
+              and run_details.get("foreign_fields") == ["normal_mm"]
+              and run_details.get("allowed_fields") == edge_allowed)
     rep.add("SEM.04",
-            "поле вне словаря element=edge (normal_mm и предикат грани) отвергнуто INVALID_ARGUMENT с "
-            "перечнем допустимых полей ребра, до КОМПАС",
-            "PASS" if (normal_ok and predicate_ok) else "FAIL",
-            f"normal_mm={code_bad} violations={len(bad_violations)} предикат_грани={code_foreign} "
-            f"msg_normal={bad_message[:220]} msg_predicate={foreign_message[:220]}",
-            {"violations": bad_violations[:3]})
+            "поле вне словаря element отвергнуто INVALID_ARGUMENT с foreign_fields/allowed_fields на "
+            "обоих путях (прямой и kompas_run); недопустимый element - violations[].allowed без "
+            "allowed_fields",
+            "PASS" if (normal_ok and predicate_ok and enum_ok and run_ok) else "FAIL",
+            f"normal_mm={code_bad} violations={len(bad_violations)} "
+            f"foreign={bad_details.get('foreign_fields')} allowed={bad_details.get('allowed_fields')} "
+            f"предикат_грани={code_foreign} foreign={foreign_details.get('foreign_fields')} "
+            f"vertex={code_enum} allowed={[row.get('allowed') for row in enum_violations]} "
+            f"kompas_run={code_run} foreign={run_details.get('foreign_fields')} "
+            f"msg_normal={bad_message[:220]}",
+            {"violations": bad_violations[:3],
+             "run_details": {key: run_details.get(key)
+                             for key in ("id", "foreign_fields", "allowed_fields")}})
 
     close(empty_doc)
     close(doc)

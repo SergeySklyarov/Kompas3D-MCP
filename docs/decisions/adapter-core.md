@@ -2833,3 +2833,15 @@ cannot carry a block without changing the payload type»), а наряд ждё�
 единственный FAIL был старым требованием прибора (`ASM.13`: чтение топологии без адреса обязано быть
 `INVALID_ARGUMENT`), снятым вместе с этим контрактом, - разбор и перепрогон группы `pattern_path` в отчёте
 наряда `SEMREF_0_20`.
+
+### <a id="selection-refusal-details"></a>Отказ резолвера до COM: поля словаря и `allowed` перечисления (наряд `SELECTION_REFUSAL_FIELDS_0_21`, 14.12.2026)
+
+**Измерено.** При допустимом `element` поле вне его словаря отвергает Хост до COM
+(`ToolInvoker.ArgumentViolations`): прямой вызов и `kompas_run` получают отказ на одном валидаторе. Поле
+`element=vertex` отвергает проверка `enum` той же схемы. До наряда `details` нёс только `violations[]`.
+
+**Правило.** Отказ Хоста по полю вне словаря резолвера публикует `element`, `foreign_fields` и
+`allowed_fields` рядом с `violations[]`; значения те же, что у адаптера (`SemanticSelection.AllowedFields`),
+и текст сохраняет перечень. Отказ `enum` в `violations[]` несёт необязательный `allowed` со значениями
+перечисления из схемы; это общее правило валидатора для любого `enum`, а `allowed_fields` для неверного
+`element` не выдумывается. `violations[]` остаётся на обоих путях.

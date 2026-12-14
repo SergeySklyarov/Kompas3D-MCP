@@ -139,12 +139,7 @@ public sealed class ToolInvoker : IAsyncDisposable
                     RetryPolicy.Never,
                     null,
                     false,
-                    new JsonObject
-                    {
-                        ["violations"] = new JsonArray(violations
-                            .Select(v => (JsonNode)new JsonObject { ["path"] = v.Path, ["keyword"] = v.Keyword, ["message"] = v.Message })
-                            .ToArray()),
-                    }),
+                    RefusalDetails(violations)),
             };
         }
 
@@ -597,19 +592,67 @@ public sealed class ToolInvoker : IAsyncDisposable
         }
 
         var allowed = SemanticSelection.AllowedFields(element.Value);
-        foreach (var pair in arguments)
+        var foreign = SemanticSelection.ForeignFields(element.Value, arguments.Select(pair => pair.Key));
+        if (foreign.Count == 0)
         {
-            if (allowed.Contains(pair.Key, StringComparer.Ordinal))
+            yield break;
+        }
+
+        // INVARIANT: the Host refusal carries the adapter's fields too, so the path that refuses first does
+        // not lose the vocabulary the caller can act on.
+        // History: docs/decisions/adapter-core.md#selection-refusal-details
+        var details = new JsonObject
+        {
+            ["element"] = SemanticSelection.Name(element.Value),
+            ["foreign_fields"] = new JsonArray(foreign.Select(field => (JsonNode)JsonValue.Create(field)).ToArray()),
+            ["allowed_fields"] = new JsonArray(allowed.Select(field => (JsonNode)JsonValue.Create(field)).ToArray()),
+        };
+        foreach (var field in foreign)
+        {
+            yield return new SchemaViolation(
+                "/" + field,
+                "additionalProperties",
+                $"Поле '{field}' вне словаря element={SemanticSelection.Name(element.Value)}: допустимо "
+                + string.Join(", ", allowed) + ".",
+                Details: details);
+        }
+    }
+
+    /// <summary>Builds the <c>details</c> of an argument refusal for both the direct and the
+    /// <c>kompas_run</c> call paths.</summary>
+    /// <remarks>INVARIANT: one shape on both paths. An <c>enum</c> violation carries the schema's
+    /// <c>allowed</c> values, and a resolver vocabulary refusal carries <c>foreign_fields</c> and
+    /// <c>allowed_fields</c> beside <c>violations</c>.
+    /// History: docs/decisions/adapter-core.md#selection-refusal-details</remarks>
+    internal static JsonObject RefusalDetails(IEnumerable<SchemaViolation> violations, JsonObject? details = null)
+    {
+        var target = details ?? new JsonObject();
+        var rows = new JsonArray();
+        foreach (var violation in violations)
+        {
+            var row = new JsonObject
             {
-                continue;
+                ["path"] = violation.Path,
+                ["keyword"] = violation.Keyword,
+                ["message"] = violation.Message,
+            };
+            if (violation.Allowed is { } allowed)
+            {
+                row["allowed"] = allowed.DeepClone();
             }
 
-            yield return new SchemaViolation(
-                "/" + pair.Key,
-                "additionalProperties",
-                $"Поле '{pair.Key}' вне словаря element={SemanticSelection.Name(element.Value)}: допустимо "
-                + string.Join(", ", allowed) + ".");
+            rows.Add(row);
+            if (violation.Details is { } extra)
+            {
+                foreach (var pair in extra)
+                {
+                    target[pair.Key] = pair.Value?.DeepClone();
+                }
+            }
         }
+
+        target["violations"] = rows;
+        return target;
     }
 
     /// <summary>The sign rule of <c>expected_volume_delta_mm3</c> for the tools that can move material in

@@ -331,19 +331,13 @@ public sealed class HostSession : IAsyncDisposable
                 ErrorCodes.InvalidArgument,
                 $"Аргументы операции '{id}' не прошли её схему: {violations[0].Message}",
                 RetryPolicy.Never,
-                new JsonObject
-                {
-                    ["id"] = id,
-                    ["schema_ref"] = "schemas/" + id + ".json",
-                    ["violations"] = new JsonArray(violations
-                        .Select(v => (JsonNode)new JsonObject
-                        {
-                            ["path"] = v.Path,
-                            ["keyword"] = v.Keyword,
-                            ["message"] = v.Message,
-                        })
-                        .ToArray()),
-                },
+                ToolInvoker.RefusalDetails(
+                    violations,
+                    new JsonObject
+                    {
+                        ["id"] = id,
+                        ["schema_ref"] = "schemas/" + id + ".json",
+                    }),
                 remedy: "kompas_describe_operation с этим id называет полную схему входа.");
         }
 

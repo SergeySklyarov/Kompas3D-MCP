@@ -1200,18 +1200,20 @@ RUN_GROUPS = (
      "открытой копии, файлы клиента не изменены, режим read_only назван, чертёж отказывает "
      "(наряд ASSEMBLY_CHECKPOINT, спека §1.9)"),
     ("checkpoint", "checkpoint", "checkpoint-acceptance.json",
-     "Приёмка CPK: контрольные точки ДЕТАЛИ и ЧЕРТЕЖА вне сценария - копия файла и сверка sha256, "
-     "отказ документу без файла и изменённому без save_first, восстановление с новым document_id и "
-     "мёртвыми ссылками, повтор с прежним operation_id, предел 8 и drop, список после восстановления"),
+     "Приёмка CPK: контрольные точки ДЕТАЛИ, ЧЕРТЕЖА и СБОРКИ вне сценария - копия файла и сверка "
+     "sha256, отказ документу без файла и изменённому без save_first, восстановление с новым "
+     "document_id и мёртвыми ссылками, повтор с прежним operation_id, предел 8 и drop, список "
+     "после восстановления, точка сборки read_only (только верхний файл, компоненты не защищены)"),
     ("checkpoint_paths", "checkpoint-paths", "checkpoint-paths-acceptance.json",
      "Приёмка CP: контрольная точка сценария на конфигурации УСТАНОВКИ - каталог копий вне всех "
      "корней: копия детали и сборки с манифестом, восстановление, прямой путь и путь шага "
      "по-прежнему PATH_NOT_ALLOWED, недоступный каталог назван (наряд SCENARIO_CHECKPOINT_PATHS)"),
     ("semref", "semref", "semref-acceptance.json",
      "Приёмка SEM: ссылки по смыслу - одно тело читается без body_ref (два - AMBIGUOUS_BODY, ноль - "
-     "NO_BODY), document_id необязателен при ссылке, ребро выбирается словарём чтения (одна ссылка, "
-     "AMBIGUOUS_SELECTION с кандидатами, NO_MATCH с present), ссылка принимается скруглением и "
-     "подтверждается геометрией, поле вне словаря element отвергается с перечнем (наряд SEMREF_0_20)"),
+     "NO_BODY, сборка без своих тел - NO_BODY), document_id необязателен при ссылке, ребро "
+     "выбирается словарём чтения (одна ссылка, AMBIGUOUS_SELECTION с кандидатами, NO_MATCH с "
+     "present), ссылка принимается скруглением и подтверждается геометрией, поле вне словаря "
+     "element отвергается с перечнем (наряды SEMREF_0_20 и ACCEPTANCE_COVERAGE_0_21)"),
     ("flat_part", "flat-part", "flat-part-acceptance.json",
      "Приёмка FLT: DXF контура плоской детали - вид по оси нормали, петли и габарит, отверстие и "
      "скругления, площадь контура против площади грани, сторонний разбор ezdxf, отказы по плоскости "
@@ -71780,7 +71782,10 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
     создаётся снова. CPA.01-CPA.03 — точка СБОРКИ: копия ГРАФА (верхний файл и файл компонента),
     ссылки, прочитанные ИЗ КОПИИ, равны ссылкам исходной сборки (ссылки не переназначаются, потому
     что restore пишет файлы обратно по путям клиента), восстановление всех файлов и переоткрытие,
-    и отказ одного файла («только чтение») с partial_effects.
+    и отказ одного файла («только чтение») с partial_effects. CPA.04 — `external_parts=read_only`:
+    точка содержит только верхний файл, компоненты не защищены и после restore остаются
+    изменёнными, режим назван в ответе и манифесте, drop убирает каталог. CPA.05 — поле
+    `external_parts` у детали отвергается INVALID_ARGUMENT с именем поля.
 
     ЧЕГО ЗДЕСЬ НЕТ. Атомарность restore контрактом не обещана и не проверяется: `CPA.03` доказывает
     ОБРАТНОЕ - отказ одного файла назван, остальные записаны, верхний документ не открыт.
@@ -72392,10 +72397,139 @@ def checkpoint_document_checks(client, rep, app_id, workdir):
                 f"{sha_part_before} msg={emsg(env)}")
         close(asm_after)
 
+        # CPA.04: read_only leaves only the top file. The answer and manifest name the mode; a
+        # component edit survives restore because the point never copied the component.
+        # TEST: CPA.04 checks the folder, manifest, untouched client files, restore and drop.
+        env, ro_open_code = call("kompas_open_document", {
+            "application_id": app_id, "path": asm_path, "access": "edit"})
+        ro_asm = doc_of(env)
+        if ro_asm:
+            sha_ro_top = sha(asm_path)
+            sha_ro_part = sha(asm_part_path)
+            env, ro_code = checkpoint("create", document_id=ro_asm,
+                                      external_parts="read_only", label="cpa-04-read-only")
+            ro_point = result(env)
+            ro_id = ro_point.get("checkpoint_id") or ""
+            ro_folder = ro_point.get("path") or ""
+            ro_files = ro_point.get("files") or []
+            ro_manifest = {}
+            ro_manifest_path = _os.path.join(ro_folder, "manifest.json") if ro_folder else ""
+            if ro_manifest_path and _os.path.isfile(ro_manifest_path):
+                with open(ro_manifest_path, encoding="utf-8") as handle:
+                    ro_manifest = json.load(handle)
+            ro_entries = (sorted(_os.listdir(ro_folder))
+                          if ro_folder and _os.path.isdir(ro_folder) else [])
+            ro_top_name = _os.path.basename(asm_path)
+            ro_notes = " ".join(str(note) for note in (ro_point.get("notes") or []))
+            ro_manifest_files = ro_manifest.get("files") or []
+            ro_created = (
+                ro_code is None and ro_point.get("kind") == "assembly"
+                and ro_point.get("external_parts") == "read_only"
+                and len(ro_files) == 1 and ro_files[0].get("path") == asm_path
+                and ro_files[0].get("sha256") == sha_ro_top
+                and ro_entries == sorted([ro_top_name, "manifest.json"])
+                and ro_manifest.get("kind") == "assembly"
+                and ro_manifest.get("external_parts") == "read_only"
+                and len(ro_manifest_files) == 1
+                and ro_manifest_files[0].get("path") == asm_path
+                and sha(asm_path) == sha_ro_top and sha(asm_part_path) == sha_ro_part
+                and "read_only" in ro_notes
+                and ("не скопированы" in ro_notes or "защищает только" in ro_notes))
+            # Mutate the TOP file and the component file separately: restore writes only the top,
+            # so the top returns to its point bytes while the component stays changed on disk.
+            ro_comp_ref = (components_of(ro_asm) or [{}])[0].get("component_ref")
+            env, ro_del_code = (call("kompas_delete_component", {
+                "document_id": ro_asm, "expected_revision": rev_of(ro_asm),
+                "component_ref": ro_comp_ref}) if ro_comp_ref else (None, "нет component_ref"))
+            env, ro_top_save = (call("kompas_save_document", {
+                "document_id": ro_asm, "expected_revision": rev_of(ro_asm),
+                "target_path": asm_path}) if not ro_del_code else (None, ro_del_code))
+            sha_ro_top_mutated = sha(asm_path)
+            close(ro_asm)
+            env, ro_part_open = call("kompas_open_document", {
+                "application_id": app_id, "path": asm_part_path, "access": "edit"})
+            ro_part = doc_of(env)
+            ro_part_problem = (None if ro_part
+                               else f"деталь не открыта: {ro_part_open} {emsg(env)}")
+            if ro_part:
+                ro_part_problem = cut(ro_part, "cpa-04-cut")
+                if not ro_part_problem:
+                    env, ro_part_save = call("kompas_save_document", {
+                        "document_id": ro_part, "expected_revision": rev_of(ro_part),
+                        "target_path": asm_part_path})
+                    if ro_part_save:
+                        ro_part_problem = f"сохранение детали: {ro_part_save} {emsg(env)}"
+            sha_ro_part_mutated = sha(asm_part_path)
+            close(ro_part)
+            env, ro_restore_code = (checkpoint("restore", checkpoint_id=ro_id, reopen=True)
+                                    if ro_id else (None, "точки нет"))
+            ro_restored = result(env)
+            ro_after = ro_restored.get("document_id_after")
+            ro_restored_files = ro_restored.get("files_restored") or []
+            ro_lifecycle = (
+                not ro_part_problem and not ro_del_code and not ro_top_save
+                and sha_ro_top_mutated != sha_ro_top
+                and sha_ro_part_mutated != sha_ro_part
+                and ro_restore_code is None and ro_restored.get("partial_effects") is False
+                and ro_restored.get("reopened") is True and bool(ro_after)
+                and ro_restored_files == [asm_path]
+                and not (ro_restored.get("files_failed") or [])
+                and sha(asm_path) == sha_ro_top
+                and sha(asm_part_path) == sha_ro_part_mutated)
+            env, ro_drop_code = (checkpoint("drop", checkpoint_id=ro_id)
+                                 if ro_id else (None, "точки нет"))
+            ro_drop = result(env)
+            ro_gone = bool(ro_folder) and not _os.path.isdir(ro_folder)
+            rep.add("CPA.04",
+                    "сборка external_parts=read_only: в ответе и манифесте режим read_only, в "
+                    "каталоге только верхний файл (компонентов нет), файлы клиента не тронуты; "
+                    "после правки компонента restore возвращает верхний файл, а компонент остаётся "
+                    "изменённым (точка его не защищает); drop убирает каталог",
+                    "PASS" if (ro_created and ro_lifecycle and ro_drop_code is None
+                               and ro_drop.get("dropped") is True and ro_gone) else "FAIL",
+                    f"id={ro_id} folder={ro_folder} code={ro_code} kind={ro_point.get('kind')} "
+                    f"external_parts={ro_point.get('external_parts')} "
+                    f"manifest.external_parts={ro_manifest.get('external_parts')} "
+                    f"files={len(ro_files)} entries={ro_entries} "
+                    f"sha_верх={sha(asm_path)}/{sha_ro_top} "
+                    f"sha_детали={sha(asm_part_path)}/{sha_ro_part}/{sha_ro_part_mutated} "
+                    f"верх_мутация={sha_ro_top_mutated} restore={ro_restore_code} "
+                    f"файлов={ro_restored_files} partial={ro_restored.get('partial_effects')} "
+                    f"reopened={ro_restored.get('reopened')} id_после={ro_after} "
+                    f"drop={ro_drop_code}/{ro_drop.get('dropped')} каталог_удалён={ro_gone} "
+                    f"проблема_детали={ro_part_problem} msg={emsg(env)}")
+            close(ro_after)
+        else:
+            rep.add("CPA.04",
+                    "сборка external_parts=read_only: в ответе и манифесте режим read_only, в "
+                    "каталоге только верхний файл (компонентов нет), файлы клиента не тронуты; "
+                    "после правки компонента restore возвращает верхний файл, а компонент остаётся "
+                    "изменённым (точка его не защищает); drop убирает каталог",
+                    "FAIL", f"сборка не открыта: {ro_open_code} {emsg(env)}")
+
+        # CPA.05: the mode belongs to an assembly only; a part must refuse the field by name.
+        # TEST: CPA.05 requires INVALID_ARGUMENT with field=external_parts and kind=part.
+        neg_doc, neg_create_code, neg_create_msg = new_document("part", "cpk-part-extparts")
+        env, neg_refusal_code = (checkpoint("create", document_id=neg_doc,
+                                            external_parts="read_only") if neg_doc else (None, None))
+        neg_details = error_details(env)
+        rep.add("CPA.05",
+                "поле external_parts у детали отвергается INVALID_ARGUMENT с именем поля (режим "
+                "принадлежит только сборке), до чтения графа и до записи",
+                "PASS" if (neg_doc and neg_refusal_code == "INVALID_ARGUMENT"
+                           and neg_details.get("field") == "external_parts"
+                           and neg_details.get("kind") == "part"
+                           and neg_details.get("allowed") == ["copy", "read_only"]
+                           and "external_parts" in (emsg(env) or "")) else "FAIL",
+                f"деталь={neg_doc} создание={neg_create_code} {neg_create_msg} "
+                f"код={neg_refusal_code} field={neg_details.get('field')} "
+                f"kind={neg_details.get('kind')} allowed={neg_details.get('allowed')} "
+                f"msg={emsg(env)}")
+        close(neg_doc)
 
 
 def semantic_reference_checks(client, rep, app_id, workdir):
-    """SEM.01-SEM.04 - ссылки по смыслу: одно тело, документ из ссылки, ребро в резолвере, NO_MATCH.
+    """SEM.01-SEM.05 - ссылки по смыслу: одно тело, документ из ссылки, ребро в резолвере, NO_MATCH.
 
     ЧТО ДОКАЗЫВАЕТСЯ (roadmap.md#checkpoint-semantic, пункты 1-5 «Принятой формы»).
     SEM.01 - правило одного тела: чтение БЕЗ body_ref берёт единственное тело документа
@@ -72407,10 +72541,14 @@ def semantic_reference_checks(client, rep, app_id, workdir):
     ГЕОМЕТРИЕЙ (объём по аналитике и цилиндрическая грань радиуса скругления), а не успехом вызова.
     SEM.04 - поле вне словаря выбранного element отвергается INVALID_ARGUMENT с foreign_fields и
     allowed_fields на обоих путях; недопустимый element несёт violations[].allowed без allowed_fields.
+    SEM.05 - чтение БЕЗ адреса на сборке с компонентом: у сборки своих тел нет (kompas_list_bodies
+    пуст), поэтому правило одного тела отвечает NO_BODY, а не выдаёт тело компонента за тело сборки.
 
     ЧЕГО ЗДЕСЬ НЕТ. Смежности граней ребра, «верхней грани» и ранжирования (§7.5 объясняет, почему их не
     бывает): выбор «самая большая» остаётся за клиентом.
     """
+    import os as _os
+
     def call(tool, args, timeout=600):
         payload = dict(args)
         if client.declares_operation_id(tool):
@@ -72755,6 +72893,85 @@ def semantic_reference_checks(client, rep, app_id, workdir):
             {"violations": bad_violations[:3],
              "run_details": {key: run_details.get(key)
                              for key in ("id", "foreign_fields", "allowed_fields")}})
+
+    # ── SEM.05: the one-body rule on an assembly with a component ────────────────────────────────
+    # Rule: docs/decisions/adapter-core.md#semantic-selection reads the document's bodies through the
+    # same ListBodies route; an assembly has no bodies of its own (docs/04_KOMPAS_API_NOTES.md §4.32),
+    # so zero bodies must answer NO_BODY. The component's body is not a body of the assembly.
+    # TEST: SEM.05 checks list_bodies is empty, the component has a body, and the read is NO_BODY.
+    run_stamp = _os.path.basename(str(rep.context.get("run_directory") or "").rstrip("\\/")) \
+        or uuid.uuid4().hex[:8]
+    sem_folder = _os.path.join(workdir, "sem-asms", run_stamp)
+    _os.makedirs(sem_folder, exist_ok=True)
+    sem_part_path = _os.path.join(sem_folder, "sem-asm-part.m3d")
+    sem_asm_path = _os.path.join(sem_folder, "sem-asm.a3d")
+
+    sem_part, sem_part_code = new_part("sem-asm-part")
+    sem_problem = None
+    if not sem_part:
+        sem_problem = f"деталь-компонент не создана: {sem_part_code}"
+    else:
+        sem_problem = add_box(sem_part, "sem-asm-part-box",
+                              width=20.0, height=15.0, depth=10.0)
+    sem_part_bodies = 0
+    if not sem_problem:
+        sem_part_bodies = len(bodies(sem_part))
+        env, code_save = call("kompas_save_document", {
+            "document_id": sem_part, "expected_revision": rev_of(sem_part),
+            "target_path": sem_part_path})
+        if code_save:
+            sem_problem = f"сохранение детали: {code_save} {emsg(env)}"
+    close(sem_part)
+
+    sem_asm = None
+    if not sem_problem:
+        env, code_asm = call("kompas_create_document", {
+            "application_id": app_id, "kind": "assembly", "name": "sem-asm"})
+        sem_asm = doc_of(env)
+        if not sem_asm:
+            sem_problem = f"сборка не создана: {code_asm} {emsg(env)}"
+    if not sem_problem:
+        env, code_ins = call("kompas_insert_component", {
+            "document_id": sem_asm, "expected_revision": rev_of(sem_asm),
+            "source_path": sem_part_path, "fixed": True})
+        if code_ins:
+            sem_problem = f"компонент не вставлен: {code_ins} {emsg(env)}"
+    if not sem_problem:
+        env, code_save_asm = call("kompas_save_document", {
+            "document_id": sem_asm, "expected_revision": rev_of(sem_asm),
+            "target_path": sem_asm_path})
+        if code_save_asm:
+            sem_problem = f"сохранение сборки: {code_save_asm} {emsg(env)}"
+        elif not _os.path.isfile(sem_asm_path):
+            sem_problem = "файл сборки не записан"
+
+    sem_components = []
+    sem_bodies = []
+    sem_none, sem_none_code, sem_none_env = {}, None, None
+    if not sem_problem:
+        _e, env_comps, _r = client.tool("kompas_list_components", {
+            "document_id": sem_asm})
+        sem_components = result(env_comps).get("components") or []
+        sem_bodies = bodies(sem_asm)
+        sem_none, sem_none_code, sem_none_env = read_topology({
+            "document_id": sem_asm, "include": "faces"})
+    sem_none_details = error_details(sem_none_env)
+    sem_ok = (
+        not sem_problem and sem_part_bodies == 1 and len(sem_components) >= 1
+        and len(sem_bodies) == 0 and sem_none_code == "NO_BODY"
+        and sem_none_details.get("document_id") == sem_asm
+        and sem_none_details.get("body_count") == 0)
+    rep.add("SEM.05",
+            "сборка с компонентом: у сборки своих тел нет (kompas_list_bodies пуст, у детали-"
+            "компонента тело есть), чтение топологии без body_ref отвечает NO_BODY по правилу "
+            "одного тела, без кандидатов и выдуманной ссылки",
+            "PASS" if sem_ok else "FAIL",
+            f"сборка={sem_asm} компонентов={len(sem_components)} тел_сборки={len(sem_bodies)} "
+            f"тел_компонента={sem_part_bodies} чтение={sem_none_code} "
+            f"body_count={sem_none_details.get('body_count')} "
+            f"document_id_в_отказе={sem_none_details.get('document_id')} "
+            f"проблема={sem_problem} msg={emsg(sem_none_env)}")
+    close(sem_asm)
 
     close(empty_doc)
     close(doc)

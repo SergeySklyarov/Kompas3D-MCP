@@ -312,7 +312,7 @@ def self_test():
     import io
     import tempfile
     from contextlib import redirect_stdout
-    global COVERAGE, PROFILE_DIR
+    global COVERAGE, PROFILE_DIR, ROOT
 
     failures, checks = [], 0
 
@@ -362,8 +362,10 @@ def self_test():
             with redirect_stdout(io.StringIO()):
                 return main([])
 
-        saved = COVERAGE, PROFILE_DIR
-        COVERAGE, PROFILE_DIR = coverage, profile_dir
+        # The synthetic root keeps `relpath` on one drive: the cloud runner's temp lives on C:
+        # while the checkout lives on D:, and a cross-mount relpath raises ValueError.
+        saved = COVERAGE, PROFILE_DIR, ROOT
+        COVERAGE, PROFILE_DIR, ROOT = coverage, profile_dir, tmp
         try:
             before = open(matrix_path, "rb").read()
             code = run({"meta": {"profile_id": "p1", "title": "t"}, "modes": []})
@@ -372,8 +374,11 @@ def self_test():
             code = run({"meta": {"profile_id": "p1", "title": "t"},
                         "modes": [{"ref": "F1.op.m", "priority": "practical_required"}]})
             check(code == 0, f"строка, названная профилем, дала код {code}, а не 0")
+            artifact = load(matrix_path)["meta"]["profiles"]["p1"]["artifact"]
+            check(artifact == "coverage/solid-v24/release-profiles/p1.json",
+                  f"artifact профиля {artifact!r} не относителен корню")
         finally:
-            COVERAGE, PROFILE_DIR = saved
+            COVERAGE, PROFILE_DIR, ROOT = saved
 
     print(f"самопроверка: проверок {checks}, провалов {len(failures)}")
     for item in failures:

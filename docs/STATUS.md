@@ -610,6 +610,21 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 **Для наряда выпуска 0.21, в «Несовместимости»:** `center_mm` у `rectangle` сменил смысл - теперь это
 центр прямоугольника, а не угол; прежний угол рисуется через `start_mm`; оба поля вместе - отказ.
 
+**После наряда `ACCEPTANCE_COVERAGE_0_21`** (14.12.2026, коммит `acec2ddb`) строка **143 ЗАКРЫТА**:
+в `scripts/mcp-smoke.py` добавлены строки `CPA.04` (точка сборки `external_parts=read_only`: режим
+в ответе и манифесте, в каталоге только верхний файл, компонент после `restore` остаётся
+изменённым, `drop` убирает каталог), `CPA.05` (`external_parts` у детали - `INVALID_ARGUMENT` с
+`field=external_parts`) и `SEM.05` (чтение топологии без `body_ref` на сборке с компонентом:
+`kompas_list_bodies` пуст, ответ `NO_BODY`, `body_count=0`). Правило для сборки -
+`docs/decisions/adapter-core.md#semantic-selection` и `docs/04_KOMPAS_API_NOTES.md` §4.32 (у
+сборки своих тел нет; измерено 0). Группы `--checkpoint-only` и `--semref-only` на Release чистого
+коммита: v24 `24.0.7.0` - PASS 45 и PASS 37, v25 `25.0.5.0` - PASS 45 и PASS 37, FAIL 0; после
+прогонов вернули v24. `mcp-smoke.py --self-test` - 136 проверок, 0 FAIL; `long-comment-blocks.py`
+(изменённый `.py`), `lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py` - 0.
+По таблице реестра: строк **145**, закрыто **142**, открыто **3** - 97, 144, 145; бюджет 0.21
+держится. `--all` не нужен: `src/` не менялся. Отчёт -
+`ACCEPTANCE_COVERAGE_0_21_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

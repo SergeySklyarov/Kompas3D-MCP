@@ -577,6 +577,21 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 138-139, 143-145; бюджет 0.21 держится. `--all` не нужен: `src/` не менялся. Отчёт -
 `CYCLE_RUN_STATE_0_21_REPORT_20261214.md`.
 
+**После наряда `SELECTION_REFUSAL_FIELDS_0_21`** (14.12.2026, коммит `0b091ab5`) строка **138
+ЗАКРЫТА**: поле вне словаря `element` теперь отвергается `INVALID_ARGUMENT` с `element`,
+`foreign_fields`, `allowed_fields` и `violations[]` и на прямом пути, и через `kompas_run`; неверный
+`element` даёт `violations[].allowed` со значениями схемы, `allowed_fields` не выдумывается. Общий
+ответ - `ToolInvoker.RefusalDetails`; значения словаря - `SemanticSelection.AllowedFields`.
+Модульные тесты - `SelectionRefusalFieldsTests` и `JsonSchemaValidatorTests`; строка приёмки `SEM.04`
+проверяет оба пути и `allowed`. Зачётные `--all` на Release чистого коммита `0b091ab5`: v24
+(`24.0.7.0`, 43 мин) - **PASS 2469 / NAMED 9 / UNKNOWN 3 / FAIL 0** и v25 (`25.0.5.0`, 59 мин) -
+**PASS 2469 / NAMED 10 / UNKNOWN 3 / FAIL 0**; `SEM.04` PASS в обоих. После прогонов вернули v24.
+`contract-diff.py` - 0 структурных ломок (только необязательные поля ответа); `dotnet test` Release -
+2506 PASS / 0 FAIL; `long-comment-blocks.py`, `lint-dashes.py`, `check-evidence-links.py`,
+`check-history-anchors.py` - 0. Решение - `docs/decisions/adapter-core.md#selection-refusal-details`.
+По таблице реестра: строк **145**, закрыто **140**, открыто **5** - 97, 139, 143-145; бюджет 0.21
+держится. Отчёт - `SELECTION_REFUSAL_FIELDS_0_21_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

@@ -530,6 +530,22 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 стражи `lint-dashes.py`, `check-evidence-links.py` - 0. Открытые обязательства не удалялись; вопросы
 заказчика - закреплённый пост Telegram (0.16.0) и включение Claude/GPT.
 
+**После наряда `ACCEPTANCE_EVIDENCE_TRUTH_0_21`** (14.12.2026, коммит `90205287`) строки **140 и 141
+ЗАКРЫТЫ**: `make-delivery-passport.py` требует три непустых и совпавших с `package-check.json` хеша
+клиентской приёмки; пустой хеш - `problems` с именем поля и источника, `delivery_matches_package` -
+`false`; без приёмки - `null` с причиной (`docs/decisions/releases.md#delivery-identity-confirmed`).
+`verify-client-entry.py` разбирает аргументы через `argparse`: `--help` ничего не запускает и не пишет,
+неизвестный флаг - код 2; отчёт по умолчанию не затирает отчёт другой поставки без `--force`
+(`#client-entry-arguments`). Проверки: `make-delivery-passport.py --self-test` - код 0 (новый контроль
+тождества: пустые хеши - проблема и false, один хеш не совпал - false, все совпали - true, приёмки нет
+- null с причиной); `verify-client-entry.py --self-test` - код 0, 33 проверки, 0 FAIL;
+`long-comment-blocks.py` по двум изменённым `.py` - 0; стражи `lint-dashes.py`,
+`check-evidence-links.py`, `check-history-anchors.py` - 0; `git status` чистый. Новый прибор на входах
+выпуска 0.20.0 (вывод в `scratch/acceptance-evidence-truth-0-21/`, доказательство не переписано) дал
+`delivery_matches_package: false`, вердикт `FAIL`, проблемы названы по трём хешам. По таблице реестра:
+строк **145**, закрыто **136**, открыто **9** - 97, 136-139, 142-145; бюджет 0.21 держится. `--all` не
+нужен: `src/` не менялся. Отчёт - `ACCEPTANCE_EVIDENCE_TRUTH_0_21_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

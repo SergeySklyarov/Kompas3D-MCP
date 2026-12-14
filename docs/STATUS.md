@@ -625,6 +625,21 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 держится. `--all` не нужен: `src/` не менялся. Отчёт -
 `ACCEPTANCE_COVERAGE_0_21_REPORT_20261214.md`.
 
+**После наряда `DEBT_DOCS_0_21`** (14.12.2026, коммит `9b24d26e`) строки **144 и 145 ЗАКРЫТЫ**:
+`bench/README.md` (строки 31-36) описывает страницу «Модели ИИ» как галерею лучшей измеренной
+работы модели по задаче со ссылкой на `docs/decisions/bench.md#gallery`; `#leaderboard` назван
+прежним решением, усреднение по попыткам из действующего описания убрано. В описании
+`kompas_checkpoint` (общий текст и поле `document_id`) сказано, что при `drop` допустим только
+`checkpoint_id`, а `document_id` и поля других действий отвергаются `INVALID_ARGUMENT` до COM;
+основание - `RejectForeign` (`CommandDispatcher.Checkpoints.cs:827-869`). Схема и поведение не
+менялись. `dotnet build KompasMcp.sln -c Debug` - 0, `dotnet test KompasMcp.sln -c Debug
+--no-build` - 2511 PASS / 0 FAIL; `contract-diff.py` до/после - 0 структурных ломок; `--emit-schemas`
+переиздал `schemas/kompas_checkpoint.json` (изменён текст поля `document_id`), `update-tool-listing.py`
+- `docs/TOOLS.md` без изменений; `long-comment-blocks.py` (изменённый `.cs`), `lint-dashes.py`,
+`check-evidence-links.py`, `check-history-anchors.py` - 0. По таблице реестра: строк **145**, закрыто
+**144**, открыто **1** - 97; бюджет 0.21 держится. `--all` не нужен: менялись только документы и
+текст описания. Отчёт - `DEBT_DOCS_0_21_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

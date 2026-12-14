@@ -25,11 +25,12 @@
 Usage:
   PY -I scripts/verify-client-entry.py [--client dsh|antigravity] [--config <файл записи>]
       [--name kompas] [--passport docs/acceptance/<поставка>/delivery-passport.json]
-      [--out docs/acceptance/evidence/<поставка>/installed/client-entry-check.json]
+      [--out docs/acceptance/evidence/<поставка>/installed/client-entry-check.json] [--force]
   PY -I scripts/verify-client-entry.py --self-test
 
 Without `--passport` the passport belongs to the delivery the entry points at, and without `--out`
-the report goes into that delivery's evidence directory. An entry written through
+the report goes into that delivery's evidence directory. An existing report naming another delivery
+is not overwritten without `--force`. An entry written through
 `<InstallRoot>/current` resolves to `versions/<tag>` (the installation's `installed.json` first, the
 link target second), and the passport is found BY TAG: `current` is a junction name, not a delivery
 name. History: docs/decisions/tests.md#current-layout
@@ -48,11 +49,15 @@ name. History: docs/decisions/tests.md#current-layout
 измерением — названный отказ (`E03b`), а не молчаливый выбор одного из двух.
 """
 
+import argparse
+import contextlib
 import datetime
 import glob
 import importlib.util
+import io
 import json
 import os
+import subprocess
 import sys
 import time
 import uuid
@@ -85,12 +90,25 @@ _spec.loader.exec_module(vd)
 sys.argv = _saved_argv
 
 
-def argument(name, default=None):
-    if name in sys.argv:
-        index = sys.argv.index(name)
-        if index + 1 < len(sys.argv):
-            return sys.argv[index + 1]
-    return default
+def parse_args(argv):
+    """Command line of the instrument; argparse refuses unknown flags before any check runs.
+
+    INVARIANT: --help and an unknown flag leave the filesystem untouched - the check, its report
+    and the client configuration are not read or written. History: docs/decisions/releases.md#client-entry-arguments
+    """
+    parser = argparse.ArgumentParser(
+        prog="verify-client-entry.py",
+        description="Проверка записи о сервере KompasMCP в конфигурации MCP-клиента.")
+    parser.add_argument("--client", default="dsh", choices=sorted(CLIENTS),
+                        help="клиент, чью запись проверять (по умолчанию dsh)")
+    parser.add_argument("--config", help="файл записи клиента (по умолчанию - путь клиента)")
+    parser.add_argument("--name", default="kompas", help="имя записи сервера (по умолчанию kompas)")
+    parser.add_argument("--passport", help="паспорт поставки для опознания")
+    parser.add_argument("--out", help="путь отчёта; по умолчанию рядом с опознанием поставки")
+    parser.add_argument("--force", action="store_true",
+                        help="перезаписать существующий отчёт другой поставки")
+    parser.add_argument("--self-test", action="store_true", help="выполнить самопроверку прибора")
+    return parser.parse_args(argv)
 
 
 def isolate_config(config, out):
@@ -525,23 +543,68 @@ def self_test():
         check("тег не найден - отказ с причиной, а не догадка по имени каталога",
               info is None and "тег установки не найден" in problem, str(problem))
 
+    # Arguments are parsed before any check: --help and an unknown flag must not create or overwrite
+    # a report. The config is deliberately absent, so a regression would fail before launching Host.
+    with tempfile.TemporaryDirectory(prefix="_client-entry-args-") as scratch:
+        script = os.path.abspath(__file__)
+        absent_config = os.path.join(scratch, "absent-config.yml")
+        for label, argv, expected_code in (
+            ("--help", ["--help", "--config", absent_config,
+                        "--out", os.path.join(scratch, "help.json")], 0),
+            ("неизвестный флаг", ["--definitely-unknown", "--config", absent_config,
+                                  "--out", os.path.join(scratch, "unknown.json")], 2),
+        ):
+            out_path = argv[-1]
+            completed = subprocess.run([sys.executable, "-I", script] + argv,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       timeout=60)
+            check(f"{label}: код {expected_code} и файл не создан",
+                  completed.returncode == expected_code and not os.path.exists(out_path),
+                  f"код={completed.returncode}, есть={os.path.exists(out_path)}")
+
+        out_path = os.path.join(scratch, "report", "client-entry-check.json")
+        report = {"client": "test", "rows": [{"id": "T01", "verdict": "PASS"}],
+                  "recorded_host_dll_sha256": "a" * 64}
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = finish(report, out_path)
+        check("отчёт пишется в названный временный путь",
+              code == 0 and os.path.isfile(out_path), out_path)
+
+        foreign = {"client": "test", "rows": [{"id": "T01", "verdict": "PASS"}],
+                   "recorded_host_dll_sha256": "b" * 64}
+        with open(out_path, "w", encoding="utf-8") as fh:
+            json.dump(foreign, fh)
+        with open(out_path, encoding="utf-8") as fh:
+            before = fh.read()
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = finish(report, out_path)
+        with open(out_path, encoding="utf-8") as fh:
+            unchanged = fh.read() == before
+        check("отчёт другой поставки не затирается без --force",
+              code != 0 and unchanged, f"код={code}")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = finish(report, out_path, force=True)
+        with open(out_path, encoding="utf-8") as fh:
+            written = json.load(fh)
+        check("--force разрешает перезапись",
+              code == 0 and written.get("recorded_host_dll_sha256") == "a" * 64, f"код={code}")
+
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" - {failures}" if failures else ""))
     return 1 if failures else 0
 
 
-def main():
-    if "--self-test" in sys.argv:
+def main(argv=None):
+    args = parse_args(argv)
+    if args.self_test:
         return self_test()
-    client_kind = argument("--client") or "dsh"
-    if client_kind not in CLIENTS:
-        print("неизвестный --client: %s (есть: %s)" % (client_kind, ", ".join(sorted(CLIENTS))))
-        return 2
+    client_kind = args.client
     client_label, default_config, read_entry = CLIENTS[client_kind]
-    config_path = os.path.abspath(argument("--config") or default_config())
-    wanted = argument("--name") or "kompas"
-    passport_arg = argument("--passport")
-    out_arg = argument("--out")
+    config_path = os.path.abspath(args.config or default_config())
+    wanted = args.name or "kompas"
+    passport_arg = args.passport
+    out_arg = args.out
+    force = args.force
     passport_path = os.path.abspath(passport_arg) if passport_arg else newest_passport()
     # Отчёт ложится рядом с паспортом, по которому сверяли: иначе проверка новой поставки
     # перезаписывала бы отчёт предыдущей. Паспорт ЭТОЙ поставки не издан — рядом с ИЗМЕРЕНИЕМ
@@ -567,7 +630,7 @@ def main():
         report["expected_command"] = want
         detail = entry_problem + (f"; ожидается запись с command={want}" if want else "")
         row("E01", f"запись сервера '{wanted}' есть в файле клиента {client_label}", False, detail)
-        return finish(report, out)
+        return finish(report, out, force)
 
     command = entry.get("command")
     extra_args = entry.get("args") or []
@@ -584,7 +647,7 @@ def main():
     row("E02", "команда записи — существующий файл (транспорт stdio)", exists,
         f"command={command} transport={entry.get('transport')}")
     if not exists:
-        return finish(report, out)
+        return finish(report, out, force)
 
     identity, identity_path, identity_passport, identity_measure, installed, identity_problem = \
         delivery_identity(command, passport_arg)
@@ -603,7 +666,7 @@ def main():
         row("E03", "поставка для сверки опознана", False, identity_problem)
         row("E03b", "поставка для сверки опознана", False, identity_problem)
         report["identity_problem"] = identity_problem
-        return finish(report, out)
+        return finish(report, out, force)
     if out_arg is None:
         out = (os.path.join(installed["evidence_dir"], "installed", "client-entry-check.json")
                if installed else os.path.join(os.path.dirname(identity_path),
@@ -789,10 +852,47 @@ def main():
         client.close()
 
     report["stderr_tail"] = client.tail()
-    return finish(report, out)
+    return finish(report, out, force)
 
 
-def finish(report, out):
+def overwrite_refusal(out, report):
+    """Why an existing report must not be overwritten, or None when writing is allowed.
+
+    INVARIANT: a report naming a different delivery is not replaced without --force. The identity
+    named in a report is the Host.dll hash it recorded; a report that names no delivery or cannot
+    be read is not proof of the current one when it is overwritten.
+    History: docs/decisions/releases.md#client-entry-arguments
+    """
+    if not os.path.exists(out):
+        return None
+    try:
+        with open(out, encoding="utf-8-sig") as fh:
+            previous = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return (f"существующий отчёт {out} не читается ({type(exc).__name__}) — нельзя "
+                "подтвердить, что это та же поставка")
+    if not isinstance(previous, dict):
+        return f"существующий отчёт {out} не является объектом — нельзя подтвердить поставку"
+    named = previous.get("recorded_host_dll_sha256")
+    if not named:
+        return None
+    current = report.get("recorded_host_dll_sha256")
+    if not current:
+        return (f"существующий отчёт {out} называет поставку Host.dll {named[:12]}…, а эта "
+                "проверка поставку не опознала — подтвердить, что это та же поставка, нечем")
+    if current != named:
+        return (f"существующий отчёт {out} называет поставку Host.dll {named[:12]}…, а "
+                f"проверяется {current[:12]}…")
+    return None
+
+
+def finish(report, out, force=False):
+    refusal = overwrite_refusal(out, report)
+    if refusal and not force:
+        print("\nОТКАЗ: " + refusal + ". Укажите --out для своего пути или --force, чтобы "
+              "перезаписать осознанно")
+        print("Отчёт: НЕ записан " + out)
+        return 2
     os.makedirs(os.path.dirname(out), exist_ok=True)
     failed = [r for r in report["rows"] if r["verdict"] != "PASS"]
     report["verdict"] = "PASS" if report["rows"] and not failed else "FAIL"

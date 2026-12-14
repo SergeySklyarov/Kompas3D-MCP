@@ -509,6 +509,76 @@ def self_test_foreign_delivery():
     return 0
 
 
+def self_test_client_identity():
+    """Identity control: missing hashes are problems, one mismatch is named, matching hashes prove it.
+
+    Four arms through the generator vary ONE input: the hashes of the client report, then the
+    presence of that report. The absence arm requires a null verdict with a named reason.
+    History: docs/decisions/releases.md#delivery-identity-confirmed
+    """
+    import tempfile
+
+    hashes = {"host_dll_sha256": "1" * 64, "worker_dll_sha256": "2" * 64,
+              "adapter_sha256": "3" * 64}
+    failures = []
+    with tempfile.TemporaryDirectory(prefix="passport-identity-") as tmp:
+        def run_arm(name, client_hashes, client_file=True):
+            arm = os.path.join(tmp, name)
+            work = _write_synthetic_reports(arm, hashes, client_hashes, "PASS")
+            if not client_file:
+                os.remove(os.path.join(work, "client-acceptance.json"))
+            out = os.path.join(arm, "out")
+            code, output = _run_generator(["--reports", work, "--out", out,
+                                           "--allow-dirty-tree"])
+            path = os.path.join(out, "delivery-passport.json")
+            if code is not None or not os.path.exists(path):
+                failures.append(f"плечо {name}: генератор не записал паспорт\n" + output)
+                return None
+            with open(path, encoding="utf-8-sig") as fh:
+                return json.load(fh)["client_acceptance"]
+
+        def check(name, block, expected, must_name=()):
+            if block is None:
+                return
+            got = block.get("delivery_matches_package")
+            if got is not expected:
+                failures.append(f"плечо {name}: delivery_matches_package {got!r}, "
+                                f"ожидание {expected!r}")
+            named = " ".join(block.get("problems") or [])
+            for token in must_name:
+                if token not in named:
+                    failures.append(f"плечо {name}: в problems нет {token!r} — {named!r}")
+
+        block = run_arm("no-hashes", {})
+        check("приёмка есть, хешей нет", block, False,
+              ("host_dll_sha256", "worker_dll_sha256", "adapter_sha256", "package-check.json"))
+        mismatched = dict(hashes)
+        mismatched["adapter_sha256"] = "d" * 64
+        block = run_arm("one-mismatch", mismatched)
+        check("один хеш не совпал", block, False, ("adapter_sha256",))
+        block = run_arm("all-match", hashes)
+        check("все совпали", block, True)
+        if block is not None and block.get("problems"):
+            failures.append(f"плечо все совпали: problems не пусты — {block['problems']!r}")
+        block = run_arm("not-run", {}, client_file=False)
+        if block is not None:
+            if block.get("delivery_matches_package") is not None:
+                failures.append("плечо без приёмки: delivery_matches_package "
+                                f"{block.get('delivery_matches_package')!r}, ожидание null")
+            reason = block.get("delivery_matches_package_reason") or ""
+            if "приёмка" not in reason:
+                failures.append(f"плечо без приёмки: причина не названа — {reason!r}")
+
+    if failures:
+        print("КОНТРОЛЬ ТОЖДЕСТВА ПОСТАВКИ НЕ ПРОЙДЕН:")
+        for line in failures:
+            print("  -", line)
+        return 1
+    print("контроль тождества поставки пройден: пустые хеши — проблема и false, один хеш не "
+          "совпал — false, все совпали — true, приёмки нет — null с причиной")
+    return 0
+
+
 def kompas_facts():
     """Факты об установленном КОМПАСе: хеш и разрядность — измерены сейчас, версия — из паспорта
     окружения, снятого на этой же машине 18.09.2026 (проверять версию продукта заново незачем,
@@ -687,6 +757,11 @@ def client_acceptance(package):
                        "scratch/logs/host.jsonl (записи с клиентом 'kompas'), измеренную причину "
                        "отсутствия приёмки — в " + _diagnosis_report(),
             "diagnosis_report": _diagnosis_report(),
+            # INVARIANT: no acceptance means identity is NOT checked; null with a reason, never true.
+            # History: docs/decisions/releases.md#delivery-identity-confirmed
+            "delivery_matches_package": None,
+            "delivery_matches_package_reason": "клиентская приёмка не проводилась: тождество "
+                                               "поставки не проверялось",
         }
 
     with open(path, encoding="utf-8-sig") as fh:
@@ -698,27 +773,37 @@ def client_acceptance(package):
         key = row.get("verdict")
         verdicts[key] = verdicts.get(key, 0) + 1
 
-    # INVARIANT: client acceptance taken from ANOTHER delivery does not close this one - the hashes of
-    # the report are compared with the hashes of the package, and a mismatch is a refusal, not a note.
+    # INVARIANT: all three build hashes are required operands of the delivery identity; a missing
+    # hash is a named problem, never a silent match.
+    # History: docs/decisions/releases.md#delivery-identity-confirmed
     problems = []
     for field in ("host_dll_sha256", "worker_dll_sha256", "adapter_sha256"):
         measured = report.get(field)
         expected = package.get(field)
-        if measured and expected and measured != expected:
+        if not measured:
+            source = ("ожидался хеш поставки из package-check.json" +
+                      (f" ({expected})" if expected else " — хеша нет и там"))
+            problems.append(f"{field}: в клиентской приёмке хеш пуст; {source}")
+        elif not expected:
+            problems.append(f"{field}: в package-check.json хеша поставки нет — сверять нечем; "
+                            f"в клиентской приёмке {measured}")
+        elif measured != expected:
             problems.append(f"{field}: в отчёте {measured}, в пакете {expected}")
     verdict = report.get("verdict")
     if problems:
-        # INVARIANT: the mismatch demotes EVERY word of success, and the words come from the one list
-        # `acceptance_levels.CLIENT_ACCEPTANCE_WORDS` - a second literal here demoted only "PASS" while
-        # the gate accepted the same foreign summary spelled "ACCEPTED". A summary claiming no success
-        # keeps its word: FAIL means "checked and not passed", and nothing was checked here.
+        # INVARIANT: an identity problem demotes EVERY word of success, and the words come from the
+        # one list `acceptance_levels.CLIENT_ACCEPTANCE_WORDS` - a second literal here demoted only
+        # "PASS" while the gate accepted the same foreign summary spelled "ACCEPTED". A summary
+        # claiming no success keeps its word: FAIL means "checked and not passed", and nothing was
+        # checked here.
         # History: docs/decisions/releases.md#client-acceptance-words
         if verdict in levels.CLIENT_ACCEPTANCE_WORDS:
-            problems.append("клиентская приёмка снята не с той поставки, что описана в паспорте; "
-                            f"слово {verdict!r} понижено до FAIL")
+            problems.append("клиентская приёмка не подтверждает тождество поставки, описанной в "
+                            f"паспорте; слово {verdict!r} понижено до FAIL")
             verdict = "FAIL"
         else:
-            problems.append("клиентская приёмка снята не с той поставки, что описана в паспорте")
+            problems.append("клиентская приёмка не подтверждает тождество поставки, описанной в "
+                            "паспорте")
 
     return {
         "status": "run",
@@ -1363,7 +1448,7 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv[1:]:
         raise SystemExit(levels.self_test() or self_test_measured_binaries()
                          or self_test_client_gate() or self_test_foreign_delivery()
-                         or self_test_full_run_report())
+                         or self_test_full_run_report() or self_test_client_identity())
     # `main()` возвращает код: без `SystemExit` отказ (например, защита от перезаписи чужого
     # паспорта) печатался, но наружу отдавал 0 — вызывающая цепочка видела успех там, где записи
     # НЕ было. Возврат значения обязан быть видимым.

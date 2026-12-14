@@ -57,39 +57,14 @@
 ## Быстрая установка
 
 Нужны Windows x64, установленный и лицензированный **КОМПАС-3D v24 или v25 x64** и **.NET 10 Runtime x64**.
-Скопируйте агенту одну фразу - он сам скачает пакет из Releases, сверит контрольную сумму, создаст
-конфигурацию и подключит сервер. Разрешите ему скачивание и запуск установщика, когда он спросит.
-
-<p>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/openai-blossom-white-tight.svg">
-    <img src="docs/assets/openai-blossom-black-tight.svg" alt="Логотип OpenAI" height="40" align="absmiddle">
-  </picture>
-  &nbsp;&nbsp;<b><a href="https://developers.openai.com/codex">ChatGPT Codex</a></b>
-</p>
+Скопируйте ИИ-агенту, в котором работаете (Codex, Claude Code, Antigravity или любой другой
+MCP-клиент), одну фразу - он сам разберётся, как подключить сервер к себе: скачает пакет из Releases,
+сверит контрольную сумму, создаст конфигурацию и зарегистрирует сервер. Той же фразой выполняется
+обновление. Разрешите ему скачивание и запуск установщика, когда он спросит.
 
 ```text
 https://github.com/SergeySklyarov/Kompas3D-MCP
-Установи и подключи последнюю принятую версию KompasMCP из этого репозитория на этой Windows-машине по инструкции docs/operator-guide/codex-setup.md; проверь зависимости, checksum и доступность инструментов; мои модели не изменяй.
-```
-
-<p>
-  <img src="docs/assets/claude-spark-clay.svg" alt="Логотип Claude" height="40" align="absmiddle">
-  &nbsp;&nbsp;<b><a href="https://code.claude.com">Claude Code</a></b>
-</p>
-
-```text
-https://github.com/SergeySklyarov/Kompas3D-MCP
-Установи и подключи последнюю принятую версию KompasMCP из этого репозитория на этой Windows-машине по инструкции docs/operator-guide/claude-setup.md; проверь зависимости, checksum и доступность инструментов; мои модели не изменяй.
-```
-
-<p>
-  <b>Google Antigravity</b>
-</p>
-
-```text
-https://github.com/SergeySklyarov/Kompas3D-MCP
-Установи и подключи последнюю принятую версию KompasMCP из этого репозитория на этой Windows-машине по инструкции docs/operator-guide/antigravity-setup.md; проверь зависимости, checksum и доступность инструментов; мои модели не изменяй.
+Установи или обнови до последней версии KompasMCP из этого репозитория и подключи его к себе на этой Windows-машине; инструкции - в docs/operator-guide/; проверь зависимости, checksum и доступность инструментов; мои модели не изменяй.
 ```
 
 После установки перезапустите клиент и в новом чате попросите «вызови kompas_health и
@@ -204,5 +179,5 @@ KompasMCP строит корпус по чертежу, воспроизвод�
 [MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE) на выбор получателя ([LICENSE](LICENSE)).
 КОМПАС-3D является продуктом АСКОН и в репозиторий не входит; для работы нужна собственная лицензия.
 
-<sub>ChatGPT, Codex и логотип OpenAI являются товарными знаками OpenAI; Claude и логотип Claude -
-товарными знаками Anthropic. Проект не связан с OpenAI и Anthropic и не одобрен ими.</sub>
+<sub>ChatGPT и Codex являются товарными знаками OpenAI, Claude - товарным знаком Anthropic,
+Antigravity - товарным знаком Google. Проект не связан с OpenAI, Anthropic и Google и не одобрен ими.</sub>

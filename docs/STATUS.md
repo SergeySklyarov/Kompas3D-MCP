@@ -592,6 +592,24 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 По таблице реестра: строк **145**, закрыто **140**, открыто **5** - 97, 139, 143-145; бюджет 0.21
 держится. Отчёт - `SELECTION_REFUSAL_FIELDS_0_21_REPORT_20261214.md`.
 
+**После наряда `SKETCH_PROFILE_RECTANGLE_0_21`** (14.12.2026, коммит `2b0f529d`) строка **139
+ЗАКРЫТА**: у `rectangle` `center_mm` - центр прямоугольника, стороны параллельны осям; угол считает
+одна функция `Domain.Geometry.SketchRectangle.Corner` для адаптера, `ProfileArea` и `ProfileBox`;
+`start_mm` вместе с `center_mm` - `INVALID_ARGUMENT` до COM (`field=rectangle`, оба имени).
+`profile_area_mm2=2400` для обоих 60x40; `kompas_extrude` на 10 мм даёт 24000 и подтверждает
+`expected_volume_delta`; строка приёмки `V04` проверяет обе формы по обратному чтению. Модульные тесты -
+`ProfileAreaTests`, `SketchBulkTests`, `TargetBodyGuardTests`; `contract-diff.py` - 0 структурных
+ломок; `dotnet test` Release - 2511 PASS / 0 FAIL; `long-comment-blocks.py`, `lint-dashes.py`,
+`check-evidence-links.py`, `check-history-anchors.py`, `mcp-smoke.py --self-test` - 0 FAIL. Зачётные
+`--all` на Release чистого коммита `2b0f529d`: v24 (`24.0.7.0`, `scratch/mcp-smoke/runs/20261214-181345-all-2b0f529d`)
+- **PASS 2469 / NAMED 9 / UNKNOWN 3 / FAIL 0** и v25 (`25.0.5.0`, `scratch/mcp-smoke/runs/20261214-190111-all-2b0f529d`)
+- **PASS 2469 / NAMED 10 / UNKNOWN 3 / FAIL 0**; после прогонов вернули v24. Решение -
+`docs/decisions/adapter-sketch.md#rectangle-center`. По таблице реестра: строк **145**, закрыто **141**,
+открыто **4** - 97, 143-145; бюджет 0.21 держится. Отчёт -
+`SKETCH_PROFILE_RECTANGLE_0_21_REPORT_20261214.md`.
+**Для наряда выпуска 0.21, в «Несовместимости»:** `center_mm` у `rectangle` сменил смысл - теперь это
+центр прямоугольника, а не угол; прежний угол рисуется через `start_mm`; оба поля вместе - отказ.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

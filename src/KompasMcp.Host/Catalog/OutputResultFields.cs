@@ -21,7 +21,8 @@ public static class OutputResultFields
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("dimension", "object"),
-                ("document_id", "string"), ("overlaps", "array"), ("revision", "integer"),
+                ("document_id", "string"), ("overlaps", "array"), ("read_angle_deg", "number"),
+                ("requested_angle_deg", "number"), ("revision", "integer"),
                 ("verification", "object"), ("warnings", "array")
             },
             ["kompas_check_text_overlap"] = new[]

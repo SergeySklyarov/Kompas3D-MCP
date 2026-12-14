@@ -857,6 +857,13 @@ public sealed partial class Api5Session
                 var xc = SafeDouble(() => dim.Xc);
                 var yc = SafeDouble(() => dim.Yc);
                 var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
+                // Point2 is a shelf point only while the caption is on a shelf; TextType is the
+                // documented switch (idimensionparams_texttype.html).
+                // History: docs/decisions/drawings.md#dimension-position-radial
+                var onShelf = dim is IDimensionParams parameters
+                    && SafeInt(() => (int)parameters.TextType) == (int)ksDimensionTextTypeEnum.ksDTPOnShelf;
+                var shelfX = onShelf ? SafeDouble(() => dim.ShelfX) : null;
+                var shelfY = onShelf ? SafeDouble(() => dim.ShelfY) : null;
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "radial",
@@ -868,7 +875,7 @@ public sealed partial class Api5Session
                     CaptionOverridden = overridden,
                     SignText = signText,
                     Point1 = (xc is { } p && yc is { } q) ? new[] { p, q } : null,
-                    Point2 = null,
+                    Point2 = (shelfX is { } sx && shelfY is { } sy) ? new[] { sx, sy } : null,
                 });
             }
             catch (COMException ex)
@@ -1031,11 +1038,13 @@ public sealed partial class Api5Session
                 var nominal = ViewDimensionScale.Nominal(modelRadius, isRadial);
                 var writeNominal = ViewDimensionScale.NominalMustBeWritten(scale);
 
-                // INVARIANT: `position` is applied only where the help documents a member for it —
-                // IRadialDimension.ShelfX/ShelfY (and ILineDimension.X3/Y3). IDiametralDimension documents
-                // Radius, Xc, Yc, Angle and BaseObject and NO shelf, so a requested position is REFUSED by
-                // name: dropping it silently put two diameters on one centre and the answer said `valid`.
-                // DOC: iradialdimension_props.html, idiametraldimension_props.html, ilinedimension_props.html
+                // INVARIANT: a radial shelf needs IDimensionParams.TextType = ksDTPOnShelf BEFORE
+                // ShelfX/Y; the help states that prerequisite. A diametral documents no shelf, so a
+                // requested position is refused by name, never dropped silently.
+                // DOC: idimensionparams_texttype.html, iradialdimension_shelfx.html,
+                // idiametraldimension_props.html, ilinedimension_props.html
+                // MEASURED: without TextType the kernel reads ShelfX/ShelfY back as 0 and leaves the
+                // caption unmoved. History: docs/decisions/drawings.md#dimension-position-radial
                 if (!isRadial && position is { Count: >= 2 })
                 {
                     throw new KompasContractException(
@@ -1083,6 +1092,9 @@ public sealed partial class Api5Session
                 double? readNumber = null;
                 double? readXc;
                 double? readYc;
+                double? readShelfX = null;
+                double? readShelfY = null;
+                double? readAngle = null;
                 if (isRadial)
                 {
                     var collection = container.RadialDimensions;
@@ -1099,6 +1111,11 @@ public sealed partial class Api5Session
                         radial.Radius = sheetRadius;
                         if (position is { Count: >= 2 })
                         {
+                            if (radial is IDimensionParams dimensionParams)
+                            {
+                                dimensionParams.TextType = ksDimensionTextTypeEnum.ksDTPOnShelf;
+                            }
+
                             radial.ShelfX = position[0];
                             radial.ShelfY = position[1];
                         }
@@ -1113,6 +1130,8 @@ public sealed partial class Api5Session
                         readRadius = SafeDouble(() => radial.Radius);
                         readXc = SafeDouble(() => radial.Xc);
                         readYc = SafeDouble(() => radial.Yc);
+                        readShelfX = SafeDouble(() => radial.ShelfX);
+                        readShelfY = SafeDouble(() => radial.ShelfY);
                     }
                     finally
                     {
@@ -1148,8 +1167,11 @@ public sealed partial class Api5Session
                         updated = diametral.Update();
                         if (command.AngleDeg is double requestedAngle)
                         {
-                            var readAngle = SafeDouble(() => ((IDiametralDimension)diametral).Angle);
-                            if (readAngle is null || Math.Abs(readAngle.Value - requestedAngle) > 1e-6)
+                            // INVARIANT: compare by turn: the kernel normalises the angle to [0, 360),
+                            // so -65 and 295 are one angle. MEASURED: -65 reads back 294.99999999994.
+                            // History: docs/decisions/drawings.md#dimension-angle
+                            readAngle = SafeDouble(() => ((IDiametralDimension)diametral).Angle);
+                            if (readAngle is null || !ViewDimensionScale.NearAngle(readAngle.Value, requestedAngle))
                             {
                                 // The dimension IS placed; the angle is not what was asked, and the revision
                                 // must follow the change before the refusal names it.
@@ -1182,8 +1204,12 @@ public sealed partial class Api5Session
                 }
 
                 ConfirmUpdate(updated, kind);
+                var requestedShelf = isRadial && position is { Count: >= 2 } ? position : null;
+                var readShelf = isRadial && readShelfX is { } shelfX && readShelfY is { } shelfY
+                    ? new[] { shelfX, shelfY }
+                    : null;
                 RefuseDimensionMismatch(kind, document, centreX, centreY, sheetRadius, nominal, writeNominal,
-                    readXc, readYc, readRadius, readNumber);
+                    readXc, readYc, readRadius, readNumber, requestedShelf, readShelf);
                 var value = readRadius is { } read ? ViewDimensionScale.ModelRadius(read, scale) : readRadius;
                 var label = isRadial ? "radial" : "diametral";
                 var row = new DimensionRowDto
@@ -1197,13 +1223,16 @@ public sealed partial class Api5Session
                     // documented 2×radius / radius otherwise. ValueMm stays the measured GEOMETRY (a radius).
                     NominalMm = readNumber ?? nominal,
                     Point1 = new[] { centreX, centreY },
-                    // The shelf point of a radial dimension; a diametral has no documented shelf (position is
-                    // refused above), so it reports none rather than passing the request off as a point.
-                    Point2 = isRadial && position is { Count: >= 2 } ? new[] { position[0], position[1] } : null,
+                    // The shelf point READ BACK from the dimension object; a diametral has no documented
+                    // shelf (position is refused above), and an unread pair is named as null.
+                    Point2 = isRadial && position is { Count: >= 2 }
+                        && readShelfX is { } sx && readShelfY is { } sy
+                        ? new[] { sx, sy }
+                        : null,
                     Valid = updated,
                 };
                 BumpRevision(document, "drawing.add_dimension");
-                return FinishDimension(row, value, document, captionsBefore);
+                return FinishDimension(row, value, document, captionsBefore, command.AngleDeg, readAngle);
             }
 
             default:
@@ -1222,13 +1251,20 @@ public sealed partial class Api5Session
 
     private AddDimensionResult FinishDimension(
         DimensionRowDto row, double? readValue, DocumentEntry document,
-        IReadOnlyList<SheetText>? captionsBefore)
+        IReadOnlyList<SheetText>? captionsBefore, double? requestedAngle = null, double? readAngle = null)
     {
         var checks = new List<NamedCheck>
         {
             new("dimension_read_back", readValue is not null,
                 readValue?.ToString(CultureInfo.InvariantCulture), "число"),
         };
+        if (requestedAngle is { } wantedAngle)
+        {
+            checks.Add(new("dimension_angle_read_back",
+                readAngle is { } observedAngle && ViewDimensionScale.NearAngle(observedAngle, wantedAngle),
+                readAngle?.ToString(CultureInfo.InvariantCulture),
+                wantedAngle.ToString(CultureInfo.InvariantCulture)));
+        }
         var unverified = new List<string>
         {
             "dimension_associativity_not_claimed — размер привязан к ТОЧКАМ вида, а не к топологии модели; "
@@ -1249,7 +1285,7 @@ public sealed partial class Api5Session
             ? (Array.Empty<TextOverlapDto>(), (IReadOnlyList<string>?)null)
             : OverlapsOfNewCaptions(document, captionsBefore, row.Kind);
         return new AddDimensionResult(row, verification,
-            overlaps.Count > 0 ? overlaps : null, warnings);
+            overlaps.Count > 0 ? overlaps : null, warnings, requestedAngle, readAngle);
     }
 
     /// <summary>Fill title-block cells and re-read them after <c>IStamp.Update()</c>.</summary>
@@ -4255,22 +4291,30 @@ public sealed partial class Api5Session
     }
 
     /// <summary>Refuse a radial/diametral dimension that did not read back as requested.</summary>
-    /// <remarks>INVARIANT: a re-read centre, radius or number that disagrees with the request is a FAILED
-    /// creation, never a success — the caller would otherwise build a part at the wrong size. The created
-    /// object stays in the document and that partial effect is named in the refusal.</remarks>
-    private static void RefuseDimensionMismatch(
+    /// <remarks>INVARIANT: a re-read centre, radius, number or shelf that disagrees with the request is a
+    /// FAILED creation, never a success — the caller would otherwise build a part at the wrong size. The
+    /// created object stays in the document, so the revision moves before this refusal names it.</remarks>
+    private void RefuseDimensionMismatch(
         string kind, DocumentEntry document, double centreX, double centreY, double sheetRadius,
         double nominal, bool nominalWritten, double? readXc, double? readYc, double? readRadius,
-        double? readNumber)
+        double? readNumber, IReadOnlyList<double>? requestedShelf = null,
+        IReadOnlyList<double>? readShelf = null)
     {
         var mismatches = ViewDimensionScale.Mismatches(
-            centreX, centreY, sheetRadius, nominal, nominalWritten, readXc, readYc, readRadius, readNumber);
+            centreX, centreY, sheetRadius, nominal, nominalWritten, readXc, readYc, readRadius, readNumber)
+            .ToList();
+        if (requestedShelf is { Count: >= 2 } && !ViewDimensionScale.NearPair(readShelf, requestedShelf))
+        {
+            mismatches.Add("полка: задано " + PointText(requestedShelf) + ", прочитано "
+                + PointText(readShelf));
+        }
 
         if (mismatches.Count == 0)
         {
             return;
         }
 
+        BumpRevision(document, "drawing.add_dimension");
         throw new KompasContractException(
             ErrorCodes.GeometryFailed,
             $"Размер '{kind}' создан, но перечитанные параметры расходятся с заданными: "
@@ -4284,6 +4328,12 @@ public sealed partial class Api5Session
                 ["mismatches"] = mismatches,
             });
     }
+
+    private static string PointText(IReadOnlyList<double>? point) =>
+        point is { Count: >= 2 }
+            ? point[0].ToString("0.######", CultureInfo.InvariantCulture) + ", "
+              + point[1].ToString("0.######", CultureInfo.InvariantCulture)
+            : "не прочитано";
 
     /// <summary>Refuse a linear dimension whose re-read anchor points differ from the request.</summary>
     /// <remarks>INVARIANT: same rule as <see cref="RefuseDimensionMismatch"/> — the points are in VIEW mm,

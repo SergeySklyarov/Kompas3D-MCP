@@ -48,6 +48,25 @@ public static class ViewDimensionScale
     public static bool Near(double read, double requested) =>
         Math.Abs(read - requested) <= Math.Max(ReadTolerance, Math.Abs(requested) * ReadTolerance);
 
+    /// <summary>Whether a re-read angle is the requested one, compared by turn.</summary>
+    /// <remarks>INVARIANT: the difference is reduced to (-180, 180], so -65 and 295 are one angle.
+    /// MEASURED: the kernel normalises a diameter dimension's angle to [0, 360).</remarks>
+    public static bool NearAngle(double read, double requested) =>
+        Math.Abs(TurnDifference(read, requested)) <= ReadTolerance;
+
+    /// <summary>The signed turn from <paramref name="requested"/> to <paramref name="read"/> in
+    /// degrees, reduced to (-180, 180].</summary>
+    public static double TurnDifference(double read, double requested)
+    {
+        var difference = (read - requested) % 360d;
+        if (difference <= -180d)
+        {
+            return difference + 360d;
+        }
+
+        return difference > 180d ? difference - 360d : difference;
+    }
+
     /// <summary>Whether a re-read point agrees with the requested one; false when nothing was read.</summary>
     public static bool NearPair(IReadOnlyList<double>? read, IReadOnlyList<double> want) =>
         read is { Count: >= 2 } && Near(read[0], want[0]) && Near(read[1], want[1]);

@@ -293,26 +293,30 @@ public sealed record DimensionRowDto
     public IReadOnlyList<double>? Point1 { get; init; }
 
     /// <summary>Second attachment point: <c>X2,Y2</c> for a linear dimension; the shelf point
-    /// (<c>ShelfX,ShelfY</c>) of a radial one; null for a diametral one, whose documented members have no
-    /// shelf at all. History: docs/decisions/drawings.md#dimensions</summary>
+    /// (<c>ShelfX,ShelfY</c>) READ BACK from a radial dimension whose caption is on a shelf;
+    /// null for a diametral one, whose documented members have no shelf at all.
+    /// History: docs/decisions/drawings.md#dimensions</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
 
     /// <summary>Whether the dimension reports itself valid (<c>Valid</c>).</summary>
     public bool? Valid { get; init; }
 }
 
-/// <summary>Result of adding a dimension: the dimension re-read, plus a verification.</summary>
-/// <param name="Overlaps">Captions on the same sheet whose text box the new caption's box intersects;
-/// empty when the placement is clear or when no box could be placed. A WARNING, never a refusal: the
-/// dimension is placed, and moving it is the client's decision.
+/// <summary>Result of adding a dimension: the dimension re-read, plus a verification.
+/// History: docs/decisions/drawings.md#text-overlap</summary>
+/// <param name="Overlaps">Captions whose text box intersects the new one; null when clear.
 /// History: docs/decisions/drawings.md#text-overlap</param>
-/// <param name="Warnings">Client-facing sentences about the placement, one per overlap; null when the
-/// placement is clear. History: docs/decisions/drawings.md#text-overlap</param>
+/// <param name="Warnings">Client-facing placement sentences; null when clear.</param>
+/// <param name="RequestedAngleDeg">Requested diametral angle; null when none was asked.</param>
+/// <param name="ReadAngleDeg">Re-read diametral angle; null when not requested or not read.
+/// History: docs/decisions/drawings.md#dimension-angle</param>
 public sealed record AddDimensionResult(
     DimensionRowDto Dimension,
     VerificationDto Verification,
     IReadOnlyList<TextOverlapDto>? Overlaps = null,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null,
+    double? RequestedAngleDeg = null,
+    double? ReadAngleDeg = null);
 
 /// <summary>Two inscriptions whose text boxes intersect on one sheet.</summary>
 /// <remarks>INVARIANT: both rectangles are reported, so the client can tell WHICH text collides and by

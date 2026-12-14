@@ -817,9 +817,36 @@ view;viewName=2;~` - то есть ссылкой на масштаб вида; 
 (`idiametraldimension_props.html`), а полка документирована только у `IRadialDimension`
 (`ShelfX`/`ShelfY`, `iradialdimension_props.html`). Измерено: два диаметра с `position` [26,16] и
 [26,-16] легли В ОДИН центр (надписи и линии наложились), `Valid` при этом `true`; радиальный размер с
-`position` [40,40] надпись разнёс. Поэтому `position` для `diametral` - `INVALID_ARGUMENT` до записи, с
-документированной причиной и выходом (radial с `position` либо linear). Молча терять аргумент и отдавать
-`valid=true` нельзя: клиент строит чертёж, который нельзя прочитать.
+`position` [40,40] при установленном `IDimensionParams.TextType = ksDTPOnShelf` надпись разнёс
+(без него - не разнёс, см. `#dimension-position-radial`). Поэтому `position` для `diametral` -
+`INVALID_ARGUMENT` до записи, с документированной причиной и выходом (radial с `position` либо linear).
+Молча терять аргумент и отдавать `valid=true` нельзя: клиент строит чертёж, который нельзя прочитать.
+
+### <a id="dimension-position-radial"></a>Радиальный размер: положение подтверждается чтением полки (14.12.2026, строка 137)
+
+**Что документировано.** `IRadialDimension` публикует `ShelfX`/`ShelfY` - «Точка начала полки»
+(`iradialdimension_shelfx.html`, `iradialdimension_shelfy.html`), и обе страницы называют
+предварительное условие: перед их заданием нужен признак размещения на полке
+`IDimensionParams.TextType = ksDTPOnShelf` (`idimensionparams_texttype.html`). `ShelfDirection`
+(`idimensionparams_shelfdirection.html`) задаёт направление полки и используется вместе с `TextType`;
+`ShelfAngle` и `ShelfLength` при использовании `ShelfX/ShelfY` не требуются
+(`idimensionparams_shelfangle.html`, `idimensionparams_shelflength.html`). `DimensionType` у
+радиального (`iradialdimension_dimensiontype.html`) описывает «от центра/не от центра», а не место
+надписи.
+
+**Что измерено.** Без `TextType` запись `ShelfX/ShelfY` не сохранялась: после `Update()` свойства
+читались как `0/0`, надпись оставалась на автоматической полке, а два разных `position` давали
+одинаковые прямоугольники. Значения `DimensionType` `true`/`false` без `TextType` этого не меняли.
+С `TextType = ksDTPOnShelf` те же `ShelfX/ShelfY` читаются равными запросу (допуск `1e-6`) и
+прямоугольники надписей различаются. `point2` радиального размера без `position` остаётся `null`: на
+полке нет надписи, и координаты не выдаются за её положение.
+
+**Что решено.** `kompas_add_dimension` ставит `IDimensionParams.TextType = ksDTPOnShelf` ДО записи
+`ShelfX/ShelfY`, после `Update()` перечитывает оба свойства и сравнивает с запросом; расхождение - отказ
+`GEOMETRY_FAILED` с `partial_effects=true`, а не успех. `point2` ответа - прочитанная пара полки;
+`kompas_list_dimensions` отдаёт её у радиального размера, когда `TextType` прочитан как
+`ksDTPOnShelf`. Строка приёмки `DRW-03.dimension.position.radial_confirmed` ставит два радиальных
+размера с одним центром и радиусом, разными `position` и требует разные прямоугольники надписи.
 
 ### <a id="technical-demand-text"></a>Текст техтребований: перенос строки - форматирование, пустой текст - скрытый блок
 
@@ -1324,6 +1351,15 @@ ksTItHyperText` (`itextitem_itemtype.html`, `kstextitemenum.html`) — ссыл�
 положение задаётся `position`. Совет предупреждения `caption_overlaps` теперь зависит от типа размера
 (`DimensionCaptionAdvice`): диаметральному он не предлагает `position`, которого у него нет, а советует
 развести размеры по разным центрам или сдвинуть вид.
+
+**Угол сравнивается по обороту (14.12.2026, строка 136).** Ядро нормализует угол к `[0, 360)`: `-65`
+читается как `294.99999999994`. Сравнение ведётся разностью, приведённой к `(-180, 180]`
+(`ViewDimensionScale.NearAngle`, допуск `ReadTolerance = 1e-6`), поэтому `-65/295`, `0/360` и
+`359.9999999/0` совпадают, а `10/190` - настоящее расхождение и остаётся `VERIFICATION_FAILED` с
+частичным эффектом. Успех называет `requested_angle_deg` и `read_angle_deg`. Модульный тест
+`ViewDimensionScaleTests.NearAngle_ComparesByTurn` держит эти четыре пары; строка приёмки
+`DRW-03.dimension.angle.negative_turn` требует успех на `-65` и перечитанный угол, равный запросу по
+обороту.
 
 **Чего нет и почему (LIMIT).** Удаления и правки УЖЕ поставленного размера нет. Маршрут документирован
 (`IDrawingObject.Delete`, «Удалить объект»), но адреса размера у сервера нет: `IDimension` адреса не

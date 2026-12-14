@@ -93,6 +93,18 @@
             "null"
           ]
         },
+        "read_angle_deg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "requested_angle_deg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
         "revision": {
           "type": [
             "integer",

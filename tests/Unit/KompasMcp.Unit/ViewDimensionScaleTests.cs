@@ -84,6 +84,16 @@ public class ViewDimensionScaleTests
         Assert.False(ViewDimensionScale.NearPair(new[] { 7d, 8d }, new[] { 7d, 7d }));
     }
 
+    [Theory]
+    [InlineData(295d, -65d, true)]
+    [InlineData(360d, 0d, true)]
+    [InlineData(0d, 359.9999999d, true)]
+    [InlineData(190d, 10d, false)]
+    public void NearAngle_ComparesByTurn(double read, double requested, bool expected)
+    {
+        Assert.Equal(expected, ViewDimensionScale.NearAngle(read, requested));
+    }
+
     /// <summary>The measured 1:2 case — centre 10/20, sheet radius 3.5, number 14: a read-back that
     /// agrees with all three is not a mismatch.</summary>
     [Fact]

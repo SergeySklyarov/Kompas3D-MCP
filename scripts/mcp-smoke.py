@@ -11774,6 +11774,101 @@ def drawing_checks(client, rep, app_id, workdir):
                 f"error={code_pos} details={pos_details} "
                 f"диаметральных_после_отказа={len([r for r in pos_rows if r.get('kind') == 'diametral'])}")
 
+        # ===== ANGLE BY TURN AND CONFIRMED RADIAL SHELF (order DIMENSION_POSITION_TRUTH_0_21) =====
+        # A separate drawing keeps the three-dimension measured view untouched for save/reopen.
+        env, code = call("kompas_create_document", {"application_id": app_id, "kind": "drawing",
+                                                    "name": "DRW-dim-truth"})
+        _truth_doc = doc_id(env)
+        _truth_view_ref = None
+        _truth_setup = f"отдельный чертёж не создан: error={code}"
+        if _truth_doc:
+            env, code = call("kompas_create_drawing_views", {
+                "document_id": _truth_doc, "expected_revision": current_rev(_truth_doc),
+                "source_path": src, "projections": ["front"], "x": 120.0, "y": 150.0,
+                "scale": 0.5})
+            _truth_assoc = association_views(result(env).get("views") or [])
+            _truth_view_ref = _truth_assoc[0].get("view_ref") if _truth_assoc else None
+            _truth_setup = (f"чертёж={_truth_doc} created={result(env).get('created_count')} "
+                            f"вид={_truth_view_ref} error={code}")
+
+        if _truth_view_ref:
+            def _pair_close(found, want):
+                return (isinstance(found, list) and len(found) >= 2
+                        and close_enough(found[0], want[0], TOL_MM)
+                        and close_enough(found[1], want[1], TOL_MM))
+
+            def _angle_by_turn(read_value, requested_value):
+                delta = (read_value - requested_value) % 360.0
+                return delta - 360.0 if delta > 180.0 else delta
+
+            env, code = call("kompas_add_dimension", {
+                "document_id": _truth_doc, "expected_revision": current_rev(_truth_doc),
+                "view_ref": _truth_view_ref, "dimension_type": "radial",
+                "point1": [0.0, 0.0, 0.0], "position": [30.0, 30.0, 0.0],
+                "value_mm": HOLE_RADIUS_MM})
+            _first_radial = result(env).get("dimension") or {}
+            env, code = call("kompas_add_dimension", {
+                "document_id": _truth_doc, "expected_revision": current_rev(_truth_doc),
+                "view_ref": _truth_view_ref, "dimension_type": "radial",
+                "point1": [0.0, 0.0, 0.0], "position": [30.0, 32.0, 0.0],
+                "value_mm": HOLE_RADIUS_MM})
+            _second_radial = result(env).get("dimension") or {}
+            _radial_overlaps = [o for o in (result(env).get("overlaps") or [])
+                                if "радиальный" in str(o.get("kind_a"))
+                                and "радиальный" in str(o.get("kind_b"))]
+            _boxes_differ = False
+            for _overlap in _radial_overlaps:
+                _a = list(_overlap.get("bounds_a_min") or []) + list(_overlap.get("bounds_a_max") or [])
+                _b = list(_overlap.get("bounds_b_min") or []) + list(_overlap.get("bounds_b_max") or [])
+                if len(_a) == 4 and len(_b) == 4 and any(
+                        abs(_a[i] - _b[i]) > TOL_MM for i in range(4)):
+                    _boxes_differ = True
+            _radial_ok = (not code
+                          and _first_radial.get("kind") == "radial"
+                          and _second_radial.get("kind") == "radial"
+                          and close_enough(_first_radial.get("value_mm"), HOLE_RADIUS_MM, TOL_MM)
+                          and close_enough(_second_radial.get("value_mm"), HOLE_RADIUS_MM, TOL_MM)
+                          and _first_radial.get("valid") is True
+                          and _second_radial.get("valid") is True
+                          and _pair_close(_first_radial.get("point2"), [30.0, 30.0])
+                          and _pair_close(_second_radial.get("point2"), [30.0, 32.0])
+                          and _boxes_differ)
+            rep.add("DRW-03.dimension.position.radial_confirmed",
+                    "два радиальных размера с одним центром и радиусом, но разными position дают РАЗНЫЕ "
+                    "прямоугольники надписи; point2 - прочитанная точка полки, а не эхо запроса",
+                    "PASS" if _radial_ok else "FAIL",
+                    f"point2_1={_first_radial.get('point2')} point2_2={_second_radial.get('point2')} "
+                    f"bounds_differ={_boxes_differ} overlaps={len(_radial_overlaps)} error={code} "
+                    f"{_truth_setup}")
+
+            env, code = call("kompas_add_dimension", {
+                "document_id": _truth_doc, "expected_revision": current_rev(_truth_doc),
+                "view_ref": _truth_view_ref, "dimension_type": "diametral",
+                "point1": [0.0, 0.0, 0.0], "value_mm": HOLE_RADIUS_MM, "angle_deg": -65.0})
+            _angle_dim = result(env).get("dimension") or {}
+            _requested_angle = result(env).get("requested_angle_deg")
+            _read_angle = result(env).get("read_angle_deg")
+            _angle_ok = (not code
+                         and _angle_dim.get("kind") == "diametral"
+                         and close_enough(_requested_angle, -65.0, 1e-9)
+                         and _read_angle is not None
+                         and abs(_angle_by_turn(_read_angle, -65.0)) <= 1e-6)
+            rep.add("DRW-03.dimension.angle.negative_turn",
+                    "отрицательный angle_deg=-65 ставит диаметральный размер: успех называет запрошенный и "
+                    "прочитанный угол, и они равны по обороту",
+                    "PASS" if _angle_ok else "FAIL",
+                    f"requested={_requested_angle} read={_read_angle} error={code} kind={_angle_dim.get('kind')}")
+            call("kompas_close_document", {"document_id": _truth_doc, "dirty_policy": "discard"})
+        else:
+            for _truth_row, _truth_why in (
+                    ("DRW-03.dimension.position.radial_confirmed",
+                     "положение радиального размера не проверить"),
+                    ("DRW-03.dimension.angle.negative_turn",
+                     "угол диаметрального размера не проверить")):
+                rep.add(_truth_row, _truth_why, "FAIL", _truth_setup)
+            if _truth_doc:
+                call("kompas_close_document", {"document_id": _truth_doc, "dirty_policy": "discard"})
+
         rep.add("DRW-03.dimension.add.read.associativity_named",
                 "ассоциативность размера к модели НАЗВАНА непроверенной, а не заявлена",
                 "PASS" if isinstance(unverified(env), list) else "FAIL",
@@ -12839,8 +12934,8 @@ def drawing_checks(client, rep, app_id, workdir):
             return False
         kind_a, val_a, pt_a, pt2_a, ok_a = a
         kind_b, val_b, pt_b, pt2_b, ok_b = b
-        # У радиального/диаметрального второй точки нет ПО ФОРМЕ — там обе стороны `None`, и это
-        # равенство, а не пропуск. У линейного `None` с любой стороны делает сравнение ложным.
+        # A diametral has no second point by shape (None on both sides). A radial's point2 is read
+        # from its shelf when the caption is on one, so both sides must carry the same read pair.
         return (kind_a == kind_b
                 and close_enough(val_a, val_b, TOL_MM)
                 and bool(ok_a) and bool(ok_b)

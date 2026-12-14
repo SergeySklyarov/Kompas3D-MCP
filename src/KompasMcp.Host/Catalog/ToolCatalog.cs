@@ -4607,7 +4607,11 @@ public static class ToolCatalog
                 "POSITION У ДИАМЕТРАЛЬНОГО НЕ ПРИМЕНЯЕТСЯ и ОТВЕРГАЕТСЯ INVALID_ARGUMENT: справка v24 " +
                 "документирует у IDiametralDimension только Radius, Xc, Yc, Angle и BaseObject, а полка " +
                 "(IRadialDimension.ShelfX/ShelfY) есть только у радиального — иначе два диаметра с разными " +
-                "position молча лягут в один центр. ВМЕСТО НЕЁ У ДИАМЕТРАЛЬНОГО ЕСТЬ ANGLE: angle_deg " +
+                "position молча лягут в один центр. Для РАДИАЛЬНОГО position подтверждается чтением: " +
+                "перед ShelfX/ShelfY сервер ставит документированный IDimensionParams.TextType = " +
+                "ksDTPOnShelf (idimensionparams_texttype.html), после Update перечитывает ShelfX/ShelfY, " +
+                "и расхождение с запросом даёт отказ с частичным эффектом; point2 ответа — ПРОЧИТАННАЯ " +
+                "точка полки, а не эхо запроса. ВМЕСТО НЕЁ У ДИАМЕТРАЛЬНОГО ЕСТЬ ANGLE: angle_deg " +
                 "(IDiametralDimension.Angle, «Угол наклона размерной линии») поворачивает размерную линию, и " +
                 "это единственный документированный способ увести надпись от чужой. УДАЛЕНИЯ И ПРАВКИ уже " +
                 "поставленного размера НЕТ (LIMIT): IDimension не публикует адрес объекта, а позиция в " +
@@ -4639,7 +4643,10 @@ public static class ToolCatalog
                         "Положение размерной линии: для линейного — X3/Y3, для радиального — точка полки "
                         + "(ShelfX/ShelfY). Для ДИАМЕТРАЛЬНОГО не применяется и отвергается "
                         + "INVALID_ARGUMENT: справка v24 не документирует у IDiametralDimension члена полки; "
-                        + "у диаметрального положение задаётся углом angle_deg. "
+                        + "у диаметрального положение задаётся углом angle_deg. У РАДИАЛЬНОГО сервер "
+                        + "ставит документированный IDimensionParams.TextType = ksDTPOnShelf "
+                        + "(idimensionparams_texttype.html), затем пишет ShelfX/ShelfY и после Update "
+                        + "перечитывает их; расхождение — отказ с частичным эффектом. "
                         + "Не задано — член не пишется, и действует умолчание ядра."))),
                     ("angle_deg", Sch.Nullable(Sch.Num(
                         "Угол наклона размерной линии в ГРАДУСАХ, ТОЛЬКО для diametral "

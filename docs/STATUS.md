@@ -561,6 +561,22 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 снимают шесть, к предусловиям выпуска 0.21 остаётся 97, роста против плана нет. Отчёт -
 `DIMENSION_POSITION_TRUTH_0_21_REPORT_20261214.md`.
 
+**После наряда `CYCLE_RUN_STATE_0_21`** (14.12.2026, коммит `__CLOSURE_COMMIT__`) строка **142 ЗАКРЫТА**:
+`full_run.py status` различает три исхода законченного прогона - `finished` (есть `EXIT=0/1`,
+`manifest_state=finished`, `counts` не пустые), `failed` (иной код, манифест не `finished` или пустые
+`counts`; причина в `state_reason`) и `died` (нет `EXIT=`); `running` - процесс жив. Правило
+различения перенесённого каталога прогона: при `EXIT=0/1` и читаемом итоге `mcp-smoke` в журнале,
+согласующемся с кодом, прогон остаётся `finished` с `counts_source=log`, иначе - `failed` с
+`manifest_missing`; убитый `EXIT=-1` не `finished`. Правило - `.cycle/README.md#full-run-states`;
+`status.py` печатает `state_reason`; `find` и остальные потребители состояние `cmd_status` не
+читают. Проверки: `full_run.py --self-test` - `self-test: OK` (шесть новых кейсов, прежние
+сохранены); `status` на сохранённом убитом прогоне 0.20.0 (`scratch/cycle-all-5f001c1-20261213-212458.log`,
+`EXIT=-1`) - `failed`, `state_reason='exit_code=-1; manifest_state=started; counts_empty'`;
+`long-comment-blocks.py` по изменённому `.py` - 0; стражи `lint-dashes.py`, `check-evidence-links.py`,
+`check-history-anchors.py` - 0. По таблице реестра: строк **145**, закрыто **139**, открыто **6** - 97,
+138-139, 143-145; бюджет 0.21 держится. `--all` не нужен: `src/` не менялся. Отчёт -
+`CYCLE_RUN_STATE_0_21_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

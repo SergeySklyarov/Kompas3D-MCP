@@ -546,6 +546,21 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 строк **145**, закрыто **136**, открыто **9** - 97, 136-139, 142-145; бюджет 0.21 держится. `--all` не
 нужен: `src/` не менялся. Отчёт - `ACCEPTANCE_EVIDENCE_TRUTH_0_21_REPORT_20261214.md`.
 
+**После наряда `DIMENSION_POSITION_TRUTH_0_21`** (14.12.2026, коммит `1ea23c3d`) строки **136 и 137
+ЗАКРЫТЫ**: угол диаметрального размера сравнивается по обороту (разность в (-180, 180], допуск
+`ReadTolerance = 1e-6`), успех называет `requested_angle_deg` и `read_angle_deg`; радиальный `position`
+пишется только после документированного `IDimensionParams.TextType = ksDTPOnShelf`, `ShelfX/ShelfY`
+перечитываются после `Update()` и сверяются с запросом, `point2` - прочитанная полка, а не эхо.
+Решения - `docs/decisions/drawings.md#dimension-angle` и `#dimension-position-radial`. Строки приёмки -
+`DRW-03.dimension.angle.negative_turn` и `DRW-03.dimension.position.radial_confirmed`. Зачётный `--all`
+на Release чистого коммита `1ea23c3d` (`source_tree_dirty=false`, v24 `24.0.7.0`, 42 мин) -
+**PASS 2469 / NAMED 9 / UNKNOWN 3 / FAIL 0**; модульные тесты Release - 2503 PASS / 0 FAIL; группа
+рисунков - 142 PASS / 0 FAIL; `contract-diff.py` - 0 структурных ломок (новые поля ответа только
+необязательные). Доказательства - `docs/acceptance/evidence/20261214-dimension-position-truth-1ea23c3d/`.
+По таблице реестра: строк **145**, закрыто **138**, открыто **7** - 97, 138-139, 142-145; этапы 2-3
+снимают шесть, к предусловиям выпуска 0.21 остаётся 97, роста против плана нет. Отчёт -
+`DIMENSION_POSITION_TRUTH_0_21_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

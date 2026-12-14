@@ -33,6 +33,24 @@ public sealed record SheetText
     /// <summary>Extent across the reading direction.</summary>
     public required double HeightMm { get; init; }
 
+    /// <summary>Anchor X of the view when the box was placed from view millimetres.</summary>
+    public double? ViewX { get; init; }
+
+    /// <summary>See <see cref="ViewX"/>.</summary>
+    public double? ViewY { get; init; }
+
+    /// <summary>The view scale; a dimension keeps its points in view millimetres.</summary>
+    public double? ViewScale { get; init; }
+
+    /// <summary>The dimension line's handle in VIEW mm: X3/Y3 or the radial shelf; null when not readable.</summary>
+    public IReadOnlyList<double>? LinePointViewMm { get; init; }
+
+    /// <summary>First attachment point in VIEW mm (linear) or the centre (radial/diametral).</summary>
+    public IReadOnlyList<double>? Point1ViewMm { get; init; }
+
+    /// <summary>Second attachment point in VIEW mm (linear only).</summary>
+    public IReadOnlyList<double>? Point2ViewMm { get; init; }
+
     /// <summary>The four corners in sheet millimetres, walking around the box.</summary>
     public IReadOnlyList<double> Corners()
     {
@@ -119,6 +137,12 @@ public static class TextOverlapRule
     /// History: docs/decisions/drawings.md#text-overlap</remarks>
     public const double LineBoxPaddingMm = 1.19d;
 
+    /// <summary>Near edge of a caption without a shelf from its measured centre, sheet mm.</summary>
+    /// <remarks>MEASURED (DXF): for radii 2.38, 10, 44.45 and 50.8 the 5 mm glyphs' lower edge is
+    /// 2.5875 mm from the centre and their top is 7.5875 mm; the offset does not depend on the radius.
+    /// History: docs/decisions/drawings.md#dim-placement</remarks>
+    public const double NoShelfLeadMm = 2.5875d;
+
     /// <summary>Inset from the far end of a shelf to the caption's line box, sheet mm.</summary>
     /// <remarks>MEASURED: a caption that sits on a shelf starts 2.0 mm short of the shelf's far end.
     /// History: docs/decisions/drawings.md#text-overlap</remarks>
@@ -170,6 +194,12 @@ public static class TextOverlapRule
                 AcrossNearMm = (startX * -uy) + (startY * ux) + near,
                 LengthMm = input.WidthMm,
                 HeightMm = drawnHeight,
+                ViewX = input.ViewX,
+                ViewY = input.ViewY,
+                ViewScale = input.ViewScale,
+                LinePointViewMm = new[] { x3, y3 },
+                Point1ViewMm = new[] { x1, y1 },
+                Point2ViewMm = new[] { x2, y2 },
             };
         }
 
@@ -191,25 +221,48 @@ public static class TextOverlapRule
                 AcrossNearMm = (far[0] * -uy) + (far[1] * ux) + near,
                 LengthMm = input.WidthMm,
                 HeightMm = drawnHeight,
+                ViewX = input.ViewX,
+                ViewY = input.ViewY,
+                ViewScale = input.ViewScale,
+                LinePointViewMm = input.PositionViewMm,
+                Point1ViewMm = input.Xc is { } shelfCx && input.Yc is { } shelfCy
+                    ? new[] { shelfCx, shelfCy }
+                    : null,
             };
         }
 
-        // No shelf: the caption sits above the leader through the measured centre, centred on it.
-        // LIMIT: the leader's angle is published but its layout is not, so such a caption is placed
-        // horizontally; one on an inclined leader is approximated by this box.
+        // No shelf: the caption sits at the measured centre, centred along the dimension line.
+        // MEASURED: a diametral caption turns with IDiametralDimension.Angle and follows its line;
+        // an unread angle keeps the horizontal placement. History: docs/decisions/drawings.md#dim-placement
+        var captionUx = 1d;
+        var captionUy = 0d;
+        if (input.AngleDeg is { } angle)
+        {
+            var radians = angle * Math.PI / 180d;
+            (captionUx, captionUy) = Reading(Math.Cos(radians), Math.Sin(radians));
+        }
+
         var centreX = input.ViewX + ((input.Xc ?? 0) * input.ViewScale);
         var centreY = input.ViewY + ((input.Yc ?? 0) * input.ViewScale);
+        var alongCentre = (centreX * captionUx) + (centreY * captionUy);
+        var acrossCentre = (centreX * -captionUy) + (centreY * captionUx);
         return new SheetText
         {
             Label = input.Label,
             Kind = input.Kind,
             ViewNumber = input.ViewNumber,
-            AlongX = 1d,
-            AlongY = 0d,
-            AlongStartMm = centreX - (input.WidthMm / 2),
-            AcrossNearMm = centreY + near,
+            AlongX = captionUx,
+            AlongY = captionUy,
+            AlongStartMm = alongCentre - (input.WidthMm / 2),
+            AcrossNearMm = acrossCentre + NoShelfLeadMm,
             LengthMm = input.WidthMm,
             HeightMm = drawnHeight,
+            ViewX = input.ViewX,
+            ViewY = input.ViewY,
+            ViewScale = input.ViewScale,
+            Point1ViewMm = input.Xc is { } baseCx && input.Yc is { } baseCy
+                ? new[] { baseCx, baseCy }
+                : null,
         };
     }
 
@@ -366,4 +419,13 @@ public sealed record DimensionTextInput
 
     /// <summary>Start of the caption's shelf, sheet mm.</summary>
     public IReadOnlyList<double>? Shelf1 { get; init; }
+
+    /// <summary>The dimension line's position in VIEW mm: X3/Y3 for a linear dimension, the shelf for a radial
+    /// one; null when the object published no such position.</summary>
+    public IReadOnlyList<double>? PositionViewMm { get; init; }
+
+    /// <summary>Diametral dimension line angle in degrees (<c>IDiametralDimension.Angle</c>); null when not
+    /// published or not applicable. The caption turns with it (MEASURED).
+    /// History: docs/decisions/drawings.md#dim-placement</summary>
+    public double? AngleDeg { get; init; }
 }

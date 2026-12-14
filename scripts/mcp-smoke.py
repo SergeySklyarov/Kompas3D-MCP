@@ -11967,6 +11967,187 @@ def drawing_checks(client, rep, app_id, workdir):
                     ("DRW-03.overlap.sheet.lists", "проверка листа не проверить")):
                 rep.add(_overlap_row, _overlap_why, "FAIL", overlap_setup)
 
+        # ===== РАЗМЕЩЕНИЕ ЗА КОНТУРОМ (наряд DRAWING_DIM_PLACEMENT) =====
+        # A separate drawing keeps the three-dimension measured view untouched. The contour fields are
+        # read BEFORE any dimension; the same contour must survive dimensions placed outside.
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "drawing", "name": "DRW-dim-placement"})
+        place_doc = doc_id(env)
+        place_view_ref = None
+        place_system_ref = None
+        place_setup = f"отдельный чертёж не создан: error={code}"
+        place_contour = None
+        place_contour_view = None
+        if place_doc:
+            env, code = call("kompas_create_drawing_views", {
+                "document_id": place_doc, "expected_revision": current_rev(place_doc),
+                "source_path": src, "projections": ["front"], "x": 120.0, "y": 150.0,
+                "scale": 0.5})
+            _rows = result(env).get("views") or []
+            _assoc = association_views(_rows)
+            place_view_ref = _assoc[0].get("view_ref") if _assoc else None
+            _system = next((r for r in _rows if r.get("number") == 0), None)
+            place_system_ref = _system.get("view_ref") if _system else None
+            place_setup = (f"чертёж={place_doc} created={result(env).get('created_count')} "
+                           f"вид={place_view_ref} error={code}")
+
+        if place_view_ref:
+            env, _c = call("kompas_list_drawing_views", {"document_id": place_doc})
+            _views = result(env).get("views") or []
+            _vrow = next((r for r in _views if r.get("source_path")), {})
+            _srow = next((r for r in _views if r.get("number") == 0), {})
+            place_contour = (_vrow.get("contour_min"), _vrow.get("contour_max"))
+            place_contour_view = (_vrow.get("contour_view_min"), _vrow.get("contour_view_max"))
+            _contour_ok = (all(isinstance(v, list) and len(v) == 2 for v in place_contour)
+                           and all(isinstance(v, list) and len(v) == 2 for v in place_contour_view)
+                           and _srow.get("contour_min") is None and _srow.get("contour_max") is None)
+            rep.add("DRW-02.views.list.read.contour",
+                    "контур вида (объединение габаритов ГЕОМЕТРИИ, без размеров и надписей) "
+                    "читается в мм листа и мм вида; у системного вида контура нет",
+                    "PASS" if _contour_ok else "FAIL",
+                    f"лист={place_contour} вид={place_contour_view} "
+                    f"системный={_srow.get('contour_min')} error={_c} {place_setup}")
+
+            def _sheet_position(row, position):
+                if not row or not isinstance(position, list) or len(position) < 2:
+                    return None
+                scale = row.get("scale")
+                if not scale:
+                    return None
+                return [row.get("x") + position[0] * scale, row.get("y") + position[1] * scale]
+
+            def _outside_sheet(point, contour):
+                if (not isinstance(point, list) or len(point) < 2
+                        or not isinstance(contour[0], list) or not isinstance(contour[1], list)):
+                    return False
+                return (point[0] < contour[0][0] - 0.5 or point[0] > contour[1][0] + 0.5
+                        or point[1] < contour[0][1] - 0.5 or point[1] > contour[1][1] + 0.5)
+
+            # Linear: no position -> the server places it below the contour and reports position_mm.
+            env, code = call("kompas_add_dimension", {
+                "document_id": place_doc, "expected_revision": current_rev(place_doc),
+                "view_ref": place_view_ref, "dimension_type": "linear",
+                "point1": [0.0, 0.0, 0.0], "point2": [LENGTH_MM, 0.0, 0.0]})
+            _ldim = result(env).get("dimension") or {}
+            _lpos = _sheet_position(_vrow, _ldim.get("position_mm"))
+            _lgeom = result(env).get("geometry_overlaps") or []
+            _linear_ok = (not code and _ldim.get("kind") == "linear"
+                          and _outside_sheet(_lpos, place_contour) and not _lgeom)
+            rep.add("DRW-03.placement.default.linear_outside",
+                    "линейный размер без position сервер ставит ЗА контуром вида; "
+                    "position_mm перечитано снаружи, наложений на геометрию нет",
+                    "PASS" if _linear_ok else "FAIL",
+                    f"position_mm={_ldim.get('position_mm')} лист={_lpos} контур={place_contour} "
+                    f"geometry_overlaps={len(_lgeom)} error={code} {place_setup}")
+
+            # Radial: no position, a point on the circle gives the direction; the shelf clears the caption.
+            env, code = call("kompas_add_dimension", {
+                "document_id": place_doc, "expected_revision": current_rev(place_doc),
+                "view_ref": place_view_ref, "dimension_type": "radial",
+                "point1": [0.0, 0.0, 0.0], "point2": [HOLE_RADIUS_MM, 0.0, 0.0],
+                "value_mm": HOLE_RADIUS_MM})
+            _rdim = result(env).get("dimension") or {}
+            _rpos = _sheet_position(_vrow, _rdim.get("position_mm"))
+            _rgeom = result(env).get("geometry_overlaps") or []
+            _radial_ok = (not code and _rdim.get("kind") == "radial"
+                          and _outside_sheet(_rpos, place_contour) and not _rgeom)
+            rep.add("DRW-03.placement.default.radial_outside",
+                    "радиальный размер без position сервер ставит полкой ЗА контуром, так что и "
+                    "надпись не заходит на геометрию; наложений на геометрию нет",
+                    "PASS" if _radial_ok else "FAIL",
+                    f"position_mm={_rdim.get('position_mm')} лист={_rpos} контур={place_contour} "
+                    f"geometry_overlaps={len(_rgeom)} error={code} {place_setup}")
+
+            # Explicit position INSIDE the contour: it must stay where the client put it, and P3 must
+            # NAME the dimension line inside the contour instead of silently moving it outside.
+            env, code = call("kompas_add_dimension", {
+                "document_id": place_doc, "expected_revision": current_rev(place_doc),
+                "view_ref": place_view_ref, "dimension_type": "linear",
+                "point1": [-20.0, 0.0, 0.0], "point2": [20.0, 0.0, 0.0],
+                "position": [0.0, 20.0, 0.0]})
+            _idim = result(env).get("dimension") or {}
+            _ipos = _idim.get("position_mm") or []
+            _igeom = result(env).get("geometry_overlaps") or []
+            _ikinds = {g.get("kind") for g in _igeom}
+            _warnings = result(env).get("warnings") or []
+            _inside_ok = (not code and "dimension_line_inside_contour" in _ikinds
+                          and any("dimension_line_inside_contour" in str(w) for w in _warnings))
+            rep.add("DRW-03.placement.inside_reported",
+                    "размер с явным position ВНУТРИ контура назван в geometry_overlaps "
+                    "(dimension_line_inside_contour) и в warnings, а не выдан за чистый лист",
+                    "PASS" if _inside_ok else "FAIL",
+                    f"position_mm={_ipos} kinds={sorted(k for k in _ikinds if k)} "
+                    f"warnings={_warnings} error={code} {place_setup}")
+            _explicit_ok = (not code and len(_ipos) >= 2
+                            and close_enough(_ipos[1], 20.0, TOL_MM)
+                            and "dimension_line_inside_contour" in _ikinds)
+            rep.add("DRW-03.placement.explicit_position_kept",
+                    "явный position клиента не сдвигается сервером: размер остался внутри контура "
+                    "(его линия названа), а не перенесён за контур правилом P4",
+                    "PASS" if _explicit_ok else "FAIL",
+                    f"position_mm={_ipos} ожидался_y=20 geometry_kinds={sorted(k for k in _ikinds if k)} "
+                    f"error={code} {place_setup}")
+
+            env, code = call("kompas_check_text_overlap", {"document_id": place_doc})
+            _sheet_geom = result(env).get("geometry_overlaps") or []
+            _sheet_kinds = {g.get("kind") for g in _sheet_geom}
+            rep.add("DRW-03.overlap.geometry.lists",
+                    "проверка ВСЕГО листа перечисляет новый вид наложения geometry_overlaps: "
+                    "размерная линия внутри контура названа, уровень structure_checked",
+                    "PASS" if (not code and "dimension_line_inside_contour" in _sheet_kinds
+                               and level(env) == "structure_checked") else "FAIL",
+                    f"geometry_kinds={sorted(k for k in _sheet_kinds if k)} "
+                    f"geometry_overlaps={len(_sheet_geom)} level={level(env)} error={code} {place_setup}")
+
+            # The contour stays the geometry's union after dimensions were placed: the dimensions
+            # extended the view gabarit but must NOT extend the contour.
+            env, _c = call("kompas_list_drawing_views", {"document_id": place_doc})
+            _after_views = result(env).get("views") or []
+            _after_row = next((r for r in _after_views if r.get("source_path")), {})
+            _after_contour = (_after_row.get("contour_min"), _after_row.get("contour_max"))
+            def _pair_near(a, b):
+                return (isinstance(a, list) and isinstance(b, list)
+                        and len(a) == 2 and len(b) == 2
+                        and all(close_enough(a[i], b[i], TOL_MM) for i in range(2)))
+            _unchanged = (_pair_near(place_contour[0], _after_contour[0])
+                          and _pair_near(place_contour[1], _after_contour[1]))
+            rep.add("DRW-02.views.list.read.contour_dimensions_excluded",
+                    "контур вида не изменился после постановки размеров: в него входит геометрия, "
+                    "а не размеры (габарит вида при этом может вырасти)",
+                    "PASS" if _unchanged else "FAIL",
+                    f"до={place_contour} после={_after_contour} error={_c} {place_setup}")
+
+            # No readable geometry: the system view is such a view; the response must NAME the gap.
+            if place_system_ref:
+                env, code = call("kompas_add_dimension", {
+                    "document_id": place_doc, "expected_revision": current_rev(place_doc),
+                    "view_ref": place_system_ref, "dimension_type": "linear",
+                    "point1": [0.0, 0.0, 0.0], "point2": [20.0, 0.0, 0.0]})
+                _unverified = unverified(env) or []
+                _named_gap = any("dimension_position_not_computed" in str(a) for a in _unverified)
+                rep.add("DRW-03.placement.geometry_unread_named",
+                        "вид без читаемой геометрии (системный вид) даёт НАЗВАННЫЙ пробел "
+                        "dimension_position_not_computed, а не выдаёт умолчание ядра за вынесенный размер",
+                        "PASS" if (not code and _named_gap) else "FAIL",
+                        f"unverified_aspects={_unverified} error={code} {place_setup}")
+            else:
+                rep.add("DRW-03.placement.geometry_unread_named",
+                        "вид без читаемой геометрии не проверить", "FAIL", place_setup)
+
+            call("kompas_close_document", {"document_id": place_doc, "dirty_policy": "discard"})
+        else:
+            for _place_row, _place_why in (
+                    ("DRW-02.views.list.read.contour", "контур вида не прочитать"),
+                    ("DRW-03.placement.default.linear_outside", "размещение линейного размера не проверить"),
+                    ("DRW-03.placement.default.radial_outside", "размещение радиального размера не проверить"),
+                    ("DRW-03.placement.inside_reported", "размер внутри контура не проверить"),
+                    ("DRW-03.placement.explicit_position_kept", "явный position не проверить"),
+                    ("DRW-03.overlap.geometry.lists", "новый вид наложения листа не проверить"),
+                    ("DRW-02.views.list.read.contour_dimensions_excluded",
+                     "неизменность контура после размеров не проверить"),
+                    ("DRW-03.placement.geometry_unread_named", "названный пробел геометрии не проверить")):
+                rep.add(_place_row, _place_why, "FAIL", place_setup)
+
         # ===== ЧИСЛО РАЗМЕРА ПРОТИВ ГЕОМЕТРИИ В МАСШТАБИРОВАННОМ ВИДЕ (наряд DRAWING_DIMENSIONS_FIX) =====
         # Вид масштабирован (1:2) правкой выше, размеры поставлены в нём. MEASURED: ядро выводит
         # показанное число диаметрального размера из ЛИСТОВОГО радиуса, поэтому сервер пишет радиус

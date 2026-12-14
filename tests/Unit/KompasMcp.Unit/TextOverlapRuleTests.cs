@@ -208,8 +208,33 @@ public class TextOverlapRuleTests
 
         Assert.NotNull(box);
         Assert.Equal(130d - (15.7106d / 2), box!.AlongStartMm, 6);
-        Assert.Equal(130d + TextOverlapRule.TextGapMm + TextOverlapRule.LineBoxPaddingMm,
-            box.AcrossNearMm, 6);
+        Assert.Equal(130d + TextOverlapRule.NoShelfLeadMm, box.AcrossNearMm, 6);
+    }
+
+    /// <summary>A diametral caption turns with its published <c>Angle</c> (MEASURED on the angle probe).</summary>
+    [Fact]
+    public void PlaceCaption_TurnsWithTheDiametralAngle()
+    {
+        var box = TextOverlapRule.PlaceCaption(new DimensionTextInput
+        {
+            Label = "88,9",
+            Kind = "diametral",
+            ViewNumber = 1,
+            WidthMm = 15.7106d,
+            HeightMm = 7.3819d,
+            ViewX = 0d,
+            ViewY = 0d,
+            ViewScale = 1d,
+            Xc = 0d,
+            Yc = 0d,
+            AngleDeg = 90d,
+        });
+
+        Assert.NotNull(box);
+        Assert.Equal(0d, box!.AlongX, 6);
+        Assert.Equal(1d, box.AlongY, 6);
+        Assert.Equal(-(15.7106d / 2), box.AlongStartMm, 6);
+        Assert.Equal(TextOverlapRule.NoShelfLeadMm, box.AcrossNearMm, 6);
     }
 
     /// <summary>A view's scale moves everything: the same points on a 0.5 view land twice as close.</summary>

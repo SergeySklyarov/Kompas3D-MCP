@@ -177,6 +177,18 @@ public sealed record DrawingViewRowDto
     public IReadOnlyList<double>? GabaritMin { get; init; }
 
     public IReadOnlyList<double>? GabaritMax { get; init; }
+
+    /// <summary>Contour of the view — the union of its GEOMETRY objects' gabarits, without dimensions or
+    /// inscriptions — min/max in SHEET millimetres; null when it was not read.</summary>
+    public IReadOnlyList<double>? ContourMin { get; init; }
+
+    public IReadOnlyList<double>? ContourMax { get; init; }
+
+    /// <summary>The same contour in VIEW millimetres; null when the view is rotated or the contour was not
+    /// read. History: docs/decisions/drawings.md#dim-placement</summary>
+    public IReadOnlyList<double>? ContourViewMin { get; init; }
+
+    public IReadOnlyList<double>? ContourViewMax { get; init; }
 }
 
 /// <summary>Answer to a drawing-view enumeration.</summary>
@@ -298,6 +310,11 @@ public sealed record DimensionRowDto
     /// History: docs/decisions/drawings.md#dimensions</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
 
+    /// <summary>Position read back in VIEW mm: <c>X3,Y3</c> for a linear dimension, the shelf point
+    /// (<c>ShelfX,ShelfY</c>) for a radial one on a shelf, null for a diametral one.
+    /// History: docs/decisions/drawings.md#dim-placement</summary>
+    public IReadOnlyList<double>? PositionMm { get; init; }
+
     /// <summary>Whether the dimension reports itself valid (<c>Valid</c>).</summary>
     public bool? Valid { get; init; }
 }
@@ -316,7 +333,29 @@ public sealed record AddDimensionResult(
     IReadOnlyList<TextOverlapDto>? Overlaps = null,
     IReadOnlyList<string>? Warnings = null,
     double? RequestedAngleDeg = null,
-    double? ReadAngleDeg = null);
+    double? ReadAngleDeg = null,
+    IReadOnlyList<GeometryOverlapDto>? GeometryOverlaps = null);
+
+/// <summary>A dimension caption over view geometry, or a dimension line inside the view's contour.</summary>
+/// <param name="Kind"><c>caption_on_geometry</c> or <c>dimension_line_inside_contour</c>.</param>
+/// <param name="Caption">The dimension's caption, or null when it was not read.</param>
+/// <param name="DimensionKind"><c>linear</c>, <c>radial</c> or <c>diametral</c>.</param>
+/// <param name="GeometryKind"><c>line</c>, <c>circle</c>, <c>arc</c>, <c>box</c> or <c>contour</c>.</param>
+/// <param name="CaptionBounds">The caption's or dimension line's box, sheet mm, min/max pairs.</param>
+/// <param name="GeometryBounds">The covered geometry's box, sheet mm, min/max pairs.</param>
+/// <param name="Advice">Where to move the dimension, in its documented handle words.</param>
+public sealed record GeometryOverlapDto(
+    string Kind,
+    string? Caption,
+    string? DimensionKind,
+    int? ViewNumber,
+    string GeometryKind,
+    IReadOnlyList<double> CaptionBoundsMin,
+    IReadOnlyList<double> CaptionBoundsMax,
+    IReadOnlyList<double> GeometryBoundsMin,
+    IReadOnlyList<double> GeometryBoundsMax,
+    double DepthMm,
+    string? Advice);
 
 /// <summary>Two inscriptions whose text boxes intersect on one sheet.</summary>
 /// <remarks>INVARIANT: both rectangles are reported, so the client can tell WHICH text collides and by
@@ -356,6 +395,11 @@ public sealed record CheckTextOverlapResult(
     /// <summary>What the answer read: a named check per view group and the level.
     /// History: docs/decisions/contracts.md#read-verification</summary>
     public VerificationDto? Verification { get; init; }
+
+    /// <summary>Dimension captions that cover view geometry and dimension lines inside the contour; null
+    /// when none. Separate from <see cref="Overlaps"/>, which stays a text-against-text list.
+    /// History: docs/decisions/drawings.md#dim-placement</summary>
+    public IReadOnlyList<GeometryOverlapDto>? GeometryOverlaps { get; init; }
 }
 
 /// <summary>Fill the cells of the drawing's title block (основная надпись).</summary>
@@ -572,6 +616,10 @@ public sealed record DimensionReadingDto
 
     /// <summary><c>X2,Y2</c> for a linear dimension; null otherwise.</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
+
+    /// <summary>Position read back in VIEW mm: <c>X3,Y3</c> for a linear dimension, the shelf point for a
+    /// radial one on a shelf; null otherwise. History: docs/decisions/drawings.md#dim-placement</summary>
+    public IReadOnlyList<double>? PositionMm { get; init; }
 
     /// <summary>The arbitrary text that REPLACES the sign of the dimension caption
     /// (<c>IDimensionText.SignText</c> → <c>ITextLine.Str</c>). Null when the object does not answer

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Kompas6API5;
+using Kompas6Constants;
 using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Api5Adapter.Com;
@@ -53,14 +54,47 @@ public sealed partial class Api5Session
         var document = RequireDrawingKind(command.DocumentId);
         var (texts, notes) = ReadSheetTexts(document);
         var overlaps = TextOverlapRule.Find(texts);
+        var geometry = ReadSheetGeometry(document);
+        notes.AddRange(geometry.Notes);
 
+        var dimensionViews = texts
+            .Where(text => (text.Kind is DimensionTextKind.Linear or "radial" or "diametral")
+                && text.ViewNumber is not null)
+            .Select(text => text.ViewNumber!.Value)
+            .Distinct()
+            .ToList();
+        var geometryGaps = dimensionViews
+            .Where(view => !geometry.Views.TryGetValue(view, out var read) || !read.Complete)
+            .Select(view => $"dimension_geometry_not_read[view {view}] — геометрия вида не прочитана; "
+                + "наложение размеров на неё не проверено")
+            .ToList();
+        var geometryOverlaps = new List<GeometryOverlapDto>();
+        foreach (var text in texts)
+        {
+            if (text.Kind is not (DimensionTextKind.Linear or "radial" or "diametral")
+                || text.ViewNumber is not { } viewNumber
+                || !geometry.Views.TryGetValue(viewNumber, out var viewGeometry))
+            {
+                continue;
+            }
+
+            geometryOverlaps.AddRange(GeometryOverlapsOf(text, viewGeometry, notes));
+        }
+
+        geometryOverlaps = geometryOverlaps.OrderByDescending(hit => hit.DepthMm).ToList();
         notes.Add(
             "caption_box_estimated — прямоугольник размерной надписи ВЫЧИСЛЕН по документированным "
             + "Width/Height и положению размерной линии (смещения измерены), а не прочитан: справка v24 не "
             + "публикует прямоугольник размерной надписи");
         notes.Add(
-            "lines_not_compared — сравниваются ТОЛЬКО надписи; выносные и размерные линии с геометрией и "
-            + "между собой не сравниваются, поэтому вложенные размеры наложением не считаются");
+            "dimension_lines_not_compared — выносные и размерные линии с геометрией и между собой НЕ "
+            + "сравниваются; отдельно проверяется только «размерная линия внутри контура» "
+            + "(geometry_overlaps), чтобы вложенные размеры наложением не считались");
+        notes.Add(
+            "geometry_overlap_basis — надпись размера проверяется по документированной геометрии вида: "
+            + "отрезок, окружность и дуга — своей формой, прочие объекты — габаритом; дуга проверяется "
+            + "как полная окружность (LIMIT); контур — объединение габаритов геометрии без размеров и "
+            + "надписей");
 
         // INVARIANT: the check is about the READ, not about a find: zero overlaps on a sheet that was read is
         // a correct answer, not a failed check (the false negative the client acceptance reported).
@@ -70,13 +104,29 @@ public sealed partial class Api5Session
             new("inscriptions_read", texts.Count > 0,
                 string.Format(CultureInfo.InvariantCulture, "надписей {0}, наложений {1}", texts.Count,
                     overlaps.Count), "> 0 надписей"),
+            new("dimension_geometry_read", geometryGaps.Count == 0,
+                geometryGaps.Count == 0
+                    ? string.Format(CultureInfo.InvariantCulture, "видов с размерами {0}, геометрия прочитана",
+                        dimensionViews.Count)
+                    : string.Join("; ", geometryGaps),
+                "геометрия видов с размерами прочитана"),
         };
+        var unverified = new List<string>();
+        if (texts.Count == 0)
+        {
+            unverified.Add("inscriptions_not_placed");
+        }
+
+        unverified.AddRange(geometryGaps);
         return new CheckTextOverlapResult(overlaps.Select(ToOverlapDto).ToList(), texts.Count, notes)
         {
             Verification = new VerificationDto(
-                texts.Count > 0 ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
+                texts.Count > 0 && geometryGaps.Count == 0
+                    ? VerificationLevel.StructureChecked
+                    : VerificationLevel.CallReturned,
                 checks,
-                texts.Count > 0 ? new List<string>() : new List<string> { "inscriptions_not_placed" }),
+                unverified),
+            GeometryOverlaps = geometryOverlaps.Count > 0 ? geometryOverlaps : null,
         };
     }
 
@@ -85,8 +135,9 @@ public sealed partial class Api5Session
     /// client's decision. The new caption's box is the one the sheet GAINED, found by comparing the placed
     /// boxes taken BEFORE the call with those read after it, so the same caption elsewhere is not mistaken
     /// for it. History: docs/decisions/drawings.md#text-overlap</remarks>
-    private (IReadOnlyList<TextOverlapDto> Overlaps, IReadOnlyList<string>? Warnings) OverlapsOfNewCaptions(
-        DocumentEntry document, IReadOnlyList<SheetText> before, string dimensionType)
+    private (IReadOnlyList<TextOverlapDto> Overlaps, IReadOnlyList<string>? Warnings,
+        IReadOnlyList<GeometryOverlapDto> GeometryOverlaps, IReadOnlyList<string> Notes)
+        OverlapsOfNewCaptions(DocumentEntry document, IReadOnlyList<SheetText> before, string dimensionType)
     {
         try
         {
@@ -112,17 +163,13 @@ public sealed partial class Api5Session
 
             if (fresh.Count == 0)
             {
-                return (Array.Empty<TextOverlapDto>(), null);
+                return (Array.Empty<TextOverlapDto>(), null, Array.Empty<GeometryOverlapDto>(),
+                    Array.Empty<string>());
             }
 
             var collisions = TextOverlapRule.Find(after)
                 .Where(overlap => fresh.Contains(overlap.First) || fresh.Contains(overlap.Second))
                 .ToList();
-            if (collisions.Count == 0)
-            {
-                return (Array.Empty<TextOverlapDto>(), null);
-            }
-
             var warnings = collisions.Select(overlap =>
             {
                 var mine = fresh.Contains(overlap.First) ? overlap.First : overlap.Second;
@@ -134,13 +181,49 @@ public sealed partial class Api5Session
                        + DimensionCaptionAdvice.For(dimensionType);
             }).ToList();
 
-            return (collisions.Select(ToOverlapDto).ToList(), warnings);
+            var geometry = ReadSheetGeometry(document);
+            var geometryOverlaps = new List<GeometryOverlapDto>();
+            var geometryNotes = new List<string>();
+            foreach (var mine in fresh)
+            {
+                if (mine.Kind is not (DimensionTextKind.Linear or "radial" or "diametral")
+                    || mine.ViewNumber is not { } viewNumber)
+                {
+                    continue;
+                }
+
+                if (!geometry.Views.TryGetValue(viewNumber, out var viewGeometry))
+                {
+                    geometryNotes.Add($"dimension_geometry_not_read[view {viewNumber}] — геометрия вида не "
+                        + "прочитана; наложение нового размера на неё не проверено");
+                    continue;
+                }
+
+                var overlaps = GeometryOverlapsOf(mine, viewGeometry, geometryNotes);
+                geometryOverlaps.AddRange(overlaps);
+                foreach (var hit in overlaps)
+                {
+                    var sentence = hit.Kind == "dimension_line_inside_contour"
+                        ? "dimension_line_inside_contour — размерная линия нового размера «"
+                          + hit.Caption + "» лежит внутри контура вида: размер ПОСТАВЛЕН, решает клиент. "
+                        : "caption_on_geometry — надпись нового размера «" + hit.Caption
+                          + "» перекрывает геометрию вида (" + hit.GeometryKind + "): размер ПОСТАВЛЕН, "
+                          + "решает клиент. ";
+                    warnings.Add(sentence + (hit.Advice ?? string.Empty));
+                }
+            }
+
+            return (collisions.Select(ToOverlapDto).ToList(),
+                warnings.Count > 0 ? warnings : null,
+                geometryOverlaps,
+                geometryNotes);
         }
         catch (Exception ex) when (ex is COMException or KompasContractException)
         {
             // The dimension is placed; a sheet that cannot be re-read costs the warning, not the answer.
             return (Array.Empty<TextOverlapDto>(),
-                new[] { "caption_overlap_not_checked — лист не перечитан после постановки: " + ex.GetType().Name });
+                new[] { "caption_overlap_not_checked — лист не перечитан после постановки: " + ex.GetType().Name },
+                Array.Empty<GeometryOverlapDto>(), Array.Empty<string>());
         }
     }
 
@@ -293,6 +376,8 @@ public sealed partial class Api5Session
 
         if (dimension is ILineDimension line)
         {
+            var x3 = SafeDouble(() => line.X3);
+            var y3 = SafeDouble(() => line.Y3);
             return new DimensionTextInput
             {
                 Label = Caption(text),
@@ -307,8 +392,9 @@ public sealed partial class Api5Session
                 Y1 = SafeDouble(() => line.Y1),
                 X2 = SafeDouble(() => line.X2),
                 Y2 = SafeDouble(() => line.Y2),
-                X3 = SafeDouble(() => line.X3),
-                Y3 = SafeDouble(() => line.Y3),
+                X3 = x3,
+                Y3 = y3,
+                PositionViewMm = x3 is { } px && y3 is { } py ? new[] { px, py } : null,
                 Shelf0 = shelf0,
                 Shelf1 = shelf1,
             };
@@ -325,6 +411,18 @@ public sealed partial class Api5Session
             return null;
         }
 
+        double? shelfX = null;
+        double? shelfY = null;
+        if (dimension is IRadialDimension radialShelf && dimension is IDimensionParams parameters
+            && SafeInt(() => (int)parameters.TextType) == (int)ksDimensionTextTypeEnum.ksDTPOnShelf)
+        {
+            shelfX = SafeDouble(() => radialShelf.ShelfX);
+            shelfY = SafeDouble(() => radialShelf.ShelfY);
+        }
+
+        var angle = dimension is IDiametralDimension diametralAngle
+            ? SafeDouble(() => diametralAngle.Angle)
+            : null;
         return new DimensionTextInput
         {
             Label = Caption(text),
@@ -337,8 +435,10 @@ public sealed partial class Api5Session
             ViewScale = scale,
             Xc = centreX,
             Yc = centreY,
+            PositionViewMm = shelfX is { } sx && shelfY is { } sy ? new[] { sx, sy } : null,
             Shelf0 = shelf0,
             Shelf1 = shelf1,
+            AngleDeg = angle,
         };
     }
 

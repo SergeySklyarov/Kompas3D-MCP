@@ -196,7 +196,8 @@ public sealed partial class Api5Session
 
         BumpRevision(document, "drawing.create_views");
 
-        var rows = ReadViewRows(document, views);
+        var contourNotes = new List<string>();
+        var rows = ReadViewRows(document, views, contourNotes);
         var checks = new List<NamedCheck>
         {
             new("views_created", created.Count > 0, created.Count.ToString(CultureInfo.InvariantCulture), "> 0"),
@@ -204,6 +205,7 @@ public sealed partial class Api5Session
         };
 
         var unverified = new List<string>();
+        unverified.AddRange(contourNotes);
         if (created.Count == 0)
         {
             // Accepted but nothing new appeared: named, not passed off as success.
@@ -624,8 +626,8 @@ public sealed partial class Api5Session
             };
         }
 
-        var rows = ReadViewRows(document, views);
         var notes = new List<string>();
+        var rows = ReadViewRows(document, views, notes);
         // The placement check is PUBLISHED, not only turned into a note: a client that changed the sheet
         // format needs the same named answer the view creation gives, otherwise «помещается» rests on the
         // absence of a warning and a silent empty list would pass for it.
@@ -642,12 +644,20 @@ public sealed partial class Api5Session
         // History: docs/decisions/contracts.md#read-verification
         var unread = notes
             .Where(note => note.StartsWith("view_gabarit_not_read", StringComparison.Ordinal)
-                || note.StartsWith("views_within_sheet_not_measured", StringComparison.Ordinal))
+                || note.StartsWith("views_within_sheet_not_measured", StringComparison.Ordinal)
+                || note.StartsWith("view_contour_not_read", StringComparison.Ordinal)
+                || note.StartsWith("view_geometry_not_read", StringComparison.Ordinal)
+                || note.StartsWith("view_contour_view_not_read", StringComparison.Ordinal))
             .ToList();
 
         var checks = new List<NamedCheck>
         {
             new("drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}"),
+            new("view_contours_read",
+                !unread.Any(note => note.StartsWith("view_contour", StringComparison.Ordinal)
+                    || note.StartsWith("view_geometry", StringComparison.Ordinal)),
+                string.Format(CultureInfo.InvariantCulture, "контуров {0} из {1}",
+                    rows.Count(row => row.ContourMin is not null), rows.Count)),
         };
         if (placement.Check is { } sheetCheck)
         {
@@ -806,6 +816,8 @@ public sealed partial class Api5Session
                 var value = (x1 is { } a && y1 is { } b && x2 is { } c && y2 is { } d)
                     ? (double?)Math.Sqrt(((c - a) * (c - a)) + ((d - b) * (d - b)))
                     : null;
+                var x3 = SafeDouble(() => dim.X3);
+                var y3 = SafeDouble(() => dim.Y3);
                 var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
                 rows.Add(new DimensionReadingDto
                 {
@@ -819,6 +831,7 @@ public sealed partial class Api5Session
                     SignText = signText,
                     Point1 = (x1 is { } p && y1 is { } q) ? new[] { p, q } : null,
                     Point2 = (x2 is { } p2 && y2 is { } q2) ? new[] { p2, q2 } : null,
+                    PositionMm = (x3 is { } px && y3 is { } py) ? new[] { px, py } : null,
                 });
             }
             catch (COMException ex)
@@ -876,6 +889,9 @@ public sealed partial class Api5Session
                     SignText = signText,
                     Point1 = (xc is { } p && yc is { } q) ? new[] { p, q } : null,
                     Point2 = (shelfX is { } sx && shelfY is { } sy) ? new[] { sx, sy } : null,
+                    PositionMm = onShelf && shelfX is { } px && shelfY is { } py
+                        ? new[] { px, py }
+                        : null,
                 });
             }
             catch (COMException ex)
@@ -977,6 +993,17 @@ public sealed partial class Api5Session
         var p2 = command.Point2;
         var position = command.Position;
 
+        // The server places a linear/radial dimension outside the read contour only when the client gave
+        // no position: an explicit position is the client's layout and is never shifted.
+        // History: docs/decisions/drawings.md#dim-placement
+        var placementNotes = new List<string>();
+        IReadOnlyList<double>? computedPosition = null;
+        if (position is null && kind is "linear" or "radial")
+        {
+            (computedPosition, var placementReadNotes) = AutoPosition(document, view, container, kind, p1, p2);
+            placementNotes.AddRange(placementReadNotes);
+        }
+
         // The caption boxes are taken BEFORE the write: the one the sheet gains is the new caption, and the
         // warning compares that box with everything else. A sheet that cannot be read costs the warning.
         // History: docs/decisions/drawings.md#text-overlap
@@ -1005,10 +1032,11 @@ public sealed partial class Api5Session
                     dim.Y1 = p1[1];
                     dim.X2 = p2[0];
                     dim.Y2 = p2[1];
-                    if (position is { Count: >= 2 })
+                    var linePosition = position ?? computedPosition;
+                    if (linePosition is { Count: >= 2 })
                     {
-                        dim.X3 = position[0];
-                        dim.Y3 = position[1];
+                        dim.X3 = linePosition[0];
+                        dim.Y3 = linePosition[1];
                     }
 
                     ConfirmUpdate(dim.Update(), kind);
@@ -1016,7 +1044,8 @@ public sealed partial class Api5Session
                     var row = ReadLineDimension(document, dim, "linear", valueMm);
                     RefusePointMismatch(document, p1, p2, row);
                     BumpRevision(document, "drawing.add_dimension");
-                    return FinishDimension(row, valueMm, document, captionsBefore);
+                    return FinishDimension(row, valueMm, document, captionsBefore,
+                        placementNotes: placementNotes);
                 }
                 finally
                 {
@@ -1032,6 +1061,7 @@ public sealed partial class Api5Session
                 // docs/decisions/drawings.md#drawing-dimensions-scale). The arithmetic lives in
                 // ViewDimensionScale, so it is exercised without КОМПАС.
                 var isRadial = kind == "radial";
+                var shelfPosition = isRadial ? position ?? computedPosition : null;
                 var scale = ReadViewScale(view);
                 var modelRadius = command.ValueMm ?? DeriveRadius(command);
                 var sheetRadius = ViewDimensionScale.SheetRadius(modelRadius, scale);
@@ -1109,20 +1139,44 @@ public sealed partial class Api5Session
                         radial.Xc = centreX;
                         radial.Yc = centreY;
                         radial.Radius = sheetRadius;
-                        if (position is { Count: >= 2 })
+                        if (writeNominal)
+                        {
+                            SetDimensionNominal(radial, nominal);
+                        }
+
+                        if (isRadial && position is null && computedPosition is not null)
+                        {
+                            // MEASURED: a radial caption runs from the shelf's far end TOWARDS the
+                            // contour; the default shelf must clear the caption's own width, which is
+                            // published only by the created dimension after its first Update.
+                            // History: docs/decisions/drawings.md#dim-placement
+                            radial.Update();
+                            var captionWidth = radial is KompasAPI7.IDimensionText
+                                && radial is IDimensionTextTwin widthTwin
+                                ? SafeDouble(() => widthTwin.get_Width())
+                                : null;
+                            if (captionWidth is > 0)
+                            {
+                                (var adjusted, var adjustedNotes) = AutoPosition(
+                                    document, view, container, "radial", p1, p2,
+                                    captionWidth.Value + TextOverlapRule.ShelfInsetMm);
+                                placementNotes.AddRange(adjustedNotes);
+                                if (adjusted is not null)
+                                {
+                                    shelfPosition = adjusted;
+                                }
+                            }
+                        }
+
+                        if (shelfPosition is { Count: >= 2 })
                         {
                             if (radial is IDimensionParams dimensionParams)
                             {
                                 dimensionParams.TextType = ksDimensionTextTypeEnum.ksDTPOnShelf;
                             }
 
-                            radial.ShelfX = position[0];
-                            radial.ShelfY = position[1];
-                        }
-
-                        if (writeNominal)
-                        {
-                            SetDimensionNominal(radial, nominal);
+                            radial.ShelfX = shelfPosition[0];
+                            radial.ShelfY = shelfPosition[1];
                         }
 
                         updated = radial.Update();
@@ -1204,7 +1258,7 @@ public sealed partial class Api5Session
                 }
 
                 ConfirmUpdate(updated, kind);
-                var requestedShelf = isRadial && position is { Count: >= 2 } ? position : null;
+                var requestedShelf = isRadial && shelfPosition is { Count: >= 2 } ? shelfPosition : null;
                 var readShelf = isRadial && readShelfX is { } shelfX && readShelfY is { } shelfY
                     ? new[] { shelfX, shelfY }
                     : null;
@@ -1225,14 +1279,19 @@ public sealed partial class Api5Session
                     Point1 = new[] { centreX, centreY },
                     // The shelf point READ BACK from the dimension object; a diametral has no documented
                     // shelf (position is refused above), and an unread pair is named as null.
-                    Point2 = isRadial && position is { Count: >= 2 }
+                    Point2 = isRadial && shelfPosition is { Count: >= 2 }
                         && readShelfX is { } sx && readShelfY is { } sy
                         ? new[] { sx, sy }
+                        : null,
+                    PositionMm = isRadial && shelfPosition is { Count: >= 2 }
+                        && readShelfX is { } px && readShelfY is { } py
+                        ? new[] { px, py }
                         : null,
                     Valid = updated,
                 };
                 BumpRevision(document, "drawing.add_dimension");
-                return FinishDimension(row, value, document, captionsBefore, command.AngleDeg, readAngle);
+                return FinishDimension(row, value, document, captionsBefore, command.AngleDeg, readAngle,
+                    placementNotes);
             }
 
             default:
@@ -1251,7 +1310,8 @@ public sealed partial class Api5Session
 
     private AddDimensionResult FinishDimension(
         DimensionRowDto row, double? readValue, DocumentEntry document,
-        IReadOnlyList<SheetText>? captionsBefore, double? requestedAngle = null, double? readAngle = null)
+        IReadOnlyList<SheetText>? captionsBefore, double? requestedAngle = null, double? readAngle = null,
+        IReadOnlyList<string>? placementNotes = null)
     {
         var checks = new List<NamedCheck>
         {
@@ -1275,17 +1335,26 @@ public sealed partial class Api5Session
             unverified.Add("dimension_value_not_read — значение из объекта размера не прочитано");
         }
 
+        if (placementNotes is not null)
+        {
+            unverified.AddRange(placementNotes);
+        }
+
+        // A caption that landed on another inscription WARNS: the dimension is placed, and moving it
+        // is the client's decision. History: docs/decisions/drawings.md#text-overlap
+        var (overlaps, warnings, geometryOverlaps, geometryNotes) = captionsBefore is null
+            ? (Array.Empty<TextOverlapDto>(), (IReadOnlyList<string>?)null,
+                Array.Empty<GeometryOverlapDto>(), (IReadOnlyList<string>)Array.Empty<string>())
+            : OverlapsOfNewCaptions(document, captionsBefore, row.Kind);
+        unverified.AddRange(geometryNotes);
+
         var verification = new VerificationDto(
             readValue is not null ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
             checks,
             unverified);
-        // A caption that landed on another inscription WARNS: the dimension is placed, and moving it
-        // is the client's decision. History: docs/decisions/drawings.md#text-overlap
-        var (overlaps, warnings) = captionsBefore is null
-            ? (Array.Empty<TextOverlapDto>(), (IReadOnlyList<string>?)null)
-            : OverlapsOfNewCaptions(document, captionsBefore, row.Kind);
         return new AddDimensionResult(row, verification,
-            overlaps.Count > 0 ? overlaps : null, warnings, requestedAngle, readAngle);
+            overlaps.Count > 0 ? overlaps : null, warnings, requestedAngle, readAngle,
+            geometryOverlaps.Count > 0 ? geometryOverlaps : null);
     }
 
     /// <summary>Fill title-block cells and re-read them after <c>IStamp.Update()</c>.</summary>
@@ -2843,7 +2912,8 @@ public sealed partial class Api5Session
     }
 
     /// <summary>Read the views as rows, minting a reference per view against the current revision.</summary>
-    private IReadOnlyList<DrawingViewRowDto> ReadViewRows(DocumentEntry document, IViews views)
+    private IReadOnlyList<DrawingViewRowDto> ReadViewRows(
+        DocumentEntry document, IViews views, List<string>? notes = null)
     {
         var rows = new List<DrawingViewRowDto>();
         for (var i = 0; i < views.Count; i++)
@@ -2857,7 +2927,7 @@ public sealed partial class Api5Session
                     continue;
                 }
 
-                rows.Add(ReadViewRow(document, view));
+                rows.Add(ReadViewRow(document, view, notes));
             }
             catch (COMException ex)
             {
@@ -2882,16 +2952,42 @@ public sealed partial class Api5Session
     /// stored RCW would be separated from its underlying object and the next command would die with
     /// «COM object that has been separated from its underlying RCW». Resolving re-reads the collection by
     /// that address — the object is looked up fresh each time, exactly as a feature reference is.</remarks>
-    private DrawingViewRowDto ReadViewRow(DocumentEntry document, IView view)
+    private DrawingViewRowDto ReadViewRow(
+        DocumentEntry document, IView view, List<string>? notes = null)
     {
         var association = view as IAssociationView;
         var address = SafeInt(() => view.Reference);
         var gabarit = ReadViewGabarit(document, view);
+        var number = SafeInt(() => view.Number);
         var viewType = SafeViewType(() => view.ViewType);
+        var geometry = number is > 0
+            ? ReadViewGeometry(document, view, notes ?? new List<string>())
+            : new ViewGeometryRead(false, null, Array.Empty<ViewGeometryShape>());
+        var contour = geometry.Complete ? geometry.Contour : null;
+        var viewX = SafeDouble(() => view.X);
+        var viewY = SafeDouble(() => view.Y);
+        var scale = SafeDouble(() => view.Scale);
+        var angle = SafeDouble(() => view.Angle);
+        IReadOnlyList<double>? contourViewMin = null;
+        IReadOnlyList<double>? contourViewMax = null;
+        if (contour is { Count: 4 } && viewX is { } ax && viewY is { } ay && scale is > 0)
+        {
+            if (angle is not null && Math.Abs(angle.Value) <= 1e-6)
+            {
+                contourViewMin = new[] { (contour[0] - ax) / scale.Value, (contour[1] - ay) / scale.Value };
+                contourViewMax = new[] { (contour[2] - ax) / scale.Value, (contour[3] - ay) / scale.Value };
+            }
+            else if (notes is not null && number is { } rotated)
+            {
+                notes.Add($"view_contour_view_not_read[view {rotated}] — вид повёрнут (IView.Angle) или "
+                    + "угол не прочитан; контур в мм вида не пересчитан");
+            }
+        }
+
         return new DrawingViewRowDto
         {
             ViewRef = References.Register("view", document.Id, document.Revision, address).Id,
-            Number = SafeInt(() => view.Number),
+            Number = number,
             Name = SafeString(() => view.Name),
             ViewType = viewType,
             Scale = SafeDouble(() => view.Scale),
@@ -2908,6 +3004,10 @@ public sealed partial class Api5Session
                 : null,
             GabaritMin = gabarit is { Count: 4 } ? new[] { gabarit[0], gabarit[1] } : null,
             GabaritMax = gabarit is { Count: 4 } ? new[] { gabarit[2], gabarit[3] } : null,
+            ContourMin = contour is { Count: 4 } ? new[] { contour[0], contour[1] } : null,
+            ContourMax = contour is { Count: 4 } ? new[] { contour[2], contour[3] } : null,
+            ContourViewMin = contourViewMin,
+            ContourViewMax = contourViewMax,
         };
     }
 
@@ -4402,6 +4502,7 @@ public sealed partial class Api5Session
             ValueMm = valueMm,
             Point1 = SafePair(() => dim.X1, () => dim.Y1),
             Point2 = SafePair(() => dim.X2, () => dim.Y2),
+            PositionMm = SafePair(() => dim.X3, () => dim.Y3),
             Valid = SafeBool(() => dim.Valid),
         };
     }

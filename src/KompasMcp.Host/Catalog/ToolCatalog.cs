@@ -132,6 +132,19 @@ public static class ToolCatalog
     private const string OperationIdField =
         "Идентификатор мутации, UUID v4, 36 символов; правила - в $defs/operation_id.";
 
+    /// <summary>The ONE wording of the dimension-placement rule, shared by the four drawing tools.</summary>
+    /// <remarks>INVARIANT: the rule is stated once so the tools cannot describe the same layout differently.
+    /// MEASURED: GOST 2.307's first-line and level distances are not published by the v24 help, so the values
+    /// are named as an ASSUMPTION. History: docs/decisions/drawings.md#dim-placement</remarks>
+    private const string DimensionPlacementRuleText =
+        " РАЗМЕЩЕНИЕ РАЗМЕРОВ: по умолчанию размер ВЫНОСИТСЯ ЗА КОНТУР вида; меньший размер ближе к " +
+        "контуру, больший дальше; параллельные уровни - по одну сторону с шагом 7 мм; первая размерная " +
+        "линия - 10 мм от контура (числа приняты по ГОСТ 2.307; ASSUMPTION: справка v24 их не публикует). " +
+        "Внутри контура - только если надпись и линии ничего не закрывают. position не задан у linear/radial - " +
+        "сервер ставит размер за контуром на свободный уровень (уровни уже стоящих размеров той же стороны " +
+        "учитываются); явный position клиента не сдвигается. Контур - объединение габаритов геометрии вида " +
+        "без размеров и надписей; не прочитан - названный пробел, размер остаётся на умолчании ядра.";
+
     /// <summary>Definitions shared by every tool, so a document id means the same thing everywhere.</summary>
     public static JsonObject SharedDefinitions { get; } = Sch.Props(
         ("operation_id", Sch.Uuid(        "Идентификатор мутации, UUID v4. НОВЫЙ id на каждую новую операцию; тот же id с теми же аргументами " +
@@ -4353,7 +4366,10 @@ public static class ToolCatalog
                 "управление, и сеанс перестаёт отвечать даже на чтение контекста. Признак сгибов читается у " +
                 "ОТКРЫТОЙ детали, поэтому такая деталь отказывает CAPABILITY_UNAVAILABLE до вызова " +
                 "(details.field=make_visible), а у ЗАКРЫТОГО файла признак неизвестен - источник не " +
-                "открывается ради него; выход в обоих случаях - сеанс с make_visible=false.",
+                "открывается ради него; выход в обоих случаях - сеанс с make_visible=false. КОНТУР ВИДА: " +
+                "ответ несёт те же поля contour_min/contour_max (мм листа) и contour_view_min/" +
+                "contour_view_max (мм вида), что kompas_list_drawing_views." +
+                DimensionPlacementRuleText,
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
@@ -4535,7 +4551,11 @@ public static class ToolCatalog
                 + "примечание view_outside_sheet говорит, помещается ли изображение в свободное место "
                 + "ТЕКУЩЕГО листа (тогда вид надо сдвинуть) или называет наименьший стандартный формат "
                 + "A4…A0 с ориентацией, в который габарит видов помещается при текущем масштабе. Лист "
-                + "сервер сам не меняет.",
+                + "сервер сам не меняет. КОНТУР ВИДА: поля contour_min/contour_max (мм листа) и "
+                + "contour_view_min/contour_view_max (мм вида) - объединение габаритов объектов ГЕОМЕТРИИ "
+                + "вида, без размеров и надписей; не прочитан - null и пометка в notes; у системного вида "
+                + "контура нет. Повёрнутый вид (IView.Angle) поля мм вида не получает (LIMIT)."
+                + DimensionPlacementRuleText,
                 Sch.Props(("document_id", Sch.Ref("#/$defs/document_id"))),
                 WorkerCommands.ListDrawingViews,
                 requiresDocument: true),
@@ -4557,7 +4577,9 @@ public static class ToolCatalog
                 "подписи, потому что IDimensionText.NominalValue перечитывается как собственное значение ядра " +
                 "(листовой радиус, удвоенный у диаметрального), а не как показанное число. ПОЛЕ v25 sign_text — " +
                 "произвольный текст, заменяющий знак размерной надписи (IDimensionText.SignText → ITextLine.Str, " +
-                "только чтение, «КОМПАС v25»); на v24 поля нет, и unavailable_fields называет версию.",
+                "только чтение, «КОМПАС v25»); на v24 поля нет, и unavailable_fields называет версию. " +
+                "ПОЛОЖЕНИЕ: position_mm - перечитанная точка размерной линии (X3/Y3 линейного) или полки " +
+                "(ShelfX/ShelfY радиального); у диаметрального её нет.",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("view_ref", Sch.Ref("#/$defs/reference")),
@@ -4584,7 +4606,13 @@ public static class ToolCatalog
                 + "сдвинуть position размерной линии у ЛИНЕЙНОГО и полку у РАДИАЛЬНОГО размера; у "
                 + "ДИАМЕТРАЛЬНОГО position нет (справка не документирует у IDiametralDimension полки) — "
                 + "развести размеры по разным центрам или сдвинуть точку привязки вида. Порядок — от самого "
-                + "глубокого наложения. Только чтение.",
+                + "глубокого наложения. НОВЫЙ ВИД НАЛОЖЕНИЯ: поле geometry_overlaps перечисляет "
+                + "caption_on_geometry (надпись размера пересекает документированную геометрию вида: отрезок, "
+                + "окружность, дугу - своей формой, прочие объекты - габаритом) и "
+                + "dimension_line_inside_contour (размерная линия внутри контура; у линейного и радиального "
+                + "есть position, у диаметрального нет). Дуга проверяется как полная окружность (LIMIT). Если "
+                + "геометрия вида не прочитана, это названо в notes и verification, а не выдано за «чисто»."
+                + DimensionPlacementRuleText + " Только чтение.",
                 Sch.Props(("document_id", Sch.Ref("#/$defs/document_id"))),
                 WorkerCommands.CheckTextOverlap,
                 requiresDocument: true),
@@ -4627,7 +4655,10 @@ public static class ToolCatalog
                 "у ДИАМЕТРАЛЬНОГО position НЕТ, и совет предлагает развести размеры по разным центрам или " +
                 "сдвинуть вид, а не писать поле, которое схема отвергает. " +
                 "Наложения ЛИНИЙ не проверяются: у вложенных размеров выносные линии пересекаются законно. " +
-                "Весь лист проверяет kompas_check_text_overlap.",
+                "Весь лист проверяет kompas_check_text_overlap. Ответ несёт position_mm - перечитанное " +
+                "положение (X3/Y3 линейного или полка радиального) и geometry_overlaps - надпись на " +
+                "геометрии или размерная линия внутри контура с советом, куда вынести position." +
+                DimensionPlacementRuleText,
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
@@ -4649,7 +4680,9 @@ public static class ToolCatalog
                         + "ставит документированный IDimensionParams.TextType = ksDTPOnShelf "
                         + "(idimensionparams_texttype.html), затем пишет ShelfX/ShelfY и после Update "
                         + "перечитывает их; расхождение — отказ с частичным эффектом. "
-                        + "Не задано — член не пишется, и действует умолчание ядра."))),
+                        + "Не задано у linear/radial — сервер сам ставит размер за контуром вида на свободный "
+                        + "уровень и пишет position (контур не прочитан — названный пробел, умолчание ядра). "
+                        + "Явный position клиента не сдвигается."))),
                     ("angle_deg", Sch.Nullable(Sch.Num(
                         "Угол наклона размерной линии в ГРАДУСАХ, ТОЛЬКО для diametral "
                         + "(IDiametralDimension.Angle, idiametraldimension_angle.html — документированное "

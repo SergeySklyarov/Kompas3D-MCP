@@ -13,9 +13,11 @@ public static class DimensionCaptionAdvice
     public static string For(string dimensionType) => dimensionType.Trim().ToLowerInvariant() switch
     {
         "diametral" =>
-            "У диаметрального размера position НЕТ (полка у IDiametralDimension не документирована): "
-            + "разведите размеры по разным центрам либо сдвиньте вид (kompas_edit_view, x/y) и поставьте "
-            + "размер заново — надпись диаметрального ядро размещает само.",
+            "У диаметрального размера position НЕТ (полка у IDiametralDimension не документирована). "
+            + "Документированная рука - angle_deg (угол размерной линии, idiametraldimension_angle.html); "
+            + "гарантированного угла, выводящего надпись за контур, сервер не вычисляет (LIMIT), поэтому "
+            + "после поворота проверьте лист kompas_check_text_overlap. Либо разведите размеры по разным "
+            + "центрам и сдвиньте вид (kompas_edit_view, x/y), поставив размер заново.",
         "radial" =>
             "Сдвиньте position (точку полки ShelfX/ShelfY) так, чтобы надпись встала в свободное место листа.",
         _ =>

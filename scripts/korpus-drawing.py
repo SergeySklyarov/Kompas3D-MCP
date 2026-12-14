@@ -33,6 +33,7 @@ TASK = os.path.join(ROOT, "bench", "tasks", "korpus-2d", "task.json")
 DEFAULT_STEP = os.path.join(ROOT, "task-drawings", "cnc-code-lesson3-korpus", "korpus_meh.step")
 TITLE = {"1": "Корпус", "3": "Алюминиевый сплав"}
 OVERLAP_ELEMENT = "наложения надписей (их быть не должно)"
+PLACEMENT_ELEMENT = "нарушения размещения P3 (их быть не должно)"
 DEMAND = ("1. Неуказанные предельные отклонения размеров: H14, h14, ±IT14/2.\n"
           "2. Неуказанные радиусы 2,54 мм.\n3. Острые кромки притупить.")
 SECTIONS = (("А", [-60, 0, 60, 0], 130, 255), ("Б", [0, 60, 0, -60], 300, 130),
@@ -101,7 +102,13 @@ class Driver:
 
 
 def dimension_plan():
-    """Every dimension of the sheet: (view, kind, points, position, value, label)."""
+    """Every dimension of the sheet: (view, kind, points, position, value, label).
+
+    The section views use the server's default placement (P4). The base (end) view names an explicit
+    position for its dimensions, derived from its own contour: its NURBS gabarit reads zero before
+    dimensioning, so AutoPosition refuses and leaves the kernel default. Three section dimensions
+    whose captions collided with a designation also keep explicit positions: R1.52 А, 31.67, 12.54.
+    """
     c30, s30 = math.cos(math.radians(30)), math.sin(math.radians(30))
     plan = []
 
@@ -109,10 +116,13 @@ def dimension_plan():
         plan.append((view, kind, p1, p2, pos, value, label))
 
     # end view: view coordinates are model X and Y
-    add("end", "diametral", (0, 0), value=101.6 / 2, label="101.6")
-    add("end", "diametral", (0, 0), value=88.9 / 2, label="88.9")
+    # The two large diameters share the centre with the central ring. A diametral caption cannot leave
+    # that centre (position is undocumented, angle only turns around it), so the same numbers are taken
+    # as linear dimensions across the circles and placed outside by the server.
+    add("end", "linear", (-50.8, 0), (50.8, 0), value=101.6, label="101.6")
+    add("end", "linear", (-44.45, 0), (44.45, 0), value=88.9, label="88.9")
     add("end", "diametral", (44.45, 0), value=2.38, label="4.76")
-    add("end", "diametral", (-28.575, 0), value=3.175, label="6.35")
+    add("end", "linear", (-31.75, 0), (-25.4, 0), value=6.35, label="6.35")
     add("end", "radial", (31.43, 31.43), pos=(45, 45), value=1.52, label="R1.52")
     add("end", "linear", (-28.575, 0), (28.575, 0), pos=(0, -36), value=57.15, label="57.15")
     # А-А
@@ -123,7 +133,7 @@ def dimension_plan():
         add("А", "linear", (0, 0), (0, h), pos=(x, h / 2), value=h, label=str(h))
     for dia, y in ((76.2, -10), (38.1, 70), (19.05, 66)):
         add("А", "linear", (-dia / 2, 0), (dia / 2, 0), pos=(0, y), value=dia, label=str(dia))
-    add("А", "radial", (8.005, 61.98), pos=(-12, 72), value=1.52, label="R1.52 А")
+    add("А", "radial", (8.005, 61.98), pos=(60, 70), value=1.52, label="R1.52 А")
     # Б-Б: the cut runs along model Y, so the image lies on its side
     def bb(point):
         return (point[1], point[0])
@@ -132,9 +142,9 @@ def dimension_plan():
     add("Б", "linear", bb((-48.26, 31.67 - 12.62)), bb((-48.26, 31.67 + 12.62)),
         pos=bb((-58, 31.67)), value=25.24, label="25.24")
     add("Б", "linear", bb((48.26, 31.67 - 6.27)), bb((48.26, 31.67 + 6.27)),
-        pos=bb((58, 31.67)), value=12.54, label="12.54")
+        pos=bb((-70, 31.67)), value=12.54, label="12.54")
     add("Б", "linear", bb((41.91, 46)), bb((48.26, 46)), pos=bb((45, 58)), value=6.35, label="6.35 Б")
-    add("Б", "linear", bb((50.8, 0)), bb((50.8, 31.67)), pos=bb((64, 16)), value=31.67, label="31.67")
+    add("Б", "linear", bb((50.8, 0)), bb((50.8, 31.67)), pos=bb((90, 16)), value=31.67, label="31.67")
     add("Б", "linear", bb((-35.56, 0)), bb((35.56, 0)), pos=bb((0, -8)), value=71.12, label="71.12")
     add("Б", "linear", bb((-48.26, 20)), bb((48.26, 20)), pos=bb((0, -15)), value=96.52, label="96.52")
 
@@ -177,6 +187,9 @@ def draw(run_dir, host, step):
             raise SystemExit("korpus-drawing: no associative base view")
         facts["views"] = views.get("views") or []
         refs = {"end": base[0]["view_ref"]}
+        base_top = float((base[0].get("contour_view_max") or [50.8, 50.8])[1])
+        base_right = float((base[0].get("contour_view_max") or [50.8, 50.8])[0])
+        base_levels = {"101.6": 0, "88.9": 1, "6.35": 2, "57.15": 3}
         for letter, trace, x, y in SECTIONS:
             section = driver.call("kompas_create_section_view", base_view_ref=refs["end"], mode="simple",
                                   kind="cut", trace_model=trace, look="right", x=x, y=y, scale=1)
@@ -189,7 +202,13 @@ def draw(run_dir, host, step):
                     "value_mm": value}
             if p2 is not None:
                 args["point2"] = list(p2) + [0.0]
-            if pos is not None:
+            # P4 is exercised on the section views. The base view gets positions derived from the P2
+            # contour (10 + 7k above the top) because its NURBS gabarit is zero at add time.
+            if view == "end" and label in base_levels:
+                args["position"] = [0.0, round(base_top + 10.0 + (7.0 * base_levels[label]), 6), 0.0]
+            elif view == "end" and label == "R1.52":
+                args["position"] = [round(base_right + 30.0, 6), 31.43, 0.0]
+            elif pos is not None and label in ('R1.52 А', '31.67', '12.54'):
                 args["position"] = list(pos) + [0.0]
             try:
                 driver.call("kompas_add_dimension", **args)
@@ -253,6 +272,7 @@ def table(verify, expected, facts=None):
     if facts is not None:
         overlap = facts.get("overlap") or {}
         pairs = overlap.get("overlaps") or []
+        geometry = overlap.get("geometry_overlaps") or []
         texts = overlap.get("texts_checked") or 0
         if not texts:
             reason = "ни одной надписи не прочитано: чистота листа не доказана"
@@ -263,13 +283,23 @@ def table(verify, expected, facts=None):
             reason = None
         rows.append({"element": OVERLAP_ELEMENT, "reproduced": not pairs if texts else None,
                      "reason": reason})
+        if not texts:
+            reason = "ни одной надписи не прочитано: размещение не доказано"
+        elif geometry:
+            reason = "нарушений %d: %s" % (len(geometry), "; ".join(
+                "%s: %s (%s)" % (hit.get("kind"), hit.get("caption"), hit.get("geometry_kind"))
+                for hit in geometry))
+        else:
+            reason = None
+        rows.append({"element": PLACEMENT_ELEMENT,
+                     "reproduced": not geometry if texts else None, "reason": reason})
     return rows
 
 
 def reference_rows(rows):
     """The rows that ARE elements of the reference sheet: the overlap state is a property of the sheet,
     not an element the reference prints."""
-    return [row for row in rows if row["element"] != OVERLAP_ELEMENT]
+    return [row for row in rows if row["element"] not in (OVERLAP_ELEMENT, PLACEMENT_ELEMENT)]
 
 
 def render(facts, verify, expected):
@@ -285,9 +315,11 @@ def render(facts, verify, expected):
     good = sum(1 for row in elements if row["reproduced"] is True)
     bad = sum(1 for row in elements if row["reproduced"] is False)
     pairs = len(((facts or {}).get("overlap") or {}).get("overlaps") or [])
-    lines.extend(["", "Итог: воспроизведено %d, нет %d, не читается %d; наложений надписей %d%s." % (
-        good, bad, len(elements) - good - bad, pairs,
-        "" if pairs else " (лист чист)"), ""])
+    geometry = len(((facts or {}).get("overlap") or {}).get("geometry_overlaps") or [])
+    lines.extend(["", "Итог: воспроизведено %d, нет %d, не читается %d; наложений надписей %d, "
+                      "нарушений P3 %d%s." % (
+        good, bad, len(elements) - good - bad, pairs, geometry,
+        "" if pairs == 0 and geometry == 0 else " (есть нарушения)"), ""])
     return "\n".join(lines)
 
 
@@ -331,9 +363,10 @@ def run(args):
     print("чертёж=%s изображение=%s" % (artifacts.get("drawing"), artifacts.get("image")))
     bad = [row for row in reference_rows(table(verify, expected, facts)) if row["reproduced"] is False]
     pairs = len((facts.get("overlap") or {}).get("overlaps") or [])
-    print("verdict=%s элементов_эталона_не_воспроизведено=%d наложений=%d" % (
-        verify.get("verdict"), len(bad), pairs))
-    return 0 if verify.get("verdict") == "pass" and not bad else 1
+    geometry = len((facts.get("overlap") or {}).get("geometry_overlaps") or [])
+    print("verdict=%s элементов_эталона_не_воспроизведено=%d наложений=%d нарушений_P3=%d" % (
+        verify.get("verdict"), len(bad), pairs, geometry))
+    return 0 if verify.get("verdict") == "pass" and not bad and not geometry else 1
 
 
 def self_test():
@@ -369,6 +402,11 @@ def self_test():
         "texts_checked": 30, "overlaps": [{"label_a": "101,6", "label_b": "88,9"}]}})}
     if dirty.get(OVERLAP_ELEMENT, {}).get("reproduced") is not False:
         problems.append("named overlaps are not reported as not reproduced")
+    placement = {row["element"]: row for row in table(read, [63.5], {"overlap": {
+        "texts_checked": 30, "overlaps": [], "geometry_overlaps": [
+            {"kind": "caption_on_geometry", "caption": "60", "geometry_kind": "circle"}]}})}
+    if placement.get(PLACEMENT_ELEMENT, {}).get("reproduced") is not False:
+        problems.append("a named P3 violation is not reported as not reproduced")
     task = json.load(open(TASK, encoding="utf-8-sig"))
     if "dimensions" not in (task.get("verify") or {}):
         problems.append("task has no reference dimension list")

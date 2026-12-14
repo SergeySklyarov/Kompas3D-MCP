@@ -7745,7 +7745,9 @@
         "DRW-01.views.create_standard.rebuild",
         "DRW-01.views.create_standard.save_reopen",
         "DRW-02.views.list.read",
-        "DRW-02.views.list.read.fields"
+        "DRW-02.views.list.read.fields",
+        "DRW-02.views.list.read.contour",
+        "DRW-02.views.list.read.contour_dimensions_excluded"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -7823,7 +7825,9 @@
         "DRW-02.views.list.read.fields",
         "DRW-02.views.list.read.gabarit_named",
         "DRW-02.views.list.read.system_view_named",
-        "DRW-02.views.list.save_reopen"
+        "DRW-02.views.list.save_reopen",
+        "DRW-02.views.list.read.contour",
+        "DRW-02.views.list.read.contour_dimensions_excluded"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -7893,7 +7897,13 @@
         "DRW-03.dimension.add.geometry_validation",
         "DRW-03.dimension.add.negative_tests",
         "DRW-03.dimension.add.read.associativity_named",
-        "DRW-03.dimension.add.save_reopen"
+        "DRW-03.dimension.add.save_reopen",
+        "DRW-03.placement.default.linear_outside",
+        "DRW-03.placement.default.radial_outside",
+        "DRW-03.placement.inside_reported",
+        "DRW-03.placement.explicit_position_kept",
+        "DRW-03.placement.geometry_unread_named",
+        "DRW-03.overlap.geometry.lists"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -8685,7 +8695,12 @@
         "DRW-03.dimension.add.create.linear",
         "DRW-03.dimension.add.geometry_validation",
         "DRW-03.dimension.add.negative_tests",
-        "DRW-03.dimension.add.save_reopen"
+        "DRW-03.dimension.add.save_reopen",
+        "DRW-03.placement.default.linear_outside",
+        "DRW-03.placement.inside_reported",
+        "DRW-03.placement.explicit_position_kept",
+        "DRW-03.placement.geometry_unread_named",
+        "DRW-03.overlap.geometry.lists"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -8763,7 +8778,8 @@
         "DRW-03.dimension.add.create.radial",
         "DRW-03.dimension.add.geometry_validation",
         "DRW-03.dimension.add.negative_tests",
-        "DRW-03.dimension.add.save_reopen"
+        "DRW-03.dimension.add.save_reopen",
+        "DRW-03.placement.default.radial_outside"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",

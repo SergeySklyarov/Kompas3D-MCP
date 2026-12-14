@@ -24604,14 +24604,65 @@ def main():
         rep.add("V03", "эскиз на XY создан", "PASS" if sketch_ref else "FAIL",
                 f"ref={sketch_ref} err={((s_env or {}).get('error') or {}).get('code')}")
 
-        e_err, e_env, _ = client.tool("kompas_edit_sketch", {
+        def read_segments():
+            _re, read_env, _rr = client.tool("kompas_list_sketch_entities",
+                                             {"sketch_ref": sketch_ref})
+            rows = ((read_env or {}).get("result") or {}).get("rows") or []
+            ends = set()
+            for row in rows:
+                if row.get("kind") != "ksDrLineSeg":
+                    continue
+                values = [row.get(key) for key in ("x1_mm", "y1_mm", "x2_mm", "y2_mm")]
+                if all(isinstance(value, (int, float)) for value in values):
+                    first = tuple(round(float(value), 6) for value in values[:2])
+                    second = tuple(round(float(value), 6) for value in values[2:])
+                    ends.add(frozenset((first, second)))
+            return ends, read_env
+
+        def rectangle_segments(x0, y0, x1, y1):
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            return {frozenset((corners[i], corners[(i + 1) % 4])) for i in range(4)}
+
+        def end_pairs(ends):
+            return sorted([tuple(sorted(pair)) for pair in ends])
+
+        c_err, c_env, _ = client.tool("kompas_edit_sketch", {
             "sketch_ref": sketch_ref, "expected_revision": rev, "mode": "append",
-            "entities": [{"kind": "rectangle", "start_mm": [0, 0], "width_mm": 100, "height_mm": 80}],
+            "entities": [{"kind": "rectangle", "center_mm": [0, 0],
+                          "width_mm": 60, "height_mm": 40}],
             "operation_id": str(uuid.uuid4())})
-        rev = (e_env or {}).get("revision_after") or rev
-        rep.add("V04", "прямоугольник 100×80 нарисован",
-                "PASS" if (e_env or {}).get("status") == "succeeded" else "FAIL",
-                json.dumps((e_env or {}).get("result"), ensure_ascii=False)[:200])
+        rev = (c_env or {}).get("revision_after") or rev
+        centre_area = ((c_env or {}).get("result") or {}).get("profile_area_mm2")
+        centre_ends, centre_read = read_segments()
+        centre_ok = ((c_env or {}).get("status") == "succeeded"
+                     and (centre_read or {}).get("status") == "succeeded"
+                     and isinstance(centre_area, (int, float))
+                     and abs(float(centre_area) - 2400.0) <= 1e-6
+                     and centre_ends == rectangle_segments(-30, -20, 30, 20))
+
+        s_err, s_env, _ = client.tool("kompas_edit_sketch", {
+            "sketch_ref": sketch_ref, "expected_revision": rev, "mode": "replace",
+            "entities": [{"kind": "rectangle", "start_mm": [0, 0],
+                          "width_mm": 100, "height_mm": 80}],
+            "operation_id": str(uuid.uuid4())})
+        rev = (s_env or {}).get("revision_after") or rev
+        start_area = ((s_env or {}).get("result") or {}).get("profile_area_mm2")
+        start_ends, start_read = read_segments()
+        start_ok = ((s_env or {}).get("status") == "succeeded"
+                    and (start_read or {}).get("status") == "succeeded"
+                    and isinstance(start_area, (int, float))
+                    and abs(float(start_area) - 8000.0) <= 1e-6
+                    and start_ends == rectangle_segments(0, 0, 100, 80))
+        rep.add("V04",
+                "прямоугольник: center_mm - центр 60×40, start_mm - левый нижний угол 100×80; "
+                "обратное чтение и profile_area_mm2 у обеих форм",
+                "PASS" if centre_ok and start_ok else "FAIL",
+                f"center: площадь={centre_area}, концы={end_pairs(centre_ends)}; "
+                f"start: площадь={start_area}, концы={end_pairs(start_ends)}; "
+                f"ошибки={c_err}/{s_err}",
+                {"centre_area_mm2": centre_area, "start_area_mm2": start_area,
+                 "centre_segments": end_pairs(centre_ends), "start_segments": end_pairs(start_ends),
+                 "centre_error": c_err, "start_error": s_err})
 
         f_err, f_env, _ = client.tool("kompas_finish_sketch", {
             "sketch_ref": sketch_ref, "require_closed_profile": False, "operation_id": str(uuid.uuid4())})
@@ -57849,8 +57900,8 @@ def drafts_checks(client, rep, app_id, workdir):
         sketch = result(env).get("id")
         if code or not sketch:
             return None, f"эскиз не создан: {code}"
-        # УГОЛ, А НЕ ЦЕНТР: у прямоугольника `start_mm` - угол, `center_mm` принадлежит дуге и
-        # окружности. Габарит сверяется строкой DR.PREP.bar, а не принимается на веру.
+        # INVARIANT: start_mm is the rectangle's lower-left corner and center_mm is its centre.
+        # This helper draws by start_mm; the extent is checked by DR.PREP.bar, not taken on trust.
         env, code = call("kompas_edit_sketch", {
             "sketch_ref": sketch, "expected_revision": current_rev(doc), "mode": "append",
             "entities": [{"kind": "rectangle", "start_mm": [0, 0], "width_mm": 100,

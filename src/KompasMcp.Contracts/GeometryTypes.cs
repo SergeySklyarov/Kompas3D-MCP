@@ -19,13 +19,13 @@ public sealed record SketchEntityDto
 {
     public required SketchEntityKind Kind { get; init; }
 
-    /// <summary>line/polyline vertex/rectangle origin.</summary>
+    /// <summary>line/polyline start or vertex; rectangle lower-left corner.</summary>
     public IReadOnlyList<double>? StartMm { get; init; }
 
     /// <summary>line end point.</summary>
     public IReadOnlyList<double>? EndMm { get; init; }
 
-    /// <summary>circle/arc centre, rectangle corner.</summary>
+    /// <summary>circle/arc centre; rectangle centre (its sides are parallel to the sketch axes).</summary>
     public IReadOnlyList<double>? CenterMm { get; init; }
 
     public double? RadiusMm { get; init; }

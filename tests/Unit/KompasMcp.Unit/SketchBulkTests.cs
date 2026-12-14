@@ -111,8 +111,7 @@ public class SketchBulkTests
     [Fact]
     public void Rectangle_AcceptsEitherCornerForm_SoNeitherIsForeign()
     {
-        // The drawing route reads `start_mm ?? center_mm`, so BOTH name the corner: refusing one would
-        // refuse a form the server applies.
+        // The drawing route applies start_mm as the lower-left corner or center_mm as the centre.
         SketchValidation.Validate(new SketchEntityDto
         {
             Kind = SketchEntityKind.Rectangle,
@@ -120,6 +119,27 @@ public class SketchBulkTests
             WidthMm = 10,
             HeightMm = 5,
         });
+    }
+
+    [Fact]
+    public void Rectangle_WithStartAndCentre_IsRefusedByName()
+    {
+        var both = new SketchEntityDto
+        {
+            Kind = SketchEntityKind.Rectangle,
+            StartMm = new double[] { 0, 0 },
+            CenterMm = new double[] { 0, 0 },
+            WidthMm = 10,
+            HeightMm = 5,
+        };
+
+        var failure = Assert.Throws<KompasContractException>(() => SketchValidation.Validate(both));
+
+        Assert.Equal(ErrorCodes.InvalidArgument, failure.Code);
+        Assert.Equal("rectangle", failure.Details!["field"]);
+        Assert.Contains("start_mm", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("center_mm", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("КОМПАС не вызывался", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

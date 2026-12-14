@@ -47,20 +47,20 @@ public readonly record struct ProfileBox(double MinU, double MinV, double MaxU, 
                     : null;
 
             case SketchEntityKind.Rectangle:
-                if (entity.StartMm is not { Count: >= 2 } corner
+                if (SketchRectangle.Corner(entity) is not { } corner
                     || entity.WidthMm is not double width
                     || entity.HeightMm is not double height)
                 {
                     return null;
                 }
 
-                var farU = corner[0] + width;
-                var farV = corner[1] + height;
+                var farU = corner.X + width;
+                var farV = corner.Y + height;
                 return new ProfileBox(
-                    Math.Min(corner[0], farU),
-                    Math.Min(corner[1], farV),
-                    Math.Max(corner[0], farU),
-                    Math.Max(corner[1], farV));
+                    Math.Min(corner.X, farU),
+                    Math.Min(corner.Y, farV),
+                    Math.Max(corner.X, farU),
+                    Math.Max(corner.Y, farV));
 
             case SketchEntityKind.Polyline:
                 if (entity.PointsMm is not { Count: >= 2 } points

@@ -230,7 +230,9 @@ public static class ProfileArea
                 return new Disk(center[0], center[1], radius);
 
             case SketchEntityKind.Rectangle:
-                if (entity.StartMm is not { Count: >= 2 } corner
+                // INVARIANT: the area uses the same lower-left corner as the sketch writer.
+                // History: docs/decisions/adapter-sketch.md#rectangle-center
+                if (SketchRectangle.Corner(entity) is not { } corner
                     || entity.WidthMm is not double width
                     || entity.HeightMm is not double height
                     || !(width > 0d)
@@ -243,10 +245,10 @@ public static class ProfileArea
                 return PolygonOf(
                     new[]
                     {
-                        new[] { corner[0], corner[1] },
-                        new[] { corner[0] + width, corner[1] },
-                        new[] { corner[0] + width, corner[1] + height },
-                        new[] { corner[0], corner[1] + height },
+                        new[] { corner.X, corner.Y },
+                        new[] { corner.X + width, corner.Y },
+                        new[] { corner.X + width, corner.Y + height },
+                        new[] { corner.X, corner.Y + height },
                     },
                     $"примитив {entityIndex} (прямоугольник)",
                     out reason,

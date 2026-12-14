@@ -23,6 +23,14 @@ public class ProfileAreaTests
         HeightMm = h,
     };
 
+    private static SketchEntityDto RectAtCenter(double cx, double cy, double w, double h) => new()
+    {
+        Kind = SketchEntityKind.Rectangle,
+        CenterMm = new double[] { cx, cy },
+        WidthMm = w,
+        HeightMm = h,
+    };
+
     private static SketchEntityDto Circle(double cx, double cy, double r) => new()
     {
         Kind = SketchEntityKind.Circle,
@@ -41,6 +49,34 @@ public class ProfileAreaTests
     public void Rectangle_IsWidthTimesHeight()
     {
         Assert.Equal(8000d, ProfileArea.Of(new[] { Rect(0, 0, 100, 80) })!.Value, 9);
+    }
+
+    [Fact]
+    public void Rectangle_ByCentre_IsWidthTimesHeight()
+    {
+        Assert.Equal(200d, ProfileArea.Of(new[] { RectAtCenter(100, 50, 20, 10) })!.Value, 9);
+    }
+
+    [Fact]
+    public void Rectangle_ByCentre_StartsAtHalfWidthAndHalfHeight()
+    {
+        var corner = SketchRectangle.Corner(RectAtCenter(100, 50, 20, 10));
+
+        Assert.NotNull(corner);
+        Assert.Equal(90d, corner.Value.X, 9);
+        Assert.Equal(45d, corner.Value.Y, 9);
+    }
+
+    [Fact]
+    public void Rectangle_ByStartAndByCentre_HaveTheSameArea()
+    {
+        var byStart = Rect(10, 20, 30, 40);
+        var byCentre = RectAtCenter(25, 40, 30, 40);
+
+        Assert.Equal(
+            ProfileArea.Of(new[] { byStart })!.Value,
+            ProfileArea.Of(new[] { byCentre })!.Value,
+            9);
     }
 
     [Fact]

@@ -173,6 +173,23 @@ public class TargetBodyGuardTests
     }
 
     [Fact]
+    public void RectangleByCentreUsesItsCentre()
+    {
+        var rectangle = ProfileBox.Of(new[]
+        {
+            new SketchEntityDto
+            {
+                Kind = SketchEntityKind.Rectangle,
+                CenterMm = new double[] { 100, 50 },
+                WidthMm = 40,
+                HeightMm = 20,
+            },
+        });
+
+        Assert.Equal(new ProfileBox(80, 40, 120, 60), rectangle);
+    }
+
+    [Fact]
     public void BatchIsTheBoxAroundEverythingDrawn()
     {
         var both = ProfileBox.Of(new[] { Circle(0, 0, 10), Rectangle(100, 100, 20, 20) });

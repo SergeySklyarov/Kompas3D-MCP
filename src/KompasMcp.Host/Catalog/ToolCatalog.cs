@@ -6061,9 +6061,11 @@ public static class ToolCatalog
             + "заданные вершины); оба перечитываются одним объектом.",
         ["properties"] = Sch.Props(
             ("kind", Sch.Enum("Тип примитива.", "line", "circle", "arc", "rectangle", "polyline", "spline")),
-            ("start_mm", Sch.Nullable(Sch.Vec2("Начало / угол прямоугольника."))),
+            ("start_mm", Sch.Nullable(Sch.Vec2("Начало отрезка / левый нижний угол прямоугольника."))),
             ("end_mm", Sch.Nullable(Sch.Vec2("Конец отрезка."))),
-            ("center_mm", Sch.Nullable(Sch.Vec2("Центр дуги/окружности."))),
+            ("center_mm", Sch.Nullable(Sch.Vec2(
+                "Центр дуги/окружности или центр прямоугольника (стороны параллельны осям эскиза). "
+                + "У rectangle start_mm (левый нижний угол) и center_mm взаимоисключающи."))),
             ("radius_mm", Sch.Nullable(Sch.PositiveMm("Радиус"))),
             ("start_deg", Sch.Nullable(Sch.Num(
                 "Начальный угол дуги, градусы. Отсчёт от оси +X системы координат эскиза; положительный угол — "

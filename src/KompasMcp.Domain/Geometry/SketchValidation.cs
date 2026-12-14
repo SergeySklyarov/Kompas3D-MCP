@@ -86,6 +86,12 @@ public static class SketchValidation
                 break;
 
             case SketchEntityKind.Rectangle:
+                if (entity.StartMm is not null && entity.CenterMm is not null)
+                {
+                    throw Bad("rectangle", "Прямоугольник задаётся ЛИБО start_mm (левый нижний угол), "
+                        + "ЛИБО center_mm (центр), не обоими одновременно.");
+                }
+
                 if (entity.StartMm is null && entity.CenterMm is null)
                 {
                     throw Bad("start_mm", "Нужна начальная точка (или center_mm) прямоугольника.");
@@ -147,8 +153,8 @@ public static class SketchValidation
     /// <summary>The fields the drawing route APPLIES for one kind — the SINGLE source of both the refusal
     /// and the published <c>sketch_entity</c> description.</summary>
     /// <remarks>INVARIANT: the allowed set is exactly what the drawing route applies for that kind —
-    /// e.g. a rectangle legitimately takes either <c>start_mm</c> or <c>center_mm</c> as its corner, so
-    /// both are allowed and neither is a foreign field. The catalog builds its per-kind list from THIS
+    /// e.g. a rectangle takes <c>start_mm</c> (lower-left corner) or <c>center_mm</c> (centre), never both,
+    /// and neither is a foreign field. The catalog builds its per-kind list from THIS
     /// method, because a description written by hand next to a rule drifts from it: the customer read
     /// "the set depends on kind" and could not tell that a rectangle takes start/center + width/height.
     /// History: docs/decisions/adapter-sketch.md#sketch-entity-foreign-fields</remarks>

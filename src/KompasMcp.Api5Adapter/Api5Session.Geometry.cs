@@ -933,8 +933,14 @@ public sealed partial class Api5Session
 
     private static string DrawRectangle(ksDocument2D editor, SketchEntityDto entity)
     {
-        var x0 = Point(entity.StartMm ?? entity.CenterMm, 0);
-        var y0 = Point(entity.StartMm ?? entity.CenterMm, 1);
+        // INVARIANT: start_mm is the lower-left corner and center_mm is the rectangle's centre.
+        // History: docs/decisions/adapter-sketch.md#rectangle-center
+        var corner = SketchRectangle.Corner(entity)
+            ?? throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Прямоугольник требует ровно один из start_mm и center_mm.");
+        var x0 = corner.X;
+        var y0 = corner.Y;
         var x1 = x0 + Required(entity.WidthMm, "width_mm");
         var y1 = y0 + Required(entity.HeightMm, "height_mm");
         editor.ksLineSeg(x0, y0, x1, y0, LineStyle);

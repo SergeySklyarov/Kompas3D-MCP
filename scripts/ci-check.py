@@ -75,6 +75,9 @@ SELF_TESTS = [
     "scripts/long-comment-blocks.py",
     "scripts/check-evidence-links.py",
     "scripts/check-history-anchors.py",
+    "scripts/bench-site.py",
+    "scripts/bench-site-findings.py",
+    "scripts/bench-site-native.py",
 ]
 
 

@@ -6,9 +6,8 @@ The original runs, the judge and the comparable-set statistics stay independent 
 selection. Rebuild with the OCCT interpreter supplied via --occt-python, or run --self-test.
 """
 
-import base64
 import argparse
-import html
+import base64
 import importlib.util
 import json
 import math
@@ -29,25 +28,23 @@ PREVIEW_TOOL = os.path.join(ROOT, "scripts", "bench-site-preview.py")
 # INVARIANT: all results share the reference camera so the scale stays comparable.
 PREVIEW_WIDTH = 640
 PREVIEW_HEIGHT = 480
-# MEASURED: theta and phi of an isometric view that shows a top face, a side and the front of the
-# korpus; phi is read from +Y the way model-viewer reads `camera-orbit`. The distance is solved by
-# the preview tool from the reference bounding box, so it is not a constant here.
+# MEASURED: this orbit shows the top, side and front. The renderer solves the distance from the reference box.
 PREVIEW_ORBIT = {"theta": 35, "phi": 62}
 FIELD_OF_VIEW = 45.0
 REPO_URL = "https://github.com/SergeySklyarov/Kompas3D-MCP"
 VERDICTS = ("pass", "fail")
-# The three status fields of methodology v1 p.3: what happened in the run, the engineering verdict and
-# whether the metric was measured. `partial` is a share of points, never a verdict.
+# INVARIANT: a legacy partial result may have a measured score. Discarding it would lose the best drawing.
 STATUSES = ("completed", "timeout", "limit", "infrastructure_error", "invalid_output", "not_tested")
 STATUS_OF_VERDICT = {"pass": "completed", "fail": "completed", "partial": "completed",
                      "timeout": "timeout", "limit": "limit", "error": "infrastructure_error"}
-# A status that keeps an attempt out of every mean: the run did not finish the work (methodology v1 p.4).
+# INVARIANT: an interrupted run cannot contribute to a mean because the work was not completed.
 UNRATED_STATUSES = ("timeout", "limit", "infrastructure_error")
 DIRECTIONS = ("drawing_to_3d", "drawing_reproduction", "3d_to_drawing")
 MODELS_FILE = os.path.join(BENCH, "config", "models.json")
 SUITE_FILE = os.path.join(BENCH, "suite.json")
 _BENCH_MODULE = None
 _MODEL_NAMES = None
+
 
 def say(text=""):
     print(text, flush=True)
@@ -72,41 +69,9 @@ def write_text(path, text):
         handle.write(text)
 
 
-def esc(value):
-    return html.escape("" if value is None else str(value), quote=True)
-
-
-def percent_text(value):
-    """A percentage with the significant digits kept: 100 stays 100, 99.987 does not become 100."""
-    if value is None:
-        return "-"
-    shown = ("%.4f" % value).rstrip("0").rstrip(".")
-    return shown + "%"
-
-
-def drawing_score_text(verify):
-    """`Оценка чертежа`: the share of passed checks, or `нет данных` when the judge did not score it."""
-    if not verify:
-        return None
-    score = verify.get("score")
-    if not isinstance(score, (int, float)):
-        passed, total = verify.get("items_passed"), verify.get("items_total")
-        if not isinstance(passed, int) or not isinstance(total, int) or not total:
-            return None
-        score = float(passed) / float(total)
-    return percent_text(100.0 * float(score))
-
-
 def model_key(run):
     agent = run.get("agent") or {}
     return (agent.get("provider") or "unknown", agent.get("model") or "unknown")
-
-
-def task_title(task, lang):
-    """The page title in the page language: `title_en` when the task carries one, else `title`."""
-    if lang == "en" and task.get("title_en"):
-        return task["title_en"]
-    return task["title"]
 
 
 def load_tasks(tasks_dir):
@@ -255,11 +220,12 @@ def run_verdict(run):
 class Artifacts:
     """Files copied into the site, the GLB built next to them, and the task's previews."""
 
-    def __init__(self, out_dir, occt, verbose, previewer=None):
+    def __init__(self, out_dir, occt, verbose, previewer=None, prepare_native=False):
         self.out_dir = out_dir
         self.occt = occt
         self.verbose = verbose
         self.previewer = previewer
+        self.prepare_native = prepare_native
 
     def copy(self, source, relative):
         target = os.path.join(self.out_dir, relative)
@@ -346,6 +312,7 @@ def reference_step(task, base, occt, tasks_dir=TASKS):
     """
     bench = bench_module()
     bench.BASE_ACTIVE = base
+    bench.TASKS = tasks_dir
     reference = task["reference"]
     if reference.get("kind") == "geom_family":
         return bench.build_reference_family(task, occt) if occt else None
@@ -374,14 +341,6 @@ def render_previews(task, entry, artifacts):
     if not entry.get("reference"):
         return None
     return artifacts.previews(task["id"], entry["reference"]["step"], items)
-
-
-def pretty_percent(value):
-    """A showcase percentage: one decimal, cut down and never rounded up, so 99.97 stays below 100."""
-    if not isinstance(value, (int, float)):
-        return None
-    shown = math.floor(float(value) * 10.0 + 1e-9) / 10.0
-    return ("%.1f" % shown).rstrip("0").rstrip(".") + "%"
 
 
 def metric_value(task, run):
@@ -413,7 +372,7 @@ def run_measurement(task, run):
     if (task.get("verify") or {}).get("kind") == "geom":
         measured = bench_module().iou(run.get("verify") or {})
         return "measured" if measured["percent"] is not None else "na:%s" % measured["reason"]
-    return "measured" if drawing_score_text(run.get("verify")) else "na:no_measurement"
+    return "measured" if metric_value(task, run) is not None else "na:no_measurement"
 
 
 def model_names():
@@ -460,8 +419,9 @@ def showcase_score(task, run):
 def best_results(task, runs):
     """One best measured attempt per model, with the most recent attempt breaking ties."""
     winners = {}
+    excluded = (task.get("publish") or {}).get("exclude_runs") or []
     for run in runs:
-        if (run.get("task") != task["id"] or run.get("role") == "reference"
+        if (run.get("task") != task["id"] or run.get("role") == "reference" or run["_key"] in excluded
                 or not (run.get("agent") or {}).get("model")):
             continue
         key = model_key(run)
@@ -478,6 +438,19 @@ def best_results(task, runs):
     return selected
 
 
+def require_showcases(selected, requirements, version):
+    """Check that the actual winner is the requested demonstration on the installed release."""
+    for requirement in requirements:
+        task_id, _, model_id = requirement.partition("=")
+        qualifying = [run for run in selected.get(task_id, [])
+                      if run.get("role") == "showcase" and run.get("official") is False
+                      and run["_score"] is not None and (run.get("agent") or {}).get("model_id") == model_id
+                      and str(run.get("mcp_version") or "").split("+")[0] == version]
+        if not model_id or len(qualifying) != 1:
+            raise SystemExit(f"site: required showcase missing for {requirement} on {version}")
+        say(f"site: showcase {task_id} {qualifying[0]['_key']} on {version}")
+
+
 def add_native(artifacts, part, provided=None):
     if not part or not part.get("step"):
         return
@@ -487,7 +460,10 @@ def add_native(artifacts, part, provided=None):
     if not artifacts.occt:
         return
     path = os.path.join(artifacts.out_dir, part["step"])
-    resolved = load_helper("native").resolve(path)
+    native = load_helper("native")
+    resolved = native.resolve(path)
+    if not resolved and artifacts.prepare_native:
+        resolved = native.prepare(path, None, artifacts.occt)
     if resolved:
         source, kind = resolved
         part["native"] = artifacts.copy(source, os.path.splitext(part["step"])[0] + ".m3d")
@@ -525,9 +501,15 @@ def collect(task, runs, artifacts, base, tasks_dir=TASKS):
     folder = os.path.join("files", task_id)
     entry = {"reference": None, "runs": {}, "camera": None}
     inputs = {}
-    for item in task.get("inputs") or []:
+    declared = task.get("inputs") or []
+    main_sheet = task["publish"].get("sheet")
+    if main_sheet and main_sheet not in declared:
+        raise SystemExit("site: publish.sheet must be a declared input for %s" % task_id)
+    for item in declared:
         source = os.path.abspath(os.path.join(tasks_dir, task_id, item))
         ext = os.path.splitext(source)[1].lower()
+        if main_sheet and item != main_sheet and ext in (".png", ".jpg", ".jpeg"):
+            continue
         if os.path.isfile(source) and ext in (".pdf", ".png", ".m3d", ".jpg", ".jpeg"):
             inputs.setdefault(ext, source)
     for ext, key in ((".png", "sheet"), (".jpg", "sheet"), (".jpeg", "sheet"), (".pdf", "pdf")):
@@ -569,6 +551,31 @@ def collect(task, runs, artifacts, base, tasks_dir=TASKS):
         os.remove(os.path.join(artifacts.out_dir, entry["reference"]["step"]))
         entry["reference"] = None
     return entry
+
+
+def missing_downloads(tasks, selected, entries):
+    """Report absent media for measured results and their inputs before publishing."""
+    missing = []
+    for task in tasks:
+        task_id = task["id"]
+        entry = entries[task_id]
+        parts = []
+        if not any(run["_score"] is not None for run in selected[task_id]):
+            missing.append(f"{task_id}: no measured work")
+        if task["direction"] != "3d_to_drawing":
+            parts.append(("input", entry, False))
+        if task["direction"] != "drawing_to_3d":
+            parts.append(("input", entry.get("reference") or {}, True))
+        for run in selected[task_id]:
+            if run["_score"] is not None:
+                slug = run["_slug"]
+                parts.append((slug, entry["runs"][slug], task["direction"] == "drawing_to_3d"))
+        for name, part, solid in parts:
+            required = ("native", "step") if solid else ("pdf", "jpeg")
+            for key in required:
+                if not part.get(key):
+                    missing.append(f"{task_id}/{name}: {key}")
+    return missing
 
 
 def model_attempts(runs, task):
@@ -618,13 +625,6 @@ def versions_of(runs):
             "kompas": ", ".join(kompas) if kompas else None}
 
 
-def fmt_count(value):
-    """A token count as a reader sees it: thousands apart, `N/A` when nothing was recorded."""
-    if not isinstance(value, (int, float)):
-        return "N/A"
-    return "{:,}".format(int(value)).replace(",", " ")
-
-
 def rating_rows(tasks, runs_by_task, suite):
     """One row per model in one direction: the published numbers and whether the model can be ranked.
 
@@ -646,8 +646,7 @@ def rating_rows(tasks, runs_by_task, suite):
             attempts[task["id"]] = chosen
             if value is not None:
                 values[task["id"]] = value
-        # INVARIANT: only `official` attempts enter the rating, so a model whose runs are all
-        # experimental has no row here; its attempts stay in the history, marked as outside.
+        # INVARIANT: only official attempts enter comparable-set statistics. The gallery is independent.
         if not attempts:
             continue
         ordered = [values[task["id"]] for task in tasks if task["id"] in values]
@@ -759,22 +758,25 @@ def clear_output(out_dir):
 
 
 def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None, verbose=True,
-             previewer=None, suite=None):
+             previewer=None, suite=None, prepare_native=False, require_downloads=False,
+             require_showcase=()):
     """Build the site into a CLEAN `out_dir`; returns the written page names."""
     if base is None:
         base = os.environ.get("KOMPAS_MCP_BENCH_DIR") or os.path.abspath(
             os.path.expanduser(os.path.join("~", "KompasMCP-bench")))
     tasks = load_tasks(tasks_dir)
     suite = suite or load_suite(tasks_dir=tasks_dir)
-    # INVARIANT: a published task that the declared set does not hold cannot be compared, so the build
-    # refuses instead of printing a rating over a set it does not know.
+    # INVARIANT: the site and the runner must agree on the task set before any results are shown.
     for task in tasks:
         if not isinstance(suite["tasks"].get(task["id"]), int):
             raise SystemExit("site: published task %s is not declared in bench/suite.json" % task["id"])
     runs = load_runs(results_dir, {task["id"] for task in tasks})
     selected = {task["id"]: best_results(task, runs) for task in tasks}
+    if require_showcase:
+        require_showcases(selected, require_showcase, bench_module().product_version())
     out_dir = clear_output(out_dir)
-    artifacts = Artifacts(out_dir, occt, verbose, previewer or (occt_previewer(occt) if occt else None))
+    artifacts = Artifacts(out_dir, occt, verbose, previewer or (occt_previewer(occt) if occt else None),
+                          prepare_native=prepare_native)
     entries = {}
     for task in tasks:
         task_id = task["id"]
@@ -782,8 +784,15 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
             say("task %s: %d models" % (task_id, len(selected[task_id])))
         entries[task_id] = collect(task, selected[task_id], artifacts, base, tasks_dir)
     drawing_downloads(artifacts, entries)
-    for name in ("site.css", "site.js", "viewer.js", "mark.svg"):
+    if require_downloads or require_showcase:
+        missing = missing_downloads(tasks, selected, entries)
+        if missing:
+            raise SystemExit("site: missing downloads: " + ", ".join(missing))
+    for name in ("site.css", "site.js", "viewer.js"):
         artifacts.copy(os.path.join(ROOT, "scripts", "bench-site", name), name)
+    for asset in ("logo/kompas3d-mcp.svg", "logo/kompas3d-icon.svg",
+                  "openai-blossom-black-tight.svg", "claude-spark-clay.svg"):
+        artifacts.copy(os.path.join(ROOT, "docs", "assets", asset), os.path.basename(asset))
     pages = load_helper("pages")
     findings = load_helper("findings").findings
     written = []
@@ -939,7 +948,7 @@ def fixture(root):
                    json.dumps(result, ensure_ascii=False, indent=2))
         for name in copied:
             write_text(os.path.join(run_dir, name), "ISO-10303-21;" if name.endswith(".step") else "x")
-    # TEST: An attempt stopped by the call limit: published with its status, counted in no mean.
+    # TEST: an interrupted run must never replace a measured result.
     write_text(os.path.join(day, "korpus-2d", "2", "result.json"), json.dumps({
         "task": "korpus-2d", "repeat": 2, "task_version": 1, "verdict": "limit",
         "status": "limit", "official": False, "reason": "max_calls",
@@ -949,8 +958,7 @@ def fixture(root):
         "agent": {"provider": "fixture", "model": "flash"}, "calls": {"mcp_calls": 10},
         "tokens": {}, "audit": {"candidates": 0}, "artifacts_copied": [], "verify": None,
         "cost": None}, ensure_ascii=False, indent=2))
-    # TEST: The per-tool findings and the model's review: the page's main indicator, from the run's own
-    # `audit.json`. Only one run has them here, so "a run without the table says so" is measured too.
+    # TEST: technical logs are available to the builder, but the gallery must not publish them.
     write_text(os.path.join(day, "korpus-3d", "1", "audit.json"), json.dumps({
         "generated_utc": "2026-12-01T01:00:00Z", "calls": 81, "candidates": 2,
         "checks_candidates": 1, "table_findings": 1, "checks": [],
@@ -1036,6 +1044,8 @@ def self_test():
         every = "".join(read(name) for name in names)
         check(read("index.html") == home and "index.en.html" in home, "root and languages")
         check("Корпус" in home and "Korpus" in english and "Drawing to 3D" in english_home, "localized headings")
+        check(all('src="kompas3d-mcp.svg"' in read(name) and 'href="kompas3d-icon.svg"' in read(name)
+                  for name in names), "README logo and project icon on every page")
         check("Черновик" not in every and "not-published" not in every, "only published tasks")
         check(home.count("data-show=") == 3 and "data-action=\"expand\"" in home, "three examples and zoom")
         check("kompas_extrude" not in every and "8123" not in every and "out/model.step" not in every,
@@ -1054,8 +1064,12 @@ def self_test():
               "PDF and JPEG downloads")
         check(".step" in task and ".m3d" in scored_page and ".cdw" in drawing, "CAD files are downloadable")
         check("fixture-flash" in models and 'class="symbol"' in every, "icons and direct links")
+        pretty_percent = load_helper("pages").pretty_percent
         check(pretty_percent(99.987) == "99.9%" and pretty_percent(60.0) == "60%"
               and pretty_percent(None) is None, "no rounding up to 100")
+        check(refused(lambda: generate(os.path.join(root, "strict"), tasks_dir, results_dir,
+                                       previewer=stub_previewer, suite=suite, require_downloads=True,
+                                       verbose=False), "missing downloads"), "missing native file stops strict build")
         sheet_path = os.path.join(results_dir, "20261201-abcdef1", "korpus-2d", "1", "sheet.png")
         write_text(sheet_path, "png")
         build()
@@ -1101,6 +1115,17 @@ def self_test():
         probe = {"id": "a", "verify": {"kind": "drawing"}}
         sample = {"_key": "1", "agent": {"model": "x"}, "task": "a", "verify": {"score": 0}, "status": "completed"}
         check(best_results(probe, [sample])[0]["_score"] == 0, "a measured zero remains zero")
+        removed = {**sample, "_key": "old", "official": True, "verify": {"score": 1}}
+        public = {**probe, "publish": {"exclude_runs": ["old"]}}
+        check(best_results(public, [removed]) == [], "a withdrawn drawing stays out of the gallery")
+        demo = {**sample, "role": "showcase", "official": False, "mcp_version": "1.2.3",
+                "agent": {"model": "x", "model_id": "test/model"}}
+        chosen = {"a": best_results(public, [removed, demo])}
+        check(chosen["a"][0]["_key"] == demo["_key"], "the withdrawn sheet cannot displace the new one")
+        check(require_showcases(chosen, ["a=test/model"], "1.2.3") is None, "release showcase matches")
+        for key, version in (("a=test/model", "1.2.4"), ("a=other/model", "1.2.3"), ("b=test/model", "1.2.3")):
+            check(refused(lambda: require_showcases(chosen, [key], version), "required showcase missing"),
+                  "a different release, model or task prevents publication")
         for key, value in (("measurement", "na:unknown"), ("status", "timeout"), ("status", "limit")):
             check(best_results(probe, [{**sample, key: value}])[0]["_score"] is None, "missing score is not zero")
         check(best_results(probe, [sample, {**sample, "_key": "2"}])[0]["_key"] == "2", "stable tie break")
@@ -1220,6 +1245,12 @@ def main(argv):
     parser.add_argument("--results", default=RESULTS)
     parser.add_argument("--base", default=None, help="the bench base directory (references)")
     parser.add_argument("--occt-python", default=os.environ.get("KOMPAS_MCP_OCCT_PYTHON"))
+    parser.add_argument("--prepare-native", action="store_true",
+                        help="use KOMPAS to import and validate missing .m3d downloads")
+    parser.add_argument("--require-downloads", action="store_true",
+                        help="require PDF and JPEG for sheets, KOMPAS and STEP for parts")
+    parser.add_argument("--require-showcase", metavar="TASK=MODEL_ID", action="append", default=[],
+                        help="require a selected demonstration on the product release and all downloads")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -1229,7 +1260,8 @@ def main(argv):
         raise SystemExit("site: --occt-python is required to build the 3D models")
     out = os.path.abspath(args.out)
     names = generate(out, os.path.abspath(args.tasks), os.path.abspath(args.results),
-                     args.base, occt)
+                     args.base, occt, prepare_native=args.prepare_native, require_downloads=args.require_downloads,
+                     require_showcase=args.require_showcase)
     bad = check_dashes(out, names)
     if bad:
         raise SystemExit("site: long dashes in the output: %s" % ", ".join(bad))

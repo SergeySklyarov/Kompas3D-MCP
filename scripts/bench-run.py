@@ -32,6 +32,7 @@ Usage:
   PY -I scripts/bench-run.py --self-test
   PY -I scripts/bench-run.py --prepare korpus-3d
   PY -I scripts/bench-run.py --run korpus-3d --repeat 3
+  PY -I scripts/bench-run.py --run <task> --runner openrouter --model <id> --showcase
   PY -I scripts/bench-run.py --reference-run korpus-3d
   PY -I scripts/bench-run.py --sheet-preview bench/results/<day>/<task>/<repeat>
   PY -I scripts/bench-run.py --summary
@@ -74,6 +75,7 @@ VERDICTS = ("pass", "fail", "partial", "error", "timeout", "limit")
 # is not an agent measurement, so its role is recorded and its result never joins the agent series.
 # History: docs/decisions/bench.md#reference-run
 REFERENCE_ROLE = "reference"
+SHOWCASE_ROLE = "showcase"
 # INVARIANT: these three fields are what the site groups and filters by; the ordering of LEVELS is
 # what makes "not below advanced" checkable. History: docs/decisions/bench.md#methodology-v1
 DIRECTIONS = ("drawing_to_3d", "drawing_reproduction", "3d_to_drawing")
@@ -2164,6 +2166,52 @@ def openrouter_repeat_refusal(task_id, model_id):
     return None
 
 
+def showcase_slot(task, model_id, release):
+    """A distinct, single-use result slot for a drawing made after a release upgrade."""
+    if task.get("direction") != "3d_to_drawing":
+        raise SystemExit("bench: --showcase requires a 3d_to_drawing task")
+
+    def parts(value):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+            raise SystemExit("bench: cannot establish the release order for --showcase")
+        return tuple(map(int, value.split(".")))
+
+    current = parts(release)
+    previous = False
+    for row in openrouter_attempts(task["id"], model_id):
+        if row.get("task") != task["id"]:
+            raise SystemExit("bench: conflicting task identity in %s" % row["_path"])
+        version = row.get("mcp_version") or row.get("version")
+        if version == release:
+            raise SystemExit("bench: this pair already ran on the target release")
+        if row.get("official") is True:
+            if parts(version) >= current:
+                raise SystemExit("bench: --showcase requires an upgrade from the official release")
+            previous = True
+    if not previous:
+        raise SystemExit("bench: --showcase requires an earlier official attempt for this pair")
+    key = hashlib.sha256(model_id.encode("utf-8")).hexdigest()[:16]
+    slot = f"showcase-{release}-{key}"
+    if any(os.path.lexists(os.path.join(RESULTS, day, task["id"], slot)) for day in os.listdir(RESULTS)):
+        raise SystemExit("bench: a showcase for this pair and release was already started")
+    return slot
+
+
+def reserve_showcase(result_dir):
+    """Reserve this attempt before the first billable turn, including across day boundaries."""
+    # INVARIANT: an interrupted paid attempt still owns its slot. Exclusive creation protects the current day.
+    # TEST: a second day or commit cannot open a new slot while the first has no result yet.
+    try:
+        os.makedirs(result_dir)
+    except FileExistsError:
+        raise SystemExit("bench: showcase slot already taken") from None
+    relative = os.path.relpath(result_dir, RESULTS)
+    day, tail = relative.split(os.sep, 1)
+    if any(other != day and os.path.lexists(os.path.join(RESULTS, other, tail))
+           for other in os.listdir(RESULTS)):
+        raise SystemExit("bench: showcase slot already taken on another day or commit")
+
+
 def image_data_url(path):
     mime = "image/png" if path.lower().endswith(".png") else "image/jpeg"
     with open(path, "rb") as handle:
@@ -2386,7 +2434,8 @@ def server_version(client):
     return str((init.get("serverInfo") or {}).get("version") or "unknown")
 
 
-def run_openrouter(task, run_dir, journal, host, config, model, base, transport=None, client=None):
+def run_openrouter(task, run_dir, journal, host, config, model, base, transport=None, client=None,
+                   showcase=None):
     """One attempt of a compared model: the loop, the journal, the calls and the review file.
 
     INVARIANT: every exit path names a status and a reason, so an interrupted attempt still leaves
@@ -2418,6 +2467,9 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
     rows, messages = [], []
     try:
         outcome["server_version"] = server_version(client)
+        if showcase and outcome["server_version"] != showcase["release"]:
+            raise SystemExit("bench: installed server answered %s, expected %s for --showcase"
+                             % (outcome["server_version"], showcase["release"]))
         tools = tool_definitions(client)
         messages = openrouter_messages(task, run_dir)
         # MEASURED: an unflushed journal showed no turn for minutes while the run was working, so
@@ -2435,6 +2487,9 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
                     outcome["status"] = "limit"
                     outcome["reason"] = "max_usd" if spent is not None else "no_published_tariff"
                     break
+                if showcase and not outcome["turns"]:
+                    reserve_showcase(showcase["result_dir"])
+                    outcome["role"] = SHOWCASE_ROLE
                 reply = api.chat(messages, tools)
                 if reply is None:
                     outcome["status"] = "infrastructure_error"
@@ -2616,7 +2671,8 @@ def model_only_problems(task, run_dir):
             if name not in allowed and not name.startswith(".")]
 
 
-def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_id=None):
+def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_id=None,
+            showcase=False):
     """One attempt of the agent mode named by `runner`, judged by the task's own judge.
 
     INVARIANT: judge, audit, artifacts and the result shape are the SAME for both runners; only the
@@ -2626,17 +2682,24 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
     pending = pending_reason(task)
     if pending:
         raise SystemExit("bench: task %s is pending: %s" % (task_id, pending))
+    if showcase and (runner != RUNNER_OPENROUTER or not model_id or repeat != 1 or again):
+        raise SystemExit("bench: invalid showcase invocation")
     state = git_state()
     model, stamp, profile, version = None, None, None, None
+    slot, demo = repeat, None
     if runner == RUNNER_OPENROUTER:
         _config, model = model_record(model_id)
         if not isinstance((task.get("limits") or {}).get("max_usd"), (int, float)):
             raise SystemExit("bench: task %s declares no limits.max_usd" % task_id)
-        # INVARIANT: a pair with an official attempt is not run again - a model's failure is final.
-        refusal = openrouter_repeat_refusal(task_id, model["id"])
-        if refusal:
-            say("REFUSE %s + %s %s" % (task_id, model["id"], refusal))
-            return 2
+        # INVARIANT: the sole scored attempt remains final. A release showcase is excluded from scoring.
+        if showcase:
+            release = product_version()
+            slot = showcase_slot(task, model["id"], release)
+        else:
+            refusal = openrouter_repeat_refusal(task_id, model["id"])
+            if refusal:
+                say("REFUSE %s + %s %s" % (task_id, model["id"], refusal))
+                return 2
         host = release_host()
     else:
         stamp = build_stamp()
@@ -2648,7 +2711,10 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
             return 2
         host = ensure_host(base, stamp)
         profile = ensure_profile()
-    result_dir, run_dir = result_paths(base, state["commit"], task_id, repeat)
+    result_dir, run_dir = result_paths(base, state["commit"], task_id, slot)
+    if showcase:
+        demo = {"release": release, "result_dir": result_dir}
+        run_dir += "-" + uuid.uuid4().hex[:8]
     result_file = os.path.join(result_dir, "result.json")
     if os.path.isfile(result_file) and not again:
         say("SKIP %s repeat %d already has a result (%s)" % (task_id, repeat, result_file))
@@ -2656,7 +2722,7 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
     if not fresh_kompas():
         raise SystemExit("bench: KOMPAS or a product process survived the pre-run close")
     set_reference_path(task_id, task, base, occt)
-    os.makedirs(run_dir, exist_ok=True)
+    os.makedirs(run_dir, exist_ok=not showcase)
     config_path = os.path.join(run_dir, "kompas-mcp.json")
     write_config(run_dir, config_path)
     if profile:
@@ -2684,7 +2750,10 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
         % (task_id, repeat, "stamp " + stamp if stamp else "release", run_dir))
     outcome = None
     if runner == RUNNER_OPENROUTER:
-        outcome = run_openrouter(task, run_dir, journal, host, config_path, model, base)
+        outcome = run_openrouter(task, run_dir, journal, host, config_path, model, base,
+                                 showcase=demo)
+        if showcase and outcome.get("role") != SHOWCASE_ROLE:
+            raise SystemExit("bench: showcase stopped before the first request: %s" % outcome["reason"])
         version = outcome["server_version"] or "unknown"
         code, elapsed = 0, outcome["elapsed"]
         say("SERVER serverInfo.version %s" % version)
@@ -2805,13 +2874,12 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
         "run_dir": os.path.relpath(run_dir, base),
     }
     if outcome is not None:
-        # INVARIANT: `official` marks the one attempt of a model + task pair that counts; it is set
-        # only by the rule declared BEFORE the run (bench.md#openrouter), never by the result.
+        # INVARIANT: only an ordinary attempt may count toward the ranking, even if a showcase scores higher.
+        if showcase:
+            result["role"] = SHOWCASE_ROLE
         result.update({
             "runner": RUNNER_OPENROUTER,
-            # INVARIANT: only an environment failure leaves the pair open; a run the model used up -
-            # its calls, its dollars or its time - is its own outcome and closes the pair.
-            "official": outcome["status"] != "infrastructure_error",
+            "official": not showcase and outcome["status"] != "infrastructure_error",
             "status": outcome["status"],
             "mcp_version": version,
             "turns": outcome["turns"],
@@ -3172,7 +3240,9 @@ def results_of(day_dir):
             path = os.path.join(task_dir_path, repeat, "result.json")
             if os.path.isfile(path):
                 with open(path, encoding="utf-8") as handle:
-                    found.append(json.load(handle))
+                    row = json.load(handle)
+                    if row.get("role") != SHOWCASE_ROLE:
+                        found.append(row)
     return found
 
 
@@ -3261,7 +3331,7 @@ def drawing_score(verify):
 
 
 def summarize(day_dir):
-    """Aggregate every result.json of one day directory into summary.json and summary.md."""
+    """Summarize ordinary agent attempts, excluding demonstrations and scripted references."""
     rows = results_of(day_dir)
     if not rows:
         return None
@@ -4041,6 +4111,89 @@ def self_test():
               "openrouter: every attempt of the pair is found, the official one of the pair only")
     RESULTS = saved_results
 
+    # TEST: an explicit single-task demonstration cannot be combined with a retry or a second operation.
+    import contextlib
+    import io
+    from unittest.mock import patch
+
+    def rejected(operation):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                operation()
+        except SystemExit:
+            return True
+        return False
+
+    task_id, model_id = "korpus-3d-to-2d", "stub/model"
+    command = ["--showcase", "--run", task_id, "--runner", RUNNER_OPENROUTER, "--model", model_id]
+    check(parse_args(command).showcase and not parse_args(command[1:]).showcase,
+          "showcase: the flag is explicit")
+    invalid = [command[:3], command[:-2], ["--show"] + command[1:],
+               command[:2] + ["all"] + command[3:]]
+    for extra in (["--again"], ["--repeat=1"], ["--run", task_id], ["--summary"],
+                  ["--model", "other/model"], ["--prepare", task_id], ["--openrouter-probe"]):
+        invalid.append(command + extra)
+    check(all(rejected(lambda: parse_args(argv)) for argv in invalid),
+          "showcase: no implicit model, abbreviation, batch, repeat or competing mode")
+
+    # TEST: the complete attempt writer runs with a local transport and a simulated installation.
+    # INVARIANT: these stubs keep the checks independent of local credentials, active sessions and the repository.
+    with tempfile.TemporaryDirectory(prefix="bench-showcase-") as temp:
+        target = "2.11.3"
+        task = load_task(task_id)
+        transport = StubTransport([stub_reply(text="ok")])
+        client = StubClient()
+        client.call = lambda *a, **kw: {"serverInfo": {"version": "2.9.4"}}
+        stub_host = os.path.join(temp, "KompasMcp.Host.exe")
+        with open(stub_host, "wb") as handle:
+            handle.write(b"stub")
+        model_path = prepared_path(temp, task_id, task["prepared"][0])
+        os.makedirs(os.path.dirname(model_path))
+        with open(model_path, "wb") as handle:
+            handle.write(b"model")
+        dependencies = {
+            "RESULTS": os.path.join(temp, "results"),
+            "git_state": lambda: {"commit": "d" * 40, "dirty": False},
+            "fresh_kompas": lambda: True, "release_host": lambda: temp,
+            "product_version": lambda: target, "set_reference_path": lambda *a: None,
+            "smoke_client": lambda *a: client, "audit_run": lambda *a: None,
+            "models_config": lambda: {}, "model_record": lambda *a: ({}, transport.model),
+            "OpenRouter": lambda *a: transport, "openrouter_key": lambda: "unused",
+        }
+        with patch.dict(globals(), dependencies):
+            def demonstrate():
+                return execute(task_id, 1, temp, None, runner=RUNNER_OPENROUTER,
+                               model_id=model_id, showcase=True)
+
+            check(rejected(demonstrate), "showcase: no earlier official result means no run")
+            attempt, _ = result_paths(temp, "d" * 40, task_id, 1)
+            original = os.path.join(attempt, "result.json")
+            write_json_file(original, {"task": task_id, "official": True, "mcp_version": "2.9.4",
+                                       "agent": {"model_id": model_id}})
+            before = sha256_of(original)
+            check(rejected(lambda: showcase_slot(task, model_id, "2.9.4"))
+                  and rejected(lambda: showcase_slot(task, model_id, "2.9.3"))
+                  and rejected(lambda: showcase_slot(task, "other/model", target)),
+                  "showcase: an upgrade is required for this exact pair")
+            check(rejected(demonstrate) and not transport.sent,
+                  "showcase: the installed server must answer the target version before any paid call")
+            client.call = lambda *a, **kw: {"serverInfo": {"version": target}}
+            code = demonstrate()
+            rows = openrouter_attempts(task_id, model_id)
+            shown = [row for row in rows if row.get("role") == SHOWCASE_ROLE]
+            check(code == 0 and len(shown) == 1 and shown[0]["official"] is False
+                  and shown[0]["mcp_version"] == target and sha256_of(original) == before
+                  and len(results_of(os.path.dirname(os.path.dirname(attempt)))) == 1,
+                  "showcase: the new drawing is outside scoring and the original stays intact")
+            check(rejected(demonstrate) and len(transport.sent) == 1
+                  and bool(openrouter_repeat_refusal(task_id, model_id)),
+                  "showcase: neither mode can repeat a charged pair on this release")
+            occupied = os.path.join(RESULTS, "first", task_id, "pending")
+            reserve_showcase(occupied)
+            check(rejected(lambda: reserve_showcase(occupied))
+                  and rejected(lambda: reserve_showcase(os.path.join(RESULTS, "other", task_id, "pending"))),
+                  "showcase: unfinished attempts also reserve their slot across days")
+
     # TEST: `--sheet-preview` writes one file into the attempt - its sheet picture - and leaves the
     # record and the rejudged file byte-identical. History: docs/decisions/bench.md#leaderboard
     class SheetClient:
@@ -4096,7 +4249,7 @@ def self_test():
 BASE_ACTIVE = None
 
 
-def main(argv):
+def parse_args(argv):
     parser = argparse.ArgumentParser(description="Run a bench task on a headless dsh agent.")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--list", action="store_true")
@@ -4105,7 +4258,9 @@ def main(argv):
                         help="task id or 'all' (repeatable)")
     parser.add_argument("--reference-run", action="append", default=[],
                         help="task id: build it with the task's own script instead of the agent")
-    parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--repeat", type=int)
+    parser.add_argument("--showcase", action="store_true",
+                        help="make one unranked drawing on an upgraded installed release")
     parser.add_argument("--runner", choices=(RUNNER_DSH, RUNNER_OPENROUTER), default=RUNNER_DSH,
                         help="which agent loop runs the task (default: the dsh harness)")
     parser.add_argument("--model", help="model id of bench/config/models.json for --runner openrouter")
@@ -4129,6 +4284,21 @@ def main(argv):
     parser.add_argument("--write", action="store_true",
                         help="write the neutralized files (default: report only)")
     args = parser.parse_args(argv)
+    if args.showcase:
+        flags = [value.split("=", 1)[0] for value in argv if value.startswith("--")]
+        allowed = {"--showcase", "--run", "--runner", "--model", "--base", "--occt-python"}
+        if (flags.count("--showcase") != 1 or len(flags) != len(set(flags)) or set(flags) - allowed
+                or args.runner != RUNNER_OPENROUTER or not args.model or len(args.run) != 1
+                or args.run[0] == "all"):
+            parser.error("--showcase requires one --run TASK --runner openrouter --model ID "
+                         "and cannot be combined with --again, --repeat or other modes")
+    if args.repeat is None:
+        args.repeat = 1
+    return args
+
+
+def main(argv):
+    args = parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -4172,7 +4342,9 @@ def main(argv):
                 return 2
             for repeat in range(1, args.repeat + 1):
                 code = max(code, execute(task_id, repeat, base, occt, args.again,
-                                         args.runner, args.model))
+                                         args.runner, args.model, showcase=args.showcase))
+        if args.showcase:
+            return code
         day = os.path.join(RESULTS, args.date or
                            datetime.datetime.now().strftime("%Y%m%d") + "-" +
                            git_state()["commit"][:7])

@@ -51,17 +51,27 @@ def icon(name):
 def brand(run):
     key = run["_slug"]
     if "gemini" in key:
-        symbol = ('<span class="gemini"></span>')
+        symbol = '<span class="gemini"></span>'
     elif "deepseek" in key:
         symbol = ('<svg viewBox="0 0 32 32" fill="#436dff"><path d="M30 7c-3 0-4 2-5 4-2-1-3-1-5-1'
                   ' 1 2 2 4 4 4-1 3-3 4-5 4L13 12C8 8 1 11 1 17c0 5 6 10 13 10s12-5 13-12'
                   'c3-1 5-4 4-6l-2 1Z"/><path fill="white" d="M5 15c5-3 8 6 14 7-5 4-14-2-14-7Z"/>'
                   '<circle cx="9" cy="15" r="1.2" fill="#436dff"/></svg>')
     elif "claude" in key:
-        symbol = '<span class="claude">✳</span>'
+        symbol = '<img src="claude-spark-clay.svg" alt="">'
+    elif "openai" in key or "gpt-" in key:
+        symbol = '<img src="openai-blossom-black-tight.svg" alt="">'
     else:
         symbol = f'<span class="letter">{escape(run["_name"][:1].upper())}</span>'
     return f'<span class="model"><span class="symbol" aria-hidden="true">{symbol}</span>{escape(run["_name"])}</span>'
+
+
+def pretty_percent(value):
+    """Truncate the last decimal so an imperfect match never appears as 100%."""
+    if value is None:
+        return None
+    shown = math.floor(value * 10 + 1e-9) / 10
+    return f"{shown:.1f}".removesuffix(".0") + "%"
 
 
 class Site:
@@ -92,8 +102,7 @@ class Site:
     def percent(self, value):
         if value is None:
             return self.t("Нет оценки", "Not scored")
-        shown = math.floor(value * 10 + 1e-9) / 10
-        text = f"{shown:.1f}".removesuffix(".0") + "%"
+        text = pretty_percent(value)
         return self.t(text.replace(".", ","), text)
 
     def btn(self, action, glyph, ru, en):
@@ -153,11 +162,15 @@ class Site:
         close = self.btn("close", "close", "Закрыть", "Close")
         view = "solid" if body else "paper"
         label = "cube" if body else "sheet"
+        orient = ""
+        if body and media and data.get("glb"):
+            orient = (f'<span class="orient" title="{t("Повернуть деталь", "Rotate part")}">'
+                      f'{icon("turn")}360°</span>')
         kind = "source" if source else "output"
         return (f'<section class="pane {kind} {view}" aria-label="{caption}">'
                 f'<div class="pane-top"><h3>{icon(label)}{caption}</h3><div class="tools">{tools}{close}</div></div>'
                 f'{media}<div class="pane-foot">{self.downloads(data, caption)}{ext}'
-                f'<div class="zoom-tools">{zoom}</div></div></section>')
+                f'{orient}<div class="zoom-tools">{zoom}</div></div></section>')
 
     def report(self, task, run):
         t = self.t
@@ -190,7 +203,7 @@ class Site:
         return (f'<div class="report" id="report-{run["_slug"]}"><h2>{t("Разбор результата", "Result details")}</h2>'
                 f'<div class="checks">{"".join(groups)}</div>{note}</div>')
 
-    def selector(self, task, run, detail):
+    def selector(self, task, run):
         runs = self.results[task["id"]]
         if not run:
             return self.t("Пока нет результатов", "No results yet")
@@ -219,16 +232,15 @@ class Site:
         action = ""
         if run:
             label = t("Разбор результата", "Result details")
-            href = f'#report-{slug}' if detail else self.url(task, run)
+            href = ("" if detail else self.url(task)) + f"#report-{slug}"
             action = f'<a class="primary" href="{href}">{label}{icon("arrow")}</a>'
-        title = self.title(task)
         result = self.report(task, run) if detail and run else ""
         anchor = f' id="model-{slug}"' if detail else ""
         switch = (f'<div class="switch interactive"><button data-side="source">{t("Задание", "Input")}</button>'
                   f'<button data-side="output" aria-pressed="true">{t("Результат", "Output")}</button></div>')
         return (f'<article data-model="{slug}"{anchor}><div class="bench">'
                 f'<div class="views" data-view="output">{before}<span class="flow">{icon("arrow")}</span>{after}</div>'
-                f'{switch}<div class="summary"><div class="by">{self.selector(task, run, detail)}</div>'
+                f'{switch}<div class="summary"><div class="by">{self.selector(task, run)}</div>'
                 f'<div class="metric"><strong>{score}</strong><span>{metric}</span></div>{action}</div></div>'
                 f'{result}</article>')
 
@@ -283,8 +295,8 @@ class Site:
                 f'{parts}</div></div>{"".join(views)}</section>{self.catalogue()}')
 
     def description(self):
-        return self.t("С помощью KompasMCP нейросети строят детали и оформляют чертежи. "
-                      "Сравните исходные данные с лучшими работами каждой модели.",
+        return self.t("С KompasMCP нейросети строят детали и оформляют чертежи. "
+                      "Сравните задание с лучшим результатом каждой модели.",
                       "AI models use KompasMCP to build parts and create drawings. "
                       "Compare the inputs with each model’s best work.")
 
@@ -378,10 +390,10 @@ class Site:
 <html lang="{self.lang}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} | KompasMCP</title><meta name="description" content="{self.description()}">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="site.css">
+<link rel="icon" href="kompas3d-icon.svg"><link rel="stylesheet" href="site.css">
 <script defer src="site.js"></script><script defer src="viewer.js"></script></head>
 <body><header><div class="wrap head">
-<a class="logo" href="{home}"><img width="34" height="34" src="mark.svg" alt="">KompasMCP</a>
+<a class="logo" href="{home}"><img width="190" height="39" src="kompas3d-mcp.svg" alt="Kompas3D MCP"></a>
 <nav class="main-nav" aria-label="{t("Меню", "Menu")}">{menu}</nav>
 <div class="utilities"><nav class="languages" aria-label="{t("Язык", "Language")}">{language}</nav>
 <a href="{self.repo}" class="github" aria-label="GitHub" title="GitHub">{GITHUB}</a></div>
@@ -399,11 +411,11 @@ class Site:
 def render(lang, tasks, results, entries, findings, repo):
     site = Site(lang, tasks, results, entries, findings, repo)
     home = site.layout("index", site.t("Бенчмарк КОМПАС-3D", "KOMPAS-3D benchmark"), site.home())
-    yield_pages = {f"index.{lang}.html": home,
+    pages = {f"index.{lang}.html": home,
                    f"models.{lang}.html": site.layout("models", site.t("Модели ИИ", "AI models"), site.models())}
     if lang == "ru":
-        yield_pages["index.html"] = home
+        pages["index.html"] = home
     for task in tasks:
         title = f"{site.title(task)} · {site.direction(task)}"
-        yield_pages[site.url(task)] = site.layout("task-" + escape(task["id"]), title, site.task(task))
-    return yield_pages
+        pages[site.url(task)] = site.layout("task-" + escape(task["id"]), title, site.task(task))
+    return pages

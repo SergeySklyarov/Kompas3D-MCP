@@ -1,0 +1,297 @@
+{
+  "task": "tsilindr-3d",
+  "repeat": 1,
+  "task_version": 2,
+  "suite_version": "1",
+  "methodology_version": "1",
+  "verdict": "fail",
+  "reason": null,
+  "started_utc": "2026-12-15T13:17:14Z",
+  "elapsed_s": 948.0,
+  "commit": "02afdbe11d1573a8e4aabdd12b1c35703b42a558",
+  "version": "0.20.0",
+  "tree_dirty": false,
+  "build_stamp": null,
+  "host_sha256": "a9dd411988ff0b47e60e66c2495780251fa20aec1a852546e2ed0886edc9f6b8",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "openrouter",
+    "provider": "google-ai-studio",
+    "model": "Gemini 4 Hydrogen",
+    "model_id": "google/gemini-4-hydrogen",
+    "model_resolved": "google/gemini-4-hydrogen",
+    "provider_resolved": "Google AI Studio",
+    "reasoning_effort": "high"
+  },
+  "profile": null,
+  "permission_mode": "no_shell_no_filesystem",
+  "limits": {
+    "max_calls": 250,
+    "max_seconds": 2400,
+    "max_usd": 4.5
+  },
+  "calls": {
+    "mcp_calls": 146,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_session_status": 1,
+      "mcp__kompas__kompas_health": 1,
+      "mcp__kompas__kompas_capabilities": 1,
+      "mcp__kompas__kompas_find_operations": 5,
+      "mcp__kompas__kompas_describe_operation": 15,
+      "mcp__kompas__kompas_connect": 1,
+      "mcp__kompas__kompas_create_document": 1,
+      "mcp__kompas__kompas_run": 118,
+      "mcp__kompas__kompas_get_context": 1,
+      "mcp__kompas__kompas_close_document": 1,
+      "mcp__kompas__kompas_disconnect": 1
+    },
+    "tool_calls": 146,
+    "refused": 4,
+    "errors": 0,
+    "texts": 1
+  },
+  "tokens": {
+    "input": 18868353,
+    "output": 63015,
+    "cache_read": 18277361,
+    "cache_write": null,
+    "reasoning": 40706,
+    "total": 18931368
+  },
+  "agent_finished": true,
+  "export": {
+    "bytes": 817880,
+    "sha256": "e27bb1db61a8d37841dd9e261058138a4c0f93c8f473922cfbd162ce9a2c1e13"
+  },
+  "journal": {
+    "bytes": 353544,
+    "sha256": "4d6b476f8992347c15d68ddff918d3746572aac123cc9cd6ed77879d2db5ad2e"
+  },
+  "calls_journal": {
+    "source": "openrouter_loop",
+    "transcript": null,
+    "calls": 146,
+    "timed": true,
+    "secret_redacted": false,
+    "bytes": 1313243,
+    "sha256": "e181aa259ec4a8a7b4700d3715000c7d5081213b430e642f003d96941f63359c"
+  },
+  "audit": {
+    "candidates": 6,
+    "calls": 146,
+    "table_findings": 6,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    },
+    "review": {
+      "file": "<bench-base>/runs/20261215-141712-tsilindr-3d/1/out/mcp_review.json",
+      "read": true,
+      "error": null,
+      "findings": [
+        {
+          "tool": "kompas_pattern_mirror",
+          "expected": "Зеркальное отражение выбранной операции по плоскости, заданной point_mm и normal_mm (как описано в схеме cut_plane)",
+          "got": "Отказ INVALID_ARGUMENT с нерелевантным сообщением «Не указана базовая плоскость эскиза.»"
+        },
+        {
+          "tool": "kompas_pattern_mirror",
+          "expected": "Зеркальное отражение выбранной операции по вспомогательной плоскости plane_ref, созданной через kompas_create_aux_geometry",
+          "got": "Отказ INVALID_ARGUMENT с тем же сообщением «Не указана базовая плоскость эскиза.»"
+        }
+      ]
+    }
+  },
+  "mcp_review": {
+    "file": "<bench-base>/runs/20261215-141712-tsilindr-3d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_pattern_mirror",
+        "expected": "Зеркальное отражение выбранной операции по плоскости, заданной point_mm и normal_mm (как описано в схеме cut_plane)",
+        "got": "Отказ INVALID_ARGUMENT с нерелевантным сообщением «Не указана базовая плоскость эскиза.»"
+      },
+      {
+        "tool": "kompas_pattern_mirror",
+        "expected": "Зеркальное отражение выбранной операции по вспомогательной плоскости plane_ref, созданной через kompas_create_aux_geometry",
+        "got": "Отказ INVALID_ARGUMENT с тем же сообщением «Не указана базовая плоскость эскиза.»"
+      }
+    ]
+  },
+  "artifacts_copied": [
+    "model.step",
+    "journal.ndjson",
+    "calls.jsonl",
+    "audit.json"
+  ],
+  "verify": {
+    "verdict": "fail",
+    "detail": "failed",
+    "reason": null,
+    "rows": [
+      {
+        "id": "units",
+        "status": "passed",
+        "model": "mm x1.0",
+        "reference": "mm x1.0",
+        "deviation": null,
+        "tolerance": null,
+        "note": "declared unit read from each file and applied to millimetres"
+      },
+      {
+        "id": "align",
+        "status": "passed",
+        "model": "principal",
+        "reference": "principal",
+        "deviation": null,
+        "tolerance": null,
+        "note": "principal frames: axes by eigenvalue, sign by the dominant component"
+      },
+      {
+        "id": "topology",
+        "status": "passed",
+        "model": {
+          "solids": 1,
+          "faces": 257,
+          "face_kinds": {
+            "plane": 127,
+            "cylinder": 114,
+            "cone": 16
+          },
+          "dropped_non_solids": 0
+        },
+        "reference": {
+          "solids": 1,
+          "faces": 438,
+          "face_kinds": {
+            "plane": 154,
+            "cylinder": 199,
+            "torus": 36,
+            "bspline": 39,
+            "cone": 10
+          },
+          "dropped_non_solids": 0
+        },
+        "deviation": null,
+        "tolerance": null,
+        "note": "the solid count is judged; faces by surface type and dropped non-solid roots are reported, not judged"
+      },
+      {
+        "id": "volume",
+        "status": "passed",
+        "model": 100338772.81129953,
+        "reference": 105412291.69611333,
+        "deviation": 5073518.8848138,
+        "tolerance": 8966219.74371991,
+        "note": "tolerance is the tolerance of form times the reference surface area"
+      },
+      {
+        "id": "area",
+        "status": "passed",
+        "model": 8173661.285318073,
+        "reference": 8151108.857927189,
+        "deviation": 22552.427390883677,
+        "tolerance": 379248.05764824897,
+        "note": "tolerance is a boundary-sweep estimate, not a proof of form"
+      },
+      {
+        "id": "bbox",
+        "status": "failed",
+        "model": [
+          -13.542865465109985,
+          -425.5918146106199,
+          -409.10959032856204,
+          860.3418764462197,
+          428.8682867842714,
+          411.32639101094975
+        ],
+        "reference": [
+          -10.500000100000006,
+          -425.0000001,
+          -410.0000001,
+          860.5000001,
+          425.0000001000001,
+          410.0000001
+        ],
+        "deviation": 3.868286684271311,
+        "tolerance": 1.1,
+        "note": "the largest absolute difference of the six bounding numbers"
+      },
+      {
+        "id": "centroid",
+        "status": "passed",
+        "model": [
+          425.2618743803517,
+          -14.328588653214808,
+          0.14934228653169668
+        ],
+        "reference": [
+          425.2618743803537,
+          -14.328588653214934,
+          0.1493422865315945
+        ],
+        "deviation": 1.9961296114003975e-12,
+        "tolerance": 1.1,
+        "note": "distance between centres of mass"
+      },
+      {
+        "id": "moments",
+        "status": "failed",
+        "model": [
+          13925172504529.441,
+          12507186602978.676,
+          11508071654468.13
+        ],
+        "reference": [
+          14418197945357.498,
+          12929078657969.357,
+          11986943673091.445
+        ],
+        "deviation": 0.03994946766107668,
+        "tolerance": 0.0040243902429208805,
+        "note": "largest relative difference of the principal moments about the centroid"
+      },
+      {
+        "id": "hausdorff",
+        "status": "failed",
+        "model": 35.95630652787318,
+        "reference": null,
+        "deviation": 35.95630652787318,
+        "tolerance": 1.1,
+        "note": "two-sided distance between the surfaces, measured on surface samples"
+      },
+      {
+        "id": "symdiff",
+        "status": "inconclusive",
+        "model": null,
+        "reference": null,
+        "deviation": null,
+        "tolerance": null,
+        "note": "boolean_inconsistent intersection 7.1969790070190435e-06 and union -13994936.231058277 do not add up to 205751064.50741285: the two booleans disagree"
+      }
+    ],
+    "instrument_detail": null,
+    "tolerance_mm": 1.1
+  },
+  "run_dir": "runs\\20261215-141712-tsilindr-3d\\1",
+  "runner": "openrouter",
+  "official": true,
+  "status": "completed",
+  "mcp_version": "0.20.0",
+  "turns": 119,
+  "api_requests": 119,
+  "generations": 119,
+  "cost": {
+    "usd": 2.729903,
+    "status": "actual",
+    "source": "openrouter_generation"
+  },
+  "mcp_review_written": true
+}

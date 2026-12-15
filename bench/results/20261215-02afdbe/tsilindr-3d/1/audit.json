@@ -1,0 +1,449 @@
+{
+  "generated_utc": "2026-12-15T13:38:33Z",
+  "calls": 146,
+  "candidates": 6,
+  "checks_candidates": 0,
+  "table_findings": 6,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 146,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "tools": [
+    {
+      "tool": "kompas_create_sketch",
+      "calls": 28,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_edit_sketch",
+      "calls": 28,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_extrude",
+      "calls": 22,
+      "refused": {
+        "STALE_REFERENCE": 1
+      },
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 140,
+          "why": "refusal STALE_REFERENCE"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_describe_operation",
+      "calls": 15,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_hole",
+      "calls": 9,
+      "refused": {
+        "STALE_REFERENCE": 1
+      },
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 92,
+          "why": "refusal STALE_REFERENCE"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_resolve_selection",
+      "calls": 8,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_rotated",
+      "calls": 7,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 2,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_find_operations",
+      "calls": 5,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_aux_geometry",
+      "calls": 5,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_aux_geometry",
+      "calls": 3,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_read_topology",
+      "calls": 3,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_pattern_mirror",
+      "calls": 2,
+      "refused": {
+        "INVALID_ARGUMENT": 2
+      },
+      "schema_refusals": 2,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 2,
+      "classes": {
+        "description_defect": 4
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 32,
+          "why": "refusal INVALID_ARGUMENT"
+        },
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 35,
+          "why": "refusal INVALID_ARGUMENT"
+        },
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        },
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_capabilities",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_close_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_connect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_disconnect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_export_step",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_get_context",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_health",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_bodies",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_list_features",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_session_status",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    }
+  ],
+  "review": {
+    "file": "<bench-base>/runs/20261215-141712-tsilindr-3d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_pattern_mirror",
+        "expected": "Зеркальное отражение выбранной операции по плоскости, заданной point_mm и normal_mm (как описано в схеме cut_plane)",
+        "got": "Отказ INVALID_ARGUMENT с нерелевантным сообщением «Не указана базовая плоскость эскиза.»"
+      },
+      {
+        "tool": "kompas_pattern_mirror",
+        "expected": "Зеркальное отражение выбранной операции по вспомогательной плоскости plane_ref, созданной через kompas_create_aux_geometry",
+        "got": "Отказ INVALID_ARGUMENT с тем же сообщением «Не указана базовая плоскость эскиза.»"
+      }
+    ]
+  },
+  "classes": {
+    "description_defect": 6
+  },
+  "source": "<bench-base>\\runs\\20261215-141712-tsilindr-3d\\1\\calls.jsonl"
+}

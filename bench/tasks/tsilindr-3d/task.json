@@ -31,7 +31,7 @@
   },
   "verify": {"kind": "geom", "tol_mm": 1.1, "align": "principal", "samples": 600},
   "export": "out/model.step",
-  "limits": {"max_calls": 250, "max_seconds": 2400, "max_usd": 3},
+  "limits": {"max_calls": 250, "max_seconds": 2400, "max_usd": 4.5},
   "publish": {
     "order": 4,
     "source": "Чертёж «Цилиндр» передан заказчиком; доработка эталона Астры принята заказчиком 13.12.2026",

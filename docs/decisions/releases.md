@@ -773,13 +773,14 @@ stdio-сервера обязателен `command`, необязательны 
 где interop есть и `.local` его возвращает). Заглушек вендорских сборок нет: проекты, которым interop
 нужен, без него честно падают.
 
-**Что облако НЕ проверяет** (печатает сам прибор): сборку `Api5Adapter`, `Worker`, `P0Probe`; пять
+**Что облако НЕ проверяет** (печатает сам прибор): сборку `Api5Adapter`, `Worker`, `P0Probe`; шесть
 файлов тестов адаптера (`Api7TwinLayoutTests`, `ComponentPatternValidationTests`,
-`DocumentEventSubscriptionTests`, `PatternPathValidationTests`, `MateExtValidationTests` - четыре
-используют типы адаптера, пятый грузит его собранную сборку); `scripts/mcp-smoke.py --all` (живой
-КОМПАС) и клиентскую приёмку. Ссылки на доказательства вне репозитория (`docs/acceptance/`,
-`scratch/`) в облаке непроверяемы: `check-evidence-links.py --tracked-only` считает их отдельно, а
-ссылку на ОТСЛЕЖИВАЕМЫЙ файл по-прежнему требует разрешить.
+`DocumentEventSubscriptionTests`, `PatternPathValidationTests`, `MateExtValidationTests`,
+`PatternMirrorPlaneContractTests` - пять используют типы адаптера, шестой грузит его собранную
+сборку); `scripts/mcp-smoke.py --all` (живой КОМПАС) и клиентскую приёмку. Ссылки на доказательства
+вне репозитория (`docs/acceptance/`, `scratch/`) в облаке непроверяемы:
+`check-evidence-links.py --tracked-only` считает их отдельно, а ссылку на ОТСЛЕЖИВАЕМЫЙ файл
+по-прежнему требует разрешить.
 
 **Эталон контракта - закоммиченные `schemas/`.** Схемы выгружает сам собранный Host
 (`--emit-schemas`), поэтому дрейф ловится двумя шагами: `schemas` сравнивает выгрузку с

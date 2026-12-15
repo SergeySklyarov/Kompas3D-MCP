@@ -31920,6 +31920,53 @@ def b4_pattern_checks(client, rep, app_id, workdir):
                 f"код={ncode}; текст=«{ntext}»; модель до/после: тел {before_n}→{after_n}, "
                 f"V {before_v}→{after_v}",
                 details={"code": ncode, "message": ntext, "model_untouched": untouched})
+        close(doc)
+
+    doc, rev, err = new_doc("B4_pm_plane_left")
+    if not doc:
+        rep.add("B4.11", "зеркало: отказ после построенной плоскости называет её в ответе",
+                "FAIL", f"документ для отказа не создан: {err}")
+    else:
+        sketch_ref, rev, sketch_err = sketch(
+            doc, rev, 0.0,
+            [{"kind": "rectangle", "start_mm": [0.0, 0.0], "width_mm": 10.0, "height_mm": 10.0}],
+            "B4_pm_plane_left_sketch")
+        if sketch_err or not sketch_ref:
+            rep.add("B4.11", "зеркало: отказ после построенной плоскости называет её в ответе",
+                    "FAIL", f"эскиз для отказа не создан: {sketch_err}")
+        else:
+            _e, fail_env, _r = client.tool("kompas_pattern_mirror", {
+                "document_id": doc, "expected_revision": rev, "mode": "all_bodies",
+                "source_refs": [],
+                "plane": {"point_mm": [0.0, 0.0, 0.0], "normal_mm": [0.0, 1.0, 0.0]},
+                "save_initial_objects": True, "operation_id": str(uuid.uuid4()),
+            }, timeout=300)
+            fcode = error_of(fail_env)
+            fdetails = ((fail_env or {}).get("error") or {}).get("details") or {}
+            ftext = error_text(fail_env)
+            aux_ref = fdetails.get("aux_plane_ref")
+            aux_left = fdetails.get("aux_plane_left_in_tree")
+            rev_after = (fail_env or {}).get("revision_after")
+            _e, aux_env, _r = client.tool("kompas_list_aux_geometry", {
+                "document_id": doc, "include": "all"})
+            aux_result = (aux_env or {}).get("result")
+            if isinstance(aux_result, dict):
+                aux_result = aux_result.get("rows")
+            aux_result = aux_result if isinstance(aux_result, list) else []
+            aux_plane_count = sum(1 for row in aux_result if row.get("kind") == "plane")
+            aux_found = bool(aux_ref) and any(
+                row.get("reference_id") == aux_ref for row in aux_result)
+            refusal_ok = (fcode == "GEOMETRY_FAILED" and aux_left is True
+                          and isinstance(aux_ref, str) and aux_ref in ftext
+                          and aux_found and rev_after is not None and rev_after > rev)
+            rep.add("B4.11", "зеркало: отказ после построенной плоскости называет её в ответе",
+                    "PASS" if refusal_ok else "FAIL",
+                    f"код={fcode}; aux_plane_left_in_tree={aux_left}; aux_plane_ref={aux_ref}; "
+                    f"в перечне={aux_found}; плоскостей={aux_plane_count}; "
+                    f"ревизия {rev}→{rev_after}; текст=«{ftext}»",
+                    details={"code": fcode, "aux_plane_ref": aux_ref, "text": ftext,
+                             "aux_plane_found": aux_found, "aux_plane_count": aux_plane_count,
+                             "revision_before": rev, "revision_after": rev_after})
     close(doc)
 
     # ═════════════ B4.04 отрицательные проверки: отказ ДО COM, с именованным кодом ═════════════

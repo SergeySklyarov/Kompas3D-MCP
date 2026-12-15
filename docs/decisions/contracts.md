@@ -1440,6 +1440,22 @@ History: docs/decisions/contracts.md#pattern-mirror-save-initial</remarks>
 `docs/decisions/adapter-sketch.md#sketch-plane-reference`, и он закрывал бы `base: null` у всех
 инструментов.
 
+**Отказ после построения плоскости.** Для `point_mm` + `normal_mm` и для `plane_ref` на плоскую
+грань адаптер строит вспомогательную плоскость до `FeaturePatterns.Add`. Если фабрика или
+`IMirrorPattern.Update()` затем не создаёт массив, плоскость уже находится в дереве, а прежний
+`FinishPattern` отвечал `GEOMETRY_FAILED` с `partialEffects=true`, не называя её. Решено плоскость
+не удалять задним ходом, а назвать: `ResolveMirrorPlane` регистрирует созданную плоскость как
+`plane:`, `PatternCreationRefusal` кладёт в `details` поля `aux_plane_left_in_tree`, `aux_plane_ref` и
+`route_notes` (там остаётся и запись о построении), текст отказа называет ту же ссылку, а ревизия
+документа поднимается до отказа, чтобы ссылка оставалась живой. Те же поля и та же фраза
+добавляются к отказу по ошибке ядра уже созданного массива (`RequireNoApi7FeatureError`), потому что
+плоскость остаётся в дереве и в этой ветке. Удаление не выбиралось: оно было бы
+второй мутацией в ветке отказа и его собственная неудача снова оставила бы модель изменённой;
+документированный маршрут удаления объекта есть, но называние плоскости даёт клиенту точное
+состояние модели и готовую ссылку для удаления или повторного использования. `DOC:`
+`ksapi_iplane3dbyoffset_setbaseplane.html` - плоскость по плоской грани; `imirrorpattern_plane.html`
+- плоскость зеркала как `IModelObject`.
+
 ## <a id="sweep-route-b5"></a>Маршрут кинематического элемента (B5)
 
 <summary>Sweep: a flat closed profile is carried along a continuous path

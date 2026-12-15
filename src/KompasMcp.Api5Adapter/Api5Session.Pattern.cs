@@ -221,7 +221,8 @@ public partial class Api5Session
             allowEmpty: command.Mode == PatternMirrorMode.AllBodies);
 
         var planeNotes = new List<string>();
-        var plane7 = ResolveMirrorPlane(document, bridge, container, command.Plane, planeNotes);
+        var plane7 = ResolveMirrorPlane(
+            document, bridge, container, command.Plane, planeNotes, out var createdPlaneReference);
 
         ClearKompasResult(document);
         var (pattern, failure, creationNotes) = Api7Pattern.TryCreateMirror(
@@ -249,7 +250,8 @@ public partial class Api5Session
             command.ExpectedHoleRadiusMm,
             command.ExpectedHoleHeightMm,
             command.ExpectedHoleCentersMm,
-            notes);
+            notes,
+            auxiliaryPlaneReference: createdPlaneReference);
 
         // Preservation of a bystander body: a body chosen neither as a source nor as a mirror must
         // stay unchanged in volume and bounding box. "Total volume doubled" does not prove this — it
@@ -442,15 +444,24 @@ public partial class Api5Session
         IReadOnlyList<IReadOnlyList<double>>? expectedCenters,
         IReadOnlyList<string> routeNotes,
         bool? orientationWritten = null,
-        bool orientationDefaulted = false)
+        bool orientationDefaulted = false,
+        string? auxiliaryPlaneReference = null)
     {
         if (pattern is null)
         {
-            var refusalDetails = new Dictionary<string, object?> { ["api7_failure"] = failure };
+            // The mirror may have created an auxiliary plane before the factory. That plane is already
+            // in the model, so a refusal must NAME it instead of leaving the change silent.
+            var (message, refusalDetails) = PatternCreationRefusal(
+                family, failure, routeNotes, auxiliaryPlaneReference);
+            if (auxiliaryPlaneReference is not null)
+            {
+                BumpRevision(document, "pattern.mirror.aux_plane");
+            }
+
             AddKompasFailure(refusalDetails, ReadKompasFailure(document));
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
-                $"Массив не создан фабрикой API7 (семейство {family}): " + (failure ?? "причина не сообщена"),
+                message,
                 RetryPolicy.SameOperationId,
                 partialEffects: true,
                 details: refusalDetails);
@@ -478,7 +489,10 @@ public partial class Api5Session
         // The feature's OWN state decides, not "the factory returned an object": a pattern can stay in the
         // tree carrying a kernel error. The reference is registered above, so the refusal names it.
         // History: docs/decisions/adapter-features.md#feature-error-refusal
-        RequireNoApi7FeatureError(document, pattern, reference.Id, "Массив");
+        RequireNoApi7FeatureError(
+            document, pattern, reference.Id, "Массив",
+            extraDetails: MirrorPlaneLeftDetails(auxiliaryPlaneReference),
+            messageSuffix: MirrorPlaneLeftMessage(auxiliaryPlaneReference));
 
         var checks = new List<NamedCheck>
         {
@@ -954,6 +968,65 @@ public partial class Api5Session
         }
     }
 
+    /// <summary>The refusal when the API7 pattern factory fails after the plane was resolved.</summary>
+    /// <remarks>INVARIANT: an auxiliary plane already built for the mirror is named by its live reference,
+    /// and its creation moves the revision, so the client sees the model change in both the message and
+    /// <c>details</c>. History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+    internal static (string Message, Dictionary<string, object?> Details) PatternCreationRefusal(
+        string family,
+        string? failure,
+        IReadOnlyList<string> routeNotes,
+        string? auxiliaryPlaneReference)
+    {
+        var details = new Dictionary<string, object?> { ["api7_failure"] = failure };
+        if (routeNotes.Count > 0)
+        {
+            details["route_notes"] = routeNotes.ToArray();
+        }
+
+        var message = $"Массив не создан фабрикой API7 (семейство {family}): "
+            + (failure ?? "причина не сообщена");
+        if (auxiliaryPlaneReference is null)
+        {
+            return (message, details);
+        }
+
+        foreach (var pair in MirrorPlaneLeftDetails(auxiliaryPlaneReference)!)
+        {
+            details[pair.Key] = pair.Value;
+        }
+
+        message += MirrorPlaneLeftMessage(auxiliaryPlaneReference);
+        return (message, details);
+    }
+
+    /// <summary>The message suffix that names an auxiliary plane left by a refused mirror.</summary>
+    /// <remarks>History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+    private static string? MirrorPlaneLeftMessage(string? auxiliaryPlaneReference) =>
+        auxiliaryPlaneReference is null
+            ? null
+            : " В модели осталась вспомогательная плоскость, построенная для зеркала: "
+                + auxiliaryPlaneReference + " (ссылка пригодна для удаления или повторного использования).";
+
+    /// <summary>The extra refusal fields for an auxiliary plane the mirror already built.</summary>
+    /// <remarks>INVARIANT: a plane built for the mirror must be named on every refusal that follows it,
+    /// not only when the factory returned null. History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+    private static Dictionary<string, object?>? MirrorPlaneLeftDetails(string? auxiliaryPlaneReference)
+    {
+        if (auxiliaryPlaneReference is null)
+        {
+            return null;
+        }
+
+        return new Dictionary<string, object?>
+        {
+            ["aux_plane_left_in_tree"] = true,
+            ["aux_plane_ref"] = auxiliaryPlaneReference,
+            ["aux_plane_note"] = "Вспомогательная плоскость симметрии построена до отказа зеркала и "
+                + "не удалена: её можно удалить или использовать по этой ссылке.",
+        };
+    }
+
     /// <summary>The clear refusal for every inadmissible mirror-plane form.</summary>
     /// <remarks>Every message names the accepted forms, so "plane is missing" cannot be mistaken for an
     /// adapter limitation. History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
@@ -989,11 +1062,14 @@ public partial class Api5Session
         Api7Bridge bridge,
         IModelContainer container,
         PatternMirrorPlaneDto plane,
-        List<string> notes)
+        List<string> notes,
+        out string? createdPlaneReference)
     {
+        createdPlaneReference = null;
         if (plane.PlaneRef is { Length: > 0 } reference)
         {
-            return ResolveMirrorPlaneReference(document, bridge, container, reference, notes);
+            return ResolveMirrorPlaneReference(
+                document, bridge, container, reference, notes, out createdPlaneReference);
         }
 
         if (plane.Base is { } basePlane)
@@ -1031,6 +1107,8 @@ public partial class Api5Session
                 partialEffects: true);
         }
 
+        createdPlaneReference = References.RegisterLive(
+            "plane", document.Id, document.Revision, created.Plane, ComIdentity.Of(created.Plane)).Id;
         notes.Add("Плоскость симметрии построена по точке и нормали как вспомогательная " +
             "(Planes3D.Add(o3d_plane3Points)).");
         return created.Plane;
@@ -1042,8 +1120,10 @@ public partial class Api5Session
         Api7Bridge bridge,
         IModelContainer container,
         string reference,
-        List<string> notes)
+        List<string> notes,
+        out string? createdPlaneReference)
     {
+        createdPlaneReference = null;
         var stored = References.Require(reference, document.Id, document.Revision);
         if (stored.Payload is not { } payload)
         {
@@ -1121,6 +1201,8 @@ public partial class Api5Session
                     partialEffects: true);
             }
 
+            createdPlaneReference = References.RegisterLive(
+                "plane", document.Id, document.Revision, planeObject, ComIdentity.Of(planeObject)).Id;
             notes.Add($"Плоскость симметрии: плоская грань '{reference}' преобразована во вспомогательную " +
                 "плоскость (offset_mm=0).");
             return planeObject;

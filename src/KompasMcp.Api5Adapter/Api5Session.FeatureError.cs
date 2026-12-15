@@ -40,8 +40,11 @@ public sealed partial class Api5Session
     /// <summary>Refuse when the feature that was just created or edited carries a kernel error, read from
     /// the API7 view of it — for families whose only handle is the API7 object.</summary>
     private void RequireNoApi7FeatureError(
-        DocumentEntry document, IModelObject? modelObject, string? featureRefId, string operation) =>
-        RefuseFeatureError(document, ReadApi7FeatureError(modelObject), featureRefId, operation);
+        DocumentEntry document, IModelObject? modelObject, string? featureRefId, string operation,
+        IReadOnlyDictionary<string, object?>? extraDetails = null, string? messageSuffix = null) =>
+        RefuseFeatureError(
+            document, ReadApi7FeatureError(modelObject), featureRefId, operation, extraDetails,
+            messageSuffix);
 
     /// <summary>The API7 feature's own error number. <c>null</c> — the state was not read.</summary>
     /// <remarks>DOC: <c>IFeature7</c> is reached from any model object as <c>IModelObject::Owner</c>
@@ -62,7 +65,8 @@ public sealed partial class Api5Session
 
     /// <summary>Turn a feature's own error number into a refusal.</summary>
     private void RefuseFeatureError(
-        DocumentEntry document, int? objectError, string? featureRefId, string operation)
+        DocumentEntry document, int? objectError, string? featureRefId, string operation,
+        IReadOnlyDictionary<string, object?>? extraDetails = null, string? messageSuffix = null)
     {
         if (!FeatureErrorRule.IsRefusal(objectError))
         {
@@ -74,18 +78,27 @@ public sealed partial class Api5Session
             : " Признак ОСТАЛСЯ в дереве: удалите его вызовом kompas_delete_feature по feature_ref и "
                 + "повторите вызов.";
 
+        var details = new Dictionary<string, object?>
+        {
+            ["code"] = FeatureErrorRule.DetailCode,
+            ["object_error"] = objectError,
+            ["feature_ref"] = featureRefId,
+            ["revision_after"] = document.Revision,
+        };
+        if (extraDetails is not null)
+        {
+            foreach (var pair in extraDetails)
+            {
+                details[pair.Key] = pair.Value;
+            }
+        }
+
         throw new KompasContractException(
             ErrorCodes.GeometryFailed,
             operation + ": КОМПАС принял запись, но признак сообщает об ошибке ядра: object_error="
-            + objectError!.Value.ToString(CultureInfo.InvariantCulture) + "." + note,
+            + objectError!.Value.ToString(CultureInfo.InvariantCulture) + "." + note + messageSuffix,
             RetryPolicy.ReacquireContext,
             partialEffects: true,
-            details: new Dictionary<string, object?>
-            {
-                ["code"] = FeatureErrorRule.DetailCode,
-                ["object_error"] = objectError,
-                ["feature_ref"] = featureRefId,
-                ["revision_after"] = document.Revision,
-            });
+            details: details);
     }
 }

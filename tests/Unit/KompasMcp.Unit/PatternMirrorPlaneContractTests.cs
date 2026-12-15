@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using KompasMcp.Api5Adapter;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Schema;
@@ -143,5 +144,30 @@ public sealed class PatternMirrorPlaneContractTests
             {
                 ["base"] = new JsonObject { ["base"] = "xy", ["offset_mm"] = 0 },
             }));
+    }
+
+    [Fact]
+    public void RefusalAfterBuildingThePlane_NamesItInMessageAndDetails()
+    {
+        const string planeRef = "plane:0123456789abcdef";
+        var (message, details) = Api5Session.PatternCreationRefusal(
+            "mirror", "FeaturePatterns.Add вернул false", new[] { "Плоскость построена." }, planeRef);
+
+        Assert.Contains(planeRef, message);
+        Assert.Contains("осталась", message);
+        Assert.True((bool)details["aux_plane_left_in_tree"]!);
+        Assert.Equal(planeRef, details["aux_plane_ref"]);
+        Assert.Equal(new[] { "Плоскость построена." }, (string[])details["route_notes"]!);
+    }
+
+    [Fact]
+    public void RefusalWithoutABuiltPlane_DoesNotClaimOneWasLeft()
+    {
+        var (message, details) = Api5Session.PatternCreationRefusal(
+            "mirror", "FeaturePatterns.Add вернул false", Array.Empty<string>(), null);
+
+        Assert.DoesNotContain("осталась", message);
+        Assert.False(details.ContainsKey("aux_plane_left_in_tree"));
+        Assert.False(details.ContainsKey("aux_plane_ref"));
     }
 }

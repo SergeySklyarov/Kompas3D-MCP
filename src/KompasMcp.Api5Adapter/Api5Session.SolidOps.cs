@@ -621,17 +621,29 @@ public sealed partial class Api5Session
         {
             throw new KompasContractException(
                 ErrorCodes.NoGeometryChange,
-                "IBodyReposition.Update() вернул успех, но тело осталось на прежнем месте. "
-                + "На v24 это отдельный измеренный исход: положение пишет только однородная матрица 4×4, "
-                + "и молчаливый no-op возможен.",
+                "IBodyReposition.Update() вернул успех, но перечитанный габарит тела не совпал с "
+                + "положением, заданным матрицей: ядро приняло признак и не применило его. На v24 это "
+                + "измеренный исход для части тел (в том числе тел вращения и тел из наращиваемых "
+                + "выдавливаний); документированного способа заставить ядро применить положение сверх "
+                + "записи параметров размещения нет. Признак остался в дереве (частичный эффект); "
+                + "проверьте тело в kompas_list_bodies и удалите/исправьте признак, если он мешает.",
                 RetryPolicy.SameOperationId,
                 partialEffects: true,
                 details: new Dictionary<string, object?>
                 {
                     ["kind"] = command.Kind.ToString().ToLowerInvariant(),
+                    ["code"] = "placement_not_applied",
+                    ["requested_matrix"] = matrix,
                     ["bbox_before"] = before?.Min is null
                         ? null
                         : new[] { before.Min, before.Max },
+                    ["bodies_after"] = rows.Select(row => new Dictionary<string, object?>
+                    {
+                        ["bbox_min"] = row.Bbox.MinMm,
+                        ["bbox_max"] = row.Bbox.MaxMm,
+                        ["volume_mm3"] = row.VolumeMm3,
+                    }).ToArray(),
+                    ["limit"] = "no documented route to force IBodyReposition beyond its placement parameters",
                 });
         }
 

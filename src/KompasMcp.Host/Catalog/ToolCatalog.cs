@@ -3361,7 +3361,10 @@ public static class ToolCatalog
                 "тело НЕ двигают (OQ-A19). Поэтому сервер перечитывает положение после вызова и сверяет его с " +
                 "заданным ПО МАТРИЦЕ, а не по числам: параметризация углами неоднозначна, и равенство тройки " +
                 "отвергло бы верную запись. «Успех без движения» возвращается как NO_GEOMETRY_CHANGE, а не как " +
-                "выполненная операция. " +
+                "выполненная операция: отказ называет код placement_not_applied, requested_matrix, " +
+                "bbox_before, тела после и LIMIT — документированного способа заставить ядро применить " +
+                "положение сверх параметров размещения нет. На выпущенной сборке 0.20.0 перенос и поворот " +
+                "проверены на «Цилиндре» и прошли. " +
                 "Правило знака измерено: правое правило вокруг направления оси, (x,y) → (−y,x) для +90° " +
                 "вокруг Z. Точка оси учитывается: поворот +90° вокруг Z через (5,0,0) переводит брусок " +
                 "[10,30]×[0,10]×[0,5] в (−5,5,0)…(5,25,5). Ось задаётся ЛИБО axis_direction_mm, ЛИБО " +
@@ -4353,8 +4356,12 @@ public static class ToolCatalog
                 "ProjectionType: front, rear, top, bottom, left, right, isometric, iso_yzx, iso_zxy, dimetric; имя " +
                 "вне перечня отвергается INVALID_ARGUMENT со списком поддержанных ДО обращения к КОМПАС; ПУСТОЙ " +
                 "набор - тем же отказом (набора по умолчанию справка v24 не документирует). Ответ - " +
-                "виды, ПЕРЕЧИТАННЫЕ из чертежа (номер, тип, масштаб, файл-источник, имя проекции), а не пересказ " +
-                "запроса; число СОЗДАННЫХ видов считается сравнением коллекции до и после. Габарит каждого вида " +
+                "виды, ПЕРЕЧИТАННЫЕ из чертежа (номер, тип, масштаб, файл-источник, имя проекции, поле " +
+                "projection — какая это стандартная проекция), а не пересказ " +
+                "запроса; число СОЗДАННЫХ видов считается сравнением коллекции до и после. Ядро называет " +
+                "производные виды только «Проекционный вид N», поэтому projection новых видов выводится " +
+                "из порядка массива projections и ProjectionName (измерено: базовый вид ориентации и затем " +
+                "запрошенные проекции в порядке массива). Габарит каждого вида " +
                 "читается (ksGetObjGabaritRect по указателю ksGetViewReference) и сверяется с местом внутри рамок " +
                 "листа (GetPlaceInsideFrames): проверка views_within_sheet называет числа, вид за рамкой даёт " +
                 "предупреждение view_outside_sheet с именем вида, а не молчаливый успех. Вид сам не переносится - " +
@@ -4399,6 +4406,85 @@ public static class ToolCatalog
                 requiresDocument: true,
                 requiresRevision: true),
 
+            Mutation("kompas_create_local_view", "Создать местный вид (вырыв) на виде",
+                "Создаёт замкнутый круглый контур в опорном ассоциативном виде и строит по нему "
+                + "местный вид (IAssociationView.CreateLocalView, iassociationview_createlocalview.html); "
+                + "переключает усечённое изображение свойства IAssociationView.Local "
+                + "(iassociationview_local.html). Контур создаётся документированным ICircles.Add() / "
+                + "ICircle.Xc/Yc/Radius + Update (icircles_add.html, icircle_props.html) и остаётся в "
+                + "чертеже как граница; центр и радиус задаются в мм ВИДА. ИЗМЕРЕНО: новые виды не "
+                + "появляются — местным становится сам указанный вид. МЕСТНЫЙ РАЗРЕЗ: примените этот "
+                + "инструмент к виду, созданному kompas_create_section_view (местный вид на разрезе даёт "
+                + "местный разрез). ICutViewParam.AddCut в v24 возвращал отрицательный индекс на "
+                + "проверенных видах с кругом и IDrawingContour; этот путь НЕ используется и назван "
+                + "LIMIT. Ответ — ссылка на тот же вид, перечитанный Local и число видов; геометрия "
+                + "выреза не сверяется и названа в unverified_aspects.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("view_ref", Sch.Ref("#/$defs/reference")),
+                    ("contour_center", Sch.Vec3(
+                        "Центр круглого контура в миллиметрах ВИДА.")),
+                    ("contour_radius_mm", Sch.Num(
+                        "Радиус круглого контура в мм ВИДА.", exclusiveMin: true,
+                        exclusiveMinValue: 0d))),
+                WorkerCommands.CreateLocalView,
+                requiresDocument: true,
+                requiresRevision: true),
+
+            Mutation("kompas_add_drawing_symbol", "Добавить обозначение шероховатости, базы или допуска",
+                "Создаёт обозначение на виде документированным маршрутом контейнера ISymbols2DContainer: "
+                + "Roughs.Add() → IRough/IRoughParams (SignType, RoughParamText, LeaderLength/Angle) "
+                + "(iroughs_add.html, irough_props.html, iroughparams_props.html); Bases.Add() → IBase "
+                + "(X0/Y0, BranchX/Y, DrawType, AutoSorted, Text.Str) (ibases_add.html, ibase_props.html, "
+                + "ibase_text.html); Tolerances.Add() → ITolerance + IToleranceParam + IBranchs "
+                + "(Sign, Value, PrefixSign/SuffixSign, X0/Y0, BranchX0/Y0, FormatTolerance) "
+                + "(itolerances_add.html, itolerance_props.html, itoleranceparam_props.html, "
+                + "ibranchs_props.html). Поля position и branch_point — в мм ВИДА; для шероховатости "
+                + "position задаёт начало полки (ShelfX/ShelfY), branch_point — начало выносной линии "
+                + "(BranchX0/BranchY0). Ответ — обозначение, ПЕРЕЧИТАННОЕ после Update; расхождение "
+                + "текста/знака с заданным названо проверкой. LIMIT: IRough.Angle в поставляемом v24 "
+                + "interop не объявлен, поэтому angle_deg отвергается CAPABILITY_UNAVAILABLE; номер "
+                + "спецзнака допуска не документирован и передаётся числом. Геометрия отрисовки не сверяется.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("view_ref", Sch.Ref("#/$defs/reference")),
+                    ("kind", Sch.Enum("Вид обозначения: roughness — шероховатость, base — база, "
+                        + "tolerance — допуск формы/расположения.", "roughness", "base", "tolerance")),
+                    ("position", Sch.Vec3(
+                        "Положение обозначения в миллиметрах ВИДА: знак/начало полки шероховатости, "
+                        + "точка знака базы или начало таблицы допуска.")),
+                    ("branch_point", Sch.Nullable(Sch.Vec3(
+                        "Конец ответвления/выноски в миллиметрах ВИДА; не задан — совпадает с position."))),
+                    ("text", Sch.Nullable(Sch.Str(
+                        "Текст: параметр шероховатости (IRoughParams.RoughParamText), буква базы "
+                        + "(IBase.Text, требует auto_sorted=false) или значение допуска "
+                        + "(IToleranceParam.Value).", maxLength: 256))),
+                    ("sign", Sch.Nullable(Sch.Int(
+                        "Знак: для roughness — ksRoughSignEnum (0,1,2), для tolerance — номер спецзнака "
+                        + "IToleranceParam.Sign.", 0, 100000))),
+                    ("angle_deg", Sch.Nullable(Sch.Num(
+                        "Угол наклона оси значка шероховатости (IRough.Angle), градусы."))),
+                    ("leader_length", Sch.Nullable(Sch.Num(
+                        "Длина линии-выноски шероховатости (IRoughParams.LeaderLength)."))),
+                    ("leader_angle_deg", Sch.Nullable(Sch.Num(
+                        "Угол линии-выноски шероховатости (IRoughParams.LeaderAngle), градусы."))),
+                    ("draw_type", Sch.Nullable(Sch.Bool(
+                        "Способ отрисовки базы (IBase.DrawType). Не задан — не пишется."))),
+                    ("auto_sorted", Sch.Nullable(Sch.Bool(
+                        "Автосортировка текста базы (IBase.AutoSorted). Если задан text, сервер выключает "
+                        + "её сам, потому что иначе IBase.Text возвращает NULL."))),
+                    ("prefix_sign", Sch.Nullable(Sch.Int(
+                        "Знак перед числом допуска (ksTolerancePrefixSignEnum, IToleranceParam.PrefixSign).",
+                        0, 1000))),
+                    ("suffix_sign", Sch.Nullable(Sch.Int(
+                        "Знак после числа допуска (ksToleranceSuffixSignEnum, IToleranceParam.SuffixSign).",
+                        0, 1000)))),
+                WorkerCommands.AddDrawingSymbol,
+                requiresDocument: true,
+                requiresRevision: true),
+
             Mutation("kompas_create_section_view", "Создать разрез или сечение модели на чертеже",
                                                                 "Строит ассоциативный РАЗРЕЗ или СЕЧЕНИЕ по существующему ассоциативному виду " +
                                 "маршрутом API7: ISymbols2DContainer.CutLines → ICutLines.Add() → ICutLine.Points / " +
@@ -4407,11 +4493,14 @@ public static class ToolCatalog
                                 "section - сечение, TRUE), масштаб и точка привязки, снова Update. Значение Section " +
                                 "пишется ДО первого Update: после постройки оно не переключается. СТУПЕНЧАТАЯ " +
                                 "трасса: четыре и более точек, участки чередуются секущими и переходными, соседние " +
-                                "перпендикулярны, все секущие параллельны. Трасса задаётся РОВНО в одной системе: " +
+                                "перпендикулярны, все секущие параллельны. ЛОМАНАЯ трасса: три и более точек, " +
+                                "соседние участки сходятся под углом (не на одной прямой), идут по очереди без "
+                                + "переходных; ICutLine.Points документирует массив с точками перегибов без "
+                                + "ограничения угла. Трасса задаётся РОВНО в одной системе: " +
                                 "trace_model (мм модели, переводятся проекцией опорного вида) либо trace_view (мм " +
                                 "вида). Сторона стрелок - слово look (left/right) или вектор look_vector, " +
-                                "перпендикулярный секущим. НЕ ПОДДЕРЖИВАЕТСЯ и названо прямо: ломаный и местный " +
-                                "разрезы, задание буквы (ICutLine.Text только для чтения - букву присваивает " +
+                                "перпендикулярный первой секущей. НЕ ПОДДЕРЖИВАЕТСЯ и названо прямо: местный " +
+                                "разрез (идёт контуром вида), задание буквы (ICutLine.Text только для чтения - букву присваивает " +
                                 "КОМПАС), разрезы сборок. Ответ - вид, ПЕРЕЧИТАННЫЙ из чертежа: kind, Section, " +
                                 "трасса, сторона стрелок, буква, обозначение, масштаб, точка привязки, число " +
                                 "объектов, шаг и угол штриховки. Пустой вид (ObjectCount = 0) - GEOMETRY_FAILED с " +
@@ -4422,8 +4511,9 @@ public static class ToolCatalog
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
                     ("base_view_ref", Sch.Ref("#/$defs/reference")),
-                    ("mode", Sch.Enum("Режим разреза: simple — две точки, stepped — линия с перегибами.",
-                        "simple", "stepped")),
+                    ("mode", Sch.Enum("Режим разреза: simple — две точки, stepped — ступенчатая линия с "
+                        + "переходными участками, broken — ломаная линия из двух и более секущих участков.",
+                        "simple", "stepped", "broken")),
                     ("kind", Sch.Nullable(Sch.Enum(
                         "Вид изображения: cut — разрез (по умолчанию), section — сечение. Пишется в "
                         + "Section до первой постройки вида; после неё не переключается.",
@@ -4508,8 +4598,8 @@ public static class ToolCatalog
                 + "как СОБСТВЕННЫЙ опорный объект вида (IAssociationView.BaseObject), поэтому разрез, "
                 + "переоткрытый с диска, читается тем же маршрутом, что и только что созданный. "
                 + "Вид другого типа отвергается INVALID_ARGUMENT с названным типом: чужой вид разрезом "
-                + "не считается. Режим (simple/stepped) ВЫВОДИТСЯ из числа точек трассы: ядро его не "
-                + "хранит, и это названо, а не выдано за прочитанное. Габарит разреза читается и "
+                + "не считается. Режим (simple/stepped/broken) ВЫВОДИТСЯ из трассы: две точки — simple, "
+                + "три — broken, больше — stepped при параллельных секущих и broken при угле. Габарит разреза читается и "
                 + "сверяется с местом внутри рамок листа: views_within_sheet с числами, при выходе за "
                 + "рамку — предупреждение view_outside_sheet с именем вида. Только чтение.",
                 Sch.Props(
@@ -4554,7 +4644,9 @@ public static class ToolCatalog
                 + "сервер сам не меняет. КОНТУР ВИДА: поля contour_min/contour_max (мм листа) и "
                 + "contour_view_min/contour_view_max (мм вида) - объединение габаритов объектов ГЕОМЕТРИИ "
                 + "вида, без размеров и надписей; не прочитан - null и пометка в notes; у системного вида "
-                + "контура нет. Повёрнутый вид (IView.Angle) поля мм вида не получает (LIMIT)."
+                + "контура нет. У повёрнутого вида (IView.Angle) поля мм вида пересчитаны обратным "
+                + "поворотом; сам угол отдаётся полем angle_deg. У нулевого габарита NURBS после "
+                + "открытия контур берётся по контрольным точкам (огибающая) и это названо в notes."
                 + DimensionPlacementRuleText,
                 Sch.Props(("document_id", Sch.Ref("#/$defs/document_id"))),
                 WorkerCommands.ListDrawingViews,
@@ -4562,7 +4654,7 @@ public static class ToolCatalog
 
             ReadOnly("kompas_list_dimensions", "Перечень размеров вида чертежа",
                                 "Читает размеры выбранного вида через ISymbols2DContainer, полученный из IView: LineDimensions, " +
-                "RadialDimensions, DiametralDimensions. Для каждого размера отдаётся тип отрисовки " +
+                "RadialDimensions, DiametralDimensions, AngleDimensions. Для каждого размера отдаётся тип отрисовки " +
                 "(IDrawingObject.DrawingObjectType), признак Valid, значение в миллиметрах и точки. ЧТЕНИЕ ИЗ " +
                 "ПЕРЕОТКРЫТОГО ДОКУМЕНТА: инструмент берёт размеры ТЕКУЩЕГО дескриптора документа, поэтому после " +
                 "close/open он читает объекты переоткрытого файла, а не сохранённый ранее DTO или освобождённую " +
@@ -4575,11 +4667,15 @@ public static class ToolCatalog
                 "caption_overridden (число переопределено, а не вычислено). Три последних поля читаются " +
                 "документированным IDimensionText и пусты, если объект на него не отвечает; число берётся из ТЕКСТА " +
                 "подписи, потому что IDimensionText.NominalValue перечитывается как собственное значение ядра " +
-                "(листовой радиус, удвоенный у диаметрального), а не как показанное число. ПОЛЕ v25 sign_text — " +
+                "(листовой радиус, удвоенный у диаметрального), а не как показанное число. УГЛОВОЙ размер " +
+                "отдаёт value_deg (IDimensionText.NominalValue, документировано как угол). ТЕКСТ И ДОПУСК " +
+                "читаются в prefix/suffix (IDimensionText.Prefix/Suffix → ITextLine.Str), sign, tolerance, " +
+                "tolerance_on, deviation_on, high/low_deviation_mm, deviation_type и accuracy. ПОЛЕ v25 sign_text — " +
                 "произвольный текст, заменяющий знак размерной надписи (IDimensionText.SignText → ITextLine.Str, " +
                 "только чтение, «КОМПАС v25»); на v24 поля нет, и unavailable_fields называет версию. " +
                 "ПОЛОЖЕНИЕ: position_mm - перечитанная точка размерной линии (X3/Y3 линейного) или полки " +
-                "(ShelfX/ShelfY радиального); у диаметрального её нет.",
+                "(ShelfX/ShelfY радиального); у диаметрального углы/длина полки отдаются text_type, " +
+                "shelf_angle_deg и shelf_length_mm (IDimensionParams).",
                 Sch.Props(
                     ("document_id", Sch.Ref("#/$defs/document_id")),
                     ("view_ref", Sch.Ref("#/$defs/reference")),
@@ -4603,14 +4699,13 @@ public static class ToolCatalog
                 + "читаются документированным маршрутом. Пустой перечень означает, что лист чист по "
                 + "проверенным надписям, и texts_checked называет, СКОЛЬКО надписей поставлено: ноль надписей "
                 + "— это не «чисто», а «не прочитано», и такой ответ называет причину в notes. Как устранить: "
-                + "сдвинуть position размерной линии у ЛИНЕЙНОГО и полку у РАДИАЛЬНОГО размера; у "
-                + "ДИАМЕТРАЛЬНОГО position нет (справка не документирует у IDiametralDimension полки) — "
-                + "развести размеры по разным центрам или сдвинуть точку привязки вида. Порядок — от самого "
+                + "сдвинуть position размерной линии у ЛИНЕЙНОГО, полку у РАДИАЛЬНОГО (ShelfX/ShelfY) и "
+                + "полку у ДИАМЕТРАЛЬНОГО (IDimensionParams.TextType/ShelfAngle/ShelfLength). Порядок — от самого "
                 + "глубокого наложения. НОВЫЙ ВИД НАЛОЖЕНИЯ: поле geometry_overlaps перечисляет "
                 + "caption_on_geometry (надпись размера пересекает документированную геометрию вида: отрезок, "
                 + "окружность, дугу - своей формой, прочие объекты - габаритом) и "
-                + "dimension_line_inside_contour (размерная линия внутри контура; у линейного и радиального "
-                + "есть position, у диаметрального нет). Дуга проверяется как полная окружность (LIMIT). Если "
+                + "dimension_line_inside_contour (размерная линия внутри контура; position есть у всех трёх "
+                + "видов размеров, у диаметрального — полкой IDimensionParams). Дуга проверяется как полная окружность (LIMIT). Если "
                 + "геометрия вида не прочитана, это названо в notes и verification, а не выдано за «чисто»."
                 + DimensionPlacementRuleText + " Только чтение.",
                 Sch.Props(("document_id", Sch.Ref("#/$defs/document_id"))),
@@ -4618,9 +4713,17 @@ public static class ToolCatalog
                 requiresDocument: true),
 
             Mutation("kompas_add_dimension", "Поставить размер на виде",
-                                "Линейный, радиальный или диаметральный размер в выбранном виде через ISymbols2DContainer, " +
-                "полученный из IView: LineDimensions.Add(), RadialDimensions.Add(), DiametralDimensions.Add() - " +
-                "каждый Add() без аргументов возвращает объект, координаты которого задаются затем. ОГРАНИЧЕНИЕ " +
+                                "Линейный, радиальный, диаметральный или угловой размер в выбранном виде через ISymbols2DContainer, " +
+                "полученный из IView: LineDimensions.Add(), RadialDimensions.Add(), DiametralDimensions.Add(), " +
+                "AngleDimensions.Add(ksDrADimension) - каждый Add() возвращает объект, свойства которого задаются затем. " +
+                "УГЛОВОЙ размер задаётся point1 (вершина), point2 и point3 (по точке на каждой стороне); выбирается "
+                + "меньшая дуга, angle1/angle2/radius/x1/y1/x2/y2 пишутся до Update, значение читается из "
+                + "IDimensionText.NominalValue. ТЕКСТ И ДОПУСК: prefix/suffix (ITextLine.Str через read-only "
+                + "IDimensionText.Prefix/Suffix), знак (Sign: 0 нет, 1 диаметр, 2 квадрат, 3 радиус, 4 метрическая "
+                + "резьба), квалитет (Tolerance/ToleranceOn), отклонения (HighDeviationMm/LowDeviationMm через "
+                + "InitDeviations, DeviationOn/DeviationType) и Accuracy — все читаются обратно после Update. "
+                + "ИЗМЕРЕНО: ручные отклонения очищают квалитет (так документировано у InitDeviations), "
+                + "поэтому tolerance и high/low_deviation_mm одновременно не дают квалитета. ОГРАНИЧЕНИЕ " +
                 "НАЗВАНО ПРЯМО: размер привязан к ТОЧКАМ вида в координатах вида, а не к топологии модели; " +
                 "АССОЦИАТИВНОСТЬ РАЗМЕРА К МОДЕЛИ НЕ ЗАЯВЛЯЕТСЯ. Ответ - размер, ПЕРЕЧИТАННЫЙ из объекта (значение, " +
                 "точки, признак Valid), а не эхо запроса. Изменение модели влечёт перечитывание вида, но НЕ " +
@@ -4634,16 +4737,21 @@ public static class ToolCatalog
                 "ЧИСЛО И ГЕОМЕТРИЯ В ОТВЕТЕ РАЗЛИЧЕНЫ: value_mm - измеренная ГЕОМЕТРИЯ (для радиального и " +
                 "диаметрального радиус, мм модели), nominal_mm - ЧИСЛО на чертеже (для диаметрального диаметр, " +
                 "то есть 2 × радиус; для радиального радиус; при масштабе ≠ 1:1 оно задаётся явно). " +
-                "POSITION У ДИАМЕТРАЛЬНОГО НЕ ПРИМЕНЯЕТСЯ и ОТВЕРГАЕТСЯ INVALID_ARGUMENT: справка v24 " +
-                "документирует у IDiametralDimension только Radius, Xc, Yc, Angle и BaseObject, а полка " +
-                "(IRadialDimension.ShelfX/ShelfY) есть только у радиального — иначе два диаметра с разными " +
-                "position молча лягут в один центр. Для РАДИАЛЬНОГО position подтверждается чтением: " +
+                "POSITION У ДИАМЕТРАЛЬНОГО: IDiametralDimension не имеет ShelfX/ShelfY, но дополнительный " +
+                "интерфейс IDimensionParams документирует TextType=ksDTPOnShelf, ShelfAngle и ShelfLength "
+                + "(idimensionparams_props.html). Сервер переводит position (точку в мм вида) в угол и длину "
+                + "полки от центра, ставит TextType, пишет ShelfAngle/ShelfLength до Update. ИЗМЕРЕНО: "
+                + "запись ShelfAngle задаёт и IDiametralDimension.Angle, а перечитанное поле "
+                + "shelf_angle_deg — собственное значение ShelfAngle, которое на смещённом от начала вида "
+                + "центре может не совпадать с направлением на position; сверка идёт по перечитанному "
+                + "Angle и ShelfLength, расхождение — отказ VERIFICATION_FAILED с частичным эффектом. "
+                + "Для РАДИАЛЬНОГО position подтверждается чтением: " +
                 "перед ShelfX/ShelfY сервер ставит документированный IDimensionParams.TextType = " +
                 "ksDTPOnShelf (idimensionparams_texttype.html), после Update перечитывает ShelfX/ShelfY, " +
                 "и расхождение с запросом даёт отказ с частичным эффектом; point2 ответа — ПРОЧИТАННАЯ " +
-                "точка полки, а не эхо запроса. ВМЕСТО НЕЁ У ДИАМЕТРАЛЬНОГО ЕСТЬ ANGLE: angle_deg " +
-                "(IDiametralDimension.Angle, «Угол наклона размерной линии») поворачивает размерную линию, и " +
-                "это единственный документированный способ увести надпись от чужой. УДАЛЕНИЯ И ПРАВКИ уже " +
+                "точка полки, а не эхо запроса. У ДИАМЕТРАЛЬНОГО ANGLE остаётся отдельной ручкой: angle_deg " +
+                "(IDiametralDimension.Angle, «Угол наклона размерной линии») поворачивает размерную линию. "
+                + "УДАЛЕНИЯ И ПРАВКИ уже " +
                 "поставленного размера НЕТ (LIMIT): IDimension не публикует адрес объекта, а позиция в " +
                 "коллекции не является постоянным идентификатором — то же правило, по которому не принимаются " +
                 "позиции рёбер, поэтому ссылка размера не резолвится назад; размеры, поставленные в один " +
@@ -4651,9 +4759,8 @@ public static class ToolCatalog
                 "НАЛОЖЕНИЕ НАДПИСИ: после постановки ответ называет наложения ТЕКСТА нового размера на другие " +
                 "надписи листа (поле overlaps и предупреждение caption_overlaps с прямоугольниками обоих); это " +
                 "ПРЕДУПРЕЖДЕНИЕ, а не отказ — размер поставлен, и сдвинуть его решает клиент. СОВЕТ ЗАВИСИТ " +
-                "ОТ ТИПА: для линейного — position (X3/Y3), для радиального — position (полка ShelfX/ShelfY); " +
-                "у ДИАМЕТРАЛЬНОГО position НЕТ, и совет предлагает развести размеры по разным центрам или " +
-                "сдвинуть вид, а не писать поле, которое схема отвергает. " +
+                "ОТ ТИПА: для линейного — position (X3/Y3), для радиального — position (полка ShelfX/ShelfY), "
+                + "для диаметрального — position (полка через IDimensionParams.ShelfAngle/ShelfLength). " +
                 "Наложения ЛИНИЙ не проверяются: у вложенных размеров выносные линии пересекаются законно. " +
                 "Весь лист проверяет kompas_check_text_overlap. Ответ несёт position_mm - перечитанное " +
                 "положение (X3/Y3 линейного или полка радиального) и geometry_overlaps - надпись на " +
@@ -4665,21 +4772,25 @@ public static class ToolCatalog
                     ("view_ref", Sch.Ref("#/$defs/reference")),
                     ("dimension_type", Sch.Enum(
                         "Тип размера. Перечень проверяется ДО обращения к КОМПАС.",
-                        "linear", "radial", "diametral")),
+                        "linear", "radial", "diametral", "angular")),
                     ("point1", Sch.Vec3(
                         "Первая точка привязки линейного размера; для радиального и диаметрального — "
-                        + "центр измеряемой дуги или окружности, в координатах вида.")),
+                        + "центр измеряемой дуги или окружности; для углового — вершина угла, в координатах вида.")),
                     ("point2", Sch.Nullable(Sch.Vec3(
-                        "Вторая точка привязки линейного размера. Для радиального и диаметрального "
-                        + "игнорируется (справка описывает центр Xc/Yc и радиус, а не вторую точку)."))),
+                        "Вторая точка привязки линейного размера; для углового — точка на первой стороне. "
+                        + "Для радиального и диаметрального игнорируется (справка описывает центр Xc/Yc и "
+                        + "радиус, а не вторую точку)."))),
+                    ("point3", Sch.Nullable(Sch.Vec3(
+                        "Точка на второй стороне углового размера. Обязательна при dimension_type=angular "
+                        + "и не применяется к остальным типам."))),
                     ("position", Sch.Nullable(Sch.Vec3(
                         "Положение размерной линии: для линейного — X3/Y3, для радиального — точка полки "
-                        + "(ShelfX/ShelfY). Для ДИАМЕТРАЛЬНОГО не применяется и отвергается "
-                        + "INVALID_ARGUMENT: справка v24 не документирует у IDiametralDimension члена полки; "
-                        + "у диаметрального положение задаётся углом angle_deg. У РАДИАЛЬНОГО сервер "
-                        + "ставит документированный IDimensionParams.TextType = ksDTPOnShelf "
-                        + "(idimensionparams_texttype.html), затем пишет ShelfX/ShelfY и после Update "
-                        + "перечитывает их; расхождение — отказ с частичным эффектом. "
+                        + "(ShelfX/ShelfY), для диаметрального — желаемая точка полки в мм вида (сервер "
+                        + "переводит её в IDimensionParams.ShelfAngle/ShelfLength и TextType=ksDTPOnShelf). "
+                        + "У РАДИАЛЬНОГО сервер ставит документированный IDimensionParams.TextType = "
+                        + "ksDTPOnShelf (idimensionparams_texttype.html), затем пишет ShelfX/ShelfY и после "
+                        + "Update перечитывает их; расхождение — отказ с частичным эффектом. "
+                        + "У ДИАМЕТРАЛЬНОГО угол/длина полки тоже сверяются перечитыванием. "
                         + "Не задано у linear/radial — сервер сам ставит размер за контуром вида на свободный "
                         + "уровень и пишет position (контур не прочитан — названный пробел, умолчание ядра). "
                         + "Явный position клиента не сдвигается."))),
@@ -4691,6 +4802,35 @@ public static class ToolCatalog
                         + "поле отвергается INVALID_ARGUMENT: у этих типов угол не документирован, а "
                         + "положение задаётся position.",
                         -360d, 360d))),
+                    ("prefix", Sch.Nullable(Sch.Str(
+                        "Текст перед номиналом (IDimensionText.Prefix → ITextLine.Str). Не задан — не пишется.",
+                        maxLength: 256))),
+                    ("suffix", Sch.Nullable(Sch.Str(
+                        "Текст после номинала (IDimensionText.Suffix → ITextLine.Str), например «4 отв.» или "
+                        + "подпись резьбы. Не задан — не пишется.", maxLength: 256))),
+                    ("sign", Sch.Nullable(Sch.Int(
+                        "Номер условного значка перед номиналом (IDimensionText.Sign): 0 нет, 1 диаметр, "
+                        + "2 квадрат, 3 К-радиус, 4 М-метрическая резьба, >4 символ шрифта SignFont.",
+                        0, 255))),
+                    ("tolerance", Sch.Nullable(Sch.Str(
+                        "Квалитет/допуск в надписи (IDimensionText.Tolerance), например H9.",
+                        maxLength: 64))),
+                    ("tolerance_on", Sch.Nullable(Sch.Bool(
+                        "Показывать квалитет (IDimensionText.ToleranceOn). Не задано — не пишется."))),
+                    ("high_deviation_mm", Sch.Nullable(Sch.Num(
+                        "Верхнее отклонение, мм (IDimensionText.InitDeviations). Задаётся парой с "
+                        + "low_deviation_mm."))),
+                    ("low_deviation_mm", Sch.Nullable(Sch.Num(
+                        "Нижнее отклонение, мм; пара к high_deviation_mm."))),
+                    ("deviation_on", Sch.Nullable(Sch.Bool(
+                        "Показывать отклонения/предельные значения (IDimensionText.DeviationOn)."))),
+                    ("deviation_type", Sch.Nullable(Sch.Enum(
+                        "Тип отклонений (IDimensionText.DeviationType, ksDimensionDeviationEnum): deviation — "
+                        + "отклонения, limits — предельные значения друг под другом, line_limits — в строку.",
+                        "deviation", "limits", "line_limits"))),
+                    ("accuracy", Sch.Nullable(Sch.Int(
+                        "Знаков после запятой (IDimensionText.Accuracy, ksAccuracyEnum): -1 по умолчанию … 10.",
+                        -1, 10))),
                     ("value_mm", Sch.Nullable(Sch.Num(
                         "Значение размера, мм: для радиального и диаметрального — радиус. Не задано — "
                         + "радиус выводится из point2 (точки на окружности); для линейного значение "
@@ -4827,10 +4967,20 @@ public static class ToolCatalog
 
             Mutation("kompas_edit_view", "Изменить вид чертежа",
                 "Изменяет СУЩЕСТВУЮЩИЙ вид документированными записываемыми свойствами: масштаб "
-                + "(IView.Scale) и точку привязки (IView.X / IView.Y). Справка v24 задаёт их прямо "
+                + "(IView.Scale), точку привязки (IView.X / IView.Y), поворот (IView.Angle) и "
+                + "проекционную связь с опорным видом (IAssociationView.ProjectionLink). "
+                + "Справка v24 задаёт их прямо "
                 + "записываемыми и требует IDrawingObject.Update: «Свойство вступает в силу после вызова "
                 + "метода IDrawingObject::Update» (iview_scale.html, iview_x.html, iview_y.html, "
-                + "idrawingobject_update.html). Ответ даёт вид ДО и ПОСЛЕ и признак совпадения "
+                + "iview_props.html, idrawingobject_update.html; iview_angle.html v25). "
+                + "ИЗМЕРЕНО: производный вид с ProjectionLink=true игнорирует angle_deg; для поворота "
+                + "связь снимается (projection_link=false) в том же вызове — если поле не задано, сервер "
+                + "снимает её сам при angle_deg и называет это проверкой projection_link_cleared_for_angle. "
+                + "LIMIT: положение надписи обозначения вида (IViewDesignation.DrawingText → QI "
+                + "IDrawingText.X/Y) не поддерживается: v24 принимает запись X/Y и читает её до Update, "
+                + "но IDrawingText.Update возвращает false и восстанавливает автоматическую точку, а "
+                + "save→reopen возвращает прежнее положение. Документированного работающего маршрута "
+                + "для надписи ассоциативного вида не найдено. Ответ даёт вид ДО и ПОСЛЕ и признак совпадения "
                 + "перечитанных полей с заданными: положительное доказательство — ИЗМЕНЕНИЕ И "
                 + "ПЕРЕЧИТЫВАНИЕ того же объекта, а не добавление нового вида. Не заданное свойство не "
                 + "пишется (null — «не трогать», а не выдуманное умолчание). После правки габарит вида "
@@ -4854,7 +5004,15 @@ public static class ToolCatalog
                         "Новый масштаб вида. Не задано — масштаб не трогается.",
                         exclusiveMin: true, exclusiveMinValue: 0d))),
                     ("x", Sch.Nullable(Sch.Num("Новая координата привязки по X, в миллиметрах чертежа."))),
-                    ("y", Sch.Nullable(Sch.Num("Новая координата привязки по Y, в миллиметрах чертежа.")))),
+                    ("y", Sch.Nullable(Sch.Num("Новая координата привязки по Y, в миллиметрах чертежа."))),
+                    ("angle_deg", Sch.Nullable(Sch.Num(
+                        "Угол поворота вида в градусах (IView.Angle; iview_props.html, iview_angle.html). "
+                        + "Перечитывается после Update; расхождение названо проверкой angle_changed."))),
+                    ("projection_link", Sch.Nullable(Sch.Bool(
+                        "Проекционная связь с опорным видом (IAssociationView.ProjectionLink; "
+                        + "iassociationview_projectionlink.html). ИЗМЕРЕНО: связанный проекционный вид "
+                        + "держит ориентацию и игнорирует angle_deg, поэтому для поворота производного "
+                        + "вида связь надо снять (false).")))),
                 WorkerCommands.EditView,
                 requiresDocument: true,
                 requiresRevision: true),

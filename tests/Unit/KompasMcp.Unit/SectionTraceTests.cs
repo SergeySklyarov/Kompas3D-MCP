@@ -21,6 +21,36 @@ public class SectionTraceTests
     }
 
     [Fact]
+    public void BrokenTraceOfTwoMeetingCuttingRunsIsAccepted()
+    {
+        Assert.Empty(SectionTrace.Problems(
+            SectionMode.Broken, new[] { -10d, 30d, 50d, 30d, 50d, 90d }));
+    }
+
+    [Fact]
+    public void BrokenTraceNeedsAtLeastThreePoints()
+    {
+        var problems = SectionTrace.Problems(SectionMode.Broken, new[] { 0d, 0d, 10d, 0d });
+        Assert.Contains(problems, p => p.Contains("тремя", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BrokenTraceWithoutABendIsRefused()
+    {
+        var problems = SectionTrace.Problems(
+            SectionMode.Broken, new[] { 0d, 0d, 10d, 0d, 20d, 0d });
+        Assert.Contains(problems, p => p.Contains("изломом", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ClassifySeparatesSimpleSteppedAndBrokenTraces()
+    {
+        Assert.Equal(SectionMode.Simple, SectionTrace.Classify(new[] { 0d, 0d, 10d, 0d }));
+        Assert.Equal(SectionMode.Stepped, SectionTrace.Classify(Stepped));
+        Assert.Equal(SectionMode.Broken, SectionTrace.Classify(new[] { 0d, 0d, 10d, 0d, 10d, 10d }));
+    }
+
+    [Fact]
     public void SimpleTraceOfTwoPointsIsAccepted()
     {
         Assert.Empty(SectionTrace.Problems(SectionMode.Simple, new[] { -10d, 30d, 130d, 30d }));

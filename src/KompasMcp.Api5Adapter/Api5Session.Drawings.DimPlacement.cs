@@ -107,7 +107,13 @@ public sealed partial class Api5Session
 
         var editor = RequireDrawing5(document);
         var application = RequireApplication(document.ApplicationId).Application;
-        var rotated = angle is null || Math.Abs(angle.Value) > 1e-6;
+        if (angle is null)
+        {
+            notes.Add($"view_contour_not_read[view {number}] — угол поворота вида не прочитан");
+            return new ViewGeometryRead(false, null, Array.Empty<ViewGeometryShape>());
+        }
+
+        var angleDeg = angle.Value;
         var boxes = new List<IReadOnlyList<double>>();
         var shapes = new List<ViewGeometryShape>();
         var complete = true;
@@ -154,17 +160,27 @@ public sealed partial class Api5Session
                 continue;
             }
 
-            // LIMIT: ksGetObjGabaritRect returns 0,0,0,0 for a NURBS after the drawing is reopened;
-            // a zero box would collapse the contour to the sheet origin, so it is a read failure.
+            // MEASURED: after reopen ksGetObjGabaritRect returns 0,0,0,0 for a NURBS. Its documented
+            // control points (INurbs.GetPoint) still describe the curve; their hull is a conservative box.
+            // History: docs/decisions/drawings.md#dimension-geometry-nurbs
             if (type == 33 && Math.Abs(box[2] - box[0]) <= 1e-6 && Math.Abs(box[3] - box[1]) <= 1e-6)
             {
-                complete = false;
-                notes.Add($"view_geometry_not_read[view {number}] — габарит NURBS (33) нулевой");
-                continue;
+                if (!TryNurbsControlBox(drawing, viewX.Value, viewY.Value, scale.Value, angleDeg,
+                        out box))
+                {
+                    complete = false;
+                    notes.Add($"view_geometry_not_read[view {number}] — габарит NURBS (33) нулевой, "
+                        + "контрольные точки не прочитаны");
+                    continue;
+                }
+
+                notes.Add($"view_geometry_nurbs_control_box[view {number}] — контур NURBS (33) взят по "
+                    + "контрольным точкам (огибающая, не точная кривая)");
             }
 
             boxes.Add(box);
-            shapes.Add(BuildGeometryShape(drawing, type, box, viewX.Value, viewY.Value, scale.Value, rotated));
+            shapes.Add(BuildGeometryShape(drawing, type, box, viewX.Value, viewY.Value, scale.Value,
+                angleDeg));
         }
 
         if (geometryCount == 0)
@@ -257,16 +273,16 @@ public sealed partial class Api5Session
 
     private static ViewGeometryShape BuildGeometryShape(
         IDrawingObject drawing, int type, IReadOnlyList<double> box,
-        double viewX, double viewY, double scale, bool rotated)
+        double viewX, double viewY, double scale, double angleDeg)
     {
-        if (!rotated && type == 1 && drawing is ILineSegment line)
+        if (type == 1 && drawing is ILineSegment line)
         {
             try
             {
                 var segment = ToSheet(segment: new[]
                 {
                     line.X1, line.Y1, line.X2, line.Y2,
-                }, viewX, viewY, scale);
+                }, viewX, viewY, scale, angleDeg);
                 if (segment.All(double.IsFinite))
                 {
                     return new ViewGeometryShape { Kind = "line", Bounds = box, Segment = segment };
@@ -278,7 +294,7 @@ public sealed partial class Api5Session
             }
         }
 
-        if (!rotated && type == 2 && drawing is ICircle circle)
+        if (type == 2 && drawing is ICircle circle)
         {
             try
             {
@@ -287,12 +303,13 @@ public sealed partial class Api5Session
                 var radius = circle.Radius;
                 if (double.IsFinite(cx) && double.IsFinite(cy) && double.IsFinite(radius) && radius > 0)
                 {
+                    var centre = ToSheetPoint(cx, cy, viewX, viewY, scale, angleDeg);
                     return new ViewGeometryShape
                     {
                         Kind = "circle",
                         Bounds = box,
-                        CenterX = viewX + (cx * scale),
-                        CenterY = viewY + (cy * scale),
+                        CenterX = centre.X,
+                        CenterY = centre.Y,
                         Radius = radius * scale,
                     };
                 }
@@ -303,7 +320,7 @@ public sealed partial class Api5Session
             }
         }
 
-        if (!rotated && type == 3 && drawing is IArc arc)
+        if (type == 3 && drawing is IArc arc)
         {
             try
             {
@@ -312,12 +329,13 @@ public sealed partial class Api5Session
                 var radius = arc.Radius;
                 if (double.IsFinite(cx) && double.IsFinite(cy) && double.IsFinite(radius) && radius > 0)
                 {
+                    var centre = ToSheetPoint(cx, cy, viewX, viewY, scale, angleDeg);
                     return new ViewGeometryShape
                     {
                         Kind = "arc",
                         Bounds = box,
-                        CenterX = viewX + (cx * scale),
-                        CenterY = viewY + (cy * scale),
+                        CenterX = centre.X,
+                        CenterY = centre.Y,
                         Radius = radius * scale,
                     };
                 }
@@ -331,16 +349,92 @@ public sealed partial class Api5Session
         return new ViewGeometryShape { Kind = "box", Bounds = box };
     }
 
-    private static IReadOnlyList<double> ToSheet(
-        double[] segment, double viewX, double viewY, double scale)
+    /// <summary>Convert a view point to sheet mm with the view's scale and rotation.</summary>
+    /// <remarks>MEASURED: <c>IView.Angle</c> is degrees and turns the view counter-clockwise in sheet
+    /// coordinates (the same sign as the right-hand rotation used here).
+    /// History: docs/decisions/drawings.md#view-angle</remarks>
+    private static (double X, double Y) ToSheetPoint(
+        double x, double y, double viewX, double viewY, double scale, double angleDeg)
     {
-        return new[]
+        var radians = angleDeg * Math.PI / 180d;
+        var cos = Math.Cos(radians);
+        var sin = Math.Sin(radians);
+        return (viewX + (scale * ((x * cos) - (y * sin))),
+            viewY + (scale * ((x * sin) + (y * cos))));
+    }
+
+    /// <summary>Inverse of <see cref="ToSheetPoint"/>: sheet mm back to the view system.</summary>
+    private static (double X, double Y) ToViewPoint(
+        double x, double y, double viewX, double viewY, double scale, double angleDeg)
+    {
+        var radians = -angleDeg * Math.PI / 180d;
+        var cos = Math.Cos(radians);
+        var sin = Math.Sin(radians);
+        var dx = (x - viewX) / scale;
+        var dy = (y - viewY) / scale;
+        return ((dx * cos) - (dy * sin), (dx * sin) + (dy * cos));
+    }
+
+    private static IReadOnlyList<double> ToSheet(
+        double[] segment, double viewX, double viewY, double scale, double angleDeg)
+    {
+        var first = ToSheetPoint(segment[0], segment[1], viewX, viewY, scale, angleDeg);
+        var second = ToSheetPoint(segment[2], segment[3], viewX, viewY, scale, angleDeg);
+        return new[] { first.X, first.Y, second.X, second.Y };
+    }
+
+    /// <summary>A conservative box of a NURBS from its documented control points, sheet mm.</summary>
+    /// <remarks>DOC: <c>inurbs_getpoint.html</c> — <c>GetPoint</c> returns the point coordinates;
+    /// <c>inurbs_pointscount.html</c> — its count. The control polygon encloses the curve (convex-hull
+    /// property), so the box may be larger than the exact curve.
+    /// History: docs/decisions/drawings.md#dimension-geometry-nurbs</remarks>
+    private static bool TryNurbsControlBox(
+        IDrawingObject drawing, double viewX, double viewY, double scale, double angleDeg,
+        out IReadOnlyList<double> box)
+    {
+        box = Array.Empty<double>();
+        if (drawing is not INurbs nurbs)
         {
-            viewX + (segment[0] * scale),
-            viewY + (segment[1] * scale),
-            viewX + (segment[2] * scale),
-            viewY + (segment[3] * scale),
-        };
+            return false;
+        }
+
+        try
+        {
+            var count = nurbs.PointsCount;
+            if (count <= 0)
+            {
+                return false;
+            }
+
+            double left = double.MaxValue, bottom = double.MaxValue;
+            double right = double.MinValue, top = double.MinValue;
+            for (var index = 0; index < count; index++)
+            {
+                if (!nurbs.GetPoint(index, out var x, out var y, out _)
+                    || !double.IsFinite(x) || !double.IsFinite(y))
+                {
+                    return false;
+                }
+
+                var sheet = ToSheetPoint(x, y, viewX, viewY, scale, angleDeg);
+                left = Math.Min(left, sheet.X);
+                bottom = Math.Min(bottom, sheet.Y);
+                right = Math.Max(right, sheet.X);
+                top = Math.Max(top, sheet.Y);
+            }
+
+            if (right - left <= 1e-6 && top - bottom <= 1e-6)
+            {
+                return false;
+            }
+
+            box = new[] { left, bottom, right, top };
+            return true;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The server's default position for a linear or radial dimension, outside the view contour.</summary>
@@ -365,13 +459,14 @@ public sealed partial class Api5Session
             return (null, notes);
         }
 
-        if (angle is null || Math.Abs(angle.Value) > 1e-6)
+        if (angle is null)
         {
-            notes.Add("dimension_position_not_computed — вид повёрнут (IView.Angle) или угол не прочитан; "
+            notes.Add("dimension_position_not_computed — угол поворота вида (IView.Angle) не прочитан; "
                 + "размер оставлен на умолчании ядра");
             return (null, notes);
         }
 
+        var angleDeg = angle.Value;
         if (!geometry.Complete || geometry.Contour is not { } contour)
         {
             notes.Add("dimension_position_not_computed — контур вида не прочитан; "
@@ -379,7 +474,8 @@ public sealed partial class Api5Session
             return (null, notes);
         }
 
-        var first = new[] { viewX.Value + (point1[0] * scale.Value), viewY.Value + (point1[1] * scale.Value) };
+        var firstPoint = ToSheetPoint(point1[0], point1[1], viewX.Value, viewY.Value, scale.Value, angleDeg);
+        var first = new[] { firstPoint.X, firstPoint.Y };
         DimensionPlacementPoint? placement;
         if (kind == "linear")
         {
@@ -389,27 +485,27 @@ public sealed partial class Api5Session
                 return (null, notes);
             }
 
-            var second = new[]
-            {
-                viewX.Value + (point2[0] * scale.Value), viewY.Value + (point2[1] * scale.Value),
-            };
+            var secondPoint = ToSheetPoint(
+                point2[0], point2[1], viewX.Value, viewY.Value, scale.Value, angleDeg);
+            var second = new[] { secondPoint.X, secondPoint.Y };
             placement = DimensionPlacementRule.LinearPosition(
                 contour, first, second,
-                ExistingLinePointsSheet(container, viewX.Value, viewY.Value, scale.Value),
+                ExistingLinePointsSheet(container, viewX.Value, viewY.Value, scale.Value, angleDeg),
                 viewX.Value, viewY.Value, scale.Value);
         }
         else
         {
-            var towards = point2 is { Count: >= 2 }
-                ? new[]
-                {
-                    viewX.Value + (point2[0] * scale.Value),
-                    viewY.Value + (point2[1] * scale.Value),
-                }
-                : null;
+            IReadOnlyList<double>? towards = null;
+            if (point2 is { Count: >= 2 })
+            {
+                var towardsPoint = ToSheetPoint(
+                    point2[0], point2[1], viewX.Value, viewY.Value, scale.Value, angleDeg);
+                towards = new[] { towardsPoint.X, towardsPoint.Y };
+            }
+
             placement = DimensionPlacementRule.RadialPosition(
                 contour, first, towards,
-                ExistingShelfPointsSheet(container, viewX.Value, viewY.Value, scale.Value),
+                ExistingShelfPointsSheet(container, viewX.Value, viewY.Value, scale.Value, angleDeg),
                 viewX.Value, viewY.Value, scale.Value, extraOffsetMm);
         }
 
@@ -420,7 +516,11 @@ public sealed partial class Api5Session
             return (null, notes);
         }
 
-        return (placement.PositionViewMm, notes);
+        // The rule converts sheet back to view millimetres assuming an unrotated view, so a rotated
+        // view needs the inverse rotation on the sheet point it computed.
+        var sheet = placement.PositionSheetMm;
+        var viewPoint = ToViewPoint(sheet[0], sheet[1], viewX.Value, viewY.Value, scale.Value, angleDeg);
+        return (new[] { viewPoint.X, viewPoint.Y }, notes);
     }
 
     private static IReadOnlyList<double> NormalizeBox(IReadOnlyList<double> box) => new[]
@@ -449,7 +549,7 @@ public sealed partial class Api5Session
 
     /// <summary>Existing linear dimension line positions in sheet mm, for a free level.</summary>
     private static IReadOnlyList<double[]> ExistingLinePointsSheet(
-        ISymbols2DContainer container, double viewX, double viewY, double scale)
+        ISymbols2DContainer container, double viewX, double viewY, double scale, double angleDeg)
     {
         var points = new List<double[]>();
         if (container.LineDimensions is not ILineDimensions lines)
@@ -473,7 +573,8 @@ public sealed partial class Api5Session
                 var y3 = SafeDouble(() => line.Y3);
                 if (x3 is { } x && y3 is { } y)
                 {
-                    points.Add(new[] { viewX + (x * scale), viewY + (y * scale) });
+                    var sheet = ToSheetPoint(x, y, viewX, viewY, scale, angleDeg);
+                    points.Add(new[] { sheet.X, sheet.Y });
                 }
             }
             catch (COMException)
@@ -491,7 +592,7 @@ public sealed partial class Api5Session
 
     /// <summary>Existing radial shelf points in sheet mm, for a free shelf level.</summary>
     private static IReadOnlyList<double[]> ExistingShelfPointsSheet(
-        ISymbols2DContainer container, double viewX, double viewY, double scale)
+        ISymbols2DContainer container, double viewX, double viewY, double scale, double angleDeg)
     {
         var points = new List<double[]>();
         if (container.RadialDimensions is not IRadialDimensions radial)
@@ -516,7 +617,8 @@ public sealed partial class Api5Session
                 var sy = SafeDouble(() => dimension.ShelfY);
                 if (sx is { } x && sy is { } y)
                 {
-                    points.Add(new[] { viewX + (x * scale), viewY + (y * scale) });
+                    var sheet = ToSheetPoint(x, y, viewX, viewY, scale, angleDeg);
+                    points.Add(new[] { sheet.X, sheet.Y });
                 }
             }
             catch (COMException)

@@ -1296,6 +1296,15 @@ P2 (10 + 7k выше верха, полка справа): габарит NURBS 
 `dimension_geometry_not_read`; ноль P3 относится к прочитанной геометрии. Прежние 9 пар - измерение
 до наряда, не текущее состояние.
 
+**MEASURED после TOOLS_DRAWING_GAPS (15.12.2026): 35 воспроизведено, 0 нет, 1 не читается; 0 наложений
+и 0 нарушений P3.** 101,6 / 88,9 / 6,35 снова диаметральные и используют полку `IDimensionParams`; 6,35
+вынесен на `position` (-55,-39) мм вида. Явный `position` передаётся только базовому виду и трём
+размерам разрезов (R1,52 А, 31,67, 12,54); остальные размеры разрезов снова идут через P4, как в
+`dimension_plan`. Базовый вид использует G11-контур по контрольным точкам NURBS для P4; это не точная
+кривая, о чём говорит `view_geometry_nurbs_control_box`. Проверка G7 идёт по перечитанному
+`IDiametralDimension.Angle` и `ShelfLength` — измерено, что на смещённом центре перечитанный
+`ShelfAngle` отличается от направления на `position`.
+
 **LIMIT, названные прямо.** Размеры ставятся в точки геометрии эталона, но ПРИВЯЗКА размера к ребру
 обратным чтением не проверяется: `kompas_list_dimensions` отдаёт числа и вид, не адрес объекта.
 Раскладка надписей не копирует эталон: правило задаёт сторону и уровни, а базовые размеры прибора
@@ -1503,3 +1512,44 @@ NURBS (тип 33) отдаёт `0,0,0,0`, хотя до сохранения т�
 `VERIFICATION_FAILED` с частичным эффектом. Без `position` по-прежнему действует авторазмещение, но
 накрытые видом блоки теперь называются в `unverified_aspects` (`demand_overlaps_view`) с именами видов:
 это предупреждение, а не отказ, потому что раскладку выбирает клиент.
+
+## <a id="tsilindr-gaps"></a>Пробелы инструментов чертежа по «Цилиндру» (15.12.2026, наряд `TOOLS_DRAWING_GAPS`)
+
+**Что случилось.** Построение листа «Цилиндра» упиралось в возможности чертёжных инструментов:
+ломаный и местный разрезы, поворот вида, текст размера и допуск, угловой размер, обозначения,
+положение диаметрального размера, положение надписи вида, имена проекций, перенос/поворот тела,
+контур вида с NURBS. Наряд проверял каждую строку по справке ДО кода.
+
+**Разбор и решения.**
+
+| # | Что мешало | Страница справки v24 | Маршрут | Решение |
+|---|---|---|---|---|
+| G1 | ломаный разрез | `icutline_points.html`, `icutlines_add.html`, `icutline_arrowpos.html`, `iassociationview_baseobject.html` | `IView → QI ICutLines.Add → ICutLine.Points`, `IViews.Add(vt_Section)` + `BaseObject`; справка не ограничивает углы между участками полилинии | делаем: `mode=broken` в `kompas_create_section_view`; точки перегибов, без параллельности секущих и переходных участков |
+| G2 | местный разрез/вырыв | `iassociationview_createlocalview.html`, `icircles_add.html`, `icircle_props.html`, `iassociationview_local.html` | круг в опорном виде, `IAssociationView.CreateLocalView(Contour)`, затем `IAssociationView.Local = true` | делаем: `kompas_create_local_view`; новичок на `vt_Section` даёт местный разрез (Б-Б). `ICutViewParam.AddCut` документирован, но на проверенных видах возвращал отрицательный индекс и с кругом, и с `IDrawingContour`, с собственным и другим видом — не используется, LIMIT |
+| G3 | поворот вида | `iview_props.html`, v25 `iview_angle.html`, `iassociationview_projectionlink.html` | `IView.Angle` (градусы, после `IDrawingObject.Update`) требует снятого `IAssociationView.ProjectionLink`; производный вид со связью игнорирует угол | делаем: `angle_deg` в `kompas_edit_view`, связь снимается автоматически и это названо проверкой; контур мм вида и положение по умолчанию пересчитаны |
+| G4 | текст и допуск размера | `idimensiontext_props.html`, `itextline_str.html`, v25 `idimensiontext_initdeviations.html`, `ksdimensiondeviationenum.html`, `ksaccuracyenum.html` | `IDimensionText` (дополнительный интерфейс размера): `Prefix`/`Suffix` → `ITextLine.Str`, `Sign`, `Tolerance`, `ToleranceOn`, `InitDeviations`, `DeviationOn`, `DeviationType`, `Accuracy` | делаем: поля `prefix`, `suffix`, `sign`, `tolerance`, `tolerance_on`, `high/low_deviation_mm`, `deviation_on`, `deviation_type`, `accuracy`; всё перечитывается; ручные отклонения очищают квалитет (так документировано) |
+| G5 | угловой размер | v25 `iangledimension.html`, `iangledimension_props.html`, `iangledimensions_add.html`, `isymbols2dcontainer_props.html` | `IView(QI ISymbols2DContainer).AngleDimensions.Add(ksDrADimension)` → `Xc/Yc/Radius/Angle1/Angle2/X1..Y2` → `Update`; значение — `IDimensionText.NominalValue` | делаем: `dimension_type=angular` по трём точкам (вершина и по точке на сторонах); `value_deg` в ответе и чтении |
+| G6 | шероховатость, база, допуск формы | `isymbols2dcontainer_props.html`, `iroughs_add.html`, `ibases_add.html`, `itolerances_add.html`, `irough_props.html`, `ibase_props.html`, `itolerance_props.html`, `iroughparams_props.html` | `Roughs.Add/Bases.Add/Tolerances.Add`; `IRough/IRoughParams`, `IBase`, `ITolerance/IToleranceParam/IBranchs`; текст через `IText.Str`, база требует `AutoSorted=false` | делаем: `kompas_add_drawing_symbol` для трёх видов; LIMIT: `IRough.Angle` в поставляемом v24 interop не объявлен (запрос отказан), номер спецзнака допуска не документирован и передаётся числом |
+| G7 | положение диаметрального размера | `idiametraldimension_props.html`, `idimensionparams_props.html` | `IDimensionParams.TextType=ksDTPOnShelf`, `ShelfAngle`, `ShelfLength` (полка диаметрального); `ShelfLength` измерен в мм ЛИСТА, как `Radius` | делаем: `position` диаметрального переводится из мм вида в угол и листовую длину полки; проверка идёт по перечитанному `IDiametralDimension.Angle` и `ShelfLength` (на смещённом центре перечитанный `ShelfAngle` — собственное поле ядра и может отличаться); `position` и `angle_deg` одновременно отвергаются (измерено: запись полки меняет и `Angle`) |
+| G8 | положение надписи вида | `iviewdesignation_drawingtext.html`, `idrawingtext_x/y.html` | `IViewDesignation.DrawingText → QI IDrawingText.X/Y` | LIMIT: v24 принимает запись X/Y и отдаёт её до `IDrawingText.Update`, но `Update` возвращает false и прежнюю точку, а save→reopen возвращает автоматическое положение. Работающего документированного маршрута нет, инструмент это не обещает |
+| G9 | имя проекции вида | `projectiontype.html`, `iviews_addstandartviews.html`, `iassociationview_projectionname.html` | `AddStandartViews(FileName, ProjectionName, ProjectionsTypes, …)`; `IAssociationView.ProjectionName` — имя ориентации источника, не тип; производные виды ядро называет «Проекционный вид N» | делаем: поле `projection` у вида в ответе создания, сопоставленное по измеренному порядку массива `projections` и базовому `ProjectionName`; в `list_drawing_views` у безымянных производных остаётся null |
+| G10 | перенос/поворот тела вращения и наращиваемых выдавливаний | `ibodyrepositions_add.html`, `ibodyreposition_position.html`, `ibodyrepositions_bodyreposition.html` | уже реализованный `IModelContainer.BodyRepositions.Add` → `Position` → `Update`; ядро может принять признак и не применить положение | на выпущенной 0.20.0 перенос и два поворота «Цилиндра» (вокруг Z и X) прошли; дефект не воспроизведён. Отказ `NO_GEOMETRY_CHANGE` теперь называет `placement_not_applied`, матрицу, габариты тел до/после и LIMIT |
+| G11 | нулевой габарит NURBS после открытия | `idrawingcontainer_props.html` (`Nurbses`), `inurbs_getpoint.html`, `inurbs_pointscount.html`, `ksdocument2d_ksgetobjgabaritrect.html` | при нулевом `ksGetObjGabaritRect` у типа 33 контур берётся по контрольным точкам `INurbs.GetPoint` (огибающая, ширина/высота не точная кривая) | делаем; это названо в `notes` как `view_geometry_nurbs_control_box`, без него контур оставался null |
+
+**Измерено на живой сборке.** Поворот вида: на проекционном виде «Цилиндр» `IView.Angle=90` после
+снятия `ProjectionLink` меняет габарит контура с 217,75×205 на 205×217,75 мм листа, а обратный поворот
+даёт `contour_view_min/max` = [-10,5;-410]…[860,5;410] — знак соответствует правому повороту в листе.
+Полка диаметрального: `position` [80;80] мм вида при масштабе 0,25 читается как `ShelfAngle=45°`,
+`ShelfLength=28,284` мм листа (113,137 мм вида × 0,25); наложение надписей исчезает. На смещённом
+центре (проба с центром (10;0) и position (30;20)) надпись по `geometry_overlaps` встала в
+[222,456;169,09]…[234,108;180,742] мм листа, то есть в заданную точку; `Angle` перечитан 45°, а
+`ShelfAngle` — 36,139°: сверка поэтому идёт по `Angle`. Локальный вид на
+разрезе и на базовом виде перечитывает `Local=true`; новых видов не появляется. NURBS-контур проверен
+открытием приёмочного `korpus.cdw`: контур не null, в `notes` есть
+`view_geometry_nurbs_control_box`. Шероховатость, база и допуск перечитывают текст/знак.
+
+**Границы, оставленные прямо.** G8 — LIMIT выше. В `kompas_create_local_view` путь `AddCut` не
+подтверждён (`LIMIT`); местный разрез строится как местный вид на разрезе. У `IRough.Angle` нет члена в
+поставляемом v24 interop. Номер спецзнака допуска формы не документирован: в инструменте это число
+клиента. Проекция безымянного производного вида в `list_drawing_views` остаётся null: вне ответа
+`create_drawing_views` порядок проекций не сохранён.

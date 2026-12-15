@@ -8,7 +8,7 @@
      Источник - src/KompasMcp.Host/Catalog/ToolCatalog.cs. -->
 
 <!-- BEGIN TOOL LISTING -->
-Всего инструментов: 142.
+Всего инструментов: 144.
 
 | Инструмент | Путь вызова | Назначение | Что делает |
 |---|---|---|---|
@@ -115,18 +115,20 @@
 | `kompas_import_step` | run | Импорт STEP | Чтение STEP. |
 | `kompas_export_image` | run | Снимок модели или чертежа | Растровый снимок документированным маршрутом API5: ksDocument3D.RasterFormatParam → ksRasterFormatParam → SaveAsToRasterFormat; ЧЕРТЁЖ снимается тем же маршрутом на своём указателе (ksDocument2D.RasterFormatParam → ksRasterFormatParam →… |
 | `kompas_create_drawing_views` | run | Создать стандартные виды чертежа | Строит группу стандартных ассоциативных видов модели маршрутом API7: IKompasDocument2D.ViewsAndLayersManager → IViews.AddStandartViews(FileName, ProjectionName, ProjectionsTypes, X, Y, Scale, DX, DY). |
+| `kompas_create_local_view` | run | Создать местный вид (вырыв) на виде | Создаёт замкнутый круглый контур в опорном ассоциативном виде и строит по нему местный вид (IAssociationView.CreateLocalView, iassociationview_createlocalview.html); переключает усечённое изображение свойства IAssociationView.Local… |
+| `kompas_add_drawing_symbol` | run | Добавить обозначение шероховатости, базы или допуска | Создаёт обозначение на виде документированным маршрутом контейнера ISymbols2DContainer: Roughs.Add() → IRough/IRoughParams (SignType, RoughParamText, LeaderLength/Angle) (iroughs_add.html, irough_props.html, iroughparams_props.html);… |
 | `kompas_create_section_view` | run | Создать разрез или сечение модели на чертеже | Строит ассоциативный РАЗРЕЗ или СЕЧЕНИЕ по существующему ассоциативному виду маршрутом API7: ISymbols2DContainer.CutLines → ICutLines.Add() → ICutLine.Points / ArrowPos → IDrawingObject.Update, затем IViews.Add(vt_Section) →… |
 | `kompas_update_section_view` | run | Изменить разрез или сечение чертежа | Меняет трассу существующего разреза или сечения, сторону стрелок, масштаб и точку привязки: трасса пишется в опорную линию вида (ICutLine.Points, ICutLine.ArrowPos), геометрия - в вид (IView.Scale/X/Y), каждая запись завершается… |
 | `kompas_get_section_view` | run | Прочитать разрез или сечение чертежа | Читает вид-разрез по ссылке: тип вида, вид изображения (kind: cut - разрез, section - сечение, по прочитанному Section), значение Section, масштаб, точку привязки, трассу линии разреза в мм вида, сторону стрелок, букву, обозначение… |
 | `kompas_delete_section_view` | run | Удалить разрез или сечение чертежа | Удаляет вид-разрез документированным IDrawingObject.Delete() и, если не задан keep_cut_line, линию разреза - отдельным Delete(), потому что ядро вид удаляет, а линию оставляет (измерено). |
 | `kompas_list_drawing_views` | run | Перечень видов чертежа | Читает виды чертежа через IKompasDocument2D.ViewsAndLayersManager.Views: номер, имя, тип, масштаб, координаты точки привязки и - для ассоциативных видов - файл-источник, имя проекции, видимость скрытых и осевых линий, число объектов. |
-| `kompas_list_dimensions` | run | Перечень размеров вида чертежа | Читает размеры выбранного вида через ISymbols2DContainer, полученный из IView: LineDimensions, RadialDimensions, DiametralDimensions. |
+| `kompas_list_dimensions` | run | Перечень размеров вида чертежа | Читает размеры выбранного вида через ISymbols2DContainer, полученный из IView: LineDimensions, RadialDimensions, DiametralDimensions, AngleDimensions. |
 | `kompas_check_text_overlap` | run | Проверить наложения надписей на листе | Перечисляет наложения НАДПИСЕЙ чертежа: текст размеров всех видов, обозначения видов и разрезов, технические требования и основную надпись. |
-| `kompas_add_dimension` | run | Поставить размер на виде | Линейный, радиальный или диаметральный размер в выбранном виде через ISymbols2DContainer, полученный из IView: LineDimensions.Add(), RadialDimensions.Add(), DiametralDimensions.Add() - каждый Add() без аргументов возвращает объект,… |
+| `kompas_add_dimension` | run | Поставить размер на виде | Линейный, радиальный, диаметральный или угловой размер в выбранном виде через ISymbols2DContainer, полученный из IView: LineDimensions.Add(), RadialDimensions.Add(), DiametralDimensions.Add(), AngleDimensions.Add(ksDrADimension) - каждый… |
 | `kompas_set_title_block` | run | Заполнить основную надпись | Записывает значения в ячейки основной надписи через ILayoutSheet.Stamp → IStamp: IStamp.Text(Id) ВОЗВРАЩАЕТ IText (чтение - не установщик), запись идёт через IText.Str, затем IStamp.Update(). |
 | `kompas_set_sheet_format` | run | Сменить формат листа чертежа | Меняет формат листа СУЩЕСТВУЮЩЕГО чертежа документированным маршрутом: ILayoutSheet.Format → ISheetFormat (свойства Format, VerticalOrientation, FormatMultiplicity, FormatWidth, FormatHeight), затем ОБЯЗАТЕЛЬНЫЙ ILayoutSheet.Update -… |
 | `kompas_export_drawing` | run | Выгрузить чертёж в DXF или DWG | Экспорт чертежа документированным маршрутом конвертера: IApplication.Converter → IConverter.GetFilter(docType, saveAs, out command) → IConverter.Convert(InputFile, Outfile, Command, ShowParam). |
-| `kompas_edit_view` | run | Изменить вид чертежа | Изменяет СУЩЕСТВУЮЩИЙ вид документированными записываемыми свойствами: масштаб (IView.Scale) и точку привязки (IView.X / IView.Y). |
+| `kompas_edit_view` | run | Изменить вид чертежа | Изменяет СУЩЕСТВУЮЩИЙ вид документированными записываемыми свойствами: масштаб (IView.Scale), точку привязки (IView.X / IView.Y), поворот (IView.Angle) и проекционную связь с опорным видом (IAssociationView.ProjectionLink). |
 | `kompas_rebuild_drawing_views` | run | Перестроить чертёж после изменения модели | Перестраивает чертёж документированным маршрутом API7, чтобы ассоциативный вид заново построил проекцию из изменённой модели: IDrawingDocument приводится к IKompasDocument2D1, вызывается RebuildDocument() (справка v24:… |
 | `kompas_set_technical_demand` | run | Записать технические требования чертежа | Пишет блок технических требований документированным маршрутом API7: IDrawingDocument.TechnicalDemand → ITechnicalDemand.Text (read-only свойство, отдающее интерфейс IText) → IText.Str (запись) → ITechnicalDemand.Update() («применить… |
 | `kompas_get_title_block` | run | Прочитать ячейки основной надписи | ЧИТАЕТ ячейки основной надписи и НИЧЕГО не записывает: IStamp.Text(Id) - свойство только для чтения, отдающее IText, а IText.Str читается без изменения. |

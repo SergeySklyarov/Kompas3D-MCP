@@ -197,7 +197,8 @@ public sealed partial class Api5Session
         BumpRevision(document, "drawing.create_views");
 
         var contourNotes = new List<string>();
-        var rows = ReadViewRows(document, views, contourNotes);
+        var createdProjections = ProjectionMapping(views, before, projectionName, command.Projections);
+        var rows = ReadViewRows(document, views, contourNotes, createdProjections);
         var checks = new List<NamedCheck>
         {
             new("views_created", created.Count > 0, created.Count.ToString(CultureInfo.InvariantCulture), "> 0"),
@@ -241,6 +242,68 @@ public sealed partial class Api5Session
             stampChanges is null ? null : ToStampChangeDtos(stampChanges));
     }
 
+    /// <summary>Name the created views by the projection they were requested as.</summary>
+    /// <remarks>MEASURED: <c>AddStandartViews</c> builds the orientation view from <c>ProjectionName</c>
+    /// plus the requested projections in the array's order; the kernel names the derived views only
+    /// «Проекционный вид N». INVARIANT: the mapping is applied to NEW views only, in view-number order;
+    /// a requested word already represented by the base view is not assigned twice.
+    /// History: docs/decisions/drawings.md#projection-names</remarks>
+    private static IReadOnlyDictionary<int, string> ProjectionMapping(
+        IViews views, IReadOnlyList<string> before, string projectionName,
+        IReadOnlyList<string> requested)
+    {
+        var known = before.ToHashSet(StringComparer.Ordinal);
+        var newViews = new List<(int Address, int Number)>();
+        for (var index = 0; index < views.Count; index++)
+        {
+            IView? view = null;
+            try
+            {
+                view = views.get_View(index);
+                var address = view is null ? null : SafeInt(() => view.Reference);
+                var number = view is null ? null : SafeInt(() => view.Number);
+                if (address is { } value && number is { } viewNumber
+                    && !known.Contains(value.ToString(CultureInfo.InvariantCulture)))
+                {
+                    newViews.Add((value, viewNumber));
+                }
+            }
+            catch (COMException)
+            {
+                // An unreadable view gets no invented projection.
+            }
+            finally
+            {
+                ComApartment.Release(view);
+            }
+        }
+
+        var result = new Dictionary<int, string>();
+        var ordered = newViews.OrderBy(entry => entry.Number).ToList();
+        if (ordered.Count == 0)
+        {
+            return result;
+        }
+
+        var baseWord = ProjectionWord(projectionName) ?? projectionName.Trim();
+        var words = requested
+            .Select(word => ProjectionWord(word) ?? word.Trim().ToLowerInvariant())
+            .ToList();
+        var duplicate = words.IndexOf(baseWord);
+        if (duplicate >= 0)
+        {
+            words.RemoveAt(duplicate);
+        }
+
+        result[ordered[0].Address] = baseWord;
+        for (var index = 1; index < ordered.Count && index - 1 < words.Count; index++)
+        {
+            result[ordered[index].Address] = words[index - 1];
+        }
+
+        return result;
+    }
+
     /// <summary>Change an EXISTING view's scale and/or anchor through the documented writable properties.</summary>
     /// <remarks>DOC: <c>iview_scale.html</c> — <c>Scale</c> is read/write and takes effect after
     /// <c>IDrawingObject::Update</c>; <c>iview_x.html</c>/<c>iview_y.html</c> — anchor follows the same
@@ -251,11 +314,13 @@ public sealed partial class Api5Session
     public EditViewResult EditView(EditViewCommand command)
     {
         var document = RequireDrawing(command.DocumentId, command.ExpectedRevision);
-        if (command.Scale is null && command.X is null && command.Y is null)
+        if (command.Scale is null && command.X is null && command.Y is null && command.AngleDeg is null
+            && command.ProjectionLink is null)
         {
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
-                "Не задано ни одно изменяемое свойство вида: укажите scale, x или y.",
+                "Не задано ни одно изменяемое свойство вида: укажите scale, x, y, angle_deg "
+                + "или projection_link.",
                 RetryPolicy.Never,
                 details: new Dictionary<string, object?> { ["view_ref"] = command.ViewRef });
         }
@@ -283,6 +348,15 @@ public sealed partial class Api5Session
 
     private EditViewResult EditViewCore(DocumentEntry document, EditViewCommand command, IView view)
     {
+        if (command.ProjectionLink is not null && view is not IAssociationView)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "projection_link применим только к ассоциативному виду.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?> { ["view_ref"] = command.ViewRef });
+        }
+
         var before = ReadViewRow(document, view);
 
         // INVARIANT: a scale change over a view that already holds dimensions is REFUSED before any
@@ -320,6 +394,7 @@ public sealed partial class Api5Session
                 RetryPolicy.Never,
                 details: new Dictionary<string, object?> { ["view_ref"] = command.ViewRef });
 
+        var linkClearedForAngle = false;
         try
         {
             if (command.Scale is double newScale)
@@ -336,15 +411,45 @@ public sealed partial class Api5Session
             {
                 view.Y = newY;
             }
+
+            if (command.ProjectionLink is bool projectionLink
+                && view is IAssociationView associationView)
+            {
+                associationView.ProjectionLink = projectionLink;
+            }
+
+            if (command.AngleDeg is not null && command.ProjectionLink is null
+                && view is IAssociationView linkedView
+                && SafeBool(() => linkedView.ProjectionLink) == true)
+            {
+                // MEASURED: a linked projection ignores IView.Angle; the documented ProjectionLink
+                // must be cleared before the rotation, otherwise the write is not applied.
+                linkedView.ProjectionLink = false;
+                linkClearedForAngle = true;
+            }
+
+            if (command.AngleDeg is double newAngle)
+            {
+                view.Angle = newAngle;
+            }
         }
         catch (COMException ex)
         {
+            // Some earlier property in this same edit may already have been written; the revision
+            // must move and the refusal must not claim the view is unchanged.
+            BumpRevision(document, "drawing.edit_view");
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
-                $"Запись свойства вида бросила исключение: {ex.Message}. Вид не изменён.",
+                $"Запись свойства вида бросила исключение: {ex.Message}. Свойства могли быть записаны "
+                + "до отказа; перечитайте вид (kompas_list_drawing_views).",
                 RetryPolicy.SameOperationId,
+                partialEffects: true,
                 hresult: ex.HResult,
-                details: new Dictionary<string, object?> { ["view_ref"] = command.ViewRef });
+                details: new Dictionary<string, object?>
+                {
+                    ["view_ref"] = command.ViewRef,
+                    ["partial_effects"] = true,
+                });
         }
 
         // Update() is called because the help REQUIRES it for the written properties to take effect.
@@ -383,6 +488,29 @@ public sealed partial class Api5Session
             checks.Add(new NamedCheck(
                 "y_changed", after.Y is not null && Math.Abs(after.Y.Value - wantY) <= 1e-6,
                 after.Y?.ToString(CultureInfo.InvariantCulture), wantY.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (command.AngleDeg is double wantAngle)
+        {
+            checks.Add(new NamedCheck(
+                "angle_changed",
+                after.AngleDeg is { } angleRead && ViewDimensionScale.NearAngle(angleRead, wantAngle),
+                after.AngleDeg?.ToString(CultureInfo.InvariantCulture),
+                wantAngle.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (linkClearedForAngle)
+        {
+            checks.Add(new NamedCheck(
+                "projection_link_cleared_for_angle", after.ProjectionLink == false,
+                after.ProjectionLink?.ToString() ?? "не прочитан", "false"));
+        }
+
+        if (command.ProjectionLink is bool wantProjectionLink)
+        {
+            checks.Add(new NamedCheck(
+                "projection_link_changed", after.ProjectionLink == wantProjectionLink,
+                after.ProjectionLink?.ToString() ?? "не прочитан", wantProjectionLink.ToString()));
         }
 
         var propertyChecks = checks.Where(c => c.Name != "update_returned_true").ToList();
@@ -748,12 +876,15 @@ public sealed partial class Api5Session
         var lines = container.LineDimensions as ILineDimensions;
         var radial = container.RadialDimensions as IRadialDimensions;
         var diametral = container.DiametralDimensions as IDiametralDimensions;
+        var angular = container.AngleDimensions as IAngleDimensions;
         var expected = (lines is null ? 0 : SafeInt(() => lines.Count) ?? 0)
             + (radial is null ? 0 : SafeInt(() => radial.Count) ?? 0)
-            + (diametral is null ? 0 : SafeInt(() => diametral.Count) ?? 0);
+            + (diametral is null ? 0 : SafeInt(() => diametral.Count) ?? 0)
+            + (angular is null ? 0 : SafeInt(() => angular.Count) ?? 0);
         ReadLinearDimensions(lines, rows, notes, limit, v25);
         ReadRadialDimensions(radial, rows, notes, limit, v25);
         ReadDiametralDimensions(diametral, rows, notes, limit, v25);
+        ReadAngularDimensions(angular, rows, notes, limit, v25);
 
         if (rows.Count == 0)
         {
@@ -764,7 +895,7 @@ public sealed partial class Api5Session
         // that did not read leaves the answer shorter than the collection, and the level drops. `limit`
         // truncation is what the client ASKED for, so it is counted as read.
         // History: docs/decisions/contracts.md#read-verification
-        var read = lines is not null && radial is not null && diametral is not null
+        var read = lines is not null && radial is not null && diametral is not null && angular is not null
             && rows.Count == Math.Min(expected, limit);
         var aspects = notes
             .Where(note => !note.StartsWith(DimensionsEmptyNote, StringComparison.Ordinal))
@@ -778,7 +909,8 @@ public sealed partial class Api5Session
                 $"размеров {rows.Count} из {Math.Min(expected, limit)} ожидаемых; "
                 + $"коллекции: линейных {(lines is null ? "нет" : "есть")}, "
                 + $"радиальных {(radial is null ? "нет" : "есть")}, "
-                + $"диаметральных {(diametral is null ? "нет" : "есть")}",
+                + $"диаметральных {(diametral is null ? "нет" : "есть")}, "
+                + $"угловых {(angular is null ? "нет" : "есть")}",
                 aspects),
         };
     }
@@ -819,6 +951,8 @@ public sealed partial class Api5Session
                 var x3 = SafeDouble(() => dim.X3);
                 var y3 = SafeDouble(() => dim.Y3);
                 var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
+                var textFields = ReadDimensionTextFields(dim);
+                var (textType, shelfAngle, shelfLength) = ReadDimensionParams(dim);
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "linear",
@@ -832,6 +966,19 @@ public sealed partial class Api5Session
                     Point1 = (x1 is { } p && y1 is { } q) ? new[] { p, q } : null,
                     Point2 = (x2 is { } p2 && y2 is { } q2) ? new[] { p2, q2 } : null,
                     PositionMm = (x3 is { } px && y3 is { } py) ? new[] { px, py } : null,
+                    Prefix = textFields.Prefix,
+                    Suffix = textFields.Suffix,
+                    Sign = textFields.Sign,
+                    Tolerance = textFields.Tolerance,
+                    ToleranceOn = textFields.ToleranceOn,
+                    DeviationOn = textFields.DeviationOn,
+                    HighDeviationMm = textFields.HighDeviationMm,
+                    LowDeviationMm = textFields.LowDeviationMm,
+                    DeviationType = textFields.DeviationType,
+                    Accuracy = textFields.Accuracy,
+                    TextType = textType,
+                    ShelfAngleDeg = shelfAngle,
+                    ShelfLengthMm = shelfLength,
                 });
             }
             catch (COMException ex)
@@ -877,6 +1024,8 @@ public sealed partial class Api5Session
                     && SafeInt(() => (int)parameters.TextType) == (int)ksDimensionTextTypeEnum.ksDTPOnShelf;
                 var shelfX = onShelf ? SafeDouble(() => dim.ShelfX) : null;
                 var shelfY = onShelf ? SafeDouble(() => dim.ShelfY) : null;
+                var textFields = ReadDimensionTextFields(dim);
+                var (textType, shelfAngle, shelfLength) = ReadDimensionParams(dim);
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "radial",
@@ -892,6 +1041,19 @@ public sealed partial class Api5Session
                     PositionMm = onShelf && shelfX is { } px && shelfY is { } py
                         ? new[] { px, py }
                         : null,
+                    Prefix = textFields.Prefix,
+                    Suffix = textFields.Suffix,
+                    Sign = textFields.Sign,
+                    Tolerance = textFields.Tolerance,
+                    ToleranceOn = textFields.ToleranceOn,
+                    DeviationOn = textFields.DeviationOn,
+                    HighDeviationMm = textFields.HighDeviationMm,
+                    LowDeviationMm = textFields.LowDeviationMm,
+                    DeviationType = textFields.DeviationType,
+                    Accuracy = textFields.Accuracy,
+                    TextType = textType,
+                    ShelfAngleDeg = shelfAngle,
+                    ShelfLengthMm = shelfLength,
                 });
             }
             catch (COMException ex)
@@ -930,6 +1092,8 @@ public sealed partial class Api5Session
                 var xc = SafeDouble(() => dim.Xc);
                 var yc = SafeDouble(() => dim.Yc);
                 var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
+                var textFields = ReadDimensionTextFields(dim);
+                var (textType, shelfAngle, shelfLength) = ReadDimensionParams(dim);
                 rows.Add(new DimensionReadingDto
                 {
                     Kind = "diametral",
@@ -942,11 +1106,94 @@ public sealed partial class Api5Session
                     SignText = signText,
                     Point1 = (xc is { } p && yc is { } q) ? new[] { p, q } : null,
                     Point2 = null,
+                    Prefix = textFields.Prefix,
+                    Suffix = textFields.Suffix,
+                    Sign = textFields.Sign,
+                    Tolerance = textFields.Tolerance,
+                    ToleranceOn = textFields.ToleranceOn,
+                    DeviationOn = textFields.DeviationOn,
+                    HighDeviationMm = textFields.HighDeviationMm,
+                    LowDeviationMm = textFields.LowDeviationMm,
+                    DeviationType = textFields.DeviationType,
+                    Accuracy = textFields.Accuracy,
+                    TextType = textType,
+                    ShelfAngleDeg = shelfAngle,
+                    ShelfLengthMm = shelfLength,
                 });
             }
             catch (COMException ex)
             {
                 notes.Add($"diametral[{i}]: {ex.GetType().Name}");
+            }
+            finally
+            {
+                ComApartment.Release(dim);
+            }
+        }
+    }
+
+    private void ReadAngularDimensions(
+        IAngleDimensions? collection, List<DimensionReadingDto> rows, List<string> notes, int limit, bool v25)
+    {
+        if (collection is null)
+        {
+            notes.Add("angular_dimensions_collection_unavailable");
+            return;
+        }
+
+        var count = SafeInt(() => collection.Count) ?? 0;
+        for (var i = 0; i < count && rows.Count < limit; i++)
+        {
+            IAngleDimension? dim = null;
+            try
+            {
+                dim = collection.get_AngleDimension((object)i);
+                if (dim is null)
+                {
+                    notes.Add($"angular[{i}]: Item вернул null");
+                    continue;
+                }
+
+                var (nominal, caption, overridden, signText) = ReadDimensionText(dim, v25);
+                var textFields = ReadDimensionTextFields(dim);
+                var (textType, shelfAngle, shelfLength) = ReadDimensionParams(dim);
+                var xc = SafeDouble(() => dim.Xc);
+                var yc = SafeDouble(() => dim.Yc);
+                var x3 = SafeDouble(() => dim.X3);
+                var y3 = SafeDouble(() => dim.Y3);
+                var valueDeg = dim is KompasAPI7.IDimensionText angleText
+                    ? SafeDouble(() => angleText.NominalValue)
+                    : null;
+                rows.Add(new DimensionReadingDto
+                {
+                    Kind = "angular",
+                    DrawingObjectType = SafeInt(() => (int)dim.DrawingObjectType),
+                    Valid = SafeBool(() => dim.Valid),
+                    ValueDeg = valueDeg ?? nominal,
+                    Caption = caption,
+                    CaptionOverridden = overridden,
+                    SignText = signText,
+                    Point1 = (xc is { } p && yc is { } q) ? new[] { p, q } : null,
+                    Point2 = SafePair(() => dim.X1, () => dim.Y1),
+                    PositionMm = (x3 is { } px && y3 is { } py) ? new[] { px, py } : null,
+                    Prefix = textFields.Prefix,
+                    Suffix = textFields.Suffix,
+                    Sign = textFields.Sign,
+                    Tolerance = textFields.Tolerance,
+                    ToleranceOn = textFields.ToleranceOn,
+                    DeviationOn = textFields.DeviationOn,
+                    HighDeviationMm = textFields.HighDeviationMm,
+                    LowDeviationMm = textFields.LowDeviationMm,
+                    DeviationType = textFields.DeviationType,
+                    Accuracy = textFields.Accuracy,
+                    TextType = textType,
+                    ShelfAngleDeg = shelfAngle,
+                    ShelfLengthMm = shelfLength,
+                });
+            }
+            catch (COMException ex)
+            {
+                notes.Add($"angular[{i}]: {ex.GetType().Name}");
             }
             finally
             {
@@ -1039,13 +1286,14 @@ public sealed partial class Api5Session
                         dim.Y3 = linePosition[1];
                     }
 
+                    ApplyDimensionText(dim, command);
                     ConfirmUpdate(dim.Update(), kind);
                     var valueMm = Distance(p1, p2);
                     var row = ReadLineDimension(document, dim, "linear", valueMm);
                     RefusePointMismatch(document, p1, p2, row);
                     BumpRevision(document, "drawing.add_dimension");
                     return FinishDimension(row, valueMm, document, captionsBefore,
-                        placementNotes: placementNotes);
+                        placementNotes: placementNotes, request: command);
                 }
                 finally
                 {
@@ -1068,31 +1316,40 @@ public sealed partial class Api5Session
                 var nominal = ViewDimensionScale.Nominal(modelRadius, isRadial);
                 var writeNominal = ViewDimensionScale.NominalMustBeWritten(scale);
 
-                // INVARIANT: a radial shelf needs IDimensionParams.TextType = ksDTPOnShelf BEFORE
-                // ShelfX/Y; the help states that prerequisite. A diametral documents no shelf, so a
-                // requested position is refused by name, never dropped silently.
-                // DOC: idimensionparams_texttype.html, iradialdimension_shelfx.html,
-                // idiametraldimension_props.html, ilinedimension_props.html
-                // MEASURED: without TextType the kernel reads ShelfX/ShelfY back as 0 and leaves the
-                // caption unmoved. History: docs/decisions/drawings.md#dimension-position-radial
-                if (!isRadial && position is { Count: >= 2 })
+                // MEASURED: writing ShelfAngle also changes IDiametralDimension.Angle to that angle, so
+                // position and angle_deg are two descriptions of one quantity; asking for both is refused.
+                if (!isRadial && position is { Count: >= 2 } && command.AngleDeg is not null)
                 {
                     throw new KompasContractException(
                         ErrorCodes.InvalidArgument,
-                        "Диаметральный размер не принимает position: справка v24 документирует у "
-                        + "IDiametralDimension только Radius, Xc, Yc, Angle и BaseObject, а полки (как "
-                        + "IRadialDimension.ShelfX/ShelfY) у него нет — ядро размещает надпись само, и два "
-                        + "диаметра с разными position лягут в один центр. Выход: не задавайте position для "
-                        + "diametral, задайте angle_deg (угол наклона размерной линии документирован) либо "
-                        + "ставьте radial с position — у радиального полка документирована.",
+                        "Диаметральному нельзя одновременно задать position и angle_deg: измерено, что "
+                        + "полка пишет ShelfAngle и ядро отражает его в Angle размерной линии. Задайте "
+                        + "position (полка) либо angle_deg (поворот без полки).",
                         RetryPolicy.Never,
                         details: new Dictionary<string, object?>
                         {
                             ["dimension_type"] = kind,
                             ["position"] = new[] { position[0], position[1] },
-                            ["documented_members"] = new[] { "Radius", "Xc", "Yc", "Angle", "BaseObject" },
-                            ["suggested"] = "angle_deg для diametral либо radial с position "
-                                + "(IRadialDimension.ShelfX/ShelfY)",
+                            ["angle_deg"] = command.AngleDeg,
+                        });
+                }
+
+                // DOC: IDimensionParams (extra interface of IDiametralDimension) publishes
+                // TextType/ShelfAngle/ShelfLength; the diametral type has no ShelfX/ShelfY.
+                // History: docs/decisions/drawings.md#dimension-position-diametral
+                if (!isRadial && position is { Count: >= 2 }
+                    && Math.Sqrt(((position[0] - p1[0]) * (position[0] - p1[0]))
+                        + ((position[1] - p1[1]) * (position[1] - p1[1]))) <= 1e-6)
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.InvalidArgument,
+                        "position диаметрального размера совпадает с его центром: полке нужен ненулевой "
+                        + "вынос, иначе надпись останется в центре.",
+                        RetryPolicy.Never,
+                        details: new Dictionary<string, object?>
+                        {
+                            ["dimension_type"] = kind,
+                            ["position"] = new[] { position[0], position[1] },
                         });
                 }
 
@@ -1125,6 +1382,10 @@ public sealed partial class Api5Session
                 double? readShelfX = null;
                 double? readShelfY = null;
                 double? readAngle = null;
+                double? readShelfAngle = null;
+                double? readShelfLength = null;
+                string? readTextType = null;
+                DimensionTextFields readTextFields = default;
                 if (isRadial)
                 {
                     var collection = container.RadialDimensions;
@@ -1179,6 +1440,7 @@ public sealed partial class Api5Session
                             radial.ShelfY = shelfPosition[1];
                         }
 
+                        ApplyDimensionText(radial, command);
                         updated = radial.Update();
                         readNumber = writeNominal ? ReadDimensionNumber(radial) : null;
                         readRadius = SafeDouble(() => radial.Radius);
@@ -1186,6 +1448,9 @@ public sealed partial class Api5Session
                         readYc = SafeDouble(() => radial.Yc);
                         readShelfX = SafeDouble(() => radial.ShelfX);
                         readShelfY = SafeDouble(() => radial.ShelfY);
+                        (readTextType, readShelfAngle, readShelfLength) =
+                            ReadDimensionParams(radial);
+                        readTextFields = ReadDimensionTextFields(radial);
                     }
                     finally
                     {
@@ -1218,6 +1483,26 @@ public sealed partial class Api5Session
                             SetDimensionNominal(diametral, nominal);
                         }
 
+                        // DOC: IDimensionParams.TextType = ksDTPOnShelf plus ShelfAngle/ShelfLength is
+                        // the documented caption position route for a diametral dimension.
+                        // History: docs/decisions/drawings.md#dimension-position-diametral
+                        if (position is { Count: >= 2 } && diametral is IDimensionParams diametralParams)
+                        {
+                            var dx = position[0] - centreX;
+                            var dy = position[1] - centreY;
+                            var lengthView = Math.Sqrt((dx * dx) + (dy * dy));
+                            var shelfAngle = Math.Atan2(dy, dx) * 180d / Math.PI;
+                            var lengthSheet = lengthView * scale;
+                            diametralParams.TextType = ksDimensionTextTypeEnum.ksDTPOnShelf;
+                            diametralParams.ShelfAngle = shelfAngle;
+                            // MEASURED: ShelfLength is in SHEET millimetres, like Radius, while the
+                            // requested position is in view millimetres.
+                            diametralParams.ShelfLength = lengthSheet;
+                            readShelfAngle = shelfAngle;
+                            readShelfLength = lengthSheet;
+                        }
+
+                        ApplyDimensionText(diametral, command);
                         updated = diametral.Update();
                         if (command.AngleDeg is double requestedAngle)
                         {
@@ -1250,6 +1535,10 @@ public sealed partial class Api5Session
                         readRadius = SafeDouble(() => diametral.Radius);
                         readXc = SafeDouble(() => diametral.Xc);
                         readYc = SafeDouble(() => diametral.Yc);
+                        readAngle = SafeDouble(() => ((IDiametralDimension)diametral).Angle);
+                        (readTextType, readShelfAngle, readShelfLength) =
+                            ReadDimensionParams(diametral);
+                        readTextFields = ReadDimensionTextFields(diametral);
                     }
                     finally
                     {
@@ -1258,6 +1547,40 @@ public sealed partial class Api5Session
                 }
 
                 ConfirmUpdate(updated, kind);
+                if (!isRadial && position is { Count: >= 2 })
+                {
+                    var wantedDx = position[0] - centreX;
+                    var wantedDy = position[1] - centreY;
+                    var wantedLength = Math.Sqrt((wantedDx * wantedDx) + (wantedDy * wantedDy));
+                    var wantedLengthSheet = wantedLength * scale;
+                    // MEASURED: writing ShelfAngle sets IDiametralDimension.Angle; the caption lands at
+                    // the requested vector. ShelfAngle read back can differ on an off-origin centre, so
+                    // verification uses Angle; the shelf field is still reported as read.
+                    var wantedLineAngle = Math.Atan2(wantedDy, wantedDx) * 180d / Math.PI;
+                    if (readAngle is null
+                        || Math.Abs(ViewDimensionScale.TurnDifference(readAngle.Value, wantedLineAngle)) > 1e-4
+                        || readShelfLength is null || Math.Abs(readShelfLength.Value - wantedLengthSheet) > 1e-6)
+                    {
+                        BumpRevision(document, "drawing.add_dimension");
+                        throw new KompasContractException(
+                            ErrorCodes.VerificationFailed,
+                            "Диаметральный размер поставлен, но перечитанные угол размерной линии/длина полки "
+                            + "расходятся с заданной position. Размер оставлен в документе (частичный эффект).",
+                            RetryPolicy.SameOperationId,
+                            partialEffects: true,
+                            details: new Dictionary<string, object?>
+                            {
+                                ["dimension_type"] = kind,
+                                ["requested_line_angle_deg"] = wantedLineAngle,
+                                ["read_line_angle_deg"] = readAngle,
+                                ["read_shelf_angle_deg"] = readShelfAngle,
+                                ["requested_shelf_length_view_mm"] = wantedLength,
+                                ["requested_shelf_length_sheet_mm"] = wantedLengthSheet,
+                                ["read_shelf_length_sheet_mm"] = readShelfLength,
+                            });
+                    }
+                }
+
                 var requestedShelf = isRadial && shelfPosition is { Count: >= 2 } ? shelfPosition : null;
                 var readShelf = isRadial && readShelfX is { } shelfX && readShelfY is { } shelfY
                     ? new[] { shelfX, shelfY }
@@ -1277,8 +1600,8 @@ public sealed partial class Api5Session
                     // documented 2×radius / radius otherwise. ValueMm stays the measured GEOMETRY (a radius).
                     NominalMm = readNumber ?? nominal,
                     Point1 = new[] { centreX, centreY },
-                    // The shelf point READ BACK from the dimension object; a diametral has no documented
-                    // shelf (position is refused above), and an unread pair is named as null.
+                    // The shelf point READ BACK from the dimension object; a diametral has no ShelfX/Y and
+                    // reports the shelf angle/length fields instead.
                     Point2 = isRadial && shelfPosition is { Count: >= 2 }
                         && readShelfX is { } sx && readShelfY is { } sy
                         ? new[] { sx, sy }
@@ -1288,22 +1611,135 @@ public sealed partial class Api5Session
                         ? new[] { px, py }
                         : null,
                     Valid = updated,
+                    Prefix = readTextFields.Prefix,
+                    Suffix = readTextFields.Suffix,
+                    Sign = readTextFields.Sign,
+                    Tolerance = readTextFields.Tolerance,
+                    ToleranceOn = readTextFields.ToleranceOn,
+                    DeviationOn = readTextFields.DeviationOn,
+                    HighDeviationMm = readTextFields.HighDeviationMm,
+                    LowDeviationMm = readTextFields.LowDeviationMm,
+                    DeviationType = readTextFields.DeviationType,
+                    Accuracy = readTextFields.Accuracy,
+                    TextType = readTextType,
+                    ShelfAngleDeg = readShelfAngle,
+                    ShelfLengthMm = readShelfLength,
                 };
                 BumpRevision(document, "drawing.add_dimension");
-                return FinishDimension(row, value, document, captionsBefore, command.AngleDeg, readAngle,
-                    placementNotes);
+                return FinishDimension(row, value, document, captionsBefore, command.AngleDeg,
+                    command.AngleDeg is null ? null : readAngle, placementNotes, command);
+            }
+
+            case "angular":
+            {
+                if (p2 is not { Count: >= 2 } || command.Point3 is not { Count: >= 2 } third)
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.InvalidArgument,
+                        "Угловой размер требует point1 (вершину угла), point2 и point3 (по точке на "
+                        + "каждой из его сторон).",
+                        RetryPolicy.Never,
+                        details: new Dictionary<string, object?> { ["dimension_type"] = kind });
+                }
+
+                var radius = Distance(p1, p2);
+                if (radius <= 0)
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.InvalidArgument,
+                        "Точка point2 совпала с вершиной point1: сторона угла не определена.",
+                        RetryPolicy.Never,
+                        details: new Dictionary<string, object?> { ["dimension_type"] = kind });
+                }
+
+                var angle1 = Math.Atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180d / Math.PI;
+                var angle2 = Math.Atan2(third[1] - p1[1], third[0] - p1[0]) * 180d / Math.PI;
+                // Direction=false is counter-clockwise; choose the first ray so the smaller arc is drawn.
+                var delta = ((angle2 - angle1) % 360d + 360d) % 360d;
+                if (delta > 180d)
+                {
+                    (angle1, angle2) = (angle2, angle1);
+                }
+
+                var collection = container.AngleDimensions ?? throw NoCollection(kind);
+                var dim = collection.Add(DrawingObjectTypeEnum.ksDrADimension)
+                    ?? throw AddReturnedNull(kind);
+                try
+                {
+                    var scale = ReadViewScale(view);
+                    dim.Xc = p1[0];
+                    dim.Yc = p1[1];
+                    // DOC: IAngleDimension.Radius is in sheet mm like the radial/diametral Radius
+                    // (the anchor points Xc/Yc are in view mm, as for the other view dimensions).
+                    dim.Radius = radius * scale;
+                    dim.Angle1 = angle1;
+                    dim.Angle2 = angle2;
+                    dim.Direction = false;
+                    dim.X1 = p1[0] + (radius * Math.Cos(angle1 * Math.PI / 180d));
+                    dim.Y1 = p1[1] + (radius * Math.Sin(angle1 * Math.PI / 180d));
+                    dim.X2 = p1[0] + (radius * Math.Cos(angle2 * Math.PI / 180d));
+                    dim.Y2 = p1[1] + (radius * Math.Sin(angle2 * Math.PI / 180d));
+                    if (position is { Count: >= 2 })
+                    {
+                        dim.X3 = position[0];
+                        dim.Y3 = position[1];
+                    }
+
+                    ApplyDimensionText(dim, command);
+                    ConfirmUpdate(dim.Update(), kind);
+
+                    var readAngle = SafeDouble(() => dim.Angle1);
+                    var readValue = dim is KompasAPI7.IDimensionText text
+                        ? SafeDouble(() => text.NominalValue)
+                        : null;
+                    var row = new DimensionRowDto
+                    {
+                        DimensionRef = References.Register(
+                            "dimension", document.Id, document.Revision, payload: null).Id,
+                        Kind = kind,
+                        ValueDeg = readValue,
+                        NominalMm = null,
+                        Point1 = SafePair(() => dim.Xc, () => dim.Yc),
+                        Point2 = SafePair(() => dim.X1, () => dim.Y1),
+                        Point3 = SafePair(() => dim.X2, () => dim.Y2),
+                        PositionMm = SafePair(() => dim.X3, () => dim.Y3),
+                        Valid = SafeBool(() => dim.Valid),
+                    };
+                    if (readAngle is null)
+                    {
+                        throw new KompasContractException(
+                            ErrorCodes.VerificationFailed,
+                            "Угловой размер поставлен, но угол его первой размерной линии не прочитан.",
+                            RetryPolicy.SameOperationId,
+                            partialEffects: true,
+                            details: new Dictionary<string, object?>
+                            {
+                                ["dimension_type"] = kind,
+                                ["requested_angle1_deg"] = angle1,
+                                ["requested_angle2_deg"] = angle2,
+                            });
+                    }
+
+                    BumpRevision(document, "drawing.add_dimension");
+                    return FinishDimension(row, radius * scale, document, captionsBefore,
+                        placementNotes: placementNotes, request: command);
+                }
+                finally
+                {
+                    ComApartment.Release(dim);
+                }
             }
 
             default:
                 throw new KompasContractException(
                     ErrorCodes.InvalidArgument,
                     $"Тип размера '{command.DimensionType}' не входит в опубликованный перечень: "
-                    + "linear, radial, diametral.",
+                    + "linear, radial, diametral, angular.",
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?>
                     {
                         ["dimension_type"] = command.DimensionType,
-                        ["published_types"] = new[] { "linear", "radial", "diametral" },
+                        ["published_types"] = new[] { "linear", "radial", "diametral", "angular" },
                     });
         }
     }
@@ -1311,13 +1747,17 @@ public sealed partial class Api5Session
     private AddDimensionResult FinishDimension(
         DimensionRowDto row, double? readValue, DocumentEntry document,
         IReadOnlyList<SheetText>? captionsBefore, double? requestedAngle = null, double? readAngle = null,
-        IReadOnlyList<string>? placementNotes = null)
+        IReadOnlyList<string>? placementNotes = null, AddDimensionCommand? request = null)
     {
         var checks = new List<NamedCheck>
         {
             new("dimension_read_back", readValue is not null,
                 readValue?.ToString(CultureInfo.InvariantCulture), "число"),
         };
+        if (request is not null)
+        {
+            AddDimensionTextChecks(checks, request, row);
+        }
         if (requestedAngle is { } wantedAngle)
         {
             checks.Add(new("dimension_angle_read_back",
@@ -1355,6 +1795,81 @@ public sealed partial class Api5Session
         return new AddDimensionResult(row, verification,
             overlaps.Count > 0 ? overlaps : null, warnings, requestedAngle, readAngle,
             geometryOverlaps.Count > 0 ? geometryOverlaps : null);
+    }
+
+    /// <summary>Checks that compare the requested caption fields with what the dimension read back.</summary>
+    /// <remarks>DOC: <c>idimensiontext_props.html</c>, <c>idimensiontext_initdeviations.html</c> — a
+    /// manually entered deviation clears the qualitet, so a qualitet check is skipped when deviations
+    /// were also requested. History: docs/decisions/drawings.md#dimension-text</remarks>
+    private static void AddDimensionTextChecks(
+        List<NamedCheck> checks, AddDimensionCommand request, DimensionRowDto row)
+    {
+        if (request.Prefix is not null)
+        {
+            checks.Add(new NamedCheck("prefix_read_back", row.Prefix == request.Prefix,
+                row.Prefix ?? "не прочитан", request.Prefix));
+        }
+
+        if (request.Suffix is not null)
+        {
+            checks.Add(new NamedCheck("suffix_read_back", row.Suffix == request.Suffix,
+                row.Suffix ?? "не прочитан", request.Suffix));
+        }
+
+        if (request.Sign is int sign)
+        {
+            checks.Add(new NamedCheck("sign_read_back", row.Sign == sign,
+                row.Sign?.ToString(CultureInfo.InvariantCulture) ?? "не прочитан",
+                sign.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (request.Tolerance is not null && request.HighDeviationMm is null
+            && request.LowDeviationMm is null)
+        {
+            checks.Add(new NamedCheck("tolerance_read_back", row.Tolerance == request.Tolerance,
+                row.Tolerance ?? "не прочитан", request.Tolerance));
+        }
+
+        if (request.ToleranceOn is bool toleranceOn)
+        {
+            checks.Add(new NamedCheck("tolerance_on_read_back", row.ToleranceOn == toleranceOn,
+                row.ToleranceOn?.ToString() ?? "не прочитан", toleranceOn.ToString()));
+        }
+
+        if (request.HighDeviationMm is double high)
+        {
+            checks.Add(new NamedCheck("high_deviation_read_back",
+                row.HighDeviationMm is { } readHigh && Math.Abs(readHigh - high) <= 1e-6,
+                row.HighDeviationMm?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано",
+                high.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (request.LowDeviationMm is double low)
+        {
+            checks.Add(new NamedCheck("low_deviation_read_back",
+                row.LowDeviationMm is { } readLow && Math.Abs(readLow - low) <= 1e-6,
+                row.LowDeviationMm?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано",
+                low.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (request.DeviationOn is bool deviationOn)
+        {
+            checks.Add(new NamedCheck("deviation_on_read_back", row.DeviationOn == deviationOn,
+                row.DeviationOn?.ToString() ?? "не прочитан", deviationOn.ToString()));
+        }
+
+        if (request.DeviationType is string deviationType)
+        {
+            checks.Add(new NamedCheck("deviation_type_read_back", row.DeviationType == deviationType,
+                row.DeviationType ?? "не прочитан", deviationType));
+        }
+
+        if (request.Accuracy is int accuracy)
+        {
+            checks.Add(new NamedCheck("accuracy_read_back", row.Accuracy == accuracy,
+                row.Accuracy?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано",
+                accuracy.ToString(CultureInfo.InvariantCulture)));
+        }
     }
 
     /// <summary>Fill title-block cells and re-read them after <c>IStamp.Update()</c>.</summary>
@@ -2913,7 +3428,8 @@ public sealed partial class Api5Session
 
     /// <summary>Read the views as rows, minting a reference per view against the current revision.</summary>
     private IReadOnlyList<DrawingViewRowDto> ReadViewRows(
-        DocumentEntry document, IViews views, List<string>? notes = null)
+        DocumentEntry document, IViews views, List<string>? notes = null,
+        IReadOnlyDictionary<int, string>? projections = null)
     {
         var rows = new List<DrawingViewRowDto>();
         for (var i = 0; i < views.Count; i++)
@@ -2927,7 +3443,11 @@ public sealed partial class Api5Session
                     continue;
                 }
 
-                rows.Add(ReadViewRow(document, view, notes));
+                var address = SafeInt(() => view.Reference);
+                rows.Add(ReadViewRow(document, view, notes,
+                    address is { } known && projections is not null && projections.TryGetValue(known, out var projection)
+                        ? projection
+                        : null));
             }
             catch (COMException ex)
             {
@@ -2946,6 +3466,50 @@ public sealed partial class Api5Session
         return rows;
     }
 
+    /// <summary>Map the kernel's projection/orientation word to the published ProjectionType word.</summary>
+    /// <remarks>DOC: <c>projectiontype.html</c> and <c>iassociationview_projectionname.html</c>. The
+    /// source orientation («Спереди», «Изометрия») is the only per-view projection label the kernel
+    /// publishes; a generic «Проекционный вид N» is not guessed here.
+    /// History: docs/decisions/drawings.md#projection-names</remarks>
+    private static string? InferProjection(string? name, string? projectionName)
+    {
+        var fromProjection = ProjectionWord(projectionName);
+        if (fromProjection is not null)
+        {
+            return fromProjection;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var trimmed = name.Trim();
+        var withoutNumber = trimmed.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ');
+        return ProjectionWord(trimmed) ?? ProjectionWord(withoutNumber);
+    }
+
+    private static string? ProjectionWord(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return text.Trim().TrimStart('#').ToLowerInvariant() switch
+        {
+            "спереди" or "front" => "front",
+            "сзади" or "rear" => "rear",
+            "сверху" or "top" => "top",
+            "снизу" or "bottom" => "bottom",
+            "слева" or "left" => "left",
+            "справа" or "right" => "right",
+            "изометрия" or "isometric" => "isometric",
+            "диметрия" or "dimetric" => "dimetric",
+            _ => null,
+        };
+    }
+
     /// <summary>Read one view as a row. The caller owns the COM reference and releases it.</summary>
     /// <remarks>INVARIANT: the reference payload is the view's OWN address (<c>IView.Reference</c>), never
     /// the RCW. The collection hands out a throwaway RCW that this method releases before returning; a
@@ -2953,7 +3517,7 @@ public sealed partial class Api5Session
     /// «COM object that has been separated from its underlying RCW». Resolving re-reads the collection by
     /// that address — the object is looked up fresh each time, exactly as a feature reference is.</remarks>
     private DrawingViewRowDto ReadViewRow(
-        DocumentEntry document, IView view, List<string>? notes = null)
+        DocumentEntry document, IView view, List<string>? notes = null, string? knownProjection = null)
     {
         var association = view as IAssociationView;
         var address = SafeInt(() => view.Reference);
@@ -2968,20 +3532,28 @@ public sealed partial class Api5Session
         var viewY = SafeDouble(() => view.Y);
         var scale = SafeDouble(() => view.Scale);
         var angle = SafeDouble(() => view.Angle);
+        var designationText = (view as IViewDesignation) is { } designationView
+            ? SafeObject(() => designationView.DrawingText) as IDrawingText
+            : null;
         IReadOnlyList<double>? contourViewMin = null;
         IReadOnlyList<double>? contourViewMax = null;
-        if (contour is { Count: 4 } && viewX is { } ax && viewY is { } ay && scale is > 0)
+        if (contour is { Count: 4 } && viewX is { } ax && viewY is { } ay && scale is > 0
+            && angle is { } readAngle)
         {
-            if (angle is not null && Math.Abs(angle.Value) <= 1e-6)
+            var corners = new[]
             {
-                contourViewMin = new[] { (contour[0] - ax) / scale.Value, (contour[1] - ay) / scale.Value };
-                contourViewMax = new[] { (contour[2] - ax) / scale.Value, (contour[3] - ay) / scale.Value };
-            }
-            else if (notes is not null && number is { } rotated)
-            {
-                notes.Add($"view_contour_view_not_read[view {rotated}] — вид повёрнут (IView.Angle) или "
-                    + "угол не прочитан; контур в мм вида не пересчитан");
-            }
+                ToViewPoint(contour[0], contour[1], ax, ay, scale.Value, readAngle),
+                ToViewPoint(contour[2], contour[1], ax, ay, scale.Value, readAngle),
+                ToViewPoint(contour[0], contour[3], ax, ay, scale.Value, readAngle),
+                ToViewPoint(contour[2], contour[3], ax, ay, scale.Value, readAngle),
+            };
+            contourViewMin = new[] { corners.Min(point => point.X), corners.Min(point => point.Y) };
+            contourViewMax = new[] { corners.Max(point => point.X), corners.Max(point => point.Y) };
+        }
+        else if (notes is not null && number is { } unreadAngle)
+        {
+            notes.Add($"view_contour_view_not_read[view {unreadAngle}] — угол поворота вида (IView.Angle) "
+                + "не прочитан; контур в мм вида не пересчитан");
         }
 
         return new DrawingViewRowDto
@@ -2993,10 +3565,15 @@ public sealed partial class Api5Session
             Scale = SafeDouble(() => view.Scale),
             X = SafeDouble(() => view.X),
             Y = SafeDouble(() => view.Y),
+            AngleDeg = SafeDouble(() => view.Angle),
             SourcePath = association is null ? null : SafeString(() => association.SourceFileName),
             ProjectionName = association is null ? null : SafeString(() => association.ProjectionName),
+            Projection = knownProjection ?? InferProjection(
+                SafeString(() => view.Name),
+                association is null ? null : SafeString(() => association.ProjectionName)),
             HiddenLinesVisible = association is null ? null : SafeBool(() => association.HiddenLinesVisible),
             CenterLinesVisible = association is null ? null : SafeBool(() => association.CenterLinesVisible),
+            ProjectionLink = association is null ? null : SafeBool(() => association.ProjectionLink),
             ObjectCount = SafeInt(() => view.ObjectCount),
             // A section view is named by the value the document holds, not by what the server remembers.
             Kind = viewType == "vt_Section" && association is not null
@@ -3008,6 +3585,8 @@ public sealed partial class Api5Session
             ContourMax = contour is { Count: 4 } ? new[] { contour[2], contour[3] } : null,
             ContourViewMin = contourViewMin,
             ContourViewMax = contourViewMax,
+            DesignationX = designationText is null ? null : SafeDouble(() => designationText.X),
+            DesignationY = designationText is null ? null : SafeDouble(() => designationText.Y),
         };
     }
 
@@ -4336,6 +4915,209 @@ public sealed partial class Api5Session
         return (ViewDimensionScale.ParseNumber(caption), caption, overridden, signText);
     }
 
+    /// <summary>Text and tolerance fields the document holds, read through <c>IDimensionText</c>.</summary>
+    /// <remarks>DOC: <c>idimensiontext_props.html</c> — <c>Prefix</c>/<c>Suffix</c> return an
+    /// <c>ITextLine</c> whose <c>Str</c> is writable (<c>itextline_str.html</c>); <c>Sign</c>,
+    /// <c>Tolerance</c>, <c>ToleranceOn</c>, <c>DeviationOn</c>, <c>DeviationType</c>,
+    /// <c>HighDeviationValue</c>, <c>LowDeviationValue</c>, <c>Accuracy</c>.
+    /// History: docs/decisions/drawings.md#dimension-text</remarks>
+    private readonly record struct DimensionTextFields(
+        string? Prefix,
+        string? Suffix,
+        int? Sign,
+        string? Tolerance,
+        bool? ToleranceOn,
+        bool? DeviationOn,
+        double? HighDeviationMm,
+        double? LowDeviationMm,
+        string? DeviationType,
+        int? Accuracy);
+
+    private static DimensionTextFields ReadDimensionTextFields(object dimension)
+    {
+        if (dimension is not KompasAPI7.IDimensionText text)
+        {
+            return default;
+        }
+
+        string? prefix = null;
+        string? suffix = null;
+        try
+        {
+            prefix = text.Prefix is KompasAPI7.ITextLine prefixLine
+                ? SafeString(() => prefixLine.Str)
+                : null;
+            suffix = text.Suffix is KompasAPI7.ITextLine suffixLine
+                ? SafeString(() => suffixLine.Str)
+                : null;
+        }
+        catch (COMException)
+        {
+            prefix = null;
+            suffix = null;
+        }
+
+        var type = SafeInt(() => (int)text.DeviationType);
+        return new DimensionTextFields(
+            prefix,
+            suffix,
+            SafeInt(() => text.Sign),
+            SafeString(() => text.Tolerance),
+            SafeBool(() => text.ToleranceOn),
+            SafeBool(() => text.DeviationOn),
+            SafeDouble(() => text.HighDeviationValue),
+            SafeDouble(() => text.LowDeviationValue),
+            type is null ? null : DeviationTypeName(type.Value),
+            SafeInt(() => (int)text.Accuracy));
+    }
+
+    private static string? DeviationTypeName(int value) => value switch
+    {
+        0 => "deviation",
+        1 => "limits",
+        2 => "line_limits",
+        _ => null,
+    };
+
+    /// <summary>Apply the requested caption text/tolerance fields BEFORE <c>Update</c>.</summary>
+    /// <remarks>INVARIANT: a field that was not asked for is not written. A request the document cannot
+    /// answer is refused by name, never silently dropped. History: docs/decisions/drawings.md#dimension-text</remarks>
+    private static void ApplyDimensionText(object dimension, AddDimensionCommand command)
+    {
+        var wanted = command.Prefix is not null || command.Suffix is not null || command.Sign is not null
+            || command.Tolerance is not null || command.ToleranceOn is not null
+            || command.HighDeviationMm is not null || command.LowDeviationMm is not null
+            || command.DeviationOn is not null || command.DeviationType is not null
+            || command.Accuracy is not null;
+        if (!wanted)
+        {
+            return;
+        }
+
+        if (dimension is not KompasAPI7.IDimensionText text)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "Размер не отвечает QI(IDimensionText): текст и допуск записать негде.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?> { ["field"] = "caption" });
+        }
+
+        if ((command.HighDeviationMm is null) != (command.LowDeviationMm is null))
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Отклонения задаются парой high_deviation_mm и low_deviation_mm: одно без другого не "
+                + "определяет допуск.",
+                RetryPolicy.Never);
+        }
+
+        if (command.Prefix is not null)
+        {
+            SetTextLine(text.Prefix as KompasAPI7.ITextLine, command.Prefix, "prefix");
+        }
+
+        if (command.Suffix is not null)
+        {
+            SetTextLine(text.Suffix as KompasAPI7.ITextLine, command.Suffix, "suffix");
+        }
+
+        if (command.Sign is int sign)
+        {
+            text.Sign = sign;
+        }
+
+        if (command.Tolerance is not null)
+        {
+            text.Tolerance = command.Tolerance;
+        }
+
+        if (command.ToleranceOn is bool toleranceOn)
+        {
+            text.ToleranceOn = toleranceOn;
+        }
+
+        if (command.HighDeviationMm is double high && command.LowDeviationMm is double low
+            && !text.InitDeviations(high, low))
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "IDimensionText.InitDeviations вернул false: отклонения не записаны.",
+                RetryPolicy.SameOperationId);
+        }
+
+        if (command.DeviationOn is bool deviationOn)
+        {
+            text.DeviationOn = deviationOn;
+        }
+
+        if (command.DeviationType is string deviationType)
+        {
+            text.DeviationType = deviationType switch
+            {
+                "deviation" => ksDimensionDeviationEnum.ksDimDeviation,
+                "limits" => ksDimensionDeviationEnum.ksDimLimits,
+                "line_limits" => ksDimensionDeviationEnum.ksDimLineLimits,
+                _ => throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    $"Тип отклонений '{deviationType}' не документирован: опубликованы deviation, limits, "
+                    + "line_limits (ksDimensionDeviationEnum).",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?> { ["deviation_type"] = deviationType }),
+            };
+        }
+
+        if (command.Accuracy is int accuracy)
+        {
+            if (accuracy is < -1 or > 10)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    $"accuracy={accuracy} вне документированного ksAccuracyEnum: -1 (по умолчанию) … 10.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?> { ["accuracy"] = accuracy });
+            }
+
+            text.Accuracy = (ksAccuracyEnum)accuracy;
+        }
+    }
+
+    private static void SetTextLine(KompasAPI7.ITextLine? line, string value, string field)
+    {
+        if (line is null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                $"IDimensionText.{field} не отдал ITextLine: текст записать негде.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?> { ["field"] = field });
+        }
+
+        line.Str = value;
+    }
+
+    /// <summary>The caption placement route read back: <c>IDimensionParams</c> is an extra interface.</summary>
+    /// <remarks>DOC: <c>idimensionparams_props.html</c> — <c>TextType</c>, <c>ShelfAngle</c>,
+    /// <c>ShelfLength</c>; <c>ksdimensiontexttypeenum.html</c> names the three values.
+    /// History: docs/decisions/drawings.md#dimension-position-diametral</remarks>
+    private static (string? TextType, double? ShelfAngleDeg, double? ShelfLengthMm) ReadDimensionParams(
+        object dimension)
+    {
+        if (dimension is not IDimensionParams parameters)
+        {
+            return (null, null, null);
+        }
+
+        var textType = SafeInt(() => (int)parameters.TextType) switch
+        {
+            (int)ksDimensionTextTypeEnum.ksDimTAuto => "auto",
+            (int)ksDimensionTextTypeEnum.ksDimTManual => "manual",
+            (int)ksDimensionTextTypeEnum.ksDTPOnShelf => "shelf",
+            _ => null,
+        };
+        return (textType, SafeDouble(() => parameters.ShelfAngle), SafeDouble(() => parameters.ShelfLength));
+    }
+
     /// <summary>The view scale a dimension's radius must be multiplied by, or 1 if the view reports none.</summary>
     /// <remarks>MEASURED: the kernel scales a dimension's anchor points by the view scale but takes
     /// <c>Radius</c> as-is in sheet mm — docs/decisions/drawings.md#drawing-dimensions-scale.</remarks>
@@ -4495,6 +5277,8 @@ public sealed partial class Api5Session
     private DimensionRowDto ReadLineDimension(
         DocumentEntry document, ILineDimension dim, string kind, double? valueMm)
     {
+        var text = ReadDimensionTextFields(dim);
+        var (textType, shelfAngle, shelfLength) = ReadDimensionParams(dim);
         return new DimensionRowDto
         {
             DimensionRef = References.Register("dimension", document.Id, document.Revision, payload: null).Id,
@@ -4504,6 +5288,19 @@ public sealed partial class Api5Session
             Point2 = SafePair(() => dim.X2, () => dim.Y2),
             PositionMm = SafePair(() => dim.X3, () => dim.Y3),
             Valid = SafeBool(() => dim.Valid),
+            Prefix = text.Prefix,
+            Suffix = text.Suffix,
+            Sign = text.Sign,
+            Tolerance = text.Tolerance,
+            ToleranceOn = text.ToleranceOn,
+            DeviationOn = text.DeviationOn,
+            HighDeviationMm = text.HighDeviationMm,
+            LowDeviationMm = text.LowDeviationMm,
+            DeviationType = text.DeviationType,
+            Accuracy = text.Accuracy,
+            TextType = textType,
+            ShelfAngleDeg = shelfAngle,
+            ShelfLengthMm = shelfLength,
         };
     }
 

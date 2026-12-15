@@ -996,7 +996,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 142
+EXPECTED_TOOL_COUNT = 144
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -11550,6 +11550,8 @@ def drawing_checks(client, rep, app_id, workdir):
                 "источник не сохранён")
         return
 
+    drawing_gap_checks(client, rep, app_id, workdir, src)
+
     # ========= DRW-01: стандартные виды из модели =========
     env, code = call("kompas_create_document", {"application_id": app_id, "kind": "drawing",
                                                 "name": "DRW-01"})
@@ -11755,21 +11757,21 @@ def drawing_checks(client, rep, app_id, workdir):
                 f"эталон_радиуса={HOLE_RADIUS_MM} эталон_диаметра={HOLE_DIAMETER_MM} "
                 f"допуск={TOL_MM} valid={dimd.get('valid')} error={code}")
 
-        # ОТРИЦАТЕЛЬНЫЙ КОНТРОЛЬ (дефект клиента): position у диаметрального размера отвергается
-        # НАЗВАННЫМ кодом ДО записи, потому что у IDiametralDimension нет документированного члена полки:
-        # справка перечисляет Radius, Xc, Yc, Angle, BaseObject. Раньше position молча терялся, и два
-        # диаметра ложились в один центр, а ответ говорил valid=true.
+        # ОТРИЦАТЕЛЬНЫЙ КОНТРОЛЬ (дефект клиента): position у диаметрального размера теперь
+        # документирован через IDimensionParams, а недопустимо ОДНОВРЕМЕННОЕ задание position и
+        # angle_deg (измерено: запись полки меняет и Angle). Отказ обязан быть ДО записи, чтобы
+        # размер не добавился и три измерения вида не изменились.
         env, code_pos = call("kompas_add_dimension", {
             "document_id": drw, "expected_revision": current_rev(drw),
             "view_ref": view_ref, "dimension_type": "diametral",
-            "point1": [0.0, 0.0, 0.0], "position": [26.0, 16.0, 0.0],
+            "point1": [0.0, 0.0, 0.0], "position": [26.0, 16.0, 0.0], "angle_deg": 0.0,
             "value_mm": HOLE_RADIUS_MM})
         pos_details = detail_of(env) or {}
         pos_rows = (result(call("kompas_list_dimensions",
                                 {"document_id": drw, "view_ref": view_ref})[0]).get("dimensions") or [])
         rep.add("DRW-03.dimension.position.diametral_refused",
-                "position у диаметрального размера отвергается INVALID_ARGUMENT с документированной "
-                "причиной (у IDiametralDimension нет полки) ДО мутации: размер не добавлен",
+                "одновременные position и angle_deg у диаметрального размера отвергаются "
+                "INVALID_ARGUMENT с документированной причиной ДО мутации: размер не добавлен",
                 "PASS" if (code_pos == "INVALID_ARGUMENT"
                            and pos_details.get("dimension_type") == "diametral"
                            and len([r for r in pos_rows if r.get("kind") == "diametral"]) == 1) else "FAIL",
@@ -13923,6 +13925,222 @@ def drawing_checks(client, rep, app_id, workdir):
 
     # Маршруты, строящие временный чертёж или вид, проверяются ещё и в ВИДИМОМ экземпляре (находка F10).
     visible_route_checks(client, rep, workdir)
+
+
+def drawing_gap_checks(client, rep, app_id, workdir, src):
+    """DRW-09.* — TOOLS_DRAWING_GAPS: text, angles, broken/local sections, symbols, shelves, NURBS contours."""
+    import os
+
+    def call(tool, args, timeout=300):
+        payload = dict(args)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return env, error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def p3(point):
+        return list(point) + [0.0]
+
+    work = os.path.join(workdir, "drawings", "gaps")
+    os.makedirs(work, exist_ok=True)
+    env, _e = call("kompas_create_document", {
+        "application_id": app_id, "kind": "drawing", "name": "DRW-GAPS",
+        "sheet_format": "a2", "sheet_orientation": "landscape"})
+    doc = (result(env).get("id") or result(env).get("document_id")
+           or (env or {}).get("document_id") or (env or {}).get("id"))
+    if not doc:
+        rep.add("DRW-09.setup", "чертёж для проверок пробелов сопоставлен", "FAIL",
+                f"чертёж не создан, code={error_code(env)}, env={str(env)[:800]}")
+        return
+
+    try:
+        env, _e = call("kompas_create_drawing_views", {
+            "document_id": doc, "expected_revision": rev(doc), "source_path": src,
+            "projection_name": "Спереди", "projections": ["front", "top"],
+            "x": 200.0, "y": 150.0, "scale": 1.0, "dx": 80.0, "dy": 80.0})
+        views = result(env).get("views") or []
+        view1 = next((v for v in views if v.get("number") == 1), {})
+        view2 = next((v for v in views if v.get("number") == 2), {})
+        rep.add("DRW-09.projection.names",
+                "create_drawing_views называет проекцию созданных видов полем projection",
+                "PASS" if view1.get("projection") == "front" and view2.get("projection") == "top"
+                else "FAIL",
+                f"view1={view1.get('projection')} view2={view2.get('projection')}")
+        if not view1.get("view_ref"):
+            rep.add("DRW-09.setup.views", "виды для проверок пробелов созданы", "FAIL", "нет view_ref")
+            return
+
+        # G4: caption text and tolerance.
+        env, _e = call("kompas_add_dimension", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "dimension_type": "linear", "point1": p3([-40, -30]), "point2": p3([40, -30]),
+            "position": p3([0, -50]), "prefix": "4 отв. ", "suffix": " M16", "sign": 1,
+            "tolerance": "H9", "high_deviation_mm": 0.1, "low_deviation_mm": -0.1,
+            "deviation_on": True, "deviation_type": "deviation", "accuracy": 2})
+        row = result(env).get("dimension") or {}
+        rep.add("DRW-09.dimension.text",
+                "размер принимает prefix/suffix/sign/отклонения/accuracy и перечитывает их",
+                "PASS" if (row.get("prefix") == "4 отв. " and row.get("suffix") == " M16"
+                           and row.get("sign") == 1 and row.get("high_deviation_mm") == 0.1
+                           and row.get("low_deviation_mm") == -0.1 and row.get("accuracy") == 2)
+                else "FAIL", f"row={row}")
+        env, _e = call("kompas_add_dimension", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "dimension_type": "linear", "point1": p3([-40, -30]), "point2": p3([40, -30]),
+            "high_deviation_mm": 0.1})
+        rep.add("DRW-09.dimension.text.refusal",
+                "одно отклонение без пары отвергается INVALID_ARGUMENT",
+                "PASS" if error_code(env) == "INVALID_ARGUMENT" else "FAIL",
+                f"code={error_code(env)}")
+
+        # G7: diametral position becomes the documented IDimensionParams shelf.
+        env, _e = call("kompas_add_dimension", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "dimension_type": "diametral", "point1": p3([0, 0]), "point2": p3([12.5, 0]),
+            "position": p3([30, 30])})
+        row = result(env).get("dimension") or {}
+        rep.add("DRW-09.dimension.diametral.position",
+                "position диаметрального задаёт полку (text_type=shelf, угол/длина перечитаны)",
+                "PASS" if (row.get("text_type") == "shelf"
+                           and row.get("shelf_angle_deg") is not None
+                           and row.get("shelf_length_mm") is not None) else "FAIL",
+                f"text_type={row.get('text_type')} angle={row.get('shelf_angle_deg')} "
+                f"length={row.get('shelf_length_mm')}")
+        env, _e = call("kompas_add_dimension", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "dimension_type": "diametral", "point1": p3([0, 0]), "point2": p3([12.5, 0]),
+            "position": p3([30, 30]), "angle_deg": 0})
+        rep.add("DRW-09.dimension.diametral.position.refusal",
+                "position и angle_deg одновременно отвергаются INVALID_ARGUMENT",
+                "PASS" if error_code(env) == "INVALID_ARGUMENT" else "FAIL",
+                f"code={error_code(env)}")
+
+        # G5: angular dimension.
+        env, _e = call("kompas_add_dimension", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "dimension_type": "angular", "point1": p3([0, 0]), "point2": p3([30, 0]),
+            "point3": p3([0, 30])})
+        row = result(env).get("dimension") or {}
+        rep.add("DRW-09.dimension.angular",
+                "угловой размер создаётся по трём точкам и перечитывает value_deg",
+                "PASS" if row.get("value_deg") is not None and abs(row["value_deg"] - 90.0) < 1e-4
+                else "FAIL", f"value_deg={row.get('value_deg')}")
+        env, _e = call("kompas_add_dimension", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "dimension_type": "angular", "point1": p3([0, 0]), "point2": p3([30, 0])})
+        rep.add("DRW-09.dimension.angular.refusal",
+                "угловой размер без point3 отвергается INVALID_ARGUMENT",
+                "PASS" if error_code(env) == "INVALID_ARGUMENT" else "FAIL",
+                f"code={error_code(env)}")
+
+        # G6: drawing symbols.
+        for kind, extra in (
+            ("roughness", {"text": "Ra 12,5", "sign": 0}),
+            ("base", {"text": "Б", "auto_sorted": False}),
+            ("tolerance", {"text": "0,05", "sign": 101})):
+            env, _e = call("kompas_add_drawing_symbol", {
+                "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+                "kind": kind, "position": p3([60, 40]), "branch_point": p3([40, 40]), **extra})
+            res = result(env)
+            rep.add(f"DRW-09.symbol.{kind}",
+                    f"обозначение {kind} создаётся и перечитывает текст",
+                    "PASS" if res.get("text") == extra["text"] else "FAIL", f"text={res.get('text')}")
+        env, _e = call("kompas_add_drawing_symbol", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "kind": "roughness", "position": p3([60, 40]), "angle_deg": 10})
+        rep.add("DRW-09.symbol.roughness.angle.refusal",
+                "IRough.Angle вне поставляемого interop отвергается CAPABILITY_UNAVAILABLE",
+                "PASS" if error_code(env) == "CAPABILITY_UNAVAILABLE" else "FAIL",
+                f"code={error_code(env)}")
+
+        # G1: broken section, then G2 local view on it (local section).
+        env, _e = call("kompas_create_section_view", {
+            "document_id": doc, "expected_revision": rev(doc), "base_view_ref": view1["view_ref"],
+            "mode": "broken", "trace_view": [-60, 0, 0, 0, 0, 40],
+            "x": 400, "y": 120, "scale": 1.0})
+        section = result(env).get("section") or {}
+        rep.add("DRW-09.section.broken",
+                "ломаный разрез (mode=broken) строится трассой из двух секущих участков",
+                "PASS" if section.get("mode") == "broken" and section.get("view_ref") else "FAIL",
+                f"mode={section.get('mode')} view_type={section.get('view_type')}")
+        env, _e = call("kompas_create_section_view", {
+            "document_id": doc, "expected_revision": rev(doc), "base_view_ref": view1["view_ref"],
+            "mode": "broken", "trace_view": [-60, 0, 0, 0, 60, 0],
+            "x": 400, "y": 120, "scale": 1.0})
+        rep.add("DRW-09.section.broken.refusal",
+                "ломаная трасса без излома отвергается INVALID_ARGUMENT",
+                "PASS" if error_code(env) == "INVALID_ARGUMENT" else "FAIL",
+                f"code={error_code(env)}")
+
+        for label, target in (("base", view1["view_ref"]),
+                              ("section", section.get("view_ref"))):
+            if not target:
+                continue
+            env, _e = call("kompas_create_local_view", {
+                "document_id": doc, "expected_revision": rev(doc), "view_ref": target,
+                "contour_center": p3([0, 0]), "contour_radius_mm": 80})
+            res = result(env)
+            rep.add(f"DRW-09.local_view.{label}",
+                    f"местный вид на {label} включает усечённое изображение (Local=true)",
+                    "PASS" if res.get("local_display_enabled") is True else "FAIL",
+                    f"local={res.get('local_display_enabled')} view={res.get('view_ref')}")
+        env, _e = call("kompas_create_local_view", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
+            "contour_center": p3([0, 0]), "contour_radius_mm": 0})
+        rep.add("DRW-09.local_view.refusal",
+                "нулевой радиус контура отвергается INVALID_ARGUMENT",
+                "PASS" if error_code(env) == "INVALID_ARGUMENT" else "FAIL",
+                f"code={error_code(env)}")
+
+        # G3: rotate a derived view; the server clears its projection link.
+        env, _e = call("kompas_edit_view", {
+            "document_id": doc, "expected_revision": rev(doc), "view_ref": view2["view_ref"],
+            "angle_deg": 90})
+        after = result(env).get("after") or {}
+        rep.add("DRW-09.view.angle",
+                "поворот производного вида применяется, связь проекции снята, контур мм вида пересчитан",
+                "PASS" if (abs((after.get("angle_deg") or 0) - 90) < 1e-4
+                           and after.get("contour_view_min") is not None
+                           and after.get("projection_link") is False) else "FAIL",
+                f"angle={after.get('angle_deg')} link={after.get('projection_link')} "
+                f"contour_view={after.get('contour_view_min')}")
+
+        # G11: NURBS contour after save/reopen (fixture is the accepted Корпус drawing).
+        fixture = os.path.join(ROOT, "docs", "acceptance", "evidence",
+                               "20261214-dim-placement-31fb318", "korpus.cdw")
+        if os.path.isfile(fixture):
+            import shutil
+            target = os.path.join(work, "korpus-gaps.cdw")
+            shutil.copyfile(fixture, target)
+            env, _e = call("kompas_open_document", {
+                "application_id": app_id, "path": target, "access": "read_only"})
+            reopened = (result(env).get("id") or result(env).get("document_id")
+                        or (env or {}).get("document_id") or (env or {}).get("id"))
+            if reopened:
+                env, _e = call("kompas_list_drawing_views", {"document_id": reopened})
+                notes = result(env).get("notes") or []
+                views = result(env).get("views") or []
+                rep.add("DRW-09.nurbs.contour",
+                        "после открытия контур NURBS читается по контрольным точкам (fallback назван)",
+                        "PASS" if (any("view_geometry_nurbs_control_box" in n for n in notes)
+                                   and any(v.get("contour_min") for v in views)) else "FAIL",
+                        f"notes={notes}")
+                call("kompas_close_document", {"document_id": reopened, "dirty_policy": "discard"})
+            else:
+                rep.add("DRW-09.nurbs.contour", "контур NURBS после открытия", "FAIL",
+                        f"чертёж не открыт: {error_code(env)}")
+        else:
+            rep.add("DRW-09.nurbs.contour", "контур NURBS после открытия", "NAMED",
+                    f"нет приёмочного файла-образца: {fixture}")
+    finally:
+        call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
 
 
 def sheet_format_checks(client, rep, app_id, workdir, model_path):

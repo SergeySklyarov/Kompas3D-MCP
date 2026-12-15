@@ -104,10 +104,10 @@ class Driver:
 def dimension_plan():
     """Every dimension of the sheet: (view, kind, points, position, value, label).
 
-    The section views use the server's default placement (P4). The base (end) view names an explicit
-    position for its dimensions, derived from its own contour: its NURBS gabarit reads zero before
-    dimensioning, so AutoPosition refuses and leaves the kernel default. Three section dimensions
-    whose captions collided with a designation also keep explicit positions: R1.52 А, 31.67, 12.54.
+    The section views use the server's default placement (P4). The base (end) view relies on the
+    NURBS control-point contour fallback for the same default; the three diameters (101.6, 88.9,
+    6.35) are diametral and use the IDimensionParams shelf position. Three section
+    dimensions whose captions collided with a designation keep explicit positions: R1.52 А, 31.67, 12.54.
     """
     c30, s30 = math.cos(math.radians(30)), math.sin(math.radians(30))
     plan = []
@@ -116,15 +116,14 @@ def dimension_plan():
         plan.append((view, kind, p1, p2, pos, value, label))
 
     # end view: view coordinates are model X and Y
-    # The two large diameters share the centre with the central ring. A diametral caption cannot leave
-    # that centre (position is undocumented, angle only turns around it), so the same numbers are taken
-    # as linear dimensions across the circles and placed outside by the server.
-    add("end", "linear", (-50.8, 0), (50.8, 0), value=101.6, label="101.6")
-    add("end", "linear", (-44.45, 0), (44.45, 0), value=88.9, label="88.9")
+    # The diameters are diametral; the IDimensionParams shelf spreads the captions that would collide
+    # at a shared centre (G7).
+    add("end", "diametral", (0, 0), pos=(42, 42), value=50.8, label="101.6")
+    add("end", "diametral", (0, 0), pos=(-42, 42), value=44.45, label="88.9")
     add("end", "diametral", (44.45, 0), value=2.38, label="4.76")
-    add("end", "linear", (-31.75, 0), (-25.4, 0), value=6.35, label="6.35")
-    add("end", "radial", (31.43, 31.43), pos=(45, 45), value=1.52, label="R1.52")
-    add("end", "linear", (-28.575, 0), (28.575, 0), pos=(0, -36), value=57.15, label="57.15")
+    add("end", "diametral", (-28.575, 0), pos=(-55, -39), value=3.175, label="6.35")
+    add("end", "radial", (31.43, 31.43), value=1.52, label="R1.52")
+    add("end", "linear", (-28.575, 0), (28.575, 0), value=57.15, label="57.15")
     # А-А
     for h, x in ((63.5, -70), (57.15, -64), (44.45, -58), (6.35, -55)):
         add("А", "linear", (-50.8 if h == 6.35 else 0, 0),
@@ -187,9 +186,6 @@ def draw(run_dir, host, step):
             raise SystemExit("korpus-drawing: no associative base view")
         facts["views"] = views.get("views") or []
         refs = {"end": base[0]["view_ref"]}
-        base_top = float((base[0].get("contour_view_max") or [50.8, 50.8])[1])
-        base_right = float((base[0].get("contour_view_max") or [50.8, 50.8])[0])
-        base_levels = {"101.6": 0, "88.9": 1, "6.35": 2, "57.15": 3}
         for letter, trace, x, y in SECTIONS:
             section = driver.call("kompas_create_section_view", base_view_ref=refs["end"], mode="simple",
                                   kind="cut", trace_model=trace, look="right", x=x, y=y, scale=1)
@@ -202,13 +198,10 @@ def draw(run_dir, host, step):
                     "value_mm": value}
             if p2 is not None:
                 args["point2"] = list(p2) + [0.0]
-            # P4 is exercised on the section views. The base view gets positions derived from the P2
-            # contour (10 + 7k above the top) because its NURBS gabarit is zero at add time.
-            if view == "end" and label in base_levels:
-                args["position"] = [0.0, round(base_top + 10.0 + (7.0 * base_levels[label]), 6), 0.0]
-            elif view == "end" and label == "R1.52":
-                args["position"] = [round(base_right + 30.0, 6), 31.43, 0.0]
-            elif pos is not None and label in ('R1.52 А', '31.67', '12.54'):
+            # P4 is exercised on the section views: only the base view and the three section
+            # dimensions that collided with a designation keep an explicit position. The rest of
+            # the section plan's pos values are historical inputs and are not sent.
+            if pos is not None and (view == "end" or label in ("R1.52 А", "31.67", "12.54")):
                 args["position"] = list(pos) + [0.0]
             try:
                 driver.call("kompas_add_dimension", **args)

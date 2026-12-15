@@ -4,18 +4,18 @@ using Xunit;
 namespace KompasMcp.Unit;
 
 /// <summary>The advice a caption-overlap warning carries, per dimension type.</summary>
-/// <remarks>The defect it holds: the warning told the client to move <c>position</c> for a
-/// <c>diametral</c> dimension, whose own schema refuses that field. TEST: no CAD session — the text is a
-/// pure function of the type. History: docs/decisions/drawings.md#text-overlap</remarks>
+/// <remarks>The diametral advice now names the documented IDimensionParams shelf; older tokens stay
+/// distinct from the linear/radial wording. TEST: no CAD session. History:
+/// docs/decisions/drawings.md#text-overlap</remarks>
 public class DimensionCaptionAdviceTests
 {
     [Fact]
-    public void Diametral_DoesNotOfferPosition()
+    public void Diametral_OffersTheDocumentedShelfPosition()
     {
         var advice = DimensionCaptionAdvice.For("diametral");
-        Assert.DoesNotContain("Сдвиньте position", advice, StringComparison.Ordinal);
-        Assert.Contains("НЕТ", advice, StringComparison.Ordinal);
-        Assert.Contains("kompas_edit_view", advice, StringComparison.Ordinal);
+        Assert.Contains("Сдвиньте position", advice, StringComparison.Ordinal);
+        Assert.Contains("ShelfAngle", advice, StringComparison.Ordinal);
+        Assert.DoesNotContain("НЕТ", advice, StringComparison.Ordinal);
     }
 
     [Fact]

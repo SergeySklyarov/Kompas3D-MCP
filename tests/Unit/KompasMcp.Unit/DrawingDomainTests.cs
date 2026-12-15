@@ -27,6 +27,8 @@ public class DrawingDomainTests
         ("kompas_edit_view", "drawing.edit_view"),
         ("kompas_rebuild_drawing_views", "drawing.rebuild_views"),
         ("kompas_add_dimension", "drawing.add_dimension"),
+        ("kompas_create_local_view", "drawing.create_local_view"),
+        ("kompas_add_drawing_symbol", "drawing.add_symbol"),
         ("kompas_list_dimensions", "drawing.list_dimensions"),
         ("kompas_set_title_block", "drawing.set_title_block"),
         ("kompas_get_title_block", "drawing.get_title_block"),
@@ -185,17 +187,17 @@ public class DrawingDomainTests
     }
 
     [Fact]
-    public void DimensionType_EnumIsExactlyTheThreeDocumentedCollections()
+    public void DimensionType_EnumIsExactlyTheDocumentedCollections()
     {
-        // INVARIANT: the enum must mirror the three collections documented for ISymbols2DContainer — no more,
+        // INVARIANT: the enum must mirror the collections documented for ISymbols2DContainer — no more,
         // because an unpublished kind would be a guess.
         var schema = Tool("kompas_add_dimension").InputSchema;
         var dimensionType = (JsonObject)((JsonObject)schema["properties"]!)["dimension_type"]!;
         var values = ((JsonArray)dimensionType["enum"]!).Select(v => v!.GetValue<string>()).ToArray();
 
-        var expected = new[] { "linear", "radial", "diametral" }.OrderBy(v => v).ToArray();
+        var expected = new[] { "linear", "radial", "diametral", "angular" }.OrderBy(v => v).ToArray();
         Assert.Equal(expected, values.OrderBy(v => v).ToArray());
-        Assert.Equal(3, values.Length);
+        Assert.Equal(4, values.Length);
     }
 
     [Fact]
@@ -421,5 +423,53 @@ public class DrawingDomainTests
         Assert.Equal(2.0, result.After.Scale);
         Assert.Equal(1.0, result.Before.Scale);
         Assert.Equal(result.Before.ViewRef, result.After.ViewRef);
+    }
+
+    [Fact]
+    public void GapFields_ArePublishedByTheirTools()
+    {
+        // INVARIANT: every delivered gap field is in the published schema, and the removed G8
+        // designation write is not offered as a route that v24 measured as not applied.
+        static JsonObject Props(string name) =>
+            (JsonObject)(Tool(name).InputSchema["properties"] ?? throw new InvalidOperationException(name));
+
+        var edit = Props("kompas_edit_view");
+        Assert.True(edit.ContainsKey("angle_deg"));
+        Assert.True(edit.ContainsKey("projection_link"));
+        Assert.False(edit.ContainsKey("designation_x"));
+        Assert.False(edit.ContainsKey("designation_y"));
+
+        var dimension = Props("kompas_add_dimension");
+        foreach (var field in new[] { "prefix", "suffix", "sign", "tolerance", "tolerance_on",
+                     "high_deviation_mm", "low_deviation_mm", "deviation_on", "deviation_type", "accuracy" })
+        {
+            Assert.True(dimension.ContainsKey(field), field);
+        }
+
+        var dimensionType = (JsonArray)dimension["dimension_type"]!["enum"]!;
+        Assert.Contains("angular", dimensionType.Select(v => v!.GetValue<string>()));
+
+        var sectionMode = (JsonArray)Props("kompas_create_section_view")["mode"]!["enum"]!;
+        Assert.Contains("broken", sectionMode.Select(v => v!.GetValue<string>()));
+
+        var localView = Props("kompas_create_local_view");
+        Assert.False(localView.ContainsKey("mode"));
+        Assert.True(localView.ContainsKey("contour_center"));
+        Assert.True(localView.ContainsKey("contour_radius_mm"));
+
+        var symbolKind = (JsonArray)Props("kompas_add_drawing_symbol")["kind"]!["enum"]!;
+        Assert.Equal(new[] { "base", "roughness", "tolerance" },
+            symbolKind.Select(v => v!.GetValue<string>()).OrderBy(v => v));
+    }
+
+    [Fact]
+    public void GapDescriptions_NameTheMeasuredLimits()
+    {
+        // INVARIANT: a documented member that did not persist is named as a LIMIT, not silently
+        // omitted; the local-cut route is named too.
+        Assert.Contains("LIMIT", Tool("kompas_edit_view").Description, StringComparison.Ordinal);
+        Assert.Contains("IDrawingText", Tool("kompas_edit_view").Description, StringComparison.Ordinal);
+        Assert.Contains("AddCut", Tool("kompas_create_local_view").Description, StringComparison.Ordinal);
+        Assert.Contains("IRough.Angle", Tool("kompas_add_drawing_symbol").Description, StringComparison.Ordinal);
     }
 }

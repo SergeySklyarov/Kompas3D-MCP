@@ -154,14 +154,34 @@ public sealed record DrawingViewRowDto
     /// <summary>Anchor Y in drawing mm (<c>IView.Y</c>).</summary>
     public double? Y { get; init; }
 
+    /// <summary>View rotation in degrees (<c>IView.Angle</c>); null when not read.</summary>
+    public double? AngleDeg { get; init; }
+
+    /// <summary>Anchor X of the view designation text in sheet mm (<c>IViewDesignation.DrawingText</c>
+    /// → QI <c>IDrawingText.X</c>); null when the view has no readable designation text.</summary>
+    public double? DesignationX { get; init; }
+
+    /// <summary>Anchor Y of the view designation text in sheet mm; null when not read.</summary>
+    public double? DesignationY { get; init; }
+
     /// <summary>Source model file of an associative view (<c>IAssociationView.SourceFileName</c>).</summary>
     public string? SourcePath { get; init; }
 
     /// <summary>Projection name of an associative view (<c>IAssociationView.ProjectionName</c>).</summary>
     public string? ProjectionName { get; init; }
 
+    /// <summary>Which standard projection the view is: <c>front</c>, <c>rear</c>, <c>top</c>,
+    /// <c>bottom</c>, <c>left</c>, <c>right</c>, <c>isometric</c>, <c>dimetric</c>, or the source
+    /// orientation name for an arbitrary base view. Null when the kernel labels the view only
+    /// generically (e.g. «Проекционный вид N») and no creation-order mapping was available.</summary>
+    public string? Projection { get; init; }
+
     /// <summary>Whether hidden lines are shown (<c>IAssociationView.HiddenLinesVisible</c>).</summary>
     public bool? HiddenLinesVisible { get; init; }
+
+    /// <summary>Whether the view keeps its projection link to its base view
+    /// (<c>IAssociationView.ProjectionLink</c>); null for a non-associative view or unread.</summary>
+    public bool? ProjectionLink { get; init; }
 
     /// <summary>Whether centre lines are shown (<c>IAssociationView.CenterLinesVisible</c>).</summary>
     public bool? CenterLinesVisible { get; init; }
@@ -236,6 +256,18 @@ public sealed record EditViewCommand
 
     /// <summary>New anchor Y in drawing mm. Null means "leave Y alone".</summary>
     public double? Y { get; init; }
+
+    /// <summary>New view rotation in degrees (<c>IView.Angle</c>, read/write; takes effect after
+    /// <c>IDrawingObject.Update</c>). Null means "leave the angle alone".
+    /// DOC: <c>iview_props.html</c> names <c>Angle</c>; <c>iview_angle.html</c> (v25) publishes the
+    /// read/write signature and the Update requirement.</summary>
+    public double? AngleDeg { get; init; }
+
+    /// <summary>Projection link to the base view (<c>IAssociationView.ProjectionLink</c>); null leaves
+    /// it alone. MEASURED: a linked projection keeps its orientation and ignores <c>Angle</c>, so a
+    /// rotation of a derived view needs this flag cleared. DOC:
+    /// <c>iassociationview_projectionlink.html</c>.</summary>
+    public bool? ProjectionLink { get; init; }
 }
 
 /// <summary>Result of editing a view: the same view re-read, plus the before/after comparison.</summary>
@@ -254,8 +286,8 @@ public sealed record AddDimensionCommand
     /// <summary>Reference to the target view (from <c>kompas_list_drawing_views</c>).</summary>
     public required string ViewRef { get; init; }
 
-    /// <summary>Dimension kind: <c>linear</c>, <c>diametral</c>, <c>radial</c> — the three collections
-    /// documented for the container (<c>isymbols2dcontainer_props.html</c>).</summary>
+    /// <summary>Dimension kind: <c>linear</c>, <c>diametral</c>, <c>radial</c> or <c>angular</c> —
+    /// the collections documented for the container (<c>isymbols2dcontainer_props.html</c>).</summary>
     public required string DimensionType { get; init; }
 
     /// <summary>First attachment point (linear). For diametral/radial — the centre of the measured arc.</summary>
@@ -263,6 +295,9 @@ public sealed record AddDimensionCommand
 
     /// <summary>Second attachment point (linear only). Diametral/radial dimensions ignore it.</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
+
+    /// <summary>Third point of an angular dimension: a point on its second ray. Null for other kinds.</summary>
+    public IReadOnlyList<double>? Point3 { get; init; }
 
     /// <summary>Dimension-line position: linear — X3/Y3, radial — the shelf point.</summary>
     public IReadOnlyList<double>? Position { get; init; }
@@ -278,6 +313,44 @@ public sealed record AddDimensionCommand
     /// <summary>Measured value to set: linear — the dimension line offset is derived from the points;
     /// radial/diametral — the radius. Null means "let the kernel measure from the points".</summary>
     public double? ValueMm { get; init; }
+
+    /// <summary>Caption text before the nominal (<c>IDimensionText.Prefix</c> → <c>ITextLine.Str</c>).
+    /// Null leaves it alone. DOC: <c>idimensiontext_prefix.html</c>.</summary>
+    public string? Prefix { get; init; }
+
+    /// <summary>Caption text after the nominal (<c>IDimensionText.Suffix</c> → <c>ITextLine.Str</c>).
+    /// Null leaves it alone. DOC: <c>idimensiontext_suffix.html</c>.</summary>
+    public string? Suffix { get; init; }
+
+    /// <summary>Sign before the nominal (<c>IDimensionText.Sign</c>: 0 none, 1 diameter, 2 square,
+    /// 3 radius, 4 metric thread, >4 a font symbol). Null leaves it alone.
+    /// DOC: <c>idimensiontext_sign.html</c>.</summary>
+    public int? Sign { get; init; }
+
+    /// <summary>Qualitet (tolerance grade) shown in the caption (<c>IDimensionText.Tolerance</c>),
+    /// e.g. <c>H9</c>. Null leaves it alone. DOC: <c>idimensiontext_tolerance.html</c>.</summary>
+    public string? Tolerance { get; init; }
+
+    /// <summary>Whether the qualitet is drawn (<c>IDimensionText.ToleranceOn</c>); null leaves it alone.</summary>
+    public bool? ToleranceOn { get; init; }
+
+    /// <summary>Upper deviation in mm (<c>IDimensionText.InitDeviations</c>); null leaves deviations
+    /// alone. DOC: <c>idimensiontext_initdeviations.html</c>.</summary>
+    public double? HighDeviationMm { get; init; }
+
+    /// <summary>Lower deviation in mm, paired with <see cref="HighDeviationMm"/>.</summary>
+    public double? LowDeviationMm { get; init; }
+
+    /// <summary>Whether deviations/limits are drawn (<c>IDimensionText.DeviationOn</c>).</summary>
+    public bool? DeviationOn { get; init; }
+
+    /// <summary><c>deviation</c> (0), <c>limits</c> (1) or <c>line_limits</c> (2), written to
+    /// <c>IDimensionText.DeviationType</c>; null leaves it alone.</summary>
+    public string? DeviationType { get; init; }
+
+    /// <summary>Decimal places <c>-1</c>…<c>10</c> (<c>IDimensionText.Accuracy</c>); null leaves it
+    /// alone. DOC: <c>idimensiontext_accuracy.html</c>, <c>ksaccuracyenum.html</c>.</summary>
+    public int? Accuracy { get; init; }
 }
 
 /// <summary>A dimension read back from the drawing.</summary>
@@ -286,13 +359,17 @@ public sealed record DimensionRowDto
     /// <summary>Opaque reference to the dimension, bound to the revision.</summary>
     public required string DimensionRef { get; init; }
 
-    /// <summary>linear | diametral | radial.</summary>
+    /// <summary>linear | diametral | radial | angular.</summary>
     public required string Kind { get; init; }
 
     /// <summary>Value read back from the dimension object: linear — the distance between the attachment
     /// points; radial/diametral — the radius. This is the measured GEOMETRY, never the number the drawing
     /// shows: for a diametral dimension that number is the diameter (see <see cref="NominalMm"/>).</summary>
     public double? ValueMm { get; init; }
+
+    /// <summary>Angle of an angular dimension, degrees (<c>IDimensionText.NominalValue</c>); null for
+    /// other kinds and when not read.</summary>
+    public double? ValueDeg { get; init; }
 
     /// <summary>The number the dimension SHOWS, mm: the diameter for a diametral one, the radius for a radial
     /// one. Read from the caption (<c>IDimensionText.NominalText</c> → <c>ITextLine.Str</c>) when the server
@@ -310,6 +387,9 @@ public sealed record DimensionRowDto
     /// History: docs/decisions/drawings.md#dimensions</summary>
     public IReadOnlyList<double>? Point2 { get; init; }
 
+    /// <summary>Second ray point of an angular dimension; null for other kinds.</summary>
+    public IReadOnlyList<double>? Point3 { get; init; }
+
     /// <summary>Position read back in VIEW mm: <c>X3,Y3</c> for a linear dimension, the shelf point
     /// (<c>ShelfX,ShelfY</c>) for a radial one on a shelf, null for a diametral one.
     /// History: docs/decisions/drawings.md#dim-placement</summary>
@@ -317,6 +397,47 @@ public sealed record DimensionRowDto
 
     /// <summary>Whether the dimension reports itself valid (<c>Valid</c>).</summary>
     public bool? Valid { get; init; }
+
+    /// <summary>Caption text before the nominal, read through <c>IDimensionText.Prefix</c>.</summary>
+    public string? Prefix { get; init; }
+
+    /// <summary>Caption text after the nominal, read through <c>IDimensionText.Suffix</c>.</summary>
+    public string? Suffix { get; init; }
+
+    /// <summary>Sign before the nominal (<c>IDimensionText.Sign</c>); null when not answered.</summary>
+    public int? Sign { get; init; }
+
+    /// <summary>Qualitet drawn in the caption (<c>IDimensionText.Tolerance</c>).</summary>
+    public string? Tolerance { get; init; }
+
+    /// <summary>Whether the qualitet is drawn (<c>IDimensionText.ToleranceOn</c>).</summary>
+    public bool? ToleranceOn { get; init; }
+
+    /// <summary>Whether deviations/limits are drawn (<c>IDimensionText.DeviationOn</c>).</summary>
+    public bool? DeviationOn { get; init; }
+
+    /// <summary>Upper/lower deviation read back, mm (<c>IDimensionText.HighDeviationValue</c>).</summary>
+    public double? HighDeviationMm { get; init; }
+
+    /// <summary>Lower deviation read back, mm (<c>IDimensionText.LowDeviationValue</c>).</summary>
+    public double? LowDeviationMm { get; init; }
+
+    /// <summary>Deviation kind as the kernel reports it: <c>deviation</c>, <c>limits</c> or
+    /// <c>line_limits</c>.</summary>
+    public string? DeviationType { get; init; }
+
+    /// <summary>Decimal places as <c>IDimensionText.Accuracy</c> reports them (-1 = default).</summary>
+    public int? Accuracy { get; init; }
+
+    /// <summary>Caption placement kind (<c>IDimensionParams.TextType</c>): <c>auto</c>, <c>manual</c>
+    /// or <c>shelf</c>.</summary>
+    public string? TextType { get; init; }
+
+    /// <summary>Shelf angle in degrees (<c>IDimensionParams.ShelfAngle</c>), read back.</summary>
+    public double? ShelfAngleDeg { get; init; }
+
+    /// <summary>Shelf leg length in mm (<c>IDimensionParams.ShelfLength</c>), read back.</summary>
+    public double? ShelfLengthMm { get; init; }
 }
 
 /// <summary>Result of adding a dimension: the dimension re-read, plus a verification.
@@ -583,7 +704,7 @@ public sealed record ListDimensionsCommand
 /// <summary>One dimension read back from the view's own collections.</summary>
 public sealed record DimensionReadingDto
 {
-    /// <summary>Kind: <c>linear</c>, <c>radial</c> or <c>diametral</c>.</summary>
+    /// <summary>Kind: <c>linear</c>, <c>radial</c>, <c>diametral</c> or <c>angular</c>.</summary>
     public required string Kind { get; init; }
 
     /// <summary>Code from <c>IDrawingObject.DrawingObjectType</c> (vendor enum).</summary>
@@ -594,6 +715,9 @@ public sealed record DimensionReadingDto
 
     /// <summary>Nominal, mm: linear — anchor-point distance; radial/diametral — the radius.</summary>
     public double? ValueMm { get; init; }
+
+    /// <summary>Angle of an angular dimension, degrees; null for other kinds.</summary>
+    public double? ValueDeg { get; init; }
 
     /// <summary>The number the dimension SHOWS, parsed from its caption text
     /// (<c>IDimensionText.NominalText</c> → <c>ITextLine.Str</c>): the diameter for a diametral
@@ -626,6 +750,46 @@ public sealed record DimensionReadingDto
     /// <c>IDimensionText</c> or on a version without the member (v24), where the answer's notes name the
     /// version. History: docs/decisions/kompas-v25.md#new-members</summary>
     public string? SignText { get; init; }
+
+    /// <summary>Caption text before the nominal (<c>IDimensionText.Prefix</c>), read back.</summary>
+    public string? Prefix { get; init; }
+
+    /// <summary>Caption text after the nominal (<c>IDimensionText.Suffix</c>), read back.</summary>
+    public string? Suffix { get; init; }
+
+    /// <summary>Sign before the nominal (<c>IDimensionText.Sign</c>).</summary>
+    public int? Sign { get; init; }
+
+    /// <summary>Qualitet in the caption (<c>IDimensionText.Tolerance</c>).</summary>
+    public string? Tolerance { get; init; }
+
+    /// <summary>Whether the qualitet is drawn (<c>IDimensionText.ToleranceOn</c>).</summary>
+    public bool? ToleranceOn { get; init; }
+
+    /// <summary>Whether deviations/limits are drawn (<c>IDimensionText.DeviationOn</c>).</summary>
+    public bool? DeviationOn { get; init; }
+
+    /// <summary>Upper/lower deviation, mm (<c>IDimensionText.HighDeviationValue</c>/<c>LowDeviationValue</c>).</summary>
+    public double? HighDeviationMm { get; init; }
+
+    public double? LowDeviationMm { get; init; }
+
+    /// <summary>Deviation kind as the kernel reports it: <c>deviation</c>, <c>limits</c> or
+    /// <c>line_limits</c>.</summary>
+    public string? DeviationType { get; init; }
+
+    /// <summary>Decimal places as <c>IDimensionText.Accuracy</c> reports them (-1 = default).</summary>
+    public int? Accuracy { get; init; }
+
+    /// <summary>Caption placement kind (<c>IDimensionParams.TextType</c>): <c>auto</c>, <c>manual</c>
+    /// or <c>shelf</c>.</summary>
+    public string? TextType { get; init; }
+
+    /// <summary>Shelf angle in degrees (<c>IDimensionParams.ShelfAngle</c>), read back.</summary>
+    public double? ShelfAngleDeg { get; init; }
+
+    /// <summary>Shelf leg length in mm (<c>IDimensionParams.ShelfLength</c>), read back.</summary>
+    public double? ShelfLengthMm { get; init; }
 }
 
 /// <summary>Answer to a dimension enumeration: the rows, the route and named notes.</summary>
@@ -697,6 +861,98 @@ public sealed record MovedViewDto(
     double? YBefore,
     double? YAfter);
 
+/// <summary>Add a drawing designation: roughness, datum or form/location tolerance.</summary>
+/// <remarks>DOC: <c>isymbols2dcontainer_props.html</c> names <c>Roughs</c>, <c>Bases</c> and
+/// <c>Tolerances</c>; <c>iroughs_add.html</c>, <c>ibases_add.html</c>, <c>itolerances_add.html</c>
+/// create the objects; <c>irough_props.html</c>, <c>ibase_props.html</c>, <c>itolerance_props.html</c>
+/// and their extra interfaces publish the fields written here. INVARIANT: the answer is re-read from
+/// the created object, not the request. History: docs/decisions/drawings.md#drawing-symbols</remarks>
+public sealed record AddDrawingSymbolCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    public required string ViewRef { get; init; }
+
+    /// <summary><c>roughness</c>, <c>base</c> or <c>tolerance</c>.</summary>
+    public required string Kind { get; init; }
+
+    /// <summary>Anchor in VIEW mm: roughness sign position, datum point or tolerance frame origin.</summary>
+    public required IReadOnlyList<double> Position { get; init; }
+
+    /// <summary>Optional leader/branch end in VIEW mm.</summary>
+    public IReadOnlyList<double>? BranchPoint { get; init; }
+
+    /// <summary>Roughness parameter, datum label or tolerance value, as text.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>Roughness sign type (<c>ksRoughSignEnum</c> 0/1/2) or tolerance special-sign number.</summary>
+    public int? Sign { get; init; }
+
+    /// <summary>Roughness icon rotation in degrees (<c>IRough.Angle</c>).</summary>
+    public double? AngleDeg { get; init; }
+
+    /// <summary>Roughness leader length (<c>IRoughParams.LeaderLength</c>).</summary>
+    public double? LeaderLength { get; init; }
+
+    /// <summary>Roughness leader angle in degrees (<c>IRoughParams.LeaderAngle</c>).</summary>
+    public double? LeaderAngleDeg { get; init; }
+
+    /// <summary>Datum drawing type (<c>IBase.DrawType</c>); null leaves it alone.</summary>
+    public bool? DrawType { get; init; }
+
+    /// <summary>Datum auto-sorting (<c>IBase.AutoSorted</c>); when false, <c>Text</c> is writable.</summary>
+    public bool? AutoSorted { get; init; }
+
+    /// <summary>Tolerance prefix sign (<c>ksTolerancePrefixSignEnum</c>).</summary>
+    public int? PrefixSign { get; init; }
+
+    /// <summary>Tolerance suffix sign (<c>ksToleranceSuffixSignEnum</c>).</summary>
+    public int? SuffixSign { get; init; }
+}
+
+/// <summary>The created drawing symbol, re-read from the document.</summary>
+public sealed record AddDrawingSymbolResult(
+    string SymbolRef,
+    string Kind,
+    string? Text,
+    int? Sign,
+    IReadOnlyList<double>? PositionMm,
+    VerificationDto Verification);
+
+/// <summary>Create a local view (broken-out view) bounded by a closed contour in an existing view.</summary>
+/// <remarks>DOC: <c>iassociationview_createlocalview.html</c> — <c>CreateLocalView(Contour)</c> takes
+/// a closed curve located in the base view; <c>icircles_add.html</c> creates the circle contour;
+/// <c>iassociationview_local.html</c> — <c>Local</c> switches the truncated display.
+/// INVARIANT: the contour is a circle created in the base view; its centre and radius are in VIEW mm.
+/// The contour stays in the drawing because the view owns it as its boundary. To get a local SECTION,
+/// first create a section view (<c>kompas_create_section_view</c>) and apply this tool to it.
+/// History: docs/decisions/drawings.md#local-view</remarks>
+public sealed record CreateLocalViewCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    /// <summary>Associative view in which the contour is created.</summary>
+    public required string ViewRef { get; init; }
+
+    /// <summary>Circle centre in VIEW mm.</summary>
+    public required IReadOnlyList<double> ContourCenter { get; init; }
+
+    /// <summary>Circle radius in VIEW mm.</summary>
+    public required double ContourRadiusMm { get; init; }
+}
+
+/// <summary>The local view re-read from the document.</summary>
+public sealed record CreateLocalViewResult(
+    string? ViewRef,
+    bool LocalViewCreated,
+    bool? LocalDisplayEnabled,
+    int? ViewCount,
+    VerificationDto Verification);
+
 /// <summary>Create an associative SECTION view of an existing associative view's model.</summary>
 /// <remarks>DOC: the trace is a cut line of the base view (<c>isymbols2dcontainer_cutlines.html</c>,
 /// <c>icutlines_add.html</c>, <c>icutline_points.html</c>), the section itself is <c>IViews.Add</c> with
@@ -714,7 +970,8 @@ public sealed record CreateSectionViewCommand
     /// <summary>Reference to the associative view the cut line is drawn on.</summary>
     public required string BaseViewRef { get; init; }
 
-    /// <summary><c>simple</c> (exactly two points) or <c>stepped</c> (four or more, alternating runs).</summary>
+    /// <summary><c>simple</c> (two points), <c>stepped</c> (four or more points with parallel cutting
+    /// runs) or <c>broken</c> (three or more points whose cutting runs meet at an angle).</summary>
     public required string Mode { get; init; }
 
     /// <summary>Which picture the view holds: <c>cut</c> (the default) or <c>section</c>. Written to
@@ -763,7 +1020,7 @@ public sealed record SectionViewDto
 
     public string? ViewType { get; init; }
 
-    /// <summary><c>simple</c> or <c>stepped</c>, as the trace it was built from.</summary>
+    /// <summary><c>simple</c>, <c>stepped</c> or <c>broken</c>, as the trace it was built from.</summary>
     public string? Mode { get; init; }
 
     /// <summary>The value the view was built with: FALSE is the cut, TRUE the plain section.</summary>

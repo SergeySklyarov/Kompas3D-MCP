@@ -437,6 +437,117 @@ public sealed partial class Api5Session
         }
     }
 
+    /// <summary>Create a local view (broken-out view) bounded by a circle in an existing view.</summary>
+    /// <remarks>DOC: <c>iassociationview_createlocalview.html</c>, <c>icircles_add.html</c>,
+    /// <c>iassociationview_local.html</c>. MEASURED: CreateLocalView marks the EXISTING view as local
+    /// (no new view appears) and <c>Local</c> switches the truncated display on. INVARIANT: the contour
+    /// circle is created in the view in VIEW mm; a failed local view removes the circle it created.
+    /// History: docs/decisions/drawings.md#local-view</remarks>
+    public CreateLocalViewResult CreateLocalView(CreateLocalViewCommand command)
+    {
+        var document = RequireDrawing(command.DocumentId, command.ExpectedRevision);
+        if (command.ContourCenter is not { Count: >= 2 } || command.ContourRadiusMm <= 0)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Контур задаётся центром из двух чисел (мм вида) и положительным радиусом.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["contour_center"] = command.ContourCenter,
+                    ["contour_radius_mm"] = command.ContourRadiusMm,
+                });
+        }
+
+        var view = ResolveView(document, command.ViewRef);
+        try
+        {
+            if (view is not IAssociationView association)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    $"Вид «{command.ViewRef}» не является ассоциативным: местному виду нужен вид, "
+                    + "связанный с моделью-источником.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?> { ["view_ref"] = command.ViewRef });
+            }
+
+            if (view is not IDrawingContainer container)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Вид не отдал IDrawingContainer: создать замкнутый контур негде.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?> { ["view_ref"] = command.ViewRef });
+            }
+
+            var views = Api7Views.Of(RequireDrawing7(document))
+                ?? throw new KompasContractException(
+                    ErrorCodes.WrongDocumentKind,
+                    $"Документ «{document.Id}» не отдал коллекцию видов.",
+                    RetryPolicy.Never);
+            var circle = container.Circles?.Add()
+                ?? throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Коллекция окружностей вида недоступна: контур местного вида не создать.",
+                    RetryPolicy.Never);
+            try
+            {
+                circle.Xc = command.ContourCenter[0];
+                circle.Yc = command.ContourCenter[1];
+                circle.Radius = command.ContourRadiusMm;
+                if (!circle.Update())
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.GeometryFailed,
+                        "Окружность контура не построена (ICircle.Update вернул false).",
+                        RetryPolicy.SameOperationId);
+                }
+
+                if (!association.CreateLocalView(circle))
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.GeometryFailed,
+                        "IAssociationView.CreateLocalView вернул false: местный вид не построен. "
+                        + "Контур удалён, документ не изменён.",
+                        RetryPolicy.SameOperationId);
+                }
+
+                association.Local = true;
+                var viewUpdated = ((IDrawingObject)view).Update();
+                var localRead = SafeBool(() => association.Local);
+                BumpRevision(document, "drawing.create_local_view");
+                var address = SafeInt(() => view.Reference);
+                var viewRef = address is null
+                    ? null
+                    : References.Register("view", document.Id, document.Revision, address.Value).Id;
+                var verification = new VerificationDto(
+                    localRead == true ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
+                    new List<NamedCheck>
+                    {
+                        new("local_display_enabled", localRead == true,
+                            localRead?.ToString() ?? "не прочитан", "true"),
+                        new("view_updated", viewUpdated, viewUpdated.ToString(), "true"),
+                    },
+                    new List<string>
+                    {
+                        "local_view_geometry_not_checked — местный вид подтверждён CreateLocalView и "
+                        + "перечитанным IAssociationView.Local; геометрия проекции не сверялась",
+                    });
+                return new CreateLocalViewResult(viewRef, true, localRead, views.Count, verification);
+            }
+            catch
+            {
+                TryDelete(circle);
+                throw;
+            }
+        }
+        finally
+        {
+            ComApartment.Release(view);
+        }
+    }
+
     public UpdateSectionViewResult UpdateSectionView(UpdateSectionViewCommand command)
     {
         var document = RequireDrawing(command.DocumentId, command.ExpectedRevision);
@@ -534,7 +645,7 @@ public sealed partial class Api5Session
             // INVARIANT: the new trace is checked by the same rule as the creation, BEFORE the write.
             if (command.TraceView is { Count: > 0 } trace)
             {
-                var mode = trace.Count == 4 ? SectionMode.Simple : SectionMode.Stepped;
+                var mode = SectionTrace.Classify(trace);
                 var problems = SectionTrace.Problems(mode, trace);
                 if (problems.Count > 0)
                 {
@@ -760,15 +871,16 @@ public sealed partial class Api5Session
     {
         "simple" => SectionMode.Simple,
         "stepped" => SectionMode.Stepped,
+        "broken" => SectionMode.Broken,
         _ => throw new KompasContractException(
             ErrorCodes.CapabilityUnavailable,
-            $"Режим разреза '{mode}' не поддерживается. Опубликованы: simple, stepped. Ломаный (broken), "
-            + "местный (local) и сечение (section) идут другим маршрутом и в этот инструмент не входят.",
+            $"Режим разреза '{mode}' не поддерживается. Опубликованы: simple, stepped, broken. "
+            + "Местный (local) идёт другим маршрутом и в этот инструмент не входит.",
             RetryPolicy.Never,
             details: new Dictionary<string, object?>
             {
                 ["mode"] = mode,
-                ["supported_modes"] = new[] { "simple", "stepped" },
+                ["supported_modes"] = new[] { "simple", "stepped", "broken" },
             }),
     };
 
@@ -859,8 +971,18 @@ public sealed partial class Api5Session
                 ? array.Cast<object?>().Select(value => Convert.ToDouble(value, CultureInfo.InvariantCulture)).ToList()
                 : null;
         var modeText = mode is null
-            ? trace is { Count: 4 } ? "simple" : trace is null ? null : "stepped"
-            : mode == SectionMode.Simple ? "simple" : "stepped";
+            ? trace is null ? null : SectionTrace.Classify(trace) switch
+            {
+                SectionMode.Simple => "simple",
+                SectionMode.Stepped => "stepped",
+                _ => "broken",
+            }
+            : mode switch
+            {
+                SectionMode.Simple => "simple",
+                SectionMode.Stepped => "stepped",
+                _ => "broken",
+            };
 
         return new SectionViewDto
         {

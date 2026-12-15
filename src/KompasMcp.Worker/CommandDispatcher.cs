@@ -593,6 +593,8 @@ public sealed partial class CommandDispatcher
             WorkerCommands.ExportFlatDxf => _sta.Run(() => ExportFlatDxf(request), "flat_part.export_dxf", cancellationToken),
             WorkerCommands.CreateDrawingViews => RunQuiet(() => CreateDrawingViews(request), "drawing.create_views", cancellationToken),
             WorkerCommands.CreateSectionView => _sta.Run(() => CreateSectionView(request), "drawing.create_section_view", cancellationToken),
+            WorkerCommands.CreateLocalView => _sta.Run(() => CreateLocalView(request), "drawing.create_local_view", cancellationToken),
+            WorkerCommands.AddDrawingSymbol => _sta.Run(() => AddDrawingSymbol(request), "drawing.add_symbol", cancellationToken),
             WorkerCommands.GetSectionView => _sta.Run(() => GetSectionView(request), "drawing.get_section_view", cancellationToken),
             WorkerCommands.DeleteSectionView => _sta.Run(() => DeleteSectionView(request), "drawing.delete_section_view", cancellationToken),
             WorkerCommands.UpdateSectionView => _sta.Run(() => UpdateSectionView(request), "drawing.update_section_view", cancellationToken),
@@ -1765,6 +1767,20 @@ public sealed partial class CommandDispatcher
         var command = Argument<CreateSectionViewCommand>(request);
         var document = _session.RequireDocument(command.DocumentId);
         return TaggedAfter(document.Id, () => _session.CreateSectionView(command), document);
+    }
+
+    private object? CreateLocalView(IpcFrame request)
+    {
+        var command = Argument<CreateLocalViewCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        return TaggedAfter(document.Id, () => _session.CreateLocalView(command), document);
+    }
+
+    private object? AddDrawingSymbol(IpcFrame request)
+    {
+        var command = Argument<AddDrawingSymbolCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        return TaggedAfter(document.Id, () => _session.AddDrawingSymbol(command), document);
     }
 
     private object? CreateDrawingViews(IpcFrame request)

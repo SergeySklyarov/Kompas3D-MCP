@@ -431,6 +431,10 @@ public static class WorkerCommands
 
     public const string CreateSectionView = "drawing.create_section_view";
 
+    public const string CreateLocalView = "drawing.create_local_view";
+
+    public const string AddDrawingSymbol = "drawing.add_symbol";
+
     public const string GetSectionView = "drawing.get_section_view";
 
     public const string DeleteSectionView = "drawing.delete_section_view";

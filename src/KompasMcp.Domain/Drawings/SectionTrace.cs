@@ -8,6 +8,7 @@ public enum SectionMode
 {
     Simple,
     Stepped,
+    Broken,
 }
 
 /// <summary>The rule a cut-line trace must satisfy before anything is written to the drawing, and the
@@ -47,15 +48,19 @@ public static class SectionTrace
         }
 
         var count = points.Count / 2;
-        var required = mode == SectionMode.Simple ? 2 : 4;
         if (mode == SectionMode.Simple && count != 2)
         {
             problems.Add($"простой разрез задаётся ровно двумя точками, получено {count}");
         }
 
-        if (mode == SectionMode.Stepped && count < required)
+        if (mode == SectionMode.Stepped && count < 4)
         {
             problems.Add($"ступенчатый разрез задаётся не меньше чем четырьмя точками, получено {count}");
+        }
+
+        if (mode == SectionMode.Broken && count < 3)
+        {
+            problems.Add($"ломаный разрез задаётся не меньше чем тремя точками, получено {count}");
         }
 
         if (problems.Count > 0)
@@ -79,6 +84,28 @@ public static class SectionTrace
 
         if (mode == SectionMode.Simple)
         {
+            return problems;
+        }
+
+        if (mode == SectionMode.Broken)
+        {
+            // DOC: icutline_points.html publishes a polyline of bend points without restricting the
+            // angle between its segments; a broken section needs at least one real bend.
+            for (var index = 1; index < segments.Count; index++)
+            {
+                var angle = AngleDegrees(segments[index - 1].Direction, segments[index].Direction);
+                if (angle <= PerpendicularToleranceDegrees
+                    || angle >= 180d - PerpendicularToleranceDegrees)
+                {
+                    problems.Add($"точка {index + 1} не является изломом: участки лежат на одной прямой");
+                }
+            }
+
+            if (CrossesItself(points))
+            {
+                problems.Add("трасса самопересекается: участки пересекаются вне своих концов");
+            }
+
             return problems;
         }
 
@@ -113,6 +140,42 @@ public static class SectionTrace
         }
 
         return problems;
+    }
+
+    /// <summary>Classify a stored trace when the caller did not name its mode.</summary>
+    /// <remarks>INVARIANT: the kernel stores points only; two points are simple, more points are stepped
+    /// when all cutting segments are parallel and broken otherwise. History:
+    /// docs/decisions/drawings.md#section-route</remarks>
+    public static SectionMode Classify(IReadOnlyList<double>? trace)
+    {
+        if (trace is null || trace.Count % 2 != 0)
+        {
+            return SectionMode.Simple;
+        }
+
+        var count = trace.Count / 2;
+        if (count < 3)
+        {
+            return SectionMode.Simple;
+        }
+
+        if (count == 3)
+        {
+            return SectionMode.Broken;
+        }
+
+        var segments = Segments(trace);
+        var cutting = segments.Where((_, index) => index % 2 == 0).ToList();
+        if (cutting.Count < 2)
+        {
+            return SectionMode.Broken;
+        }
+
+        var reference = cutting[0].Direction;
+        var parallel = cutting.Skip(1).All(segment =>
+            Math.Abs(Cross(reference, segment.Direction))
+            <= Math.Sin(PerpendicularToleranceDegrees * Math.PI / 180d));
+        return parallel ? SectionMode.Stepped : SectionMode.Broken;
     }
 
     /// <summary>The documented side of the arrows: <c>ArrowPos</c> TRUE is the left of the polyline.</summary>

@@ -317,8 +317,8 @@ public static class DimensionPlacementRule
 
     /// <summary>The dimension line as a box when it lies inside the contour, else null.</summary>
     /// <remarks>INVARIANT: only a line with a documented writable position (<c>linear</c> through X3/Y3,
-    /// <c>radial</c> through the shelf) is reported; a diametral dimension has no such member and is left to
-    /// the caption check. A line on the contour edge measures it and is not reported.
+    /// <c>radial</c> through ShelfX/ShelfY, <c>diametral</c> through IDimensionParams shelf) is reported.
+    /// A line on the contour edge measures it and is not reported.
     /// History: docs/decisions/drawings.md#dim-placement</remarks>
     public static DimensionViewOverlap? LineInsideContour(
         SheetText caption, IReadOnlyList<double> contour)
@@ -409,8 +409,8 @@ public static class DimensionPlacementRule
     }
 
     /// <summary>The side and a concrete position a caption or line can be moved to, or the type's own advice.</summary>
-    /// <remarks>INVARIANT: only the documented handle is named: <c>position</c> for linear and radial;
-    /// <c>diametral</c> has no position and gets its LIMIT advice instead of an invented angle.
+    /// <remarks>INVARIANT: the advice names the documented handle of the kind: <c>position</c> (X3/Y3)
+    /// for linear, the ShelfX/ShelfY shelf for radial and the IDimensionParams shelf for diametral.
     /// History: docs/decisions/drawings.md#dim-placement</remarks>
     public static string AdviceFor(SheetText caption, IReadOnlyList<double>? contour)
     {

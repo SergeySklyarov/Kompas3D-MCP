@@ -2,28 +2,28 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-14T00:13:20+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-15T22:29:48+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 184, маршрутов 869.
-- Измеряемая сборка: `release_build`; сборка дерева, коммит ba3496e, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `f42c4594a260d622e01dc498cbc314fe186e9a3500a6378b9fec663bab8f253b`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 190, маршрутов 920.
+- Измеряемая сборка: `release_build`; сборка дерева, коммит cd6556c, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `ba3c83fcbc829f55698045553f5bf90bea78c077432b9c05bc8bb7a77d8c23a1`.
 
 ## 2. Сверка полноты
 
 | Показатель | Значение |
 |---|---|
 | tools_on_wire | 14 |
-| schemas_on_disk | 142 |
+| schemas_on_disk | 144 |
 | tools_with_schema | 11 |
 | schemas_matching_wire_by_property_names | 11 |
 | schemas_matching_wire_by_shape | 11 |
-| matrix_rows | 243 |
+| matrix_rows | 252 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 887 |
-| com_routes_confirmed_by_documentation | 869 |
-| com_routes_confirmed_over_wire | 869 |
+| com_routes | 938 |
+| com_routes_confirmed_by_documentation | 920 |
+| com_routes_confirmed_over_wire | 920 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -31,22 +31,22 @@
 | documentation_routes_unmeasured | 0 |
 | object_type_constants_checked | 12 |
 | object_type_constants_mismatched | 0 |
-| rows_claiming_verified | 239 |
+| rows_claiming_verified | 248 |
 | rows_verified_without_any_linked_row | 0 |
 | rows_verified_contradicted_by_fail | 0 |
-| rows_action_without_dedicated_row | 35 |
-| rows_actions_without_required_calls | 42 |
-| rows_status_lowered_by_unsupported_actions | 42 |
-| acceptance_rows | 2479 |
-| acceptance_calls_journal | 21486 |
-| acceptance_rows_with_call_window | 2479 |
+| rows_action_without_dedicated_row | 44 |
+| rows_actions_without_required_calls | 51 |
+| rows_status_lowered_by_unsupported_actions | 51 |
+| acceptance_rows | 2516 |
+| acceptance_calls_journal | 21691 |
+| acceptance_rows_with_call_window | 2516 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-twins': 18}.
+COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-twins': 18}.
 
 ## 3. Инструменты
 
@@ -69,7 +69,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 
 ## 4. Режимы и варианты каталога
 
-Всего строк матрицы: 243.
+Всего строк матрицы: 252.
 
 | Операция | Семейство | Уровень каталога | Инструменты | Маршрут | Документация |
 |---|---|---|---|---|---|
@@ -316,6 +316,15 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `MATE-09.mate.create_dependent` | MATE | mcp_verified | kompas_create_mate, kompas_delete_mate, kompas_list_components, kompas_list_mates, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=dependent: IPart7.MateCo | Подтверждено |
 | `ASM-11.nested.placement_set` | ASM | mcp_verified | kompas_delete_component, kompas_list_components, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_component_placement | kompas_set_component_placement на ВЛОЖЕННОМ компоненте: адре | Подтверждено |
 | `ASM-12.nested.source_replace` | ASM | mcp_verified | kompas_list_components, kompas_open_document, kompas_rebuild, kompas_replace_component, kompas_save_document, kompas_set_component_placement | kompas_replace_component на ВЛОЖЕННОМ компоненте: адрес — пу | Подтверждено |
+| `DRW-09.section.broken` | DRW | mcp_verified | kompas_create_section_view | kompas_create_section_view (mode=broken, trace_view/trace_mo | Подтверждено |
+| `DRW-09.local_view` | DRW | mcp_verified | kompas_create_local_view | kompas_create_local_view (view_ref, contour_center, contour_ | Не подтверждено |
+| `DRW-09.view.angle` | DRW | mcp_verified | kompas_edit_view | kompas_edit_view (angle_deg) снимает ProjectionLink и пересч | Подтверждено |
+| `DRW-09.dimension.text` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension (prefix/suffix/sign/tolerance/tolerance | Подтверждено |
+| `DRW-09.dimension.angular` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension (dimension_type=angular, три точки, val | Не подтверждено |
+| `DRW-09.symbols` | DRW | mcp_verified | kompas_add_drawing_symbol | kompas_add_drawing_symbol (kind=roughness|base|tolerance) | Подтверждено |
+| `DRW-09.dimension.diametral_position` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension (dimension_type=diametral, position → п | Подтверждено |
+| `DRW-09.projection.names` | DRW | mcp_verified | kompas_create_drawing_views | kompas_create_drawing_views (поле projection у вида в ответе | Не подтверждено |
+| `DRW-09.nurbs.contour` | DRW | mcp_verified | kompas_list_drawing_views | kompas_list_drawing_views (контур NURBS по контрольным точка | Не подтверждено |
 
 ### Пределы, названные матрицей у режимов
 
@@ -1324,6 +1333,32 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
   - Замена адресует файл-источник вложенного компонента: правка переживает сохранение только ВЕРХНЕЙ сборки (измерено), при этом записывается и файл подсборки — его называет поле saved_subassembly_files ответа kompas_save_document, а отметка файла (размер и время записи) сдвигается.
   - Документированная альтернатива для замены в МАССИВЕ компонентов (ksPartCollection.SetByIndex) не используется: вложенные экземпляры массива этим нарядом не адресуются.
   - Кратность вложенного компонента в ответе не заявляется: она читается из IPart7.InstanceCount родителя и в проверки замены не входит.
+- `DRW-09.section.broken`:
+  - Переходные участки между секущими не задаются: клиент передаёт точки перегибов.
+  - Контур сверяется перечитанным видом и линией, не выгрузкой DXF.
+- `DRW-09.local_view`:
+  - Контур только круглый: произвольный замкнутый контур не поддерживается.
+  - Путь ICutViewParam.AddCut не используется (измерен отрицательный индекс).
+- `DRW-09.view.angle`:
+  - Поворот снимает привязку к проекции и не восстанавливает её тем же инструментом.
+  - Поворот вида целиком; поворот отдельных объектов не выводится.
+- `DRW-09.dimension.text`:
+  - Одно отклонение без пары отвергается INVALID_ARGUMENT.
+  - Подпись резьбы в prefix/suffix не читает судья 2D: он берёт только NominalText.
+- `DRW-09.dimension.angular`:
+  - Углы с обрывом не поддерживаются.
+  - Без point3 - INVALID_ARGUMENT.
+- `DRW-09.symbols`:
+  - IRough.Angle недоступен в v24 interop: angle_deg - CAPABILITY_UNAVAILABLE.
+  - Номер спецзнака допуска формы не документирован: sign - число клиента.
+- `DRW-09.dimension.diametral_position`:
+  - Сверка по перечитанному Angle: на смещённом центре ShelfAngle - собственное поле ядра.
+  - Правка уже поставленного размера не входит.
+- `DRW-09.projection.names`:
+  - Имя проекции сохраняется только в ответе создания; в list после reopen - null.
+- `DRW-09.nurbs.contour`:
+  - Контур по контрольным точкам - огибающая, а не точная кривая; названо в notes.
+  - Fallback только при нулевом габарите.
 
 ## 5. COM-маршруты адаптера
 
@@ -1367,7 +1402,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IPart7.Parts` | api7 | property | `prop Parts7 Parts` | 2 | Подтверждено | перечень интерфейса |
 | `ksPart.name` | api5 | property | `prop String name` | 5 | Подтверждено | перечень интерфейса |
 | `ksPart.GetDefaultEntity` | api5 | method | `Object GetDefaultEntity(Int16 objType)` | 6 | Подтверждено | перечень интерфейса |
-| `IAuxiliaryGeomContainer.Planes3D` | api7 | property | `prop Planes3D Planes3D` | 3 | Подтверждено | перечень интерфейса |
+| `IAuxiliaryGeomContainer.Planes3D` | api7 | property | `prop Planes3D Planes3D` | 5 | Подтверждено | перечень интерфейса |
 | `IAuxiliaryGeomContainer.Axes3D` | api7 | property | `prop Axes3D Axes3D` | 3 | Подтверждено | перечень интерфейса |
 | `IModelContainer.Points3D` | api7 | property | `prop Points3D Points3D` | 5 | Подтверждено | перечень интерфейса |
 | `ksPart.marking` | api5 | property | `prop String marking` | 3 | Подтверждено | перечень интерфейса |
@@ -1436,50 +1471,89 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IDraftFromEdges.Reverse` | api7 | property | `prop Boolean Reverse` | 4 | Подтверждено | перечень интерфейса |
 | `ksPart.GetMainBody` | api5 | method | `Object GetMainBody()` | 26 | Подтверждено | перечень интерфейса |
 | `ksEntity.name` | api5 | property | `prop String name` | 29 | Подтверждено | перечень интерфейса |
-| `IView.Number` | api7 | property | `prop Int32 Number` | 8 | Подтверждено | перечень интерфейса |
-| `IView.X` | api7 | property | `prop Double X` | 6 | Подтверждено | перечень интерфейса |
-| `IView.Y` | api7 | property | `prop Double Y` | 6 | Подтверждено | перечень интерфейса |
-| `ISymbols2DContainer.LineDimensions` | api7 | property | `prop LineDimensions LineDimensions` | 5 | Подтверждено | перечень интерфейса |
-| `ISymbols2DContainer.RadialDimensions` | api7 | property | `prop RadialDimensions RadialDimensions` | 4 | Подтверждено | перечень интерфейса |
+| `ISymbols2DContainer.Roughs` | api7 | property | `prop Roughs Roughs` | 1 | Подтверждено | перечень интерфейса |
+| `IRoughParams.SignType` | api7 | property | `prop ksRoughSignEnum SignType` | 2 | Подтверждено | перечень интерфейса |
+| `IRoughParams.RoughParamText` | api7 | property | `prop Text RoughParamText` | 2 | Подтверждено | перечень интерфейса |
+| `IText.Str` | api7 | property | `prop String Str` | 8 | Подтверждено | перечень интерфейса |
+| `IRoughParams.LeaderLength` | api7 | property | `prop Double LeaderLength` | 1 | Подтверждено | перечень интерфейса |
+| `IRoughParams.LeaderAngle` | api7 | property | `prop Double LeaderAngle` | 1 | Подтверждено | перечень интерфейса |
+| `ISymbols2DContainer.Bases` | api7 | property | `prop Bases Bases` | 1 | Подтверждено | перечень интерфейса |
+| `ISymbols2DContainer.Tolerances` | api7 | property | `prop Tolerances Tolerances` | 1 | Подтверждено | перечень интерфейса |
+| `IBranchs.X0` | api7 | property | `prop Double X0` | 2 | Подтверждено | перечень интерфейса |
+| `IBranchs.Y0` | api7 | property | `prop Double Y0` | 2 | Подтверждено | перечень интерфейса |
+| `IBranchs.AddBranchByPoint` | api7 | method | `Boolean AddBranchByPoint(Int32 Index, Double X, Double Y)` | 1 | Подтверждено | перечень интерфейса |
+| `IToleranceParam.Sign` | api7 | property | `prop Int32 Sign` | 2 | Подтверждено | перечень интерфейса |
+| `IToleranceParam.Value` | api7 | property | `prop String Value` | 2 | Подтверждено | перечень интерфейса |
+| `IToleranceParam.PrefixSign` | api7 | property | `prop ksTolerancePrefixSignEnum PrefixSign` | 1 | Подтверждено | перечень интерфейса |
+| `IToleranceParam.SuffixSign` | api7 | property | `prop ksToleranceSuffixSignEnum SuffixSign` | 1 | Подтверждено | перечень интерфейса |
+| `IKompasAPIObject.Reference` | api7 | property | `prop Int32 Reference` | 3 | Подтверждено | перечень интерфейса |
+| `IViews.Count` | api7 | property | `prop Int32 Count` | 14 | Подтверждено | перечень интерфейса |
+| `IViews.get_View` | api7 | method | `IView get_View(Object Index)` | 10 | Подтверждено | перечень интерфейса |
+| `IView.Number` | api7 | property | `prop Int32 Number` | 12 | Подтверждено | перечень интерфейса |
+| `IView.X` | api7 | property | `prop Double X` | 9 | Подтверждено | перечень интерфейса |
+| `IView.Y` | api7 | property | `prop Double Y` | 9 | Подтверждено | перечень интерфейса |
+| `IView.Scale` | api7 | property | `prop Double Scale` | 9 | Подтверждено | перечень интерфейса |
+| `IView.Angle` | api7 | property | `prop Double Angle` | 5 | Подтверждено | перечень интерфейса |
+| `IDrawingObject.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 2 | Подтверждено | перечень интерфейса |
+| `IDrawingContainer.get_Objects` | api7 | method | `Object get_Objects(Object ObjType)` | 2 | Подтверждено | перечень интерфейса |
+| `KompasObject.GetParamStruct` | api5 | method | `Object GetParamStruct(Int16 structType)` | 6 | Подтверждено | перечень интерфейса |
+| `ksDocument2D.ksGetObjGabaritRect` | api5 | method | `Int32 ksGetObjGabaritRect(Int32 p, Object par)` | 3 | Подтверждено | имя файла страницы |
+| `ksRectParam.GetpBot` | api5 | method | `Object GetpBot()` | 4 | Подтверждено | перечень интерфейса |
+| `ksRectParam.GetpTop` | api5 | method | `Object GetpTop()` | 4 | Подтверждено | перечень интерфейса |
+| `ksMathPointParam.x` | api5 | property | `prop Double x` | 4 | Подтверждено | групповая страница |
+| `ksMathPointParam.y` | api5 | property | `prop Double y` | 4 | Подтверждено | групповая страница |
+| `ILineSegment.X1` | api7 | property | `prop Double X1` | 6 | Подтверждено | перечень интерфейса |
+| `ILineSegment.Y1` | api7 | property | `prop Double Y1` | 6 | Подтверждено | перечень интерфейса |
+| `ILineSegment.X2` | api7 | property | `prop Double X2` | 6 | Подтверждено | перечень интерфейса |
+| `ILineSegment.Y2` | api7 | property | `prop Double Y2` | 6 | Подтверждено | перечень интерфейса |
+| `ICircle.Xc` | api7 | property | `prop Double Xc` | 2 | Подтверждено | перечень интерфейса |
+| `ICircle.Yc` | api7 | property | `prop Double Yc` | 2 | Подтверждено | перечень интерфейса |
+| `ICircle.Radius` | api7 | property | `prop Double Radius` | 4 | Подтверждено | перечень интерфейса |
+| `IArc.Xc` | api7 | property | `prop Double Xc` | 2 | Подтверждено | перечень интерфейса |
+| `IArc.Yc` | api7 | property | `prop Double Yc` | 2 | Подтверждено | перечень интерфейса |
+| `IArc.Radius` | api7 | property | `prop Double Radius` | 3 | Подтверждено | перечень интерфейса |
+| `INurbs.PointsCount` | api7 | property | `prop Int32 PointsCount` | 2 | Подтверждено | перечень интерфейса |
+| `INurbs.GetPoint` | api7 | method | `Boolean GetPoint(Int32 Index, Double& X, Double& Y, Double& Weight)` | 2 | Подтверждено | перечень интерфейса |
+| `ISymbols2DContainer.LineDimensions` | api7 | property | `prop LineDimensions LineDimensions` | 6 | Подтверждено | перечень интерфейса |
+| `ILineDimensions.Count` | api7 | property | `prop Int32 Count` | 4 | Подтверждено | перечень интерфейса |
+| `ILineDimensions.get_LineDimension` | api7 | method | `LineDimension get_LineDimension(Object Index)` | 3 | Подтверждено | перечень интерфейса |
+| `ILineDimension.X3` | api7 | property | `prop Double X3` | 4 | Подтверждено | перечень интерфейса |
+| `ILineDimension.Y3` | api7 | property | `prop Double Y3` | 4 | Подтверждено | перечень интерфейса |
+| `ISymbols2DContainer.RadialDimensions` | api7 | property | `prop RadialDimensions RadialDimensions` | 5 | Подтверждено | перечень интерфейса |
+| `IRadialDimensions.Count` | api7 | property | `prop Int32 Count` | 4 | Подтверждено | перечень интерфейса |
+| `IRadialDimensions.get_RadialDimension` | api7 | method | `RadialDimension get_RadialDimension(Object Index)` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionParams.TextType` | api7 | property | `prop ksDimensionTextTypeEnum TextType` | 6 | Подтверждено | перечень интерфейса |
+| `IRadialDimension.ShelfX` | api7 | property | `prop Double ShelfX` | 3 | Подтверждено | перечень интерфейса |
+| `IRadialDimension.ShelfY` | api7 | property | `prop Double ShelfY` | 3 | Подтверждено | перечень интерфейса |
 | `ISymbols2DContainer.DiametralDimensions` | api7 | property | `prop DiametralDimensions DiametralDimensions` | 4 | Подтверждено | перечень интерфейса |
-| `ILineDimensions.Count` | api7 | property | `prop Int32 Count` | 3 | Подтверждено | перечень интерфейса |
-| `IRadialDimensions.Count` | api7 | property | `prop Int32 Count` | 3 | Подтверждено | перечень интерфейса |
 | `IDiametralDimensions.Count` | api7 | property | `prop Int32 Count` | 3 | Подтверждено | перечень интерфейса |
-| `ILineDimensions.get_LineDimension` | api7 | method | `LineDimension get_LineDimension(Object Index)` | 2 | Подтверждено | перечень интерфейса |
-| `IRadialDimensions.get_RadialDimension` | api7 | method | `RadialDimension get_RadialDimension(Object Index)` | 2 | Подтверждено | перечень интерфейса |
 | `IDiametralDimensions.get_DiametralDimension` | api7 | method | `DiametralDimension get_DiametralDimension(Object Index)` | 2 | Подтверждено | перечень интерфейса |
-| `IKompasAPIObject.Reference` | api7 | property | `prop Int32 Reference` | 1 | Подтверждено | перечень интерфейса |
-| `IDimensionTextTwin.get_Width` | adapter-twins | method | `Double get_Width()` | 2 | не проверено | - |
+| `IDimensionTextTwin.get_Width` | adapter-twins | method | `Double get_Width()` | 3 | не проверено | - |
 | `IDimensionTextTwin.get_Height` | adapter-twins | method | `Double get_Height()` | 2 | не проверено | - |
 | `ILineDimension.X1` | api7 | property | `prop Double X1` | 3 | Подтверждено | перечень интерфейса |
 | `ILineDimension.Y1` | api7 | property | `prop Double Y1` | 3 | Подтверждено | перечень интерфейса |
 | `ILineDimension.X2` | api7 | property | `prop Double X2` | 3 | Подтверждено | перечень интерфейса |
 | `ILineDimension.Y2` | api7 | property | `prop Double Y2` | 3 | Подтверждено | перечень интерфейса |
-| `ILineDimension.X3` | api7 | property | `prop Double X3` | 1 | Подтверждено | перечень интерфейса |
-| `ILineDimension.Y3` | api7 | property | `prop Double Y3` | 1 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.Xc` | api7 | property | `prop Double Xc` | 2 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Xc` | api7 | property | `prop Double Xc` | 2 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.Yc` | api7 | property | `prop Double Yc` | 2 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Yc` | api7 | property | `prop Double Yc` | 2 | Подтверждено | перечень интерфейса |
+| `IDiametralDimension.Angle` | api7 | property | `prop Double Angle` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument2D.ksGetShelfPoint` | api5 | method | `Boolean ksGetShelfPoint(Int32 p, Int32 index, Double& x, Double& y, In` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.NominalText` | api7 | property | `prop TextLine NominalText` | 3 | Подтверждено | перечень интерфейса |
-| `ITextLine.Str` | api7 | property | `prop String Str` | 4 | Подтверждено | перечень интерфейса |
+| `ITextLine.Str` | api7 | property | `prop String Str` | 7 | Подтверждено | перечень интерфейса |
 | `ksDocument2D.ksGetViewReference` | api5 | method | `Int32 ksGetViewReference(Int32 number)` | 2 | Подтверждено | имя файла страницы |
 | `KompasObject.GetIterator` | api5 | method | `Object GetIterator()` | 1 | Подтверждено | перечень интерфейса |
 | `ksIterator.ksCreateIterator` | api5 | method | `Boolean ksCreateIterator(Int32 tipSeartch, Int32 parent)` | 1 | Подтверждено | перечень интерфейса |
 | `ksIterator.ksMoveIterator` | api5 | method | `Int32 ksMoveIterator(String ksMoveIterator)` | 1 | Подтверждено | перечень интерфейса |
 | `ksIterator.ksDeleteIterator` | api5 | method | `Int32 ksDeleteIterator()` | 1 | Подтверждено | перечень интерфейса |
-| `KompasObject.GetParamStruct` | api5 | method | `Object GetParamStruct(Int16 structType)` | 5 | Подтверждено | перечень интерфейса |
-| `ksDocument2D.ksGetObjGabaritRect` | api5 | method | `Int32 ksGetObjGabaritRect(Int32 p, Object par)` | 2 | Подтверждено | имя файла страницы |
-| `ksRectParam.GetpBot` | api5 | method | `Object GetpBot()` | 3 | Подтверждено | перечень интерфейса |
-| `ksRectParam.GetpTop` | api5 | method | `Object GetpTop()` | 3 | Подтверждено | перечень интерфейса |
-| `ksMathPointParam.x` | api5 | property | `prop Double x` | 3 | Подтверждено | групповая страница |
-| `ksMathPointParam.y` | api5 | property | `prop Double y` | 3 | Подтверждено | групповая страница |
 | `KompasObject.TransferReference` | api5 | method | `Object TransferReference(Int32 obj, Int32 docRef)` | 1 | Подтверждено | имя файла страницы |
-| `IText.Str` | api7 | property | `prop String Str` | 4 | Подтверждено | перечень интерфейса |
 | `IViews.AddStandartViews` | api7 | method | `Boolean AddStandartViews(String FileName, String ProjectionName, Objec` | 3 | Подтверждено | перечень интерфейса |
-| `IView.Scale` | api7 | property | `prop Double Scale` | 6 | Подтверждено | перечень интерфейса |
+| `IView.Reference` | api7 | property | `prop Int32 Reference` | 6 | Подтверждено | перечень интерфейса |
+| `IAssociationView.ProjectionLink` | api7 | property | `prop Boolean ProjectionLink` | 6 | Подтверждено | перечень интерфейса |
 | `IKompasDocument2D1.RebuildDocument` | api7 | method | `Boolean RebuildDocument()` | 1 | Подтверждено | перечень интерфейса |
+| `ISymbols2DContainer.AngleDimensions` | api7 | property | `prop AngleDimensions AngleDimensions` | 2 | Подтверждено | перечень интерфейса |
+| `IAngleDimensions.Count` | api7 | property | `prop Int32 Count` | 2 | Подтверждено | перечень интерфейса |
 | `ILineDimension.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
 | `ILineDimension.Valid` | api7 | property | `prop Boolean Valid` | 2 | Подтверждено | перечень интерфейса |
 | `IRadialDimension.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
@@ -1488,7 +1562,25 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IDiametralDimension.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Valid` | api7 | property | `prop Boolean Valid` | 1 | Подтверждено | перечень интерфейса |
 | `IDiametralDimension.Radius` | api7 | property | `prop Double Radius` | 1 | Подтверждено | перечень интерфейса |
-| `IDiametralDimension.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
+| `IAngleDimensions.get_AngleDimension` | api7 | method | `IAngleDimension get_AngleDimension(Object Index)` | 1 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Xc` | api7 | property | `prop Double Xc` | 3 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Yc` | api7 | property | `prop Double Yc` | 3 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.X3` | api7 | property | `prop Double X3` | 4 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Y3` | api7 | property | `prop Double Y3` | 4 | Подтверждено | перечень интерфейса |
+| `IDimensionText.NominalValue` | api7 | property | `prop Double NominalValue` | 5 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Valid` | api7 | property | `prop Boolean Valid` | 2 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.X1` | api7 | property | `prop Double X1` | 4 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Y1` | api7 | property | `prop Double Y1` | 4 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.X2` | api7 | property | `prop Double X2` | 3 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Y2` | api7 | property | `prop Double Y2` | 3 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
+| `IDimensionParams.ShelfAngle` | api7 | property | `prop Double ShelfAngle` | 2 | Подтверждено | перечень интерфейса |
+| `IDimensionParams.ShelfLength` | api7 | property | `prop Double ShelfLength` | 2 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Radius` | api7 | property | `prop Double Radius` | 1 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Angle1` | api7 | property | `prop Double Angle1` | 2 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Angle2` | api7 | property | `prop Double Angle2` | 1 | Подтверждено | перечень интерфейса |
+| `IAngleDimension.Direction` | api7 | property | `prop Boolean Direction` | 1 | Подтверждено | перечень интерфейса |
 | `IStamp.get_Text` | api7 | method | `Text get_Text(Int32 Id)` | 2 | Подтверждено | перечень интерфейса |
 | `IStamp.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `ITechnicalDemand.Text` | api7 | property | `prop Text Text` | 3 | Подтверждено | перечень интерфейса |
@@ -1505,13 +1597,10 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IKompasDocument.PathName` | api7 | property | `prop String PathName` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument.Name` | api7 | property | `prop String Name` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument.DocumentType` | api7 | property | `prop DocumentTypeEnum DocumentType` | 3 | Подтверждено | перечень интерфейса |
-| `IViews.Count` | api7 | property | `prop Int32 Count` | 11 | Подтверждено | перечень интерфейса |
-| `IViews.get_View` | api7 | method | `IView get_View(Object Index)` | 8 | Подтверждено | перечень интерфейса |
-| `IView.Reference` | api7 | property | `prop Int32 Reference` | 3 | Подтверждено | перечень интерфейса |
 | `IView.ViewType` | api7 | property | `prop LtViewType ViewType` | 6 | Подтверждено | перечень интерфейса |
-| `IView.Name` | api7 | property | `prop String Name` | 4 | Подтверждено | перечень интерфейса |
+| `IView.Name` | api7 | property | `prop String Name` | 5 | Подтверждено | перечень интерфейса |
 | `IAssociationView.SourceFileName` | api7 | property | `prop String SourceFileName` | 2 | Подтверждено | перечень интерфейса |
-| `IAssociationView.ProjectionName` | api7 | property | `prop String ProjectionName` | 2 | Подтверждено | перечень интерфейса |
+| `IAssociationView.ProjectionName` | api7 | property | `prop String ProjectionName` | 3 | Подтверждено | перечень интерфейса |
 | `IAssociationView.HiddenLinesVisible` | api7 | property | `prop Boolean HiddenLinesVisible` | 3 | Подтверждено | перечень интерфейса |
 | `IAssociationView.CenterLinesVisible` | api7 | property | `prop Boolean CenterLinesVisible` | 1 | Подтверждено | перечень интерфейса |
 | `IView.ObjectCount` | api7 | property | `prop Int32 ObjectCount` | 3 | Подтверждено | перечень интерфейса |
@@ -1534,7 +1623,17 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ILayoutSheet.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.AutoNominalValue` | api7 | property | `prop Boolean AutoNominalValue` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionTextTwin.get_SignText` | adapter-twins | method | `TextLine get_SignText()` | 1 | не проверено | - |
-| `IDimensionText.NominalValue` | api7 | property | `prop Double NominalValue` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.Prefix` | api7 | property | `prop TextLine Prefix` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.Suffix` | api7 | property | `prop TextLine Suffix` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.DeviationType` | api7 | property | `prop ksDimensionDeviationEnum DeviationType` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.Sign` | api7 | property | `prop Int32 Sign` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.Tolerance` | api7 | property | `prop String Tolerance` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.ToleranceOn` | api7 | property | `prop Boolean ToleranceOn` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.DeviationOn` | api7 | property | `prop Boolean DeviationOn` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.HighDeviationValue` | api7 | property | `prop Double HighDeviationValue` | 1 | Подтверждено | перечень интерфейса |
+| `IDimensionText.LowDeviationValue` | api7 | property | `prop Double LowDeviationValue` | 1 | Подтверждено | перечень интерфейса |
+| `IDimensionText.Accuracy` | api7 | property | `prop ksAccuracyEnum Accuracy` | 3 | Подтверждено | перечень интерфейса |
+| `IDimensionText.InitDeviations` | api7 | method | `Boolean InitDeviations(Double HighDeviationValue, Double LowDeviationV` | 1 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.GetVertex` | api5 | method | `Object GetVertex(Boolean start)` | 5 | Подтверждено | перечень интерфейса |
 | `ksVertexDefinition.GetPoint` | api5 | method | `Boolean GetPoint(Double& x, Double& y, Double& z)` | 4 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.IsStraight` | api5 | method | `Boolean IsStraight()` | 2 | Подтверждено | перечень интерфейса |
@@ -1657,7 +1756,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ksChamferDefinition.array` | api5 | method | `Object array()` | 1 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.GetChamferParam` | api5 | method | `Boolean GetChamferParam(Boolean& transfer, Double& distance1, Double& ` | 1 | Подтверждено | перечень интерфейса |
 | `IBody7.Hidden` | api7 | property | `prop Boolean Hidden` | 3 | Подтверждено | перечень интерфейса |
-| `ksFaceDefinition.IsPlanar` | api5 | method | `Boolean IsPlanar()` | 2 | Подтверждено | перечень интерфейса |
+| `ksFaceDefinition.IsPlanar` | api5 | method | `Boolean IsPlanar()` | 3 | Подтверждено | перечень интерфейса |
 | `ksSurface.GetNormal` | api5 | method | `Boolean GetNormal(Double paramU, Double paramV, Double& x, Double& y, ` | 1 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.normalOrientation` | api5 | property | `prop Boolean normalOrientation` | 1 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.IsCylinder` | api5 | method | `Boolean IsCylinder()` | 1 | Подтверждено | перечень интерфейса |
@@ -1779,7 +1878,9 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ICutLine.ArrowPos` | api7 | property | `prop Boolean ArrowPos` | 2 | Подтверждено | перечень интерфейса |
 | `IViews.Add` | api7 | method | `IView Add(LtViewType ViewType)` | 1 | Подтверждено | перечень интерфейса |
 | `IAssociationView.BaseObject` | api7 | property | `prop IDrawingObject BaseObject` | 2 | Подтверждено | перечень интерфейса |
-| `IAssociationView.ProjectionLink` | api7 | property | `prop Boolean ProjectionLink` | 2 | Подтверждено | перечень интерфейса |
+| `IDrawingContainer.Circles` | api7 | property | `prop Circles Circles` | 2 | Подтверждено | перечень интерфейса |
+| `IAssociationView.CreateLocalView` | api7 | method | `Boolean CreateLocalView(IDrawingObject Contour)` | 1 | Подтверждено | перечень интерфейса |
+| `IAssociationView.Local` | api7 | property | `prop Boolean Local` | 2 | Подтверждено | перечень интерфейса |
 | `IAssociationView.GetProjectionPoint` | api7 | method | `Boolean GetProjectionPoint(Double X, Double Y, Double Z, Double& Xv, D` | 1 | Подтверждено | перечень интерфейса |
 | `IViewDesignation.Designation` | api7 | property | `prop String Designation` | 2 | Подтверждено | перечень интерфейса |
 | `IHatchParam.Step` | api7 | property | `prop Double Step` | 1 | Подтверждено | перечень интерфейса |
@@ -1853,14 +1954,8 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `ISketch.BeginEditEx` | api7 | method | `FragmentDocument BeginEditEx(Boolean ReadOnly)` | 2 | Подтверждено | перечень интерфейса |
 | `ISketch.EndEdit` | api7 | method | `Boolean EndEdit()` | 3 | Подтверждено | перечень интерфейса |
 | `IKompasDocument2D1Twin.get_ParametricMode` | adapter-twins | method | `Boolean get_ParametricMode()` | 1 | не проверено | - |
-| `ILineSegment.X1` | api7 | property | `prop Double X1` | 5 | Подтверждено | перечень интерфейса |
-| `ILineSegment.Y1` | api7 | property | `prop Double Y1` | 5 | Подтверждено | перечень интерфейса |
-| `ILineSegment.X2` | api7 | property | `prop Double X2` | 5 | Подтверждено | перечень интерфейса |
-| `ILineSegment.Y2` | api7 | property | `prop Double Y2` | 5 | Подтверждено | перечень интерфейса |
 | `ILineSegment.Length` | api7 | property | `prop Double Length` | 4 | Подтверждено | перечень интерфейса |
 | `IDrawingObject.Reference` | api7 | property | `prop Int32 Reference` | 2 | Подтверждено | перечень интерфейса |
-| `ICircle.Radius` | api7 | property | `prop Double Radius` | 3 | Подтверждено | перечень интерфейса |
-| `IArc.Radius` | api7 | property | `prop Double Radius` | 2 | Подтверждено | перечень интерфейса |
 | `IDrawingObject.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
 | `IDrawingObject.LayerNumber` | api7 | property | `prop Int32 LayerNumber` | 2 | Подтверждено | перечень интерфейса |
 | `IPlane3D.Name` | api7 | property | `prop String Name` | 6 | Подтверждено | перечень интерфейса |
@@ -2178,7 +2273,6 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IDrawingObject1.ConstraintsState` | api7 | property | `prop ksObjectConstraintsStateEnum ConstraintsState` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasAPIObject.Parent` | api7 | property | `prop IKompasAPIObject Parent` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.LineSegments` | api7 | property | `prop LineSegments LineSegments` | 1 | Подтверждено | перечень интерфейса |
-| `IDrawingContainer.Circles` | api7 | property | `prop Circles Circles` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.Arcs` | api7 | property | `prop Arcs Arcs` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.PolyLines2D` | api7 | property | `prop PolyLines2D PolyLines2D` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.Nurbses` | api7 | property | `prop Nurbses Nurbses` | 1 | Подтверждено | перечень интерфейса |
@@ -2186,32 +2280,24 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 | `IDrawingContainer.Rectangles` | api7 | property | `prop Rectangles Rectangles` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.Points` | api7 | property | `prop Points Points` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument1.GetObjectId` | api7 | method | `String GetObjectId(IKompasAPIObject Object, IKompasAPIObject Parent)` | 2 | Подтверждено | перечень интерфейса |
-| `IDrawingContainer.get_Objects` | api7 | method | `Object get_Objects(Object ObjType)` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasAPIObject.Type` | api7 | property | `prop KompasAPIObjectTypeEnum Type` | 1 | Подтверждено | перечень интерфейса |
-| `IDrawingObject.DrawingObjectType` | api7 | property | `prop DrawingObjectTypeEnum DrawingObjectType` | 1 | Подтверждено | перечень интерфейса |
 | `IModelObject.Name` | api7 | property | `prop String Name` | 2 | Подтверждено | перечень интерфейса |
 | `ILineSegment.Angle` | api7 | property | `prop Double Angle` | 1 | Подтверждено | перечень интерфейса |
-| `IArc.Xc` | api7 | property | `prop Double Xc` | 1 | Подтверждено | перечень интерфейса |
-| `IArc.Yc` | api7 | property | `prop Double Yc` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.X1` | api7 | property | `prop Double X1` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.Y1` | api7 | property | `prop Double Y1` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.X2` | api7 | property | `prop Double X2` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.Y2` | api7 | property | `prop Double Y2` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.X3` | api7 | property | `prop Double X3` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.Y3` | api7 | property | `prop Double Y3` | 1 | Подтверждено | перечень интерфейса |
-| `ICircle.Xc` | api7 | property | `prop Double Xc` | 1 | Подтверждено | перечень интерфейса |
-| `ICircle.Yc` | api7 | property | `prop Double Yc` | 1 | Подтверждено | перечень интерфейса |
 | `IPoint.X` | api7 | property | `prop Double X` | 1 | Подтверждено | перечень интерфейса |
 | `IPoint.Y` | api7 | property | `prop Double Y` | 1 | Подтверждено | перечень интерфейса |
 | `IPolyLine2D.PointsCount` | api7 | property | `prop Int32 PointsCount` | 1 | Подтверждено | перечень интерфейса |
 | `IPolyLine2D.Closed` | api7 | property | `prop Boolean Closed` | 1 | Подтверждено | перечень интерфейса |
 | `IBezier.PointsCount` | api7 | property | `prop Int32 PointsCount` | 1 | Подтверждено | перечень интерфейса |
 | `IBezier.Closed` | api7 | property | `prop Boolean Closed` | 1 | Подтверждено | перечень интерфейса |
-| `INurbs.PointsCount` | api7 | property | `prop Int32 PointsCount` | 1 | Подтверждено | перечень интерфейса |
 | `INurbs.Closed` | api7 | property | `prop Boolean Closed` | 1 | Подтверждено | перечень интерфейса |
 | `IPolyLine2D.GetPoint` | api7 | method | `Boolean GetPoint(Int32 Index, Double& X, Double& Y)` | 1 | Подтверждено | перечень интерфейса |
 | `IBezier.GetPoint` | api7 | method | `Boolean GetPoint(Int32 Index, Double& XBase, Double& YBase, Double& XL` | 1 | Подтверждено | перечень интерфейса |
-| `INurbs.GetPoint` | api7 | method | `Boolean GetPoint(Int32 Index, Double& X, Double& Y, Double& Weight)` | 1 | Подтверждено | перечень интерфейса |
 | `ISketch.Plane` | api7 | property | `prop IModelObject Plane` | 2 | Подтверждено | перечень интерфейса |
 | `ISketch.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument1.FindObjectById` | api7 | method | `IKompasAPIObject FindObjectById(String Id, IKompasAPIObject Parent)` | 1 | Подтверждено | перечень интерфейса |
@@ -2227,7 +2313,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 
 Серьёзность: средняя.
 
-42 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, G11.sections.mode_snapshot, G8.copy_geometry.mode_associativity
+51 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
 
 Исправление: маршрут строки, посвящённая строка приёмки или понижение заявки
 
@@ -2235,7 +2321,7 @@ COM-маршрутов по сборкам: {'api7': 570, 'api5': 299, 'adapter-
 
 Серьёзность: низкая.
 
-35 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, G11.sections.mode_snapshot, G8.copy_geometry.mode_associativity, SM-08.thread.mode_auto
+44 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text
 
 Исправление: назвать действие в имени строки или объявить маршрут строки
 

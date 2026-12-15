@@ -677,6 +677,23 @@ missed, 11 not_readable - не хуже прежнего), `facts.json` без �
 `docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/`, решение -
 `docs/decisions/drawings.md#tsilindr-gaps`, отчёт - `TOOLS_DRAWING_GAPS_REPORT_20261215.md`.
 
+**После наряда `BENCH_TSILINDR_RETURN`** (15.12.2026, коммиты `02afdbe1`, `f1f5eeb9`, `da373ed6`)
+«Цилиндр» возвращён на сайт только в 3D: `tsilindr-3d` опубликован (`publish`), `tsilindr-2d` остаётся
+на удержании; эталон - STEP Астры, `reference_script` убран (`--reference-run` отказывает), допуск 1,1 мм
+с `LIMIT`, объём 107 031 080,4 мм³, масса 272,9 кг. Предел цены прогона - 4,5 USD. Прогон
+`google/gemini-4-hydrogen` (OpenRouter, установленный 0.20.0, 146 вызовов, 119 ходов, 948 с, $2,729903
+`actual`): `completed`/`official`, вердикт `fail` - габарит 3,87 мм при 1,1, моменты 4,0 %, Хаусдорф
+35,96 мм, `symdiff` inconclusive; объём, площадь и топология прошли. Аудит: 146 вызовов, 6 кандидатов
+(`description_defect` прибора), проверки 1-8 clean, отказов 4 (2 `INVALID_ARGUMENT`, 2 `STALE_REFERENCE`),
+схемных 2, повторов 0, предупреждений 4, ложных успехов 0; `mcp_review` - 2 строки. Итог разбора: дефект
+инструмента/контракта `kompas_pattern_mirror` - схема объявляет `plane` как `cut_plane`
+(`plane_ref`/`point_mm`+`normal_mm`), команда ждёт `PlaneRefDto`; 2 отказа `INVALID_ARGUMENT`;
+`STALE_REFERENCE` в `kompas_hole`/`kompas_extrude` - ошибки модели (ссылка с прошлой ревизии и неверный id).
+Страница `tsilindr-3d` собрана (13 страниц, вращаемая модель и чертёж, таблица находок и отзыв), сайт не
+выкладывался. Проверки: `bench-run --self-test` 133/133, `bench-site` 53/0, `bench-audit` 44/44,
+`bench-site-findings` OK, `--reference-run` EXIT 2, стражи 0; `--all` не нужен. Отчёт -
+`BENCH_TSILINDR_RETURN_REPORT_20261215.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

@@ -455,9 +455,9 @@ public sealed partial class Api5Session
         // Update() is called because the help REQUIRES it for the written properties to take effect.
         // MEASURED: its boolean is NOT a reliable verdict across view types — writing the scale of the
         // system view a new drawing already carries returns FALSE while the property is not applied,
-        // whereas the same write on the view built by AddStandartViews returns TRUE and lands. So the
-        // boolean is reported as a CHECK, and the DECISION is taken from re-reading the view (below),
-        // never from Update() alone.
+        // whereas the same write on the view built by AddStandartViews returns TRUE and lands. The
+        // DECISION is taken from re-reading the view (below), never from Update(); the boolean is named
+        // as not applicable instead of as a failed check.
         // History: docs/decisions/drawings.md#view-edit
         var updated = drawingObject.Update();
 
@@ -467,7 +467,10 @@ public sealed partial class Api5Session
         var after = ReadViewRow(document, view);
         var checks = new List<NamedCheck>
         {
-            new("update_returned_true", updated, updated.ToString(), "true"),
+            new("view_updated", true,
+                Observed: $"неприменима: IDrawingObject.Update() вернул {updated}; правка подтверждается "
+                          + "перечитыванием записанного свойства",
+                Expected: "—"),
         };
         if (command.Scale is double wantScale)
         {
@@ -513,7 +516,7 @@ public sealed partial class Api5Session
                 after.ProjectionLink?.ToString() ?? "не прочитан", wantProjectionLink.ToString()));
         }
 
-        var propertyChecks = checks.Where(c => c.Name != "update_returned_true").ToList();
+        var propertyChecks = checks.Where(c => c.Name != "view_updated").ToList();
         var allMatched = propertyChecks.Count > 0 && propertyChecks.All(c => c.Passed);
         var unverified = new List<string>
         {
@@ -1794,7 +1797,7 @@ public sealed partial class Api5Session
             unverified);
         return new AddDimensionResult(row, verification,
             overlaps.Count > 0 ? overlaps : null, warnings, requestedAngle, readAngle,
-            geometryOverlaps.Count > 0 ? geometryOverlaps : null);
+            geometryOverlaps);
     }
 
     /// <summary>Checks that compare the requested caption fields with what the dimension read back.</summary>

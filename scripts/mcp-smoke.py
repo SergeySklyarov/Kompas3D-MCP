@@ -11671,14 +11671,15 @@ def drawing_checks(client, rep, app_id, workdir):
         after_row = result(env).get("after") or {}
         # СРАВНЕНИЕ ПО АДРЕСУ, А НЕ ПО ССЫЛКЕ: `view_ref` — свежий uuid на каждое чтение, поэтому
         # равенство ссылок ничего не доказывает. Доказательство изменения — смена ЗНАЧЕНИЯ свойства
-        # у того же объекта (проверяется по `update_returned_true` и по смене масштаба).
+        # у того же объекта (проверяется перечитыванием масштаба; возврат Update() не вердикт).
         edit_ok = (not code
                    and close_enough(after_row.get("scale"), new_scale, 1e-9)
                    and close_enough(before_row.get("scale"), scale_before, 1e-9)
-                   and after_row.get("scale") != before_row.get("scale"))
+                   and after_row.get("scale") != before_row.get("scale")
+                   and not any(c.get("passed") is False for c in checks_of(env)))
         edit_line = (f"ref={edit_ref} scale {scale_before} → {after_row.get('scale')} "
                      f"(просили {new_scale}) level={level(env)} error={code} "
-                     f"update_check={[c.get('observed') for c in checks_of(env) if c.get('name')=='update_returned_true']}")
+                     f"view_check={[c.get('observed') for c in checks_of(env) if c.get('name')=='view_updated']}")
         # После изменения вида ссылки прежней ревизии устарели — берём СВЕЖЕЕ чтение коллекции.
         env, code = call("kompas_list_drawing_views", {"document_id": drw})
         views_after = result(env).get("views") or views_after
@@ -14066,10 +14067,13 @@ def drawing_gap_checks(client, rep, app_id, workdir, src):
             "mode": "broken", "trace_view": [-60, 0, 0, 0, 0, 40],
             "x": 400, "y": 120, "scale": 1.0})
         section = result(env).get("section") or {}
+        section_checks = checks_of(env)
         rep.add("DRW-09.section.broken",
                 "ломаный разрез (mode=broken) строится трассой из двух секущих участков",
-                "PASS" if section.get("mode") == "broken" and section.get("view_ref") else "FAIL",
-                f"mode={section.get('mode')} view_type={section.get('view_type')}")
+                "PASS" if (section.get("mode") == "broken" and section.get("view_ref")
+                           and not any(c.get("passed") is False for c in section_checks)) else "FAIL",
+                f"mode={section.get('mode')} view_type={section.get('view_type')} "
+                f"проверки={section_checks}")
         env, _e = call("kompas_create_section_view", {
             "document_id": doc, "expected_revision": rev(doc), "base_view_ref": view1["view_ref"],
             "mode": "broken", "trace_view": [-60, 0, 0, 0, 60, 0],
@@ -14087,10 +14091,14 @@ def drawing_gap_checks(client, rep, app_id, workdir, src):
                 "document_id": doc, "expected_revision": rev(doc), "view_ref": target,
                 "contour_center": p3([0, 0]), "contour_radius_mm": 80})
             res = result(env)
+            local_checks = checks_of(env)
             rep.add(f"DRW-09.local_view.{label}",
-                    f"местный вид на {label} включает усечённое изображение (Local=true)",
-                    "PASS" if res.get("local_display_enabled") is True else "FAIL",
-                    f"local={res.get('local_display_enabled')} view={res.get('view_ref')}")
+                    f"местный вид на {label} включает усечённое изображение (Local=true), "
+                    "успешный ответ не несёт проваленной проверки вида",
+                    "PASS" if (res.get("local_display_enabled") is True
+                               and not any(c.get("passed") is False for c in local_checks)) else "FAIL",
+                    f"local={res.get('local_display_enabled')} view={res.get('view_ref')} "
+                    f"проверки={local_checks}")
         env, _e = call("kompas_create_local_view", {
             "document_id": doc, "expected_revision": rev(doc), "view_ref": view1["view_ref"],
             "contour_center": p3([0, 0]), "contour_radius_mm": 0})
@@ -31967,6 +31975,54 @@ def b4_pattern_checks(client, rep, app_id, workdir):
                     details={"code": fcode, "aux_plane_ref": aux_ref, "text": ftext,
                              "aux_plane_found": aux_found, "aux_plane_count": aux_plane_count,
                              "revision_before": rev, "revision_after": rev_after})
+    close(doc)
+
+    # ── B4.12: отказ создания признака без признака в дереве — текст следует измерению ──────────
+    doc, rev, err = new_doc("B4_pm_no_feature")
+    if not doc:
+        rep.add("B4.12",
+                "зеркало на детали без признака: текст и feature_ref следуют feature_left_in_tree=false",
+                "FAIL", f"документ для отказа не создан: {err}")
+    else:
+        sketch_ref, rev, sketch_err = sketch(
+            doc, rev, 0.0,
+            [{"kind": "rectangle", "start_mm": [0.0, 0.0], "width_mm": 10.0, "height_mm": 10.0}],
+            "B4_pm_no_feature_sketch")
+        if sketch_err or not sketch_ref:
+            rep.add("B4.12",
+                    "зеркало на детали без признака: текст и feature_ref следуют feature_left_in_tree=false",
+                    "FAIL", f"эскиз для отказа не создан: {sketch_err}")
+        else:
+            _e, fail_env, _r = client.tool("kompas_pattern_mirror", {
+                "document_id": doc, "expected_revision": rev, "mode": "all_bodies",
+                "source_refs": [],
+                "plane": {"point_mm": [0.0, 0.0, 0.0], "normal_mm": [0.0, 1.0, 0.0]},
+                "save_initial_objects": True, "operation_id": str(uuid.uuid4()),
+            }, timeout=300)
+            fcode = error_of(fail_env)
+            fdetails = ((fail_env or {}).get("error") or {}).get("details") or {}
+            ftext = error_text(fail_env)
+            left = fdetails.get("feature_left_in_tree")
+            refused_ref = fdetails.get("feature_ref")
+            aux_left = fdetails.get("aux_plane_left_in_tree")
+            aux_ref = fdetails.get("aux_plane_ref")
+            no_feature_claim = ("ОСТАЛСЯ в дереве" not in ftext
+                                and "остался в дереве" not in ftext
+                                and "kompas_delete_feature" not in ftext)
+            refusal_ok = (fcode == "GEOMETRY_FAILED" and left is False
+                          and refused_ref is None and no_feature_claim
+                          and "в дереве не остался" in ftext
+                          and aux_left is True and isinstance(aux_ref, str) and aux_ref in ftext)
+            rep.add("B4.12",
+                    "зеркало на детали без признака: feature_left_in_tree=false, текст не утверждает "
+                    "оставшийся признак и не предлагает удаление, feature_ref не выдан, aux-плоскость "
+                    "по-прежнему названа",
+                    "PASS" if refusal_ok else "FAIL",
+                    f"код={fcode}; left={left!r}; feature_ref={refused_ref!r}; "
+                    f"aux_left={aux_left!r}; aux_ref={aux_ref!r}; текст=«{ftext}»",
+                    details={"code": fcode, "feature_left_in_tree": left,
+                             "feature_ref": refused_ref, "aux_plane_ref": aux_ref,
+                             "text": ftext})
     close(doc)
 
     # ═════════════ B4.04 отрицательные проверки: отказ ДО COM, с именованным кодом ═════════════

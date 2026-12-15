@@ -115,7 +115,8 @@ public static class OutputResultFields
                 ("documents_visible_mode", "boolean"), ("external_change_detection", "string"),
                 ("feature_count", "integer"), ("fingerprint", "string"), ("gabarit", ""), ("id", "string"),
                 ("kind", "string"), ("origin", "array"), ("path", ""), ("revision", "integer"),
-                ("sheet", "object"), ("unit_system", "string"), ("unverified_aspects", "array")
+                ("sheet", "object"), ("unit_system", "string"), ("unverified_aspects", "array"),
+                ("verification", "object")
             },
             ["kompas_create_drawing_views"] = new[]
             {
@@ -184,7 +185,7 @@ public static class OutputResultFields
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("face_ref", "string"), ("id", "string"), ("kind", "string"), ("revision", "integer"),
+                ("body_refs", "array"), ("face_ref", "string"), ("id", "string"), ("kind", "string"), ("revision", "integer"),
                 ("semantic_hint", "string"), ("support", "string")
             },
             ["kompas_create_sketch_constraint"] = new[]
@@ -338,6 +339,7 @@ public static class OutputResultFields
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"),
+                ("body_refs", "array"),
                 ("deleted_entities", "integer"), ("document_id", "string"), ("edit_closed_out", "boolean"),
                 ("entity_count", "integer"), ("expected_deleted", "integer"), ("kinds", "array"),
                 ("profile_area_mm2", "number"), ("profile_area_unavailable", "string"),
@@ -556,7 +558,8 @@ public static class OutputResultFields
                 ("documents_visible_mode", "boolean"), ("external_change_detection", "string"),
                 ("feature_count", "integer"), ("fingerprint", "string"), ("gabarit", ""), ("id", "string"),
                 ("kind", "string"), ("origin", "array"), ("path", "string"), ("revision", "integer"),
-                ("unit_system", "string"), ("unverified_aspects", "array")
+                ("sheet", "object"), ("unit_system", "string"), ("unverified_aspects", "array"),
+                ("verification", "object")
             },
             ["kompas_pattern_circular"] = new[]
             {
@@ -678,8 +681,8 @@ public static class OutputResultFields
             ["kompas_save_document"] = new[]
             {
             ("byte_length", "integer"), ("context", "object"), ("file_kind", "string"), ("path", "string"),
-                ("revision", "integer"), ("saved_subassembly_files", "array"), ("sha256", "string"),
-                ("warnings", "array")
+                ("reached_level", "string"), ("revision", "integer"), ("saved_subassembly_files", "array"),
+                ("sha256", "string"), ("unverified_aspects", "array"), ("warnings", "array")
             },
             ["kompas_set_color"] = new[]
             {
@@ -747,8 +750,11 @@ public static class OutputResultFields
             },
             ["kompas_set_sheet_format"] = new[]
             {
-            ("after", "object"), ("before", "object"), ("document_changed", "boolean"),
-                ("verification", "object")
+            ("after", "object"), ("before", "object"), ("control_copy", "string"),
+                ("control_copy_cleanup_failure", "string"),
+                ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
+                ("control_copy_path", "string"), ("document_changed", "boolean"),
+                ("document_id", "string"), ("revision", "integer"), ("verification", "object")
             },
             ["kompas_set_sheet_metal_unfold"] = new[]
             {

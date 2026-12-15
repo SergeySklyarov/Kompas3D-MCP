@@ -890,6 +890,52 @@ public sealed partial class CommandDispatcher
     private static bool? FeatureLeftInTree(int? before, int? after) =>
         before is int b && after is int a ? a > b : null;
 
+    /// <summary>The sentences that claim a feature stayed and tell the client to delete it.</summary>
+    /// <remarks>INVARIANT: a refusal whose measured <c>feature_left_in_tree</c> is false must not carry any
+    /// of these claims or a <c>feature_ref</c>; the measured absence is named instead.
+    /// History: docs/decisions/adapter-core.md#feature-left.</remarks>
+    private static readonly (string From, string To)[] FeatureRefusalPhrases =
+    {
+        ("Признак ОСТАЛСЯ в дереве: удалите его вызовом kompas_delete_feature по feature_ref и повторите вызов.",
+         "Признак в дереве не остался: удалять нечего."),
+        ("Признак создан и остался в дереве: удалите его вызовом kompas_delete_feature по feature_ref и повторите вызов.",
+         "Признак в дереве не остался: удалять нечего."),
+        ("Признак ОСТАЛСЯ в дереве — удалите его вызовом kompas_delete_feature по feature_ref.",
+         "Признак в дереве не остался: удалять нечего."),
+        ("Признак ОСТАЛСЯ в дереве, а тело его не удерживает: так КОМПАС ведёт себя, когда признак не применяется к телу.",
+         "Признак в дереве не остался: так КОМПАС ведёт себя, когда признак не применяется к телу."),
+        (" Удалите признак вызовом kompas_delete_feature по feature_ref и повторите скругление.", ""),
+        (" Удалите признак вызовом kompas_delete_feature по feature_ref и повторите фаску.", ""),
+        ("признак в дереве остался: удалите его вызовом kompas_delete_feature и повторите с профилем, который пересекает траекторию (сечение должно стоять в начале пути).",
+         "признак в дереве не остался: удалять нечего. Повторите с профилем, который пересекает траекторию (сечение должно стоять в начале пути)."),
+        ("Признак создан и остался в дереве", "Признак в дереве не остался"),
+        ("Признак ОСТАЛСЯ в дереве", "Признак в дереве не остался"),
+        ("Признак остался в дереве", "Признак в дереве не остался"),
+        ("признак в дереве остался", "признак в дереве не остался"),
+        ("остался в дереве", "в дереве не остался"),
+    };
+
+    /// <summary>Align the refusal text and reference with the measured feature count.</summary>
+    /// <remarks>INVARIANT: when the measurement says no feature was added, neither the text nor
+    /// <c>feature_ref</c> may claim that a feature stayed for the client to delete.
+    /// History: docs/decisions/adapter-core.md#feature-left.</remarks>
+    private static string AlignFeatureRefusal(
+        string message, Dictionary<string, object?> details, bool treeApplies, bool? featureLeftInTree)
+    {
+        if (!treeApplies || featureLeftInTree is not false)
+        {
+            return message;
+        }
+
+        details.Remove("feature_ref");
+        foreach (var (from, to) in FeatureRefusalPhrases)
+        {
+            message = message.Replace(from, to, StringComparison.Ordinal);
+        }
+
+        return message;
+    }
+
     /// <summary>The feature-count probe, wrapped so it can NEVER throw.</summary>
     /// <remarks>INVARIANT: an auxiliary read made for the RESPONSE does not cancel the mutation it only
     /// describes. <see cref="Api5Session.TryCountFeatures"/> already answers null for a document with no
@@ -980,7 +1026,7 @@ public sealed partial class CommandDispatcher
 
             return new KompasContractException(
                 contract.Code,
-                contract.Message,
+                AlignFeatureRefusal(contract.Message, details, treeApplies, featureLeftInTree),
                 contract.RetryPolicy,
                 contract.PartialEffects,
                 contract.Hresult,

@@ -126,7 +126,7 @@ public sealed partial class Api5Session
                     : VerificationLevel.CallReturned,
                 checks,
                 unverified),
-            GeometryOverlaps = geometryOverlaps.Count > 0 ? geometryOverlaps : null,
+            GeometryOverlaps = geometryOverlaps,
         };
     }
 

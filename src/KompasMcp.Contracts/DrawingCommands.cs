@@ -517,8 +517,8 @@ public sealed record CheckTextOverlapResult(
     /// History: docs/decisions/contracts.md#read-verification</summary>
     public VerificationDto? Verification { get; init; }
 
-    /// <summary>Dimension captions that cover view geometry and dimension lines inside the contour; null
-    /// when none. Separate from <see cref="Overlaps"/>, which stays a text-against-text list.
+    /// <summary>Dimension captions that cover view geometry and dimension lines inside the contour; an
+    /// empty list when none. Separate from <see cref="Overlaps"/>, which stays a text-against-text list.
     /// History: docs/decisions/drawings.md#dim-placement</summary>
     public IReadOnlyList<GeometryOverlapDto>? GeometryOverlaps { get; init; }
 }

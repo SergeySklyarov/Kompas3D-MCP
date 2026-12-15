@@ -86,6 +86,12 @@
             "null"
           ]
         },
+        "body_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "face_ref": {
           "type": [
             "string",

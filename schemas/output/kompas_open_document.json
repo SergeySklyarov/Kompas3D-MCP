@@ -147,6 +147,12 @@
             "null"
           ]
         },
+        "sheet": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "unit_system": {
           "type": [
             "string",
@@ -156,6 +162,12 @@
         "unverified_aspects": {
           "type": [
             "array",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": [
+            "object",
             "null"
           ]
         }

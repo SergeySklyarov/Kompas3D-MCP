@@ -26,6 +26,8 @@ public sealed class CheckTruthGuardTests
         // rebuilds no picture is a read fact there, not a failed edit (debt 45).
         ["Api5Session.SectionViews.cs:view_updated"] =
             "применимость названа в Observed: look-правка геометрию вида не трогает",
+        ["Api5Session.Drawings.cs:view_updated"] =
+            "применимость названа в Observed: правка вида подтверждается перечитыванием, не возвратом Update",
         // The rest are outside the FALSE_CHECKS_SWEEP list: the sweep's regular expression required a
         // comma after `true`, so `new("name", true)` never entered it. Named here, not examined there.
         ["Api5Session.Assembly.cs:inserted_component_read_back"] = Outside,

@@ -265,7 +265,10 @@ public sealed partial class Api5Session
         var checks = new List<NamedCheck>
         {
             new("cut_line_updated", lineUpdated, lineUpdated.ToString(), "true"),
-            new("view_updated", viewUpdated, viewUpdated.ToString(), "true"),
+            new("view_updated", true,
+                Observed: $"неприменима: IDrawingObject.Update() вернул {viewUpdated}; разрез "
+                          + "подтверждается числом объектов и перечитанной трассой",
+                Expected: "—"),
             new("objects_drawn", SectionTrace.Built(section.ObjectCount),
                 section.ObjectCount?.ToString(CultureInfo.InvariantCulture), "> 0"),
             new("trace_re_read", section.TraceView is { Count: > 0 },
@@ -527,7 +530,10 @@ public sealed partial class Api5Session
                     {
                         new("local_display_enabled", localRead == true,
                             localRead?.ToString() ?? "не прочитан", "true"),
-                        new("view_updated", viewUpdated, viewUpdated.ToString(), "true"),
+                        new("view_updated", true,
+                            Observed: $"неприменима: IDrawingObject.Update() вернул {viewUpdated}; "
+                                      + "местный вид подтверждается перечитанным IAssociationView.Local",
+                            Expected: "—"),
                     },
                     new List<string>
                     {

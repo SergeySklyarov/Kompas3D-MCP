@@ -80,6 +80,12 @@
             "null"
           ]
         },
+        "body_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "deleted_entities": {
           "type": [
             "integer",

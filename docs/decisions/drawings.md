@@ -754,6 +754,34 @@ IDrawingObject::Update для данного вида номер будет за
 другой стороны, подтверждает запись `ICutLine.ArrowPos` и её возврат; растровая сверка картинки в эту
 строку не входит.
 
+## <a id="view-update-not-verdict"></a>`Update()` вида не судит успех (16.12.2026, наряд `RELEASE_0_21_0`, находка F2.1)
+
+**Что было.** Успешный `kompas_create_local_view` (местный вид подтверждён перечитанным
+`IAssociationView.Local`) нёс проверку `view_updated` с `passed=false`: `IDrawingObject.Update()` вернул
+`false` при применённой записи. Успешный ответ уровня `structure_checked` с проваленной проверкой
+противоречил сам себе.
+
+**Что решено.** Возврат `IDrawingObject.Update()` у вида больше не судит успех. В `kompas_edit_view`,
+`kompas_create_section_view` и `kompas_create_local_view` проверка `view_updated` приходит пройденной,
+её `observed` говорит «неприменима» и называет возврат `Update()`, а решение принимается по
+ПЕРЕЧИТЫВАНИЮ записанного свойства (`kompas_edit_view`), числа объектов и трассы
+(`kompas_create_section_view`), `IAssociationView.Local` (`kompas_create_local_view`). В
+`kompas_update_section_view` правка `trace_view` по-прежнему отказывает при `Update()=false`
+(измерено: контур остаётся старым до `kompas_rebuild_drawing_views`), а `look`, `scale`, `x`, `y`
+проверку `view_updated` не ведут. Строки `DRW-09.*` и `DRW-01.views.create_standard.edit` полного
+прогона требуют отсутствия проваленных проверок в успешном ответе.
+
+## <a id="geometry-overlaps-empty"></a>`geometry_overlaps` — пустой список, а не `null` (16.12.2026, наряд `RELEASE_0_21_0`, находки F1.3/F1.4)
+
+**Что было.** `kompas_check_text_overlap` и `kompas_add_dimension` при отсутствии наложений на
+геометрию вида отвечали `geometry_overlaps=null`, хотя описание обещает перечисление. Наложений не
+было, но клиент не отличал «проверено и чисто» от «не проверялось» по одному этому полю.
+
+**Что решено.** Оба инструмента всегда отвечают `geometry_overlaps` списком: пустым, когда наложений
+нет. Наличие/отсутствие проверки по-прежнему подтверждают `verification` и `notes`, а схема ответа уже
+объявляет поле массивом. Отдельно `overlaps` у `kompas_add_dimension` остаётся `null` при отсутствии
+наложений текста (поведение не менялось).
+
 ## <a id="views-visible-instance"></a>Виды из детали со сгибами в видимом экземпляре: названный отказ (06.11.2026, наряд `CLIENT_FINDINGS_0_13_0_DSH`)
 
 **Что измерено.** `kompas_create_drawing_views` строит вид вызовом `IViews.AddStandartViews` по

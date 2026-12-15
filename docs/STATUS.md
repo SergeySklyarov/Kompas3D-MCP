@@ -640,6 +640,25 @@ NAMED 10 / FAIL 1 / UNKNOWN 3 (64 мин, коммит документов `4bf
 **144**, открыто **1** - 97; бюджет 0.21 держится. `--all` не нужен: менялись только документы и
 текст описания. Отчёт - `DEBT_DOCS_0_21_REPORT_20261214.md`.
 
+**После наряда `DRAWING_DIM_PLACEMENT`** (15.12.2026, коммит `31fb318d`) размеры чертежа по умолчанию
+выносятся за контур вида: правило - в описаниях `kompas_add_dimension`, `kompas_check_text_overlap`,
+`kompas_list_drawing_views`, `kompas_create_drawing_views`; виды отдают контур геометрии без размеров
+и надписей (`contour_min/max`, `contour_view_min/max`, мм листа и вида) через
+`IDrawingContainer.GetObjects` + `ksGetObjGabaritRect`; `kompas_check_text_overlap` получил
+`geometry_overlaps` (`caption_on_geometry`, `dimension_line_inside_contour`), `kompas_add_dimension` -
+предупреждения и совет с `position_mm`; без `position` линейный/радиальный ставится за контуром
+уровнями 10 + 7k мм (числа - `ASSUMPTION`), явный `position` не сдвигается. Модульные тесты -
+`DimensionPlacementTests`, `TextOverlapRuleTests`; `dotnet test` Debug/Release - 2520 PASS / 0 FAIL;
+`--drawing-only` Release - 150 PASS / 0 FAIL; `--all` на Release чистого `31fb318d` - **PASS 2480 /
+NAMED 9 / UNKNOWN 3 / FAIL 0** (43 мин, v24 `24.0.7.0`); `contract-diff.py` - 0 структурных ломок;
+`long-comment-blocks.py`, `lint-dashes.py`, `check-evidence-links.py` - 0; `update-tool-listing.py` -
+`docs/TOOLS.md` без изменений. Показательный `--showcase` не выполнен: нет `OPENROUTER_API_KEY`, а
+слот требует выпуск новее `0.20.0` при неподнятой версии; вопрос - в `work.json` (`blocked`).
+Названные `LIMIT`: повёрнутый вид, нулевой габарит NURBS после открытия, диаметральная надпись без
+`position`; решения техлида - в отчёте, раздел «Не уверен». Доказательства -
+`docs/acceptance/evidence/20261214-dim-placement-31fb318/`; решение -
+`docs/decisions/drawings.md#dim-placement`. Отчёт - `DRAWING_DIM_PLACEMENT_REPORT_20261214.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

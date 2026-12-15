@@ -659,6 +659,24 @@ NAMED 9 / UNKNOWN 3 / FAIL 0** (43 мин, v24 `24.0.7.0`); `contract-diff.py` -
 `docs/acceptance/evidence/20261214-dim-placement-31fb318/`; решение -
 `docs/decisions/drawings.md#dim-placement`. Отчёт - `DRAWING_DIM_PLACEMENT_REPORT_20261214.md`.
 
+**После наряда `TOOLS_DRAWING_GAPS`** (15.12.2026, коммит `b4d00ee4`) чертёжные инструменты закрыли
+пробелы листа «Цилиндра»: ломаный разрез (`mode=broken`), местный вид (`kompas_create_local_view`),
+поворот вида (`angle_deg`, снятие `ProjectionLink`), текст и допуск размера, угловой размер, обозначения
+шероховатости/базы/допуска (`kompas_add_drawing_symbol`), положение диаметрального размера полкой,
+имя проекции в ответе создания видов, контур вида с NURBS по контрольным точкам. G8 - `LIMIT`
+(`IDrawingText.X/Y` в v24 не переживает `Update` и save→reopen); G10 - дефект не воспроизведён:
+перенос и два поворота «Цилиндра» прошли, отказ `NO_GEOMETRY_CHANGE` называет
+`placement_not_applied`, матрицу и габариты. Модульные тесты Debug/Release - 2534 PASS / 0 FAIL;
+`--all` на Release чистого `b4d00ee4` - **PASS 2498 / NAMED 9 / UNKNOWN 3 / FAIL 0** (43 мин, v24
+`24.0.7.0`, группа `drawing` - PASS 137); `--self-test` - 136 проверок, 0 FAIL; `contract-diff.py` - 0
+структурных ломок (новые необязательные поля и операции - MINOR, решит выпуск); `long-comment-blocks.py`,
+`lint-dashes.py`, `check-evidence-links.py` - 0. Чертеж «Цилиндра»: судья 2D `pass` (45 passed, 4
+missed, 11 not_readable - не хуже прежнего), `facts.json` без отказов и наложений; прибор «Корпуса» -
+воспроизведено 35, нет 0, не читается 1, 0 наложений и 0 нарушений P3. Каталог и матрица дополнены
+строками `DRW-09.*` и `matrix.md` перегенерирована; `docs/TOOLS.md` и `schemas/` обновлены. Доказательства -
+`docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/`, решение -
+`docs/decisions/drawings.md#tsilindr-gaps`, отчёт - `TOOLS_DRAWING_GAPS_REPORT_20261215.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.20.0)
 
 Цикл открывает запись о публикации выпуска `v0.20.0` (14.12.2026). Записи цикла выпуска 0.19.0

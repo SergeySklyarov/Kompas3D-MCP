@@ -305,18 +305,18 @@
 
 ### Метрика 2 — полный нормализованный каталог P6
 
-- **строк_каталога:** 403
+- **строк_каталога:** 412
 - **строк_полностью_закрыто:** 216
-- **строк_с_каким_либо_прогрессом:** 239
+- **строк_с_каким_либо_прогрессом:** 248
 - **семейств_в_каталоге:** 49
 - **семейств_без_строк:** 10
-- **операций:** 170
+- **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3211
-- **действий_verified:** 1458
-- **покрытие_действий:** 45.4%
-- **распределение_статусов:** {'not_started': 1751, 'verified': 1458, 'not_applicable': 819, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 49, 'mcp_verified': 94, 'runtime_verified': 6, 'documented': 10, 'mcp_implemented': 11}
+- **применимых_действий:** 3255
+- **действий_verified:** 1482
+- **покрытие_действий:** 45.5%
+- **распределение_статусов:** {'not_started': 1771, 'verified': 1482, 'not_applicable': 865, 'implemented': 2}
+- **уровни_каталога_операций:** {'metadata_found': 49, 'mcp_verified': 103, 'runtime_verified': 6, 'documented': 10, 'mcp_implemented': 11}
 - **уровни_каталога_режимов:** {'mcp_verified': 95, 'documented': 18, 'runtime_verified': 3, 'metadata_found': 44, 'mcp_implemented': 1, 'не указан': 84}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
@@ -447,9 +447,9 @@
 
 | режим/операция | семья | приоритет | очередь | уровень каталога | поиск | созд | чтен | правк | перестр | reopen | подавл | удал | отказ | геом | проверки |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---||---|
-| `DRW-01.views.create_standard` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | DRW-01.views.create_standard.create, DRW-01.views.create_standard.edit, DRW-01.views.create_standard.geometry_validation, DRW-01.views.create_standard.negative_tests, DRW-01.views.create_standard.negative_tests.kind, DRW-01.views.create_standard.negative_tests.path, DRW-01.views.create_standard.read, DRW-01.views.create_standard.rebuild, DRW-01.views.create_standard.save_reopen, DRW-02.views.list.read, DRW-02.views.list.read.fields |
-| `DRW-02.views.list` | DRW | practical_required | C3 | mcp_verified | OK | н/п | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | DRW-02.views.list.discover, DRW-02.views.list.negative_tests, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.gabarit_named, DRW-02.views.list.read.system_view_named, DRW-02.views.list.save_reopen |
-| `DRW-03.dimension.add` | DRW | practical_required | C3 | mcp_verified | OK | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.diametral, DRW-03.dimension.add.create.linear, DRW-03.dimension.add.create.radial, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.read.associativity_named, DRW-03.dimension.add.save_reopen |
+| `DRW-01.views.create_standard` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | DRW-01.views.create_standard.create, DRW-01.views.create_standard.edit, DRW-01.views.create_standard.geometry_validation, DRW-01.views.create_standard.negative_tests, DRW-01.views.create_standard.negative_tests.kind, DRW-01.views.create_standard.negative_tests.path, DRW-01.views.create_standard.read, DRW-01.views.create_standard.rebuild, DRW-01.views.create_standard.save_reopen, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.contour, DRW-02.views.list.read.contour_dimensions_excluded, DRW-09.projection.names, DRW-09.view.angle |
+| `DRW-02.views.list` | DRW | practical_required | C3 | mcp_verified | OK | н/п | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | DRW-02.views.list.discover, DRW-02.views.list.negative_tests, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.gabarit_named, DRW-02.views.list.read.system_view_named, DRW-02.views.list.save_reopen, DRW-02.views.list.read.contour, DRW-02.views.list.read.contour_dimensions_excluded, DRW-09.nurbs.contour |
+| `DRW-03.dimension.add` | DRW | practical_required | C3 | mcp_verified | OK | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.diametral, DRW-03.dimension.add.create.linear, DRW-03.dimension.add.create.radial, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.read.associativity_named, DRW-03.dimension.add.save_reopen, DRW-03.placement.default.linear_outside, DRW-03.placement.default.radial_outside, DRW-03.placement.inside_reported, DRW-03.placement.explicit_position_kept, DRW-03.placement.geometry_unread_named, DRW-03.overlap.geometry.lists, DRW-09.dimension.text, DRW-09.dimension.text.refusal, DRW-09.dimension.diametral.position, DRW-09.dimension.diametral.position.refusal, DRW-09.dimension.angular, DRW-09.dimension.angular.refusal |
 | `DRW-04.title_block.set` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | н/п | DRW-04.title_block.set.create, DRW-04.title_block.set.negative_tests, DRW-04.title_block.set.save_reopen |
 | `DRW-05.export` | DRW | practical_required | C3 | mcp_verified | н/п | OK | н/п | н/п | н/п | н/п | н/п | н/п | OK | OK | DRW-05.export.create, DRW-05.export.create.dwg, DRW-05.export.create.dxf, DRW-05.export.geometry_validation, DRW-05.export.geometry_validation.dwg, DRW-05.export.geometry_validation.dxf, DRW-05.export.negative_tests, dep.drawing.export_file.read |
 | `DRW-06.technical_demand` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | н/п | DRW-06.technical_demand.create, DRW-06.technical_demand.negative_tests, DRW-06.technical_demand.save_reopen |
@@ -1057,16 +1057,16 @@
 | `MATE-07.mate.create_transmission.rotation_rotation` | MATE | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
 | `MATE-08.mate.create_symmetric` | MATE | practical_required | ASM_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | OK | OK | OK | MATE.08.discover, MATE.08.create, MATE.08.geometry_validation, MATE.08.read, MATE.08.rebuild, MATE.08.save_reopen, MATE.08.negative_tests, MATE.08.delete_dependencies |
 | `MATE-09.mate.create_dependent` | MATE | practical_required | ASM_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | OK | OK | OK | MATE.09.discover, MATE.09.create, MATE.09.geometry_validation, MATE.09.read, MATE.09.rebuild, MATE.09.save_reopen, MATE.09.negative_tests, MATE.09.delete_dependencies |
-| `DRW-01.views.create_standard` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | DRW-01.views.create_standard.create, DRW-01.views.create_standard.edit, DRW-01.views.create_standard.geometry_validation, DRW-01.views.create_standard.negative_tests, DRW-01.views.create_standard.negative_tests.kind, DRW-01.views.create_standard.negative_tests.path, DRW-01.views.create_standard.read, DRW-01.views.create_standard.rebuild, DRW-01.views.create_standard.save_reopen, DRW-02.views.list.read, DRW-02.views.list.read.fields |
-| `DRW-02.views.list` | DRW | practical_required | C3 | mcp_verified | OK | н/п | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | DRW-02.views.list.discover, DRW-02.views.list.negative_tests, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.gabarit_named, DRW-02.views.list.read.system_view_named, DRW-02.views.list.save_reopen |
-| `DRW-03.dimension.add.linear` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.linear, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.save_reopen |
+| `DRW-01.views.create_standard` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | DRW-01.views.create_standard.create, DRW-01.views.create_standard.edit, DRW-01.views.create_standard.geometry_validation, DRW-01.views.create_standard.negative_tests, DRW-01.views.create_standard.negative_tests.kind, DRW-01.views.create_standard.negative_tests.path, DRW-01.views.create_standard.read, DRW-01.views.create_standard.rebuild, DRW-01.views.create_standard.save_reopen, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.contour, DRW-02.views.list.read.contour_dimensions_excluded, DRW-09.projection.names, DRW-09.view.angle |
+| `DRW-02.views.list` | DRW | practical_required | C3 | mcp_verified | OK | н/п | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | DRW-02.views.list.discover, DRW-02.views.list.negative_tests, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.gabarit_named, DRW-02.views.list.read.system_view_named, DRW-02.views.list.save_reopen, DRW-02.views.list.read.contour, DRW-02.views.list.read.contour_dimensions_excluded, DRW-09.nurbs.contour |
+| `DRW-03.dimension.add.linear` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.linear, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.save_reopen, DRW-03.placement.default.linear_outside, DRW-03.placement.inside_reported, DRW-03.placement.explicit_position_kept, DRW-03.placement.geometry_unread_named, DRW-03.overlap.geometry.lists |
 | `DRW-03.dimension.add.diametral` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.diametral, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.save_reopen |
-| `DRW-03.dimension.add.radial` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.radial, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.save_reopen |
+| `DRW-03.dimension.add.radial` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.radial, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.save_reopen, DRW-03.placement.default.radial_outside |
 | `DRW-04.title_block.set` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | н/п | DRW-04.title_block.set.create, DRW-04.title_block.set.negative_tests, DRW-04.title_block.set.save_reopen |
 | `DRW-05.export` | DRW | practical_required | C3 | mcp_verified | н/п | OK | н/п | н/п | н/п | н/п | н/п | н/п | OK | OK | DRW-05.export.create, DRW-05.export.create.dwg, DRW-05.export.create.dxf, DRW-05.export.geometry_validation, DRW-05.export.geometry_validation.dwg, DRW-05.export.geometry_validation.dxf, DRW-05.export.negative_tests, dep.drawing.export_file.read |
 | `DRW-06.technical_demand` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | н/п | DRW-06.technical_demand.create, DRW-06.technical_demand.negative_tests, DRW-06.technical_demand.save_reopen |
 | `DRW-08.sheet_format` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | н/п | OK | н/п | н/п | OK | OK | DRW-08.sheet_format.create, DRW-08.sheet_format.create_default, DRW-08.sheet_format.edit, DRW-08.sheet_format.unchanged, DRW-08.sheet_format.hint, DRW-08.sheet_format.hint_after_switch, DRW-08.sheet_format.save_reopen, DRW-08.sheet_format.negative |
-| `DRW-07.section_view.create.stepped` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | DRW-07.create.stepped, DRW-07.read, DRW-07.section.read, DRW-07.save_reopen |
+| `DRW-07.section_view.create.stepped` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | DRW-07.create.stepped, DRW-07.read, DRW-07.section.read, DRW-07.save_reopen, DRW-09.section.broken, DRW-09.section.broken.refusal |
 | `DRW-07.section_view.create.simple` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | DRW-07.create.simple, DRW-07.read, DRW-07.section.read, DRW-07.save_reopen, DRW-07.section.kind_refused |
 | `DRW-07.section_view.read` | DRW | later | — | mcp_verified | OK | н/п | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | DRW-07.read, DRW-07.section.read, DRW-07.save_reopen, DRW-07.section.kind_refused |
 | `DRW-07.section_view.update` | DRW | later | — | mcp_verified | н/п | н/п | OK | OK | н/п | н/п | н/п | н/п | OK | н/п | DRW-07.update, DRW-07.read, DRW-07.section.read, DRW-07.section.kind_refused |
@@ -1075,6 +1075,15 @@
 | `DRW-07.section_view.rebuild` | DRW | later | — | mcp_verified | н/п | н/п | OK | н/п | OK | н/п | н/п | н/п | н/п | OK | DRW-07.rebuild |
 | `DRW-07.section_view.geometry_validation` | DRW | later | — | mcp_verified | н/п | н/п | н/п | н/п | н/п | н/п | н/п | н/п | н/п | OK | DRW-07.geometry_validation, DRW-07.geometry_validation.holes |
 | `DRW-07.section_view.negative_tests` | DRW | later | — | mcp_verified | н/п | н/п | н/п | н/п | н/п | н/п | н/п | н/п | OK | н/п | DRW-07.negative_tests.odd_coordinates, DRW-07.negative_tests.three_points, DRW-07.negative_tests.both_traces, DRW-07.negative_tests.unsupported_mode, DRW-07.negative_tests.trace_misses_body |
+| `DRW-09.section.broken` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | — | — | н/п | н/п | OK | — | DRW-09.section.broken, DRW-09.section.broken.refusal |
+| `DRW-09.local_view` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | — | — | н/п | н/п | OK | — | DRW-09.local_view.base, DRW-09.local_view.section, DRW-09.local_view.refusal |
+| `DRW-09.view.angle` | DRW | later | — | mcp_verified | н/п | н/п | OK | OK | — | — | н/п | н/п | — | — | DRW-09.view.angle |
+| `DRW-09.dimension.text` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | н/п | — | н/п | н/п | OK | — | DRW-09.dimension.text, DRW-09.dimension.text.refusal |
+| `DRW-09.dimension.angular` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | н/п | — | н/п | н/п | OK | — | DRW-09.dimension.angular, DRW-09.dimension.angular.refusal |
+| `DRW-09.symbols` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | н/п | — | н/п | н/п | OK | — | DRW-09.symbol.roughness, DRW-09.symbol.base, DRW-09.symbol.tolerance, DRW-09.symbol.roughness.angle.refusal |
+| `DRW-09.dimension.diametral_position` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | н/п | — | н/п | н/п | OK | — | DRW-09.dimension.diametral.position, DRW-09.dimension.diametral.position.refusal |
+| `DRW-09.projection.names` | DRW | later | — | mcp_verified | н/п | OK | OK | н/п | н/п | н/п | н/п | н/п | — | н/п | DRW-09.projection.names |
+| `DRW-09.nurbs.contour` | DRW | later | — | mcp_verified | н/п | н/п | OK | н/п | н/п | OK | н/п | н/п | н/п | — | DRW-09.nurbs.contour |
 | `VM-01.variables.read` | VM | practical_required | VM | mcp_implemented | OK | н/п | OK | н/п | н/п | н/п | н/п | н/п | OK | н/п | VM-01.variables.read.discover, VM-01.variables.read.negative_tests |
 | `VM-02.variable.set_value` | VM | practical_required | VM | mcp_implemented | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | VM-02.variable.set_value.create, VM-02.variable.set_value.read, VM-02.variable.set_value.rebuild, VM-02.variable.set_value.negative_tests, VM-02.variable.set_value.save_reopen |
 | `VM-03.variable.set_expression` | VM | practical_required | VM | mcp_implemented | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | VM-03.variable.set_expression.create, VM-03.variable.set_expression.read, VM-03.variable.set_expression.rebuild, VM-03.variable.set_expression.negative_tests, VM-03.variable.set_expression.geometry_validation, VM-03.variable.set_expression.save_reopen |
@@ -1161,7 +1170,7 @@
 | `dep.mate.revisions` *(вне каталога)* | — | dependency_of | — | mcp_verified | н/п | н/п | OK | OK | н/п | н/п | н/п | н/п | OK | н/п | MATE.05.read, MATE.03.edit, MATE.03.negative_tests |
 | `dep.mate.idempotency` *(вне каталога)* | — | dependency_of | — | mcp_verified | н/п | OK | OK | н/п | н/п | н/п | н/п | н/п | OK | н/п | MATE.01.create, MATE.02.read, MATE.05.negative_tests |
 | `dep.mate.save_reopen` *(вне каталога)* | — | dependency_of | — | mcp_verified | н/п | н/п | OK | н/п | н/п | OK | н/п | н/п | н/п | н/п | MATE.05.read, MATE.01.save_reopen |
-| `DRW-03.dimension.add` *(вне каталога)* | DRW | practical_required | C3 | mcp_verified | OK | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.diametral, DRW-03.dimension.add.create.linear, DRW-03.dimension.add.create.radial, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.read.associativity_named, DRW-03.dimension.add.save_reopen |
+| `DRW-03.dimension.add` *(вне каталога)* | DRW | practical_required | C3 | mcp_verified | OK | OK | OK | н/п | н/п | OK | н/п | н/п | OK | OK | DRW-03.dimension.add.create.diametral, DRW-03.dimension.add.create.linear, DRW-03.dimension.add.create.radial, DRW-03.dimension.add.geometry_validation, DRW-03.dimension.add.negative_tests, DRW-03.dimension.add.read.associativity_named, DRW-03.dimension.add.save_reopen, DRW-03.placement.default.linear_outside, DRW-03.placement.default.radial_outside, DRW-03.placement.inside_reported, DRW-03.placement.explicit_position_kept, DRW-03.placement.geometry_unread_named, DRW-03.overlap.geometry.lists, DRW-09.dimension.text, DRW-09.dimension.text.refusal, DRW-09.dimension.diametral.position, DRW-09.dimension.diametral.position.refusal, DRW-09.dimension.angular, DRW-09.dimension.angular.refusal |
 | `dep.drawing.document_lifecycle` *(вне каталога)* | DRW | dependency_of | C3 | — | OK | OK | OK | н/п | н/п | OK | н/п | н/п | OK | н/п | dep.drawing.document_lifecycle.create, dep.drawing.document_lifecycle.discover, dep.drawing.document_lifecycle.negative_tests, dep.drawing.document_lifecycle.save_reopen |
 | `dep.drawing.source_file` *(вне каталога)* | DRW | dependency_of | C3 | — | н/п | OK | OK | н/п | н/п | н/п | н/п | н/п | OK | н/п | dep.drawing.source_file.create, dep.drawing.source_file.negative_tests, dep.drawing.source_file.read |
 | `dep.drawing.view_address` *(вне каталога)* | DRW | dependency_of | C3 | — | OK | н/п | OK | н/п | н/п | н/п | н/п | н/п | OK | н/п | dep.drawing.view_address.discover, dep.drawing.view_address.negative_tests, dep.drawing.view_address.read |
@@ -1773,6 +1782,32 @@
   - Контур сверен на плите 120 x 80 x 32 с тремя отверстиями §0: кромки, толщина, перегибы 45/75, стенки Ø14/Ø24/Ø8/Ø10 и конус зенковки. Не сверены форма стрелок и размыкание линии сечения - они остаются за снимком PNG.
 - `DRW-07.section_view.negative_tests` — закрыт целиком
   - Путь «откат после пустого результата» проверен чтением коллекций, а не падением ядра посреди построения. ИЗМЕРЕНО: разрез (Section = FALSE) показывает материал за секущей плоскостью, поэтому трасса мимо тела даёт не пустой вид, а построенный - этот путь отката таким сценарием не достигается.
+- `DRW-09.section.broken` — не закрыт
+  - Переходные участки между секущими не задаются: клиент передаёт точки перегибов.
+  - Контур сверяется перечитанным видом и линией, не выгрузкой DXF.
+- `DRW-09.local_view` — не закрыт
+  - Контур только круглый: произвольный замкнутый контур не поддерживается.
+  - Путь ICutViewParam.AddCut не используется (измерен отрицательный индекс).
+- `DRW-09.view.angle` — не закрыт
+  - Поворот снимает привязку к проекции и не восстанавливает её тем же инструментом.
+  - Поворот вида целиком; поворот отдельных объектов не выводится.
+- `DRW-09.dimension.text` — не закрыт
+  - Одно отклонение без пары отвергается INVALID_ARGUMENT.
+  - Подпись резьбы в prefix/suffix не читает судья 2D: он берёт только NominalText.
+- `DRW-09.dimension.angular` — не закрыт
+  - Углы с обрывом не поддерживаются.
+  - Без point3 - INVALID_ARGUMENT.
+- `DRW-09.symbols` — не закрыт
+  - IRough.Angle недоступен в v24 interop: angle_deg - CAPABILITY_UNAVAILABLE.
+  - Номер спецзнака допуска формы не документирован: sign - число клиента.
+- `DRW-09.dimension.diametral_position` — не закрыт
+  - Сверка по перечитанному Angle: на смещённом центре ShelfAngle - собственное поле ядра.
+  - Правка уже поставленного размера не входит.
+- `DRW-09.projection.names` — не закрыт
+  - Имя проекции сохраняется только в ответе создания; в list после reopen - null.
+- `DRW-09.nurbs.contour` — не закрыт
+  - Контур по контрольным точкам - огибающая, а не точная кривая; названо в notes.
+  - Fallback только при нулевом габарите.
 - `VM-01.variables.read` — закрыт целиком
   - Область — ВНЕШНИЕ переменные верхнего компонента, а не редактор всех параметров модели; поле scope отвечает external/top_part.
   - Живой прогон группы VM выполнен на бинарях поставки: строка VM-01.variables.read.discover PASS и требует ДЕЙСТВИТЕЛЬНО прочитанных значений и выражений ОБЕИХ переменных описания (depth=10, full_depth=20 при выражении depth*2), а не наличия ключей с null.

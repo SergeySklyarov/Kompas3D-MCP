@@ -7747,7 +7747,9 @@
         "DRW-02.views.list.read",
         "DRW-02.views.list.read.fields",
         "DRW-02.views.list.read.contour",
-        "DRW-02.views.list.read.contour_dimensions_excluded"
+        "DRW-02.views.list.read.contour_dimensions_excluded",
+        "DRW-09.projection.names",
+        "DRW-09.view.angle"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -7827,7 +7829,8 @@
         "DRW-02.views.list.read.system_view_named",
         "DRW-02.views.list.save_reopen",
         "DRW-02.views.list.read.contour",
-        "DRW-02.views.list.read.contour_dimensions_excluded"
+        "DRW-02.views.list.read.contour_dimensions_excluded",
+        "DRW-09.nurbs.contour"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -7903,7 +7906,13 @@
         "DRW-03.placement.inside_reported",
         "DRW-03.placement.explicit_position_kept",
         "DRW-03.placement.geometry_unread_named",
-        "DRW-03.overlap.geometry.lists"
+        "DRW-03.overlap.geometry.lists",
+        "DRW-09.dimension.text",
+        "DRW-09.dimension.text.refusal",
+        "DRW-09.dimension.diametral.position",
+        "DRW-09.dimension.diametral.position.refusal",
+        "DRW-09.dimension.angular",
+        "DRW-09.dimension.angular.refusal"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -13615,7 +13624,9 @@
         "DRW-07.create.stepped",
         "DRW-07.read",
         "DRW-07.section.read",
-        "DRW-07.save_reopen"
+        "DRW-07.save_reopen",
+        "DRW-09.section.broken",
+        "DRW-09.section.broken.refusal"
       ],
       "evidence": [
         "scripts/mcp-smoke.py",
@@ -18288,6 +18299,430 @@
             "tool": "kompas_list_components"
           }
         ]
+      }
+    },
+    {
+      "operation_id": "DRW-09.section.broken",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_create_section_view.json",
+      "adapter_route": "kompas_create_section_view (mode=broken, trace_view/trace_model, x/y, scale)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_started",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.section.broken",
+        "DRW-09.section.broken.refusal"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Переходные участки между секущими не задаются: клиент передаёт точки перегибов.",
+        "Контур сверяется перечитанным видом и линией, не выгрузкой DXF."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "перечень разрезов даёт строка DRW-07.section_view.read; созданию перечислять нечего",
+        "edit": "правка трассы и параметров разреза - строка DRW-07.section_view.update; mode=broken проверен созданием и чтением",
+        "suppress_restore": "подавление вида-разреза в объём наряда не входит",
+        "delete_dependencies": "удаление вида и линии разреза - строка DRW-07.section_view.delete"
+      }
+    },
+    {
+      "operation_id": "DRW-09.local_view",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_create_local_view.json",
+      "adapter_route": "kompas_create_local_view (view_ref, contour_center, contour_radius_mm)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_started",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.local_view.base",
+        "DRW-09.local_view.section",
+        "DRW-09.local_view.refusal"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Контур только круглый: произвольный замкнутый контур не поддерживается.",
+        "Путь ICutViewParam.AddCut не используется (измерен отрицательный индекс)."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "местные виды перечисляет общий kompas_list_drawing_views",
+        "edit": "свойства местного вида отдельно не редактируются; включение Local читается после создания",
+        "suppress_restore": "подавление местного вида в объём наряда не входит",
+        "delete_dependencies": "удаление местного вида в объём наряда не входит"
+      }
+    },
+    {
+      "operation_id": "DRW-09.view.angle",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_edit_view.json",
+      "adapter_route": "kompas_edit_view (angle_deg) снимает ProjectionLink и пересчитывает контур",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "not_applicable",
+        "read": "verified",
+        "edit": "verified",
+        "rebuild": "not_started",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "not_started",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.view.angle"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Поворот снимает привязку к проекции и не восстанавливает её тем же инструментом.",
+        "Поворот вида целиком; поворот отдельных объектов не выводится."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "виды перечисляет строка DRW-02.views.list",
+        "create": "строка меняет существующий вид; создание - DRW-01.views.create_standard",
+        "suppress_restore": "подавление вида не входит",
+        "delete_dependencies": "удаление вида не входит"
+      }
+    },
+    {
+      "operation_id": "DRW-09.dimension.text",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_add_dimension.json",
+      "adapter_route": "kompas_add_dimension (prefix/suffix/sign/tolerance/tolerance_on/high/low/deviation_on/deviation_type/accuracy)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_applicable",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.dimension.text",
+        "DRW-09.dimension.text.refusal"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Одно отклонение без пары отвергается INVALID_ARGUMENT.",
+        "Подпись резьбы в prefix/suffix не читает судья 2D: он берёт только NominalText."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "размеры перечисляет kompas_list_dimensions",
+        "edit": "поля задаются при постановке размера; правка существующего размера вне объёма",
+        "rebuild": "размер не перестраивается отдельно",
+        "suppress_restore": "подавление размера не входит",
+        "delete_dependencies": "удаление размера не входит"
+      }
+    },
+    {
+      "operation_id": "DRW-09.dimension.angular",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_add_dimension.json",
+      "adapter_route": "kompas_add_dimension (dimension_type=angular, три точки, value_deg)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_applicable",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.dimension.angular",
+        "DRW-09.dimension.angular.refusal"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Углы с обрывом не поддерживаются.",
+        "Без point3 - INVALID_ARGUMENT."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "размеры перечисляет kompas_list_dimensions",
+        "edit": "правка поставленного углового размера вне объёма",
+        "rebuild": "размер не перестраивается отдельно",
+        "suppress_restore": "подавление размера не входит",
+        "delete_dependencies": "удаление размера не входит"
+      }
+    },
+    {
+      "operation_id": "DRW-09.symbols",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_add_drawing_symbol.json",
+      "adapter_route": "kompas_add_drawing_symbol (kind=roughness|base|tolerance)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_applicable",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.symbol.roughness",
+        "DRW-09.symbol.base",
+        "DRW-09.symbol.tolerance",
+        "DRW-09.symbol.roughness.angle.refusal"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "IRough.Angle недоступен в v24 interop: angle_deg - CAPABILITY_UNAVAILABLE.",
+        "Номер спецзнака допуска формы не документирован: sign - число клиента."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "перечня обозначений инструмент не отдаёт: чтение - по ответу создания",
+        "edit": "правка поставленного обозначения не выведена",
+        "rebuild": "обозначение не перестраивается отдельно",
+        "suppress_restore": "подавление обозначения не входит",
+        "delete_dependencies": "удаление обозначения не входит"
+      }
+    },
+    {
+      "operation_id": "DRW-09.dimension.diametral_position",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_add_dimension.json",
+      "adapter_route": "kompas_add_dimension (dimension_type=diametral, position → полка IDimensionParams)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_applicable",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.dimension.diametral.position",
+        "DRW-09.dimension.diametral.position.refusal"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Сверка по перечитанному Angle: на смещённом центре ShelfAngle - собственное поле ядра.",
+        "Правка уже поставленного размера не входит."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "размеры перечисляет kompas_list_dimensions",
+        "edit": "положение задаётся при постановке; правка существующего размера не входит",
+        "rebuild": "размер не перестраивается отдельно",
+        "suppress_restore": "подавление размера не входит",
+        "delete_dependencies": "удаление размера не входит"
+      }
+    },
+    {
+      "operation_id": "DRW-09.projection.names",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_create_drawing_views.json",
+      "adapter_route": "kompas_create_drawing_views (поле projection у вида в ответе)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_applicable",
+        "save_reopen": "not_applicable",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "not_started",
+        "geometry_validation": "not_applicable"
+      },
+      "tests": [
+        "DRW-09.projection.names"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json"
+      ],
+      "limitations": [
+        "Имя проекции сохраняется только в ответе создания; в list после reopen - null."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "виды перечисляет DRW-02.views.list",
+        "edit": "имя проекции - свойство ответа создания, правки нет",
+        "rebuild": "имя проекции перестроением не восстанавливается",
+        "save_reopen": "имя проекции после reopen не читается - LIMIT, назван в описании",
+        "suppress_restore": "подавление вида не входит",
+        "delete_dependencies": "удаление вида не входит",
+        "geometry_validation": "поле projection - метаданные ответа, геометрии не проверяет"
+      }
+    },
+    {
+      "operation_id": "DRW-09.nurbs.contour",
+      "kind": "evidence",
+      "context": "drawing",
+      "catalog_ref": "DRW",
+      "catalog_level": "mcp_verified",
+      "parameters_schema": "schemas/kompas_list_drawing_views.json",
+      "adapter_route": "kompas_list_drawing_views (контур NURBS по контрольным точкам при нулевом габарите)",
+      "actions": {
+        "discover": "not_applicable",
+        "create": "not_applicable",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "not_applicable",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "not_applicable",
+        "geometry_validation": "not_started"
+      },
+      "tests": [
+        "DRW-09.nurbs.contour"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/README.md",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/tsilindr-facts.json",
+        "docs/acceptance/evidence/20261215-tools-drawing-gaps-b4d00ee4/korpus-drawing.md"
+      ],
+      "limitations": [
+        "Контур по контрольным точкам - огибающая, а не точная кривая; названо в notes.",
+        "Fallback только при нулевом габарите."
+      ],
+      "depends_on": [
+        "dep.drawing.document_lifecycle",
+        "dep.drawing.view_address",
+        "dep.drawing.revisions",
+        "dep.drawing.idempotency"
+      ],
+      "not_applicable_reasons": {
+        "discover": "виды перечисляет эта же строка чтения",
+        "create": "NURBS-вид создаётся не этим инструментом; проверено чтение сохранённого чертежа",
+        "edit": "контур только читается",
+        "rebuild": "перестроение вида не входит",
+        "suppress_restore": "подавление вида не входит",
+        "delete_dependencies": "удаление вида не входит",
+        "negative_tests": "у отказа входа у чтения нет"
       }
     }
   ],

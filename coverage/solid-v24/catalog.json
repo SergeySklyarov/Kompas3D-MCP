@@ -63,7 +63,7 @@
   },
   "counters": {
    "families": 49,
-   "operations": 170,
+   "operations": 179,
    "operations_as_bare_strings": 0,
    "modes_and_variants": 245,
    "operations_without_level": 0,
@@ -6649,47 +6649,47 @@
      "next_step": "Живой прогон группы ASM-11/ASM-12 прибора scripts/mcp-smoke.py пройден: замена nested-a.m3d на nested-c.m3d с сохранённым локальным размещением, переоткрытием и названным файлом подсборки в ответе сохранения."
     },
     {
-      "id": "ASM-13.component_pattern.path",
-      "name": "Массив КОМПОНЕНТОВ сборки по кривой",
-      "level": "mcp_verified",
-      "doc_source": [
-        "copytype",
-        "ipathpattern_props",
-        "ipathpattern_curves",
-        "ipathpattern_count",
-        "ipathpattern_bystep",
-        "ipathpattern_step",
-        "ipathpattern_reversedirection",
-        "ipathpattern_saveinitialorientation",
-        "ifeaturepatterns_add",
-        "ifeaturepattern_issuitableobject",
-        "ifeaturepattern_addinitialobjects",
-        "ifeaturepattern_getexemplarscounts",
-        "ipart7_parts",
-        "ipart7_getsummmatrix",
-        "kspart_bodycollection",
-        "ksbody_facecollection",
-        "ksface_edgecollection"
-      ],
-      "interfaces": {
-        "api7": [
-          "IModelContainer.FeaturePatterns.Add(o3d_curvePartArray=40) -> IFeaturePattern",
-          "QI: IPathPattern (Curves, Count, ByStep, Step, ReverseDirection, SaveInitialOrientation, Update)",
-          "IFeaturePattern.IsSuitableObject(IModelObject) / AddInitialObjects(VARIANT VT_DISPATCH)",
-          "IFeaturePattern.GetExemplarsCounts(out, out) — у массива по кривой Count2 = 1",
-          "IPart7.Parts -> IPart7, IPart7.GetSummMatrix(Part7) -> 16 элементов 4x4"
-        ]
-      },
-      "clone_variants": [
-        {
-          "api": "o3d_curvePartArray=40",
-          "id": "ASM-13.component_pattern.path.components",
-          "level": "mcp_verified"
-        }
-      ],
-      "modes": [],
-      "mcp_support": "kompas_pattern_path (curve_refs — ребро компонента из kompas_read_topology с component_ref); чтение — kompas_get_pattern (семейство path: curve_count, count, step, by_step), удаление — kompas_delete_feature",
-      "next_step": "Живой прогон группы ASM-13 прибора scripts/mcp-smoke.py пройден: 3 экземпляра вдоль ребра 100 мм с шагом 30, режим «на всю длину», чтение семейства path, переоткрытие, удаление и каждый отказ. Траектория — только ребро: эскиз ядро не принимает (измерено)."
+     "id": "ASM-13.component_pattern.path",
+     "name": "Массив КОМПОНЕНТОВ сборки по кривой",
+     "level": "mcp_verified",
+     "doc_source": [
+      "copytype",
+      "ipathpattern_props",
+      "ipathpattern_curves",
+      "ipathpattern_count",
+      "ipathpattern_bystep",
+      "ipathpattern_step",
+      "ipathpattern_reversedirection",
+      "ipathpattern_saveinitialorientation",
+      "ifeaturepatterns_add",
+      "ifeaturepattern_issuitableobject",
+      "ifeaturepattern_addinitialobjects",
+      "ifeaturepattern_getexemplarscounts",
+      "ipart7_parts",
+      "ipart7_getsummmatrix",
+      "kspart_bodycollection",
+      "ksbody_facecollection",
+      "ksface_edgecollection"
+     ],
+     "interfaces": {
+      "api7": [
+       "IModelContainer.FeaturePatterns.Add(o3d_curvePartArray=40) -> IFeaturePattern",
+       "QI: IPathPattern (Curves, Count, ByStep, Step, ReverseDirection, SaveInitialOrientation, Update)",
+       "IFeaturePattern.IsSuitableObject(IModelObject) / AddInitialObjects(VARIANT VT_DISPATCH)",
+       "IFeaturePattern.GetExemplarsCounts(out, out) — у массива по кривой Count2 = 1",
+       "IPart7.Parts -> IPart7, IPart7.GetSummMatrix(Part7) -> 16 элементов 4x4"
+      ]
+     },
+     "clone_variants": [
+      {
+       "api": "o3d_curvePartArray=40",
+       "id": "ASM-13.component_pattern.path.components",
+       "level": "mcp_verified"
+      }
+     ],
+     "modes": [],
+     "mcp_support": "kompas_pattern_path (curve_refs — ребро компонента из kompas_read_topology с component_ref); чтение — kompas_get_pattern (семейство path: curve_count, count, step, by_step), удаление — kompas_delete_feature",
+     "next_step": "Живой прогон группы ASM-13 прибора scripts/mcp-smoke.py пройден: 3 экземпляра вдоль ребра 100 мм с шагом 30, режим «на всю длину», чтение семейства path, переоткрытие, удаление и каждый отказ. Траектория — только ребро: эскиз ядро не принимает (измерено)."
     }
    ]
   },
@@ -6845,18 +6845,21 @@
    "evidence": {
     "documentation": "Проводная проверка справки SDK 24, 05.10.2026: 77 из 78 страниц HTTP 200 (help.ascon.ru/KOMPAS_SDK/24/ru-RU). Проверены: idrawingdocument, iviewsandlayersmanager_views, iviews, iviews_addstandartviews, iviews_add, iviews_view, iviews_activeview, iview, iview_number/name/viewtype/scale/x/y/objectcount, ltviewtype, iassociationview и её props (sourcefilename, projectionname, hiddenlinesvisible, centerlinesvisible, rebuild, local), isymbols2dcontainer_linedimensions/radialdimensions/diametraldimensions, ilinedimensions_add, iradialdimension и idiametraldimension (xc/yc/radius), idimensiontext_nominalvalue, idrawingobject_update, ilayoutsheet_stamp, istamp_text/clear/update/getnextcolumnid/crossed, itext_str, itechnicaldemand_text/update, iconverter_convert/getfilter, doctype, ksdocumentparam. Отрицательный контроль: ilineardimension, iviews_views, iviews_addassociationview, idrawingdocument_viewsandlayersmanager, istamp_get_text, istamp_updatestamp — HTTP 404, то есть имена взяты не из догадки, а из перечней подраздела страницы. Артефакт: scratch/docs-wire-20261005-drawings/wire-report.json",
     "metadata": "Сканер tools/KompasMcp.InteropScan по поставленным обёрткам 24.0.0.2799 (04.10.2026): подтверждены IViews (Add/AddStandartViews/View/ViewByNumber/ActiveView), IView (Number/Name/ViewType/Scale/X/Y/ObjectCount), IAssociationView (SourceFileName/ProjectionName/HiddenLinesVisible/CenterLinesVisible/Rebuild/Local), ILayoutSheet.Stamp, IStamp (get_Text/Clear/Update/GetNextColumnId/Crossed), IText.Str, ISymbols2DContainer (LineDimensions/RadialDimensions/DiametralDimensions), ILineDimensions.Add, IRadialDimension/IDiametralDimension (Xc/Yc/Radius), IDimensionText.NominalValue, IDrawingObject.Update, IConverter.Convert/GetFilter, IApplication.Converter, ITechnicalDemand.Text/Update. Артефакт: scratch/interop-20261004/",
-    "runtime": "Живой прогон группы DRW в scripts/mcp-smoke.py (--drawing-only) на бинарях: 78 строк, 78 PASS, отчёт scratch/mcp-smoke/drawing-acceptance.json. Перечитаны: список видов и их значимые поля; номиналы размеров (линейный 80.0 = эталон ширины, радиальный/диаметральный 12.5 = радиус отверстия) с допуском 0.01 мм; изменение масштаба вида (1 → 2) на существующем объекте; ячейки штампа (запись НЕ подтверждена перечитыванием ни для одного проверенного номера — названо); текст техтребований (совпал по нормализованным пробелам, IsCreated=true); выгрузка dxf/dwg (файлы — ZIP-контейнеры конвертера v24, размеры 29660/29277 байт); save→close→reopen удержал виды (поля совпали), размеры и текст техтребований."
+    "runtime": "Живой прогон группы DRW в scripts/mcp-smoke.py (--drawing-only) на бинарях: 78 строк, 78 PASS, отчёт scratch/mcp-smoke/drawing-acceptance.json. Перечитаны: список видов и их значимые поля; номиналы размеров (линейный 80.0 = эталон ширины, радиальный/диаметральный 12.5 = радиус отверстия) с допуском 0.01 мм; изменение масштаба вида (1 → 2) на существующем объекте; ячейки штампа (запись НЕ подтверждена перечитыванием ни для одного проверенного номера — названо); текст техтребований (совпал по нормализованным пробелам, IsCreated=true); выгрузка dxf/dwg (файлы — ZIP-контейнеры конвертера v24, размеры 29660/29277 байт); save→close→reopen удержал виды (поля совпали), размеры и текст техтребований. 15.12.2026 (TOOLS_DRAWING_GAPS): группа drawing в --all на Release чистого b4d00ee4 - PASS 137, FAIL 0; строки DRW-09.* перечитывают вид, текст и поля размера, обозначения, угловой размер, полку диаметрального и контур NURBS."
    },
    "route": "Создание чертежа — API5 2D: GetParamStruct(35) → ksDocumentParam.Init() → type=lt_DocSheetStandart(1), regime → Document2D() → ksCreateDocument(par); открытие — ksOpenDocument(path, !visible), сохранение — ksSaveDocument(path), закрытие — ksCloseDocument(). Виды — API7: IDrawingDocument.ViewsAndLayersManager → IViews → AddStandartViews(FileName, ProjectionName, ProjectionsTypes[] = SAFEARRAY VT_I4 типов проекций, X, Y, Scale, DX, DY) → BOOL; каждый построенный вид — IAssociationView (SourceFileName, ProjectionName, HiddenLinesVisible, CenterLinesVisible, Scale, X, Y). Размеры — API7 через IView как ISymbols2DContainer: LineDimensions.Add()/RadialDimensions.Add()/DiametralDimensions.Add() → задать координаты → IDrawingObject.Update() → перечитать; номинал — IDimensionText.NominalValue. Основная надпись — ILayoutSheet.Stamp → IStamp.get_Text(Id).Str (запись) → IStamp.Update() → перечитать. Экспорт — IApplication.Converter → IConverter.GetFilter(docType, saveAs, out command) → Convert(inputFile, outfile, command, showParam=false); документированы DXF (FORMAT_DXF=1) и DWG (FORMAT_DWG=2); PDF справкой как маршрут НЕ документирован и не публикуется.",
-   "mcp_support": "kompas_create_drawing_views / kompas_list_drawing_views / kompas_edit_view / kompas_add_dimension / kompas_set_title_block / kompas_set_technical_demand / kompas_export_drawing / kompas_create_section_view / kompas_get_section_view / kompas_update_section_view / kompas_delete_section_view / kompas_list_dimensions / kompas_check_text_overlap",
-   "next_step": "Снять группу DRW в scripts/mcp-smoke.py (--drawing-only) на бинарях поставки и перевести строки с mcp_implemented на mcp_verified ТОЛЬКО по измерению. Приёмочные строки обязаны перечитывать созданное (виды и их ЗНАЧИМЫЕ поля, номиналы размеров против независимых эталонов с допусками, ячейки штампа, текст техтребований, файл экспорта), а не полагаться на успешный HRESULT.",
+   "mcp_support": "kompas_create_drawing_views / kompas_list_drawing_views / kompas_edit_view / kompas_add_dimension / kompas_set_title_block / kompas_set_technical_demand / kompas_export_drawing / kompas_create_section_view / kompas_get_section_view / kompas_update_section_view / kompas_delete_section_view / kompas_list_dimensions / kompas_check_text_overlap / kompas_create_local_view / kompas_add_drawing_symbol",
+   "next_step": "Группа DRW снята, включая DRW-09.* наряда TOOLS_DRAWING_GAPS; новые строки закрываются только живым прогоном с перечитыванием созданного, а не успешным HRESULT.",
    "documentation_gaps_named": [
     "идентификаторы ячеек штампа (IStamp.get_Text(Id)) в справке НЕ перечислены: документированы только сигнатура и метод GetNextColumnId(Id) для перехода к следующей непустой ячейке. Поэтому идентификатор ячейки задаёт ВЫЗЫВАЮЩИЙ, а сервер перечитывает записанное и называет расхождение в unverified_aspects; карта «номер графы → Id» не объявляется как измеренная.",
     "привязка размера к геометрии вида (BaseObject размера) документирована (IRadialDimension.BaseObject, IDiametralDimension.BaseObject — «опорный объект: окружность или дуга»), но маршрут получения этого объекта ИЗ вида чертежа сервером не подтверждён живьём. Поэтому размеры ставятся ПО ТОЧКАМ в координатах вида, а ассоциативность к геометрии названа неподтверждённой, а не обещана.",
     "IView НЕ публикует габарит: он читается документированной цепочкой IView.Number → ksGetViewReference → ksGetObjGabaritRect (ksRectParam), а контур вида без размеров и надписей — через IDrawingContainer.GetObjects(ksAllObj) и типы drawingobjecttypeenum.html.",
     "PDF в справке SDK 24 не описан как программный маршрут экспорта чертежа: запрос формата pdf отвергается FORMAT_UNAVAILABLE до COM.",
     "Расстояния ГОСТ 2.307 (10 мм до первой размерной линии и 7 мм между параллельными) справка v24 НЕ публикует: они приняты как ASSUMPTION и названы в описании инструментов и docs/decisions/drawings.md#dim-placement.",
-    "Поворот вида (IView.Angle) в контуре мм вида и размещении по умолчанию не пересчитывается: поля contour_view_min/contour_view_max остаются пустыми, а position не вычисляется; это LIMIT, названный в ответе."
+    "Положение надписи обозначения вида (IViewDesignation.DrawingText → IDrawingText.X/Y) в v24 не задаётся: запись принимается, но IDrawingText.Update возвращает прежнюю точку, а save → reopen - автоматическое положение (измерено); это LIMIT, названный в описании.",
+    "Угол значка шероховатости (IRough.Angle) в поставляемом v24 interop не объявлен: запрос angle_deg отвергается CAPABILITY_UNAVAILABLE, значение не подменяется.",
+    "Номер спецзнака допуска формы (IToleranceParam.Sign) справкой v24 не документирован: клиент передаёт число, сервер его не подбирает.",
+    "Контур вида с NURBS (тип 33) при нулевом ksGetObjGabaritRect берётся по контрольным точкам INurbs.GetPoint: это огибающая, а не точная кривая; названо в notes как view_geometry_nurbs_control_box."
    ],
    "operations": [
     {
@@ -6877,7 +6880,10 @@
       "iview_scale",
       "iview_visible",
       "idrawingobject_update",
-      "idrawingobject_delete"
+      "idrawingobject_delete",
+      "iview_props",
+      "iview_angle",
+      "iassociationview_projectionlink"
      ],
      "interfaces": {
       "api5": [
@@ -6896,15 +6902,16 @@
        "LtViewType: vt_System=0, vt_Normal=1, vt_Arbitrary=2, vt_Standart=3, vt_Projected=4, vt_Arrow=5, vt_Remote=6, vt_Section=7"
       ]
      },
-     "route": "справка iviews_addstandartviews: «AddStandartViews — Создать группу стандартных ассоциативных видов (добавить виды в коллекцию)»; параметры — «FileName — имя файла модели-источника для проекции, ProjectionName — ориентация модели, ProjectionsTypes — массив SAFEARRAY VT | VT_I4 типов проекций, X, Y — точка привязки группы видов, Scale — масштаб, DX, DY — расстояние между видами»; возвращает «TRUE — в случае удачи». Ориентация модели (ProjectionName) — имя из списка проекций документа-источника (iassociationview_projectionname), а НЕ перечень сервера: сервер принимает имя и называет использованное в ответе.",
-     "mcp_support": "kompas_create_drawing_views (документ обязан быть чертежом: иначе DOCUMENT_KIND_MISMATCH до COM); перечитывается ПОСЛЕ вызова — список видов до и после сравнивается, ответ отдаёт добавленные виды. Изменение вида — отдельный инструмент kompas_edit_view (маршрут iview_scale/iview_x/iview_y + IDrawingObject.Update).",
+     "route": "справка iviews_addstandartviews: «AddStandartViews — Создать группу стандартных ассоциативных видов (добавить виды в коллекцию)»; параметры — «FileName — имя файла модели-источника для проекции, ProjectionName — ориентация модели, ProjectionsTypes — массив SAFEARRAY VT | VT_I4 типов проекций, X, Y — точка привязки группы видов, Scale — масштаб, DX, DY — расстояние между видами»; возвращает «TRUE — в случае удачи». Ориентация модели (ProjectionName) — имя из списка проекций документа-источника (iassociationview_projectionname), а НЕ перечень сервера: сервер принимает имя и называет использованное в ответе. Поворот вида: IView.Angle (градусы) применяется после IDrawingObject.Update; производный вид со связью IAssociationView.ProjectionLink угол игнорирует, связь снимается автоматически и это читается проверкой. Имя проекции в ответе create_drawing_views сопоставлено по измеренному порядку массива projections и базовому ProjectionName.",
+     "mcp_support": "kompas_create_drawing_views (документ обязан быть чертежом: иначе DOCUMENT_KIND_MISMATCH до COM); перечитывается ПОСЛЕ вызова — список видов до и после сравнивается, ответ отдаёт добавленные виды. Изменение вида — отдельный инструмент kompas_edit_view (маршрут iview_scale/iview_x/iview_y + IDrawingObject.Update).; kompas_edit_view (angle_deg) снимает ProjectionLink и пересчитывает контур; ответ создания называет projection построенных видов",
      "modes": [],
      "limitations": [
       "Число и состав видов, которые создаст ядро, заранее не объявляются: единственный перечень проекций задаёт вызывающий (ProjectionsTypes), а фактический результат ЧИТАЕТСЯ обратно; молчаливое «получилось всё, что просили» не заявляется",
       "Ориентация (ProjectionName) не проверяется сервером на допустимость заранее: недопустимое имя даёт отказ ядра, который передаётся вызывающему, а не подменяется первой попавшейся проекцией",
       "Габарит вида читается документированной цепочкой IView.Number → ksGetViewReference → ksGetObjGabaritRect; контур вида без размеров и надписей — через IDrawingContainer.GetObjects(ksAllObj).",
       "стандартные виды ассоциативны: их обновляет ядро при изменении модели-источника (IAssociationView.Rebuild); оркестрация перестроения сервером не строится",
-      "ПОДАВЛЕНИЕ И УДАЛЕНИЕ ВИДА документированы (IView.Visible, IDrawingObject.Delete), но в этой итерации инструментом не выведены: наличие маршрута изменения масштаба их не подтверждает. Утверждение прежнего отчёта об «отсутствии маршрута редактирования вида» было НЕВЕРНЫМ и исправлено."
+      "ПОДАВЛЕНИЕ И УДАЛЕНИЕ ВИДА документированы (IView.Visible, IDrawingObject.Delete), но в этой итерации инструментом не выведены: наличие маршрута изменения масштаба их не подтверждает. Утверждение прежнего отчёта об «отсутствии маршрута редактирования вида» было НЕВЕРНЫМ и исправлено.",
+      "Положение надписи обозначения вида не задаётся: IDrawingText.X/Y в v24 не переживает Update и save → reopen (измерено), это LIMIT."
      ]
     },
     {
@@ -6947,8 +6954,9 @@
      "mcp_support": "kompas_list_drawing_views (только чтение, ревизия не поднимается)",
      "modes": [],
      "limitations": [
-      "Габарит вида читается (IView.Number → ksGetViewReference → ksGetObjGabaritRect), контур — без размеров и надписей; повёрнутый вид не даёт контур в мм вида (LIMIT).",
-      "Имя вида (IView.Name) может быть пустым: пустое поле означает «имя не задано», а не «вид без имени — ошибка»"
+      "Габарит вида читается (IView.Number → ksGetViewReference → ksGetObjGabaritRect), контур - без размеров и надписей; повёрнутый вид пересчитывает контур в мм вида через IView.Angle.",
+      "Контур вида с NURBS (тип 33) при нулевом ksGetObjGabaritRect строится по контрольным точкам INurbs.GetPoint - это огибающая, а не точная кривая; названо в notes (view_geometry_nurbs_control_box).",
+      "Имя вида (IView.Name) может быть пустым: пустое поле означает «имя не задано», а не «вид без имени - ошибка»"
      ]
     },
     {
@@ -6992,7 +7000,16 @@
       "iradialdimension_shelfx",
       "iradialdimension_shelfy",
       "idimensionparams_texttype",
-      "iview_props"
+      "iview_props",
+      "idimensiontext_props",
+      "itextline_str",
+      "idimensiontext_initdeviations",
+      "ksdimensiondeviationenum",
+      "ksaccuracyenum",
+      "iangledimension",
+      "iangledimension_props",
+      "iangledimensions_add",
+      "idimensionparams_props"
      ],
      "interfaces": {
       "api7": [
@@ -7004,8 +7021,8 @@
        "IDrawingObject.Update() — «необходимо вызвать для объекта, свойства которого были изменены … чтобы эти изменения вступили в силу»"
       ]
      },
-     "route": "справка iradialdimension: «Если при создании размера задать опорный объект IRadialDimension::BaseObject, то координаты центра … и радиус … задавать не нужно. Данные свойства будут получены с опорного объекта»; «В качестве опорного объекта может быть использована окружность или дуга окружности». Сервер идёт маршрутом ПО ТОЧКАМ (координаты в системе вида): получение объекта вида как опорного BaseObject живьём не подтверждено, поэтому ассоциативность НЕ заявляется. После задания параметров обязателен IDrawingObject.Update(), затем перечитывание номинала (IDimensionText.NominalValue). Размещение по умолчанию (position не задан у linear/radial): контур вида читается через IDrawingContainer.GetObjects(ksAllObj) и ksGetObjGabaritRect; первая линия 10 мм от контура, шаг уровней 7 мм (ASSUMPTION по ГОСТ 2.307, справка чисел не публикует); радиальная полка добавляет ширину надписи, прочитанную у созданного размера, и TextType=ksDTPOnShelf ставится до ShelfX/ShelfY. P3: надпись проверяется по геометрии вида, размерная линия — по контуру.",
-     "mcp_support": "kompas_add_dimension (мутация: требует document_id, expected_revision, operation_id; значение перечитывается, а не берётся из запроса); ответ несёт position_mm и geometry_overlaps (caption_on_geometry, dimension_line_inside_contour) с советом стороны и расстояния.",
+     "route": "справка iradialdimension: «Если при создании размера задать опорный объект IRadialDimension::BaseObject, то координаты центра … и радиус … задавать не нужно. Данные свойства будут получены с опорного объекта»; «В качестве опорного объекта может быть использована окружность или дуга окружности». Сервер идёт маршрутом ПО ТОЧКАМ (координаты в системе вида): получение объекта вида как опорного BaseObject живьём не подтверждено, поэтому ассоциативность НЕ заявляется. После задания параметров обязателен IDrawingObject.Update(), затем перечитывание номинала (IDimensionText.NominalValue). Размещение по умолчанию (position не задан у linear/radial): контур вида читается через IDrawingContainer.GetObjects(ksAllObj) и ksGetObjGabaritRect; первая линия 10 мм от контура, шаг уровней 7 мм (ASSUMPTION по ГОСТ 2.307, справка чисел не публикует); радиальная полка добавляет ширину надписи, прочитанную у созданного размера, и TextType=ksDTPOnShelf ставится до ShelfX/ShelfY. P3: надпись проверяется по геометрии вида, размерная линия — по контуру. Текст и допуск - IDimensionText (Prefix/Suffix → ITextLine.Str, Sign, Tolerance, ToleranceOn, InitDeviations, DeviationOn, DeviationType, Accuracy) до Update с перечитыванием; ручные отклонения очищают квалитет. Угловой размер - AngleDimensions.Add(ksDrADimension) по трём точкам, значение - IDimensionText.NominalValue. Полка диаметрального - IDimensionParams.TextType=ksDTPOnShelf, ShelfAngle, ShelfLength (мм листа), сверка по перечитанному Angle.",
+     "mcp_support": "kompas_add_dimension (мутация: требует document_id, expected_revision, operation_id; значение перечитывается, а не берётся из запроса); ответ несёт position_mm и geometry_overlaps (caption_on_geometry, dimension_line_inside_contour) с советом стороны и расстояния.; текстовые поля (prefix/suffix/sign/tolerance/tolerance_on/high_deviation_mm/low_deviation_mm/deviation_on/deviation_type/accuracy), dimension_type=angular, position диаметрального",
      "modes": [
       {
        "id": "DRW-03.dimension.add.linear",
@@ -7029,7 +7046,8 @@
      "limitations": [
       "АССОЦИАТИВНОСТЬ К ГЕОМЕТРИИ НЕ ПОДТВЕРЖДЕНА: размер ставится по точкам в координатах вида, а не привязкой к ребру/окружности модели (маршрут BaseObject документирован, но получения опорного объекта ИЗ вида живьём не измерено). Изменение геометрии вида может НЕ перетащить размер — это названное неподтверждённое свойство, а не обещанная ассоциативность",
       "Сервер не пересчитывает номинал и не сверяет его с ожиданием вызывающего: он перечитывает NominalValue ядра и возвращает прочитанное; «размер поставлен» не означает «номинал равен запрошенному»",
-      "Стили, допуски, посадки, предельные отклонения (IDimensionParams) не задаются"
+      "Стили, допуски, посадки, предельные отклонения (IDimensionParams) не задаются",
+      "Подпись резьбы в полях prefix/suffix: читатель judge2d берёт только NominalText, поэтому строки резьб остаются в его отчёте missed (читатель судьи не переписан)."
      ]
     },
     {
@@ -7128,52 +7146,52 @@
       "Живого прогона не было: уровень mcp_implemented, не mcp_verified. Строка закрывается только после перечитывания текста в группе DRW."
      ]
     },
-  {
-   "id": "DRW-08.sheet_format",
-   "name": "Формат листа чертежа: задать при создании, сменить у существующего чертежа, прочитать из документа",
-   "level": "mcp_verified",
-   "doc_source": [
-    "ikompasdocument_layoutsheets",
-    "ilayoutsheet",
-    "ilayoutsheet_props",
-    "ilayoutsheet_format",
-    "ilayoutsheet_update",
-    "ilayoutsheet_getplaceinsideframes",
-    "isheetformat",
-    "isheetformat_props",
-    "isheetformat_format",
-    "isheetformat_verticalorientation",
-    "isheetformat_formatmultiplicity",
-    "isheetformat_formatwidth",
-    "isheetformat_formatheight",
-    "ksdocumentformatenum"
-   ],
-   "interfaces": {
-    "api7": [
-     "IKompasDocument.LayoutSheets → ILayoutSheets.Item(0) → ILayoutSheet",
-     "ILayoutSheet.Format → ISheetFormat (свойство только для чтения: указатель на интерфейс формата)",
-     "ISheetFormat.Format (ksDocumentFormatEnum) — «Формат листа»",
-     "ISheetFormat.VerticalOrientation — «Вертикальная ориентация формата листа» (используется только для стандартных форматов)",
-     "ISheetFormat.FormatMultiplicity — «Кратность формата листа» (только для стандартных форматов)",
-     "ISheetFormat.FormatWidth / FormatHeight — «Ширина/Высота пользовательского формата» (только для пользовательских форматов); чтение отдаёт и стороны стандартного листа",
-     "ILayoutSheet.Update() → BOOL — «все изменения, сделанные в данном интерфейсе и интерфейсе формата листа, вступают в силу только после вызова этого метода»",
-     "ILayoutSheet.GetPlaceInsideFrames(Left, Top, Right, Bottom) — «свободное место внутри рамок»"
-    ],
-    "enums": [
-     "ksDocumentFormatEnum: ksFormatA0=0, ksFormatA1=1, ksFormatA2=2, ksFormatA3=3, ksFormatA4=4, ksFormatA5=5, ksFormatUser=6"
-    ]
-   },
-   "route": "Справка ilayoutsheet_format: «После изменения значений свойств формата листа, для того чтобы изменения вступили в силу, надо вызвать метод Update»; ilayoutsheet_update: «Все изменения … вступают в силу только после вызова этого метода». Маршрут: ILayoutSheet.Format (указатель только для чтения) → ISheetFormat: Format, а для стандартного формата VerticalOrientation и FormatMultiplicity, для произвольного FormatWidth/FormatHeight → ILayoutSheet.Update() → ПЕРЕЧИТЫВАНИЕ формата, сторон и GetPlaceInsideFrames. ИЗМЕРЕНО на v24: до Update свободное место внутри рамок остаётся прежнего размера (A4 → A2 меняет рамку только после вызова); страницы форматов читаются и для стандартных форматов (A0 1189×841 … A5 210×148.5), поэтому стороны в мм берутся чтением, а не таблицей; кратность умножает короткую сторону (A4 альбомный, кратность 2 → 420×297).",
-   "mcp_support": "kompas_create_document (kind=drawing; необязательные sheet_format, sheet_orientation, sheet_multiplicity, sheet_width_mm, sheet_height_mm), kompas_set_sheet_format (мутация: document_id, expected_revision, operation_id; ответ несёт before/after), чтение — kompas_get_context (поле sheet); подсказка наименьшего формата — kompas_list_drawing_views (примечание view_outside_sheet)",
-   "modes": [],
-   "limitations": [
-    "Стороны листа в мм читаются у документа (ISheetFormat.FormatWidth/FormatHeight): измерено, что A5 читается как 148.5, а не как 148 из таблицы стандарта — поэтому таблица размеров в коде не используется, а число берётся чтением.",
-    "Кратность: допустимый верхний предел справка не публикует; принимается целое ≥ 1, вердикт даёт чтение листа после Update.",
-    "Положение основной надписи справка не публикует: перенос рамки подтверждается GetPlaceInsideFrames, штамп следует за рамкой как часть листа; координаты штампа не заявляются.",
-    "Виды не переставляются: вид за рамкой нового листа называется view_outside_sheet с подсказкой наименьшего подходящего формата, сдвигает его клиент.",
-    "Шаблон оформления (стиль листа) и другие стандарты основной надписи не выбираются."
-   ]
-  },
+    {
+     "id": "DRW-08.sheet_format",
+     "name": "Формат листа чертежа: задать при создании, сменить у существующего чертежа, прочитать из документа",
+     "level": "mcp_verified",
+     "doc_source": [
+      "ikompasdocument_layoutsheets",
+      "ilayoutsheet",
+      "ilayoutsheet_props",
+      "ilayoutsheet_format",
+      "ilayoutsheet_update",
+      "ilayoutsheet_getplaceinsideframes",
+      "isheetformat",
+      "isheetformat_props",
+      "isheetformat_format",
+      "isheetformat_verticalorientation",
+      "isheetformat_formatmultiplicity",
+      "isheetformat_formatwidth",
+      "isheetformat_formatheight",
+      "ksdocumentformatenum"
+     ],
+     "interfaces": {
+      "api7": [
+       "IKompasDocument.LayoutSheets → ILayoutSheets.Item(0) → ILayoutSheet",
+       "ILayoutSheet.Format → ISheetFormat (свойство только для чтения: указатель на интерфейс формата)",
+       "ISheetFormat.Format (ksDocumentFormatEnum) — «Формат листа»",
+       "ISheetFormat.VerticalOrientation — «Вертикальная ориентация формата листа» (используется только для стандартных форматов)",
+       "ISheetFormat.FormatMultiplicity — «Кратность формата листа» (только для стандартных форматов)",
+       "ISheetFormat.FormatWidth / FormatHeight — «Ширина/Высота пользовательского формата» (только для пользовательских форматов); чтение отдаёт и стороны стандартного листа",
+       "ILayoutSheet.Update() → BOOL — «все изменения, сделанные в данном интерфейсе и интерфейсе формата листа, вступают в силу только после вызова этого метода»",
+       "ILayoutSheet.GetPlaceInsideFrames(Left, Top, Right, Bottom) — «свободное место внутри рамок»"
+      ],
+      "enums": [
+       "ksDocumentFormatEnum: ksFormatA0=0, ksFormatA1=1, ksFormatA2=2, ksFormatA3=3, ksFormatA4=4, ksFormatA5=5, ksFormatUser=6"
+      ]
+     },
+     "route": "Справка ilayoutsheet_format: «После изменения значений свойств формата листа, для того чтобы изменения вступили в силу, надо вызвать метод Update»; ilayoutsheet_update: «Все изменения … вступают в силу только после вызова этого метода». Маршрут: ILayoutSheet.Format (указатель только для чтения) → ISheetFormat: Format, а для стандартного формата VerticalOrientation и FormatMultiplicity, для произвольного FormatWidth/FormatHeight → ILayoutSheet.Update() → ПЕРЕЧИТЫВАНИЕ формата, сторон и GetPlaceInsideFrames. ИЗМЕРЕНО на v24: до Update свободное место внутри рамок остаётся прежнего размера (A4 → A2 меняет рамку только после вызова); страницы форматов читаются и для стандартных форматов (A0 1189×841 … A5 210×148.5), поэтому стороны в мм берутся чтением, а не таблицей; кратность умножает короткую сторону (A4 альбомный, кратность 2 → 420×297).",
+     "mcp_support": "kompas_create_document (kind=drawing; необязательные sheet_format, sheet_orientation, sheet_multiplicity, sheet_width_mm, sheet_height_mm), kompas_set_sheet_format (мутация: document_id, expected_revision, operation_id; ответ несёт before/after), чтение — kompas_get_context (поле sheet); подсказка наименьшего формата — kompas_list_drawing_views (примечание view_outside_sheet)",
+     "modes": [],
+     "limitations": [
+      "Стороны листа в мм читаются у документа (ISheetFormat.FormatWidth/FormatHeight): измерено, что A5 читается как 148.5, а не как 148 из таблицы стандарта — поэтому таблица размеров в коде не используется, а число берётся чтением.",
+      "Кратность: допустимый верхний предел справка не публикует; принимается целое ≥ 1, вердикт даёт чтение листа после Update.",
+      "Положение основной надписи справка не публикует: перенос рамки подтверждается GetPlaceInsideFrames, штамп следует за рамкой как часть листа; координаты штампа не заявляются.",
+      "Виды не переставляются: вид за рамкой нового листа называется view_outside_sheet с подсказкой наименьшего подходящего формата, сдвигает его клиент.",
+      "Шаблон оформления (стиль листа) и другие стандарты основной надписи не выбираются."
+     ]
+    },
     {
      "id": "DRW-07.section_view.create.stepped",
      "name": "Ступенчатый разрез по линии с перегибами",
@@ -7211,7 +7229,7 @@
      "limitations": [
       "Контур разреза по выгрузке DXF не сверен: строка geometry_validation остаётся implemented, доказательство — перечитывание вида (обозначение, трасса, ObjectCount).",
       "Перестроение после изменения модели проверено чтением вида, но не контуром — строка rebuild держит уровень implemented.",
-      "Сечение, ломаный и местный разрезы не поддерживаются: отказ CAPABILITY_UNAVAILABLE по имени режима."
+      "Сечение задаётся kind=section; ломаный разрез (mode=broken) и местный вид (kompas_create_local_view) - отдельные строки DRW-09.*, эта строка их не покрывает."
      ]
     },
     {
@@ -7524,6 +7542,244 @@
      "limitations": [
       "Путь «откат после пустого результата» проверен чтением коллекций, а не падением ядра посреди построения.",
       "Откат удаляет созданные объекты Delete(): если удаление не удалось, ответ называет оставшиеся объекты и способ их убрать."
+     ]
+    },
+    {
+     "id": "DRW-09.section.broken",
+     "name": "Ломаный разрез: трасса из двух и более секущих участков под углом",
+     "level": "mcp_verified",
+     "doc_source": [
+      "icutline_points",
+      "icutlines_add",
+      "icutline_arrowpos",
+      "iassociationview_baseobject",
+      "iassociationview_section",
+      "iviews_add",
+      "ltviewtype",
+      "idrawingobject_update"
+     ],
+     "interfaces": {
+      "api7": [
+       "ISymbols2DContainer.CutLines → ICutLines.Add() → ICutLine(Points, ArrowPos, Text)",
+       "IViews.Add(vt_Section) → IAssociationView.BaseObject = линия разреза; Section, SourceFileName",
+       "IView (Scale, X, Y, ViewType, ObjectCount); IDrawingObject.Update()"
+      ]
+     },
+     "route": "Справка icutline_points/icutlines_add: ICutLine.Points - точки трассы (начало, перегибы, конец), ArrowPos - сторона стрелок; справка не ограничивает углы между участками. Маршрут: CutLines.Add → Points с точками перегибов → IDrawingObject.Update(); IViews.Add(vt_Section) → IAssociationView.BaseObject → Update; ответ перечитывает вид и линию. mode=broken задаёт точки в trace_view/trace_model; трасса без перегиба отвергается INVALID_ARGUMENT.",
+     "mcp_support": "kompas_create_section_view (mode=broken)",
+     "modes": [],
+     "limitations": [
+      "Переходные участки между секущими не задаются: клиент передаёт точки перегибов, секущие участки - соседние отрезки трассы.",
+      "Контур ломаного разреза сверяется перечитанным видом и линией, а не геометрией выгрузки DXF."
+     ]
+    },
+    {
+     "id": "DRW-09.local_view",
+     "name": "Местный вид (вырыв) по круглому контуру на виде",
+     "level": "mcp_verified",
+     "doc_source": [
+      "iassociationview_createlocalview",
+      "icircles_add",
+      "icircle_props",
+      "iassociationview_local",
+      "idrawingobject_update"
+     ],
+     "interfaces": {
+      "api7": [
+       "ICircles.Add/ICircle - круглый контур в опорном виде",
+       "IAssociationView.CreateLocalView(Contour) → IAssociationView.Local = true",
+       "IDrawingObject.Update(); перечитывание Local"
+      ]
+     },
+     "route": "Справка iassociationview_createlocalview: CreateLocalView(Contour) на опорном виде, затем IAssociationView.Local = true включает местное изображение; контур - окружность из ICircles.Add/ICircle. ICutViewParam.AddCut документирован, но на проверенных видах возвращал отрицательный индекс (с кругом и с IDrawingContour) и не используется - LIMIT. Новичок на vt_Section даёт местный разрез, на базовом виде - местный вид; ответ перечитывает Local.",
+     "mcp_support": "kompas_create_local_view (contour_center, contour_radius_mm, view_ref)",
+     "modes": [],
+     "limitations": [
+      "Контур только круглый: произвольный замкнутый контур не поддерживается.",
+      "Путь ICutViewParam.AddCut не используется: измерено, что он возвращает отрицательный индекс на проверенных видах."
+     ]
+    },
+    {
+     "id": "DRW-09.view.angle",
+     "name": "Поворот вида чертежа (IView.Angle) с пересчётом контура и положения по умолчанию",
+     "level": "mcp_verified",
+     "doc_source": [
+      "iview_props",
+      "iview_angle",
+      "iassociationview_projectionlink",
+      "iview_scale",
+      "idrawingobject_update",
+      "idrawingcontainer",
+      "ksdocument2d_ksgetobjgabaritrect"
+     ],
+     "interfaces": {
+      "api7": [
+       "IView.Angle - угол поворота вида в градусах, применяется после IDrawingObject.Update()",
+       "IAssociationView.ProjectionLink - связь проекции; при ней угол игнорируется, связь снимается",
+       "IView(QI IDrawingContainer).GetObjects + ksGetObjGabaritRect - контур в мм вида и листа"
+      ]
+     },
+     "route": "Справка iview_props (v25 iview_angle): IView.Angle - градусы, вступает после IDrawingObject.Update(). Производный вид со связью IAssociationView.ProjectionLink угол игнорирует: сервер снимает связь и называет это проверкой. Контур мм вида читается через IDrawingContainer.GetObjects и ksGetObjGabaritRect; контур мм листа и положение по умолчанию пересчитываются. Измерено: 90° меняет габарит 217,75×205 на 205×217,75.",
+     "mcp_support": "kompas_edit_view (angle_deg)",
+     "modes": [],
+     "limitations": [
+      "Поворот снимает привязку вида к проекции и не восстанавливает её тем же инструментом.",
+      "Поворачивается вид целиком; поворот отдельных объектов инструментом не выводится."
+     ]
+    },
+    {
+     "id": "DRW-09.dimension.text",
+     "name": "Текст размера и допуск: префикс/суффикс, знак, допуск, квалитет, отклонения",
+     "level": "mcp_verified",
+     "doc_source": [
+      "idimensiontext_props",
+      "itextline_str",
+      "idimensiontext_initdeviations",
+      "ksdimensiondeviationenum",
+      "ksaccuracyenum",
+      "idimensiontext_nominalvalue",
+      "idrawingobject_update"
+     ],
+     "interfaces": {
+      "api7": [
+       "IDimensionText - дополнительный интерфейс размера",
+       "Prefix/Suffix → ITextLine.Str; Sign, Tolerance, ToleranceOn",
+       "InitDeviations, DeviationOn, DeviationType, Accuracy; чтение после Update"
+      ]
+     },
+     "route": "Справка idimensiontext_props/itextline_str: IDimensionText - дополнительный интерфейс размера; Prefix/Suffix пишутся в ITextLine.Str, Sign, Tolerance, ToleranceOn, InitDeviations, DeviationOn, DeviationType, Accuracy - документированные свойства. Запись до IDrawingObject.Update(), затем перечитывание. Ручные отклонения очищают квалитет (так документировано); одно отклонение без пары отвергается INVALID_ARGUMENT.",
+     "mcp_support": "kompas_add_dimension (prefix, suffix, sign, tolerance, tolerance_on, high_deviation_mm, low_deviation_mm, deviation_on, deviation_type, accuracy)",
+     "modes": [],
+     "limitations": [
+      "Одно отклонение без пары отвергается INVALID_ARGUMENT: допуск задаётся парой high/low.",
+      "Подпись резьбы в prefix/suffix не читает судья 2D: он берёт только NominalText (читатель судьи не переписан)."
+     ]
+    },
+    {
+     "id": "DRW-09.dimension.angular",
+     "name": "Угловой размер по трём точкам (вершина и по точке на сторонах)",
+     "level": "mcp_verified",
+     "doc_source": [
+      "iangledimension",
+      "iangledimension_props",
+      "iangledimensions_add",
+      "isymbols2dcontainer_props",
+      "idimensiontext_nominalvalue",
+      "idrawingobject_update"
+     ],
+     "interfaces": {
+      "api7": [
+       "IView(QI ISymbols2DContainer).AngleDimensions.Add(ksDrADimension) → IAngleDimension",
+       "Xc/Yc/Radius/Angle1/Angle2/X1..Y2; IDimensionText.NominalValue; Update"
+      ]
+     },
+     "route": "Справка iangledimension/iangledimensions_add: IAngleDimensions.Add(ksDrADimension) - единственный Add с типом объекта; IAngleDimension - свойства Xc/Yc/Radius/Angle1/Angle2/X1..Y2. Маршрут: AngleDimensions.Add(ksDrADimension) → точки → IDrawingObject.Update(); значение читается как IDimensionText.NominalValue. Сервер принимает вершину (point1) и по точке на сторонах (point2, point3); без point3 - INVALID_ARGUMENT.",
+     "mcp_support": "kompas_add_dimension (dimension_type=angular; value_deg в ответе и чтении)",
+     "modes": [],
+     "limitations": [
+      "Углы с обрывом не поддерживаются: размер строится по трём точкам.",
+      "Три точки задают вершину и направления сторон; без point3 - INVALID_ARGUMENT."
+     ]
+    },
+    {
+     "id": "DRW-09.symbols",
+     "name": "Обозначения на виде: шероховатость, база, допуск формы/расположения",
+     "level": "mcp_verified",
+     "doc_source": [
+      "isymbols2dcontainer_props",
+      "iroughs_add",
+      "ibases_add",
+      "itolerances_add",
+      "irough_props",
+      "ibase_props",
+      "itolerance_props",
+      "iroughparams_props",
+      "itext_str",
+      "idrawingobject_update"
+     ],
+     "interfaces": {
+      "api7": [
+       "ISymbols2DContainer.Roughs.Add/Bases.Add/Tolerances.Add",
+       "IRough/IRoughParams (SignType, RoughParamText, LeaderLength/Angle)",
+       "IBase (Text, AutoSorted=false); ITolerance/IToleranceParam/IBranchs; IText.Str"
+      ]
+     },
+     "route": "Справка isymbols2dcontainer_props и iroughs_add/ibases_add/itolerances_add: обозначения живут в контейнере вида ISymbols2DContainer; Roughs.Add → IRough/IRoughParams, Bases.Add → IBase (Text требует AutoSorted=false), Tolerances.Add → ITolerance/IToleranceParam/IBranchs. Текст пишется через IText.Str, затем IDrawingObject.Update() и перечитывание. IRough.Angle в поставляемом v24 interop не объявлен - angle_deg отвергается CAPABILITY_UNAVAILABLE; номер спецзнака допуска (IToleranceParam.Sign) не документирован и передаётся числом клиента.",
+     "mcp_support": "kompas_add_drawing_symbol (kind=roughness|base|tolerance)",
+     "modes": [],
+     "limitations": [
+      "IRough.Angle недоступен в v24 interop: угол значка шероховатости не задаётся (CAPABILITY_UNAVAILABLE).",
+      "Номер спецзнака допуска формы не документирован: sign - число клиента.",
+      "Правка и удаление поставленного обозначения инструментом не выведены."
+     ]
+    },
+    {
+     "id": "DRW-09.dimension.diametral_position",
+     "name": "Положение диаметрального размера: полка IDimensionParams",
+     "level": "mcp_verified",
+     "doc_source": [
+      "idiametraldimension_props",
+      "idimensionparams_props",
+      "idimensiontext_props"
+     ],
+     "interfaces": {
+      "api7": [
+       "IDimensionParams.TextType=ksDTPOnShelf, ShelfAngle, ShelfLength (мм листа)",
+       "IDiametralDimension.Angle - перечитанный угол полки; position в мм вида"
+      ]
+     },
+     "route": "Справка idiametraldimension_props/idimensionparams_props: полка диаметрального задаётся IDimensionParams.TextType=ksDTPOnShelf, ShelfAngle и ShelfLength. Измерено: ShelfLength - в мм ЛИСТА, как Radius; position переводится из мм вида в угол и листовую длину. Проверка идёт по перечитанному IDiametralDimension.Angle и ShelfLength (на смещённом центре перечитанный ShelfAngle - собственное поле ядра и отличается). position и angle_deg одновременно отвергаются INVALID_ARGUMENT.",
+     "mcp_support": "kompas_add_dimension (dimension_type=diametral; position; ответ несёт text_type, shelf_angle_deg, shelf_length_mm)",
+     "modes": [],
+     "limitations": [
+      "Положение задаётся полкой при постановке; правка уже поставленного размера не входит.",
+      "На смещённом центре ShelfAngle перечитывается отличным от направления на position: сверка идёт по IDiametralDimension.Angle."
+     ]
+    },
+    {
+     "id": "DRW-09.projection.names",
+     "name": "Имя проекции у видов, созданных create_drawing_views",
+     "level": "mcp_verified",
+     "doc_source": [
+      "projectiontype",
+      "iviews_addstandartviews",
+      "iassociationview_projectionname"
+     ],
+     "interfaces": {
+      "api7": [
+       "IViews.AddStandartViews(FileName, ProjectionName, ProjectionsTypes[] (SAFEARRAY VT_I4), ...)",
+       "IAssociationView.ProjectionName - имя ориентации источника, а не тип проекции"
+      ]
+     },
+     "route": "Справка iviews_addstandartviews: параметр ProjectionsTypes - массив типов проекций, ProjectionName - ориентация модели. Производные виды ядро называет «Проекционный вид N»; сервер сопоставляет переданные типы по измеренному порядку массива и базовому ProjectionName и отдаёт в ответе поле projection. В IAssociationView.ProjectionName - имя ориентации источника, а не тип.",
+     "mcp_support": "kompas_create_drawing_views (поле projection у вида в ответе)",
+     "modes": [],
+     "limitations": [
+      "Имя проекции сопоставляется только в ответе создания; в kompas_list_drawing_views у безымянных производных остаётся null - порядок проекций после reopen не сохранён."
+     ]
+    },
+    {
+     "id": "DRW-09.nurbs.contour",
+     "name": "Контур вида с NURBS: огибающая по контрольным точкам при нулевом габарите",
+     "level": "mcp_verified",
+     "doc_source": [
+      "idrawingcontainer_props",
+      "inurbs_getpoint",
+      "inurbs_pointscount",
+      "ksdocument2d_ksgetobjgabaritrect"
+     ],
+     "interfaces": {
+      "api7": [
+       "IView(QI IDrawingContainer).GetObjects(ksAllObj) → тип 33 (ksDrNurbs)",
+       "ksGetObjGabaritRect; при нулевом габарите - INurbs.GetPoint/PointsCount"
+      ]
+     },
+     "route": "Справка idrawingcontainer_props (Nurbses) и inurbs_getpoint: точки NURBS читаются INurbs.GetPoint, число - PointsCount. При нулевом ksGetObjGabaritRect у типа 33 контур берётся по контрольным точкам - это огибающая, ширина и высота не точная кривая; источник назван в notes как view_geometry_nurbs_control_box. Без этого контур вида оставался null и положение по умолчанию не вычислялось.",
+     "mcp_support": "kompas_list_drawing_views (contour_min/contour_max, notes view_geometry_nurbs_control_box)",
+     "modes": [],
+     "limitations": [
+      "Контур по контрольным точкам - огибающая, а не точная кривая; названо в notes.",
+      "Fallback применяется только при нулевом габарите; точная кривая не восстанавливается."
      ]
     }
    ]
@@ -8722,120 +8978,116 @@
        "level": "mcp_verified"
       }
      ]
-    }
-     ,
-     {
-      "id": "SPEC-05",
-      "name": "Создание строки документа-спецификации .spw",
-      "level": "mcp_verified",
-      "doc_source": "ispecificationbaseobjects_add.html, ispecificationobject_update.html, ikompasdocument_specificationdescriptions.html, ispecificationobject_columns.html, ispecificationobject_additionalcolumns.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ispecificationobject_uniquenumber.html, ispecificationobject_delete.html, ispecificationstyle_sections.html, ispecificationsectionstyle_number.html, ispecificationsectionstyle_name.html, ispecificationobject_section.html, ksspecification_ksgetspcobject.html, ksspecification_ksgetspcobjectnumber.html, ksspecification_ksgetspcsectionname.html, ksspecification_ksgetspcobjectcolumntext.html, ksspecificationcolumntypeenum.html, kompasobject_spcactivedocument.html, ksspcdocument_getspecification.html",
-      "route": "API7 в документ-спецификацию .spw: SpecificationDescriptions.Active (у .spw описание уже есть) -> ISpecificationBaseObjects.Add(section, 0) кладёт объект в КОЛЛЕКЦИЮ -> колонки основных (ISpecificationObject.Columns) и дополнительных (AdditionalColumns) коллекций по типу, номеру и блоку -> ОДИН ISpecificationObject.Update() создаёт строку; extra_columns пишутся ДО первого Update() (измерено: записанное после него в файл не попадает); успех подтверждается перечитыванием описания заново, опознанием строки как НОВОГО объекта Objects и сверкой каждой колонки обеими дорогами - API7 (Columns/AdditionalColumns -> ColumnItems) и API5 SpcActiveDocument().GetSpecification() -> ksGetSpcObject -> ksGetSpcObjectNumber (сверка указателя) -> ksGetSpcObjectColumnText(тип, номер, блок); расхождение - GEOMETRY_FAILED со снимком",
-      "modes": [
-       {
-        "id": "SPEC-05.spw.row.create",
-        "name": "Создать строку .spw: раздел, обозначение, наименование, количество, позиция и колонки сверх них",
-        "level": "mcp_verified"
-       }
-      ]
-     }
-     ,
-     {
-      "id": "SPEC-06",
-      "name": "Правка строки документа-спецификации .spw",
-      "level": "mcp_verified",
-      "doc_source": "ksspecification_ksspcobjectedit.html, ksspecification_kssetspcobjectcolumntext.html, ksspecification_ksspccount.html, ksspecification_ksspcposition.html, ksspecification_ksspcobjectend.html, ispecificationobject_uniquenumber.html, ispecificationobject_state.html, ispecificationbaseobject_syncronizewithproperties.html, ispecificationobject_columns.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ispecificationobject_section.html, ispecificationsectionstyle_number.html, ispecificationsectionstyle_name.html, ksspecification_ksgetspcobject.html, ksspecification_ksgetspcobjectnumber.html, ksspecification_ksgetspcsectionname.html, ksspecification_ksgetspcobjectcolumntext.html, ksspecificationcolumntypeenum.html, ksspecificationobjectstateenum.html, kompasobject_spcactivedocument.html",
-      "route": "API5 в документ-спецификацию .spw, единственный маршрут правки, который сохраняется: SpcActiveDocument().GetSpecification() (дорога существует только у АКТИВНОГО документа, поэтому неактивный .spw - CAPABILITY_UNAVAILABLE до правки) -> ksGetSpcObject(row_ref.unique_number) -> ksGetSpcObjectNumber (сверка указателя) -> ksSpcObjectEdit -> ksSetSpcObjectColumnText(тип колонки, 1, 0) / ksSpcCount(1, текст) / ksSpcPosition -> ksSpcObjectEnd; до правки маркировка сверяется со ссылкой, после - строка перечитывается обеими дорогами (API7 Objects -> Columns -> ColumnItems и API5 ksGetSpcObjectColumnText + ksGetSpcSectionName), запрошенные поля сверяются с запросом, а не названные - с прежними значениями; расхождение - GEOMETRY_FAILED со снимком",
-      "modes": [
-       {
-        "id": "SPEC-06.spw.row.edit",
-        "name": "Править строку .spw: обозначение, наименование, количество, позиция",
-        "level": "mcp_verified"
-       }
-      ]
-     }
-     ,
-     {
-      "id": "SPEC-07",
-      "name": "Удаление строки документа-спецификации .spw",
-      "level": "mcp_verified",
-      "doc_source": "ispecificationobject_delete.html, ispecificationobject_uniquenumber.html, ispecificationobject_state.html, ispecificationbaseobject_syncronizewithproperties.html, ksspecificationobjectstateenum.html, ispecificationdescription_objects.html, ispecificationobject_columns.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ispecificationobject_section.html, ksspecification_ksgetspcobject.html, ksspecification_ksgetspcobjectnumber.html, ksspecification_ksgetspcsectionname.html, ksspecification_ksgetspcobjectcolumntext.html, ksspecificationcolumntypeenum.html, kompasobject_spcactivedocument.html",
-      "route": "API7 в документ-спецификацию .spw: строка находится по row_ref.unique_number в ISpecificationDescription.Objects общим кодом правки, подтверждается api5:ksGetSpcObject -> ksGetSpcObjectNumber и сверкой маркировки, значения читаются обеими дорогами ДО удаления, затем документированный ISpecificationObject.Delete(); после вызова список перечитывается ОБЕИМИ дорогами: API7 Objects (строки с этим номером нет, строк на одну меньше, прочие на месте по номеру и значениям) и API5 ksGetSpcObject по удалённому номеру (указателя нет); неактивный .spw - CAPABILITY_UNAVAILABLE до удаления, потому что отсутствие обязано читаться обеими дорогами",
-      "modes": [
-       {
-        "id": "SPEC-07.spw.row.delete",
-        "name": "Удалить строку .spw по ссылке row_ref: значения до удаления, число строк до и после",
-        "level": "mcp_verified"
-       }
-      ]
-     }
-     ,
-     {
-      "id": "SPEC-08",
-      "name": "Колонки строки документа-спецификации .spw: значения, типы и признак пишущихся",
-      "level": "mcp_verified",
-      "doc_source": "ispecificationobject_columns.html, ispecificationobject_additionalcolumns.html, ispecificationcolumn_columntype.html, ispecificationcolumn_columntypenumber.html, ispecificationcolumn_valuetype.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ksspecificationcolumntypeenum.html, ksspecification_kssetspcobjectcolumntext.html, ksspecification_ksspcmassa.html",
-      "route": "чтение колонок строки .spw - API7 SpecificationDescriptions.Active -> Objects -> Columns/AdditionalColumns -> ColumnItems.Item(i).Value по типу и номеру колонки; публикуются columns (значения по ключу типа и номера), column_types (тип значения каждой колонки) и column_editable - признак, что правка пишет колонку этого типа. Перечень пишущихся получен замером тип за типом (правка -> Save -> другой процесс -> чтение обеими дорогами) и живёт в одном месте кода; у модели тем же замером найдена дыра - зона, поэтому признак зависит от вида документа. Вторая дорога - API5 ksGetSpcObject -> ksGetSpcObjectColumnText у активного документа",
-      "modes": [
-       {
-        "id": "SPEC-08.spw.columns.read",
-        "name": "Прочитать колонки строки .spw: значения, типы значений и признак пишущихся",
-        "level": "mcp_verified"
-       }
-      ]
-     }
-     ,
-     {
-      "id": "SPEC-09",
-      "name": "Правка дополнительных колонок строки: тип за типом, сохранение и переоткрытие",
-      "level": "mcp_verified",
-      "doc_source": "ksspecification_ksspcobjectedit.html, ksspecification_kssetspcobjectcolumntext.html, ksspecification_ksspcmassa.html, ksspecification_ksspcobjectend.html, ispecificationcolumnitem_value.html, ispecificationcolumn_valuetype.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationobject_columns.html, ispecificationobject_additionalcolumns.html, ksspecificationcolumntypeenum.html, ispecificationtuning_calculateposition.html, ispecificationtuning_initialposition.html, ispecificationtuning_sections.html, ispecificationtuningsection_putposition.html, ispecificationtuning_update.html",
-      "route": "правка доп. колонок строки - тем же API5-маршрутом, что четыре поля: ksSpcObjectEdit -> ksSetSpcObjectColumnText(тип, номер, блок, текст) для текстовых колонок либо ksSpcMassa(текст) для массы -> ksSpcObjectEnd; до мутации тип сверяется с измеренным перечнем пишущихся (иного - CAPABILITY_UNAVAILABLE с перечнем), колонка ищется в основных и дополнительных колонках объекта, значение приводится к типу элемента; после правки строка перечитывается ОБЕИМИ дорогами, запрошенные колонки сверяются типоспецифично, а НЕназванные - с прочитанными до правки; расхождение - GEOMETRY_FAILED со снимком. Позиция строки .spw - номер документа (PutPosition раздела = TRUE, InitialPosition), поэтому ответ правки позиции называет это в warnings",
-      "modes": [
-       {
-        "id": "SPEC-09.spw.columns.write",
-        "name": "Править доп. колонки строки .spw тип за типом: сохранение, переоткрытие и отказы",
-        "level": "mcp_verified"
-       }
-      ]
-     }
-   ]
-  } ,{
-  "id": "IGES",
-  "title": "Экспорт IGES: модель в файл открытого обменного формата",
-  "classification": "solid",
-  "level": "mcp_verified",
-  "evidence": {
-   "documentation": "Справка SDK 24 (зеркало): ksdocument3d_saveastoadditionformat.html - «SaveAsToAdditionFormat - Сохранить модель в файле формата SAT, XT, STEP, IGES, VRML, STL»; d3formatconvtype.html - format_IGES = 4; ksadditionformatparam.html - параметры записи в IGES, SAT, XT, X_B, STEP, STL, VRML; ksdocument3d_additionformatparam.html.",
-   "metadata": "Сканер tools/KompasMcp.InteropScan по обёрткам 24.0.0.2799: ksDocument3D.SaveAsToAdditionFormat(BSTR, LPDISPATCH) -> Boolean, ksDocument3D.AdditionFormatParam() -> ksAdditionFormatParam, ksAdditionFormatParam.format(Int16)/Init()",
-   "runtime": "Живой прогон строк IGES.<NN> группы IGES прибора scripts/mcp-smoke.py на Release-сборке: файл пишет КОМПАС, прибор читает его независимым разбором и сверяет счётчики секций и число сущностей с ответом продукта"
-  },
-  "route": "Экспорт - API5: ksDocument3D.AdditionFormatParam() -> ksAdditionFormatParam.Init() -> format = format_IGES(4) -> ksDocument3D.SaveAsToAdditionFormat(fileName, param). length/angle/formatBinary к IGES справкой не отнесены и не выставляются. Ответ строится по БАЙТАМ: записи по 80 колонок строкой (ядро пишет CRLF), буква секции в колонке 73, счётчики из записи T (в поле стоит буква секции) сверяются с фактическими, D чётное, сущностей = D/2.",
-  "mcp_support": "kompas_export_iges",
-  "operations": [
-   {
-    "id": "IGES.export",
-    "name": "Экспорт IGES: запись модели в файл и разбор его структуры",
-    "level": "mcp_verified",
-    "doc_source": [
-     "ksdocument3d_saveastoadditionformat",
-     "d3formatconvtype",
-     "ksadditionformatparam",
-     "ksdocument3d_additionformatparam"
-    ],
-    "interfaces": {
-     "api5": [
-      "ksDocument3D.AdditionFormatParam() -> ksAdditionFormatParam",
-      "ksAdditionFormatParam.Init() -> Boolean",
-      "ksAdditionFormatParam.format (Int16) = format_IGES = 4",
-      "ksDocument3D.SaveAsToAdditionFormat(BSTR fileName, LPDISPATCH additionPar) -> Boolean"
+    },
+    {
+     "id": "SPEC-05",
+     "name": "Создание строки документа-спецификации .spw",
+     "level": "mcp_verified",
+     "doc_source": "ispecificationbaseobjects_add.html, ispecificationobject_update.html, ikompasdocument_specificationdescriptions.html, ispecificationobject_columns.html, ispecificationobject_additionalcolumns.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ispecificationobject_uniquenumber.html, ispecificationobject_delete.html, ispecificationstyle_sections.html, ispecificationsectionstyle_number.html, ispecificationsectionstyle_name.html, ispecificationobject_section.html, ksspecification_ksgetspcobject.html, ksspecification_ksgetspcobjectnumber.html, ksspecification_ksgetspcsectionname.html, ksspecification_ksgetspcobjectcolumntext.html, ksspecificationcolumntypeenum.html, kompasobject_spcactivedocument.html, ksspcdocument_getspecification.html",
+     "route": "API7 в документ-спецификацию .spw: SpecificationDescriptions.Active (у .spw описание уже есть) -> ISpecificationBaseObjects.Add(section, 0) кладёт объект в КОЛЛЕКЦИЮ -> колонки основных (ISpecificationObject.Columns) и дополнительных (AdditionalColumns) коллекций по типу, номеру и блоку -> ОДИН ISpecificationObject.Update() создаёт строку; extra_columns пишутся ДО первого Update() (измерено: записанное после него в файл не попадает); успех подтверждается перечитыванием описания заново, опознанием строки как НОВОГО объекта Objects и сверкой каждой колонки обеими дорогами - API7 (Columns/AdditionalColumns -> ColumnItems) и API5 SpcActiveDocument().GetSpecification() -> ksGetSpcObject -> ksGetSpcObjectNumber (сверка указателя) -> ksGetSpcObjectColumnText(тип, номер, блок); расхождение - GEOMETRY_FAILED со снимком",
+     "modes": [
+      {
+       "id": "SPEC-05.spw.row.create",
+       "name": "Создать строку .spw: раздел, обозначение, наименование, количество, позиция и колонки сверх них",
+       "level": "mcp_verified"
+      }
      ]
     },
-    "route": "Файл пишет документированный конвертер; сервер читает файл с диска и разбирает структуру IGES по открытому стандарту. Уровень - syntax_checked: структура верна, форма не сверяется (в IGES нет объёма, обратный импорт в наряд не входит).",
-    "modes": [],
-    "variants": []
-   }
-  ]
- }
+    {
+     "id": "SPEC-06",
+     "name": "Правка строки документа-спецификации .spw",
+     "level": "mcp_verified",
+     "doc_source": "ksspecification_ksspcobjectedit.html, ksspecification_kssetspcobjectcolumntext.html, ksspecification_ksspccount.html, ksspecification_ksspcposition.html, ksspecification_ksspcobjectend.html, ispecificationobject_uniquenumber.html, ispecificationobject_state.html, ispecificationbaseobject_syncronizewithproperties.html, ispecificationobject_columns.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ispecificationobject_section.html, ispecificationsectionstyle_number.html, ispecificationsectionstyle_name.html, ksspecification_ksgetspcobject.html, ksspecification_ksgetspcobjectnumber.html, ksspecification_ksgetspcsectionname.html, ksspecification_ksgetspcobjectcolumntext.html, ksspecificationcolumntypeenum.html, ksspecificationobjectstateenum.html, kompasobject_spcactivedocument.html",
+     "route": "API5 в документ-спецификацию .spw, единственный маршрут правки, который сохраняется: SpcActiveDocument().GetSpecification() (дорога существует только у АКТИВНОГО документа, поэтому неактивный .spw - CAPABILITY_UNAVAILABLE до правки) -> ksGetSpcObject(row_ref.unique_number) -> ksGetSpcObjectNumber (сверка указателя) -> ksSpcObjectEdit -> ksSetSpcObjectColumnText(тип колонки, 1, 0) / ksSpcCount(1, текст) / ksSpcPosition -> ksSpcObjectEnd; до правки маркировка сверяется со ссылкой, после - строка перечитывается обеими дорогами (API7 Objects -> Columns -> ColumnItems и API5 ksGetSpcObjectColumnText + ksGetSpcSectionName), запрошенные поля сверяются с запросом, а не названные - с прежними значениями; расхождение - GEOMETRY_FAILED со снимком",
+     "modes": [
+      {
+       "id": "SPEC-06.spw.row.edit",
+       "name": "Править строку .spw: обозначение, наименование, количество, позиция",
+       "level": "mcp_verified"
+      }
+     ]
+    },
+    {
+     "id": "SPEC-07",
+     "name": "Удаление строки документа-спецификации .spw",
+     "level": "mcp_verified",
+     "doc_source": "ispecificationobject_delete.html, ispecificationobject_uniquenumber.html, ispecificationobject_state.html, ispecificationbaseobject_syncronizewithproperties.html, ksspecificationobjectstateenum.html, ispecificationdescription_objects.html, ispecificationobject_columns.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ispecificationobject_section.html, ksspecification_ksgetspcobject.html, ksspecification_ksgetspcobjectnumber.html, ksspecification_ksgetspcsectionname.html, ksspecification_ksgetspcobjectcolumntext.html, ksspecificationcolumntypeenum.html, kompasobject_spcactivedocument.html",
+     "route": "API7 в документ-спецификацию .spw: строка находится по row_ref.unique_number в ISpecificationDescription.Objects общим кодом правки, подтверждается api5:ksGetSpcObject -> ksGetSpcObjectNumber и сверкой маркировки, значения читаются обеими дорогами ДО удаления, затем документированный ISpecificationObject.Delete(); после вызова список перечитывается ОБЕИМИ дорогами: API7 Objects (строки с этим номером нет, строк на одну меньше, прочие на месте по номеру и значениям) и API5 ksGetSpcObject по удалённому номеру (указателя нет); неактивный .spw - CAPABILITY_UNAVAILABLE до удаления, потому что отсутствие обязано читаться обеими дорогами",
+     "modes": [
+      {
+       "id": "SPEC-07.spw.row.delete",
+       "name": "Удалить строку .spw по ссылке row_ref: значения до удаления, число строк до и после",
+       "level": "mcp_verified"
+      }
+     ]
+    },
+    {
+     "id": "SPEC-08",
+     "name": "Колонки строки документа-спецификации .spw: значения, типы и признак пишущихся",
+     "level": "mcp_verified",
+     "doc_source": "ispecificationobject_columns.html, ispecificationobject_additionalcolumns.html, ispecificationcolumn_columntype.html, ispecificationcolumn_columntypenumber.html, ispecificationcolumn_valuetype.html, ispecificationcolumnitems_item.html, ispecificationcolumnitem_value.html, ksspecificationcolumntypeenum.html, ksspecification_kssetspcobjectcolumntext.html, ksspecification_ksspcmassa.html",
+     "route": "чтение колонок строки .spw - API7 SpecificationDescriptions.Active -> Objects -> Columns/AdditionalColumns -> ColumnItems.Item(i).Value по типу и номеру колонки; публикуются columns (значения по ключу типа и номера), column_types (тип значения каждой колонки) и column_editable - признак, что правка пишет колонку этого типа. Перечень пишущихся получен замером тип за типом (правка -> Save -> другой процесс -> чтение обеими дорогами) и живёт в одном месте кода; у модели тем же замером найдена дыра - зона, поэтому признак зависит от вида документа. Вторая дорога - API5 ksGetSpcObject -> ksGetSpcObjectColumnText у активного документа",
+     "modes": [
+      {
+       "id": "SPEC-08.spw.columns.read",
+       "name": "Прочитать колонки строки .spw: значения, типы значений и признак пишущихся",
+       "level": "mcp_verified"
+      }
+     ]
+    },
+    {
+     "id": "SPEC-09",
+     "name": "Правка дополнительных колонок строки: тип за типом, сохранение и переоткрытие",
+     "level": "mcp_verified",
+     "doc_source": "ksspecification_ksspcobjectedit.html, ksspecification_kssetspcobjectcolumntext.html, ksspecification_ksspcmassa.html, ksspecification_ksspcobjectend.html, ispecificationcolumnitem_value.html, ispecificationcolumn_valuetype.html, ispecificationcolumns_column.html, ispecificationcolumn_columnitems.html, ispecificationcolumnitems_item.html, ispecificationobject_columns.html, ispecificationobject_additionalcolumns.html, ksspecificationcolumntypeenum.html, ispecificationtuning_calculateposition.html, ispecificationtuning_initialposition.html, ispecificationtuning_sections.html, ispecificationtuningsection_putposition.html, ispecificationtuning_update.html",
+     "route": "правка доп. колонок строки - тем же API5-маршрутом, что четыре поля: ksSpcObjectEdit -> ksSetSpcObjectColumnText(тип, номер, блок, текст) для текстовых колонок либо ksSpcMassa(текст) для массы -> ksSpcObjectEnd; до мутации тип сверяется с измеренным перечнем пишущихся (иного - CAPABILITY_UNAVAILABLE с перечнем), колонка ищется в основных и дополнительных колонках объекта, значение приводится к типу элемента; после правки строка перечитывается ОБЕИМИ дорогами, запрошенные колонки сверяются типоспецифично, а НЕназванные - с прочитанными до правки; расхождение - GEOMETRY_FAILED со снимком. Позиция строки .spw - номер документа (PutPosition раздела = TRUE, InitialPosition), поэтому ответ правки позиции называет это в warnings",
+     "modes": [
+      {
+       "id": "SPEC-09.spw.columns.write",
+       "name": "Править доп. колонки строки .spw тип за типом: сохранение, переоткрытие и отказы",
+       "level": "mcp_verified"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "IGES",
+   "title": "Экспорт IGES: модель в файл открытого обменного формата",
+   "classification": "solid",
+   "level": "mcp_verified",
+   "evidence": {
+    "documentation": "Справка SDK 24 (зеркало): ksdocument3d_saveastoadditionformat.html - «SaveAsToAdditionFormat - Сохранить модель в файле формата SAT, XT, STEP, IGES, VRML, STL»; d3formatconvtype.html - format_IGES = 4; ksadditionformatparam.html - параметры записи в IGES, SAT, XT, X_B, STEP, STL, VRML; ksdocument3d_additionformatparam.html.",
+    "metadata": "Сканер tools/KompasMcp.InteropScan по обёрткам 24.0.0.2799: ksDocument3D.SaveAsToAdditionFormat(BSTR, LPDISPATCH) -> Boolean, ksDocument3D.AdditionFormatParam() -> ksAdditionFormatParam, ksAdditionFormatParam.format(Int16)/Init()",
+    "runtime": "Живой прогон строк IGES.<NN> группы IGES прибора scripts/mcp-smoke.py на Release-сборке: файл пишет КОМПАС, прибор читает его независимым разбором и сверяет счётчики секций и число сущностей с ответом продукта"
+   },
+   "route": "Экспорт - API5: ksDocument3D.AdditionFormatParam() -> ksAdditionFormatParam.Init() -> format = format_IGES(4) -> ksDocument3D.SaveAsToAdditionFormat(fileName, param). length/angle/formatBinary к IGES справкой не отнесены и не выставляются. Ответ строится по БАЙТАМ: записи по 80 колонок строкой (ядро пишет CRLF), буква секции в колонке 73, счётчики из записи T (в поле стоит буква секции) сверяются с фактическими, D чётное, сущностей = D/2.",
+   "mcp_support": "kompas_export_iges",
+   "operations": [
+    {
+     "id": "IGES.export",
+     "name": "Экспорт IGES: запись модели в файл и разбор его структуры",
+     "level": "mcp_verified",
+     "doc_source": [
+      "ksdocument3d_saveastoadditionformat",
+      "d3formatconvtype",
+      "ksadditionformatparam",
+      "ksdocument3d_additionformatparam"
+     ],
+     "interfaces": {
+      "api5": [
+       "ksDocument3D.AdditionFormatParam() -> ksAdditionFormatParam",
+       "ksAdditionFormatParam.Init() -> Boolean",
+       "ksAdditionFormatParam.format (Int16) = format_IGES = 4",
+       "ksDocument3D.SaveAsToAdditionFormat(BSTR fileName, LPDISPATCH additionPar) -> Boolean"
+      ]
+     },
+     "route": "Файл пишет документированный конвертер; сервер читает файл с диска и разбирает структуру IGES по открытому стандарту. Уровень - syntax_checked: структура верна, форма не сверяется (в IGES нет объёма, обратный импорт в наряд не входит).",
+     "modes": [],
+     "variants": []
+    }
+   ]
+  }
  ],
  "families_pending_entry": {
   "note": "Эти группы обязательны для исследования (docs/05 §5) и ещё не раскрыты; каждая имеет следующий проверяемый шаг. Их отсутствие в заполненном виде не позволяет объявлять инвентаризацию завершённой.",

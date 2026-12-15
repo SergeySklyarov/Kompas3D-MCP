@@ -192,6 +192,8 @@ than returning a constant. Units are DEGREES (MEASURED: an angle of 30 produced 
 `<c>angle_deg_for_30 = 29.99999999999998</c>`); the triple conjugation order is `PNR` (measured by
 matching against all six products; the other five differ by 1).
 
+**Строка G10 наряда `TOOLS_DRAWING_GAPS` (15.12.2026).** На выпущенной 0.20.0 перенос и два поворота «Цилиндра» (вокруг Z и X) прошли, а на Release `b4d00ee4` прошли и минимальные случаи наряда (тело вращения вокруг X, две выдавленные ступени): дефект `NO_GEOMETRY_CHANGE` для тела вращения и тела из наращиваемых выдавливаний не воспроизведён. Отказ `NO_GEOMETRY_CHANGE` теперь называет `details.placement_not_applied`, матрицу и габариты тел до/после и LIMIT. Подробности и таблица G1-G11 - `docs/decisions/drawings.md#tsilindr-gaps`.
+
 ## <a id="loft"></a>Чтение элемента по сечениям из коллекции API7
 
 **Что измерено.** 20.09.2026 (проба `--b5`, шаг B5.12): `IModelContainer.Lofts` отвечает

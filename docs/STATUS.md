@@ -694,21 +694,22 @@ missed, 11 not_readable - не хуже прежнего), `facts.json` без �
 `bench-site-findings` OK, `--reference-run` EXIT 2, стражи 0; `--all` не нужен. Отчёт -
 `BENCH_TSILINDR_RETURN_REPORT_20261215.md`.
 
-**После наряда `PATTERN_MIRROR_PLANE_0_21`** (15.12.2026, коммит `119b2b0b`) схема `plane` у
-`kompas_pattern_mirror` приведена к тому, что выполняет адаптер: собственные `pattern_mirror_plane` и
-`PatternMirrorPlaneDto`; разрешены `base` + `offset_mm`, `plane_ref` (вспомогательная плоскость и
-плоская грань) и `point_mm` + `normal_mm`, общий `cut_plane` не менялся. Ссылка на грань строится
-документированной вспомогательной плоскостью; точка и нормаль - уже измеренным `Planes3D`. Отказ до
-мутации - `INVALID_ARGUMENT`, текст перечисляет допустимые формы. Тест разбора - 5; строки
-`B4.05`, `B4.06`, `B4.07`, `B4.09`, `B4.10`. Модульные тесты Debug/Release - 2539 PASS / 0 FAIL;
-`--self-test` - 136, 0 FAIL; `contract-diff.py` - 0 структурных ломок; `--emit-schemas` изменил
-только `schemas/kompas_pattern_mirror.json`; `update-tool-listing.py` - без изменений;
-`long-comment-blocks.py` по изменённым файлам, `lint-dashes.py`, `check-evidence-links.py` - 0.
-`--all` на Release чистого `119b2b0b`: **PASS 2502 / NAMED 9 / UNKNOWN 3 / FAIL 1** (44 мин, v24
-`24.0.7.0`); FAIL `FL28` - скругление входящего угла Г-пластины, `GEOMETRY_FAILED`, код КОМПАС 54,
-снимок перестроения 68019.3142 -> 68000, признак остался, ревизия 6 - класс «Отказ ядра КОМПАС»,
-в PASS не переписан. Доказательства -
-`docs/acceptance/evidence/20261215-pattern-mirror-plane-119b2b0/`, решение -
+**После наряда `PATTERN_MIRROR_PLANE_0_21`** (15.12.2026, коммиты `119b2b0b`, `2fcf0c6f`) схема
+`plane` у `kompas_pattern_mirror` приведена к тому, что выполняет адаптер: собственные
+`pattern_mirror_plane` и `PatternMirrorPlaneDto`; разрешены `base` + `offset_mm`, `plane_ref`
+(вспомогательная плоскость и плоская грань) и `point_mm` + `normal_mm`, общий `cut_plane` не
+менялся. Ссылка на грань строится документированной вспомогательной плоскостью; точка и нормаль -
+уже измеренным `Planes3D`. Отказ до мутации - `INVALID_ARGUMENT`, текст перечисляет допустимые формы.
+Отказ зеркала после построенной плоскости называет её: `aux_plane_left_in_tree`, `aux_plane_ref` и
+ссылка в тексте, ревизия поднята до отказа (`B4.11`). Тест разбора - 5, плюс два теста отказа с
+плоскостью; строки `B4.05`, `B4.06`, `B4.07`, `B4.09`, `B4.10`, `B4.11`. Модульные тесты
+Debug/Release - 2541 PASS / 0 FAIL; `--self-test` - 136, 0 FAIL; `contract-diff.py` - 0 структурных
+ломок; `--emit-schemas` изменил только `schemas/kompas_pattern_mirror.json`;
+`update-tool-listing.py` - без изменений; `long-comment-blocks.py` по изменённым файлам,
+`lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py` - 0.
+`--all` на Release чистого `2fcf0c6f`: **PASS 2504 / NAMED 9 / UNKNOWN 3 / FAIL 0** (44 мин, v24
+`24.0.7.0`). Доказательства -
+`docs/acceptance/evidence/20261215-pattern-mirror-plane-2fcf0c6/`, решение -
 `docs/decisions/contracts.md#pattern-mirror-plane`, отчёт -
 `PATTERN_MIRROR_PLANE_0_21_REPORT_20261215.md`.
 

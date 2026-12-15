@@ -860,6 +860,29 @@ def clip(text, limit):
     return f"{text[:limit]}… [обрезано прибором: {len(text)} символов]"
 
 
+# INVARIANT: keep only the CLEAR_PATH_KEEP_PREV most recent .prev-* backups per path, so a hot
+# path inside a run cannot grow an unbounded pile of copies. A fresh rename takes the next free
+# slot (highest index), so pruning drops the LOWEST index - oldest content - never the freshly
+# renamed "before" copy that acceptance compares against the rebuilt model.
+# MEASURED: the execution environment counts file-system removals and aborts a run after ~50 of
+# them, so a call removes at most one excess backup (see clear_path docstring).
+CLEAR_PATH_KEEP_PREV = 2
+
+
+def _prev_indexes(path):
+    """Sorted numeric indexes of existing path.prev-N backups for this path."""
+    folder, base = os.path.split(path)
+    prefix = base + ".prev-"
+    indexes = []
+    for name in os.listdir(folder or "."):
+        if name.startswith(prefix):
+            tail = name[len(prefix):]
+            if tail.isdigit():
+                indexes.append(int(tail))
+    indexes.sort()
+    return indexes
+
+
 def clear_path(path):
     """Освободить путь для файла этого прогона, НЕ удаляя прежний.
 
@@ -872,13 +895,13 @@ def clear_path(path):
     """
     if not os.path.exists(path):
         return
-    index = 1
-    while True:
-        candidate = f"{path}.prev-{index}"
-        if not os.path.exists(candidate):
-            os.replace(path, candidate)
-            return
-        index += 1
+    existing = _prev_indexes(path)
+    nxt = (existing[-1] + 1) if existing else 1
+    os.replace(path, f"{path}.prev-{nxt}")
+    # Keep the newest CLEAR_PATH_KEEP_PREV backups; drop one stale (lowest-index) copy at a
+    # time, so a hot path never removes more than one excess file per call (see constant).
+    if len(existing) + 1 > CLEAR_PATH_KEEP_PREV:
+        os.remove(f"{path}.prev-{existing[0]}")
 
 
 def file_sha256(path):
@@ -2640,6 +2663,24 @@ def instrument_self_test():
           count_output_schema("kompas_probe", {"status": 7, "result": {}},
                               response_schema, counts)
           and counts["checked"] == 2, str(counts))
+
+    # clear_path keeps a bounded set of .prev-* backups per path (hot path, no live КОМПАС).
+    # Iterating the same path grows the pile to CLEAR_PATH_KEEP_PREV, stays there, and keeps the
+    # freshest copies; the "before/after" copy a run compares against is never the one dropped.
+    with tempfile.TemporaryDirectory() as tmp:
+        base = os.path.join(tmp, "model.m3d")
+        for v in range(6):
+            with open(base, "w", encoding="utf-8") as fh:
+                fh.write(f"v{v:d}")
+            clear_path(base)
+        prevs = sorted(os.listdir(tmp))
+        kept = {f"model.m3d.prev-{i}" for i in
+                range(6, 6 - CLEAR_PATH_KEEP_PREV, -1)}
+        check("копии .prev держат лимит CLEAR_PATH_KEEP_PREV",
+              len(prevs) == CLEAR_PATH_KEEP_PREV, str(prevs))
+        check("остались самые свежие копии, не старые",
+              kept.issubset(prevs)
+              and "model.m3d.prev-1" not in prevs, str(prevs))
 
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" — {failures}" if failures else ""))

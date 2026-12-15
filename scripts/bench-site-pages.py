@@ -34,6 +34,13 @@ DIRECTIONS = {
     "drawing_reproduction": ("copy", "Чертёж по образцу", "Redraw a sheet"),
     "3d_to_drawing": ("draft", "Чертёж по 3D", "3D to drawing"),
 }
+AUDIT_CLASSES = {
+    "tool_defect": ("дефект инструмента", "tool defect"),
+    "description_defect": ("дефект описания", "description defect"),
+    "capability_gap": ("нехватка возможности", "missing capability"),
+    "environment_failure": ("сбой среды", "environment failure"),
+    "model_error": ("ошибка модели", "model error"),
+}
 GITHUB = ('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
           '<path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.4.7-4.1-1.6-4.1-1.6'
           'C4.3 18 3.5 17.6 3.5 17.6c-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 '
@@ -172,6 +179,119 @@ class Site:
                 f'{media}<div class="pane-foot">{self.downloads(data, caption)}{ext}'
                 f'{orient}<div class="zoom-tools">{zoom}</div></div></section>')
 
+    def audit(self, run):
+        t = self.t
+
+        def clean(value):
+            return str(value or "").replace("\u2014", "-").replace("\u2013", "-")
+
+        audit = run.get("_audit_full") or run.get("audit") or {}
+        review = run.get("mcp_review") or audit.get("review") or {}
+        if not audit and not review:
+            return ""
+        rows = []
+        checks = audit.get("checks")
+        for check in checks if isinstance(checks, list) else []:
+            if not isinstance(check, dict):
+                continue
+            for candidate in (check.get("candidates") or []):
+                if not isinstance(candidate, dict):
+                    continue
+                rows.append({"class": candidate.get("class"), "tool": candidate.get("tool"),
+                             "seq": candidate.get("seq"), "kind": "check",
+                             "why": candidate.get("why") or candidate.get("rule")
+                             or candidate.get("code"),
+                             "check": check.get("id")})
+        tools = audit.get("tools")
+        for tool in tools if isinstance(tools, list) else []:
+            if not isinstance(tool, dict):
+                continue
+            for item in (tool.get("findings") or []):
+                if not isinstance(item, dict):
+                    continue
+                rows.append({"class": item.get("class"), "tool": tool.get("tool"),
+                             "seq": item.get("seq"), "kind": item.get("kind"),
+                             "why": item.get("why")})
+        kinds = {"refusal": ("отказ", "refusal"), "repeat": ("повтор", "repeat"),
+                 "false_success": ("ложный успех", "false success"),
+                 "review": ("отзыв модели", "model review")}
+
+        def class_name(value):
+            label = AUDIT_CLASSES.get(value)
+            if label:
+                return t(label[0], label[1])
+            return clean(value) or t("не указан", "not specified")
+
+        def kind_name(value):
+            label = kinds.get(value)
+            if label:
+                return t(label[0], label[1])
+            return clean(value)
+
+        table = []
+        for row in rows:
+            why = clean(row.get("why"))
+            if row.get("kind") == "check":
+                why = t("проверка %s: %s", "check %s: %s") % (clean(row.get("check") or "-"), why)
+            else:
+                why = "%s: %s" % (kind_name(row.get("kind")), why)
+            seq = "-" if row.get("seq") is None else clean(row.get("seq"))
+            table.append(f'<tr><td>{escape(class_name(row.get("class")))}</td>'
+                         f'<td><code>{escape(clean(row.get("tool")))}</code></td>'
+                         f'<td>{escape(seq)}</td><td>{escape(why)}</td></tr>')
+        call_count = (run.get("calls") or {}).get("mcp_calls")
+        if call_count is None:
+            call_count = audit.get("calls")
+        summary = ""
+        if call_count is not None:
+            summary += t("Вызовов MCP: %s. ", "MCP calls: %s. ") % call_count
+        summary += t("Находок аудита: %s.", "Audit findings: %s.") % (audit.get("candidates", len(rows)))
+        summary += " " + t("Класс находки - предложение прибора; окончательный класс ставит разбор прогона.",
+                           "A finding's class is the instrument's suggestion; the final class comes from "
+                           "the run analysis.")
+        finding_table = ""
+        if table:
+            finding_table = (f'<div class="table-wrap"><table><thead><tr>'
+                             f'<th>{t("Класс", "Class")}</th><th>{t("Инструмент", "Tool")}</th>'
+                             f'<th>{t("Вызов", "Call")}</th>'
+                             f'<th>{t("Что заметил прибор", "What the instrument saw")}</th>'
+                             f'</tr></thead><tbody>{"".join(table)}</tbody></table></div>')
+        elif audit.get("candidates"):
+            finding_table = f'<p>{t("Подробности находок записаны в audit.json прогона.",
+                                     "Finding details are recorded in the run's audit.json.")}</p>'
+        elif audit:
+            finding_table = f'<p>{t("Кандидатов в дефекты не найдено.", "No defect candidates found.")}</p>'
+        review_text = ""
+        review_table = ""
+        if review.get("read") is False:
+            review_text = t("Отзыв модели недоступен: %s.", "The model review is unavailable: %s.") % (
+                clean(review.get("error")) or t("файл не прочитан", "file not read"))
+        elif review:
+            findings = review.get("findings") or []
+            review_text = t("Модель записала отзыв о работе инструментов; замечаний: %s.",
+                            "The model recorded a review of the tools; findings: %s.") % len(findings)
+            if findings:
+                review_rows = []
+                for item in findings:
+                    review_rows.append(
+                        f'<tr><td><code>{escape(clean(item.get("tool")))}</code></td>'
+                        f'<td>{escape(clean(item.get("expected")))}</td>'
+                        f'<td>{escape(clean(item.get("got")))}</td></tr>')
+                review_table = (
+                    f'<div class="table-wrap"><table><thead><tr>'
+                    f'<th>{t("Инструмент", "Tool")}</th>'
+                    f'<th>{t("Что ожидала модель", "What the model expected")}</th>'
+                    f'<th>{t("Что получила модель", "What the model received")}</th>'
+                    f'</tr></thead><tbody>{"".join(review_rows)}</tbody></table></div>')
+            else:
+                review_table = f'<p>{t("Замечаний нет.", "No findings.")}</p>'
+        else:
+            review_text = t("Отзыв модели не записан.", "The model review was not written.")
+        return (f'<section class="audit"><h2>{t("Поведение MCP", "MCP behaviour")}</h2>'
+                f'<p>{escape(summary)}</p>{finding_table}'
+                f'<h3>{t("Отзыв модели", "Model review")}</h3><p>{escape(review_text)}</p>'
+                f'{review_table}</section>')
+
     def report(self, task, run):
         t = self.t
         rows = self.findings(task, run, self.lang)
@@ -201,7 +321,7 @@ class Site:
         if not groups:
             groups.append(f'<p>{t("Подробных измерений пока нет.", "No detailed measurements yet.")}</p>')
         return (f'<div class="report" id="report-{run["_slug"]}"><h2>{t("Разбор результата", "Result details")}</h2>'
-                f'<div class="checks">{"".join(groups)}</div>{note}</div>')
+                f'<div class="checks">{"".join(groups)}</div>{note}{self.audit(run)}</div>')
 
     def selector(self, task, run):
         runs = self.results[task["id"]]

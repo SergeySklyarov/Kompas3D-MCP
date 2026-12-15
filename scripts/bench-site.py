@@ -772,6 +772,12 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
             raise SystemExit("site: published task %s is not declared in bench/suite.json" % task["id"])
     runs = load_runs(results_dir, {task["id"] for task in tasks})
     selected = {task["id"]: best_results(task, runs) for task in tasks}
+    for task in tasks:
+        for run in selected[task["id"]]:
+            audit_path = os.path.join(run["_dir"], "audit.json")
+            if os.path.isfile(audit_path):
+                with open(audit_path, encoding="utf-8-sig") as handle:
+                    run["_audit_full"] = json.load(handle)
     if require_showcase:
         require_showcases(selected, require_showcase, bench_module().product_version())
     out_dir = clear_output(out_dir)
@@ -930,6 +936,14 @@ def fixture(root):
     ]
     for task_id, repeat, verdict, calls, tokens, seconds, verify, copied in samples:
         run_dir = os.path.join(day, task_id, repeat)
+        review = None
+        audit = {"candidates": 0}
+        if task_id == "korpus-3d":
+            review = {"file": "out/mcp_review.json", "read": True, "error": None,
+                      "findings": [{"tool": "kompas_extrude", "expected": "одно тело",
+                                    "got": "два тела"}]}
+            audit = {"calls": calls, "candidates": 2, "table_findings": 1,
+                     "checks": {"6": "candidates"}, "review": review}
         result = {"task": task_id, "repeat": int(repeat), "task_version": 1,
                   "verdict": verdict, "reason": None,
                   "started_utc": "2026-12-01T0%s:00:00Z" % repeat, "elapsed_s": seconds,
@@ -940,7 +954,9 @@ def fixture(root):
                                                     ("korpus-3d-to-2d", "1")),
                   "agent": {"provider": "fixture", "model": "flash"},
                   "calls": {"mcp_calls": calls}, "tokens": {"total": tokens},
-                  "audit": {"candidates": 0}, "artifacts_copied": copied, "verify": verify}
+                  "audit": audit, "artifacts_copied": copied, "verify": verify}
+        if review:
+            result["mcp_review"] = review
         # TEST: A bill, a tariff estimate and no cost at all: the three ways a run records its money.
         result["cost"] = {"korpus-3d-to-2d": {"usd": 1.25, "status": "actual"},
                           "korpus-2d": {"usd": 0.5, "status": "estimate"}}.get(task_id)
@@ -958,23 +974,26 @@ def fixture(root):
         "agent": {"provider": "fixture", "model": "flash"}, "calls": {"mcp_calls": 10},
         "tokens": {}, "audit": {"candidates": 0}, "artifacts_copied": [], "verify": None,
         "cost": None}, ensure_ascii=False, indent=2))
-    # TEST: technical logs are available to the builder, but the gallery must not publish them.
+    # TEST: audit.json carries the full findings; the page reads it while result.json keeps the summary.
     write_text(os.path.join(day, "korpus-3d", "1", "audit.json"), json.dumps({
         "generated_utc": "2026-12-01T01:00:00Z", "calls": 81, "candidates": 2,
-        "checks_candidates": 1, "table_findings": 1, "checks": [],
+        "checks_candidates": 1, "table_findings": 1,
+        "checks": [{"id": "6", "title": "a refusal on a valid input", "status": "candidates",
+                    "candidates": [{"seq": 2, "tool": "kompas_fillet", "class": "tool_defect",
+                                    "code": "REFUSAL", "why": "refused"}]}],
         "review": {"file": "out/mcp_review.json", "read": True, "error": None,
                    "findings": [{"tool": "kompas_extrude", "expected": "одно тело",
                                  "got": "два тела"}]},
         "tools": [
             {"tool": "kompas_extrude", "calls": 4, "refused": {"INVALID_ARGUMENT": 1},
              "schema_refusals": 1, "repeats": 2, "warnings": 0, "false_success": 0, "review": 1,
-             "classes": {"description_defect": 1, "tool_defect": 1},
-             "findings": [{"kind": "refusal", "class": "description_defect", "seq": 3},
-                          {"kind": "false_success", "class": "tool_defect", "seq": 9}]},
+             "classes": {"description_defect": 1},
+             "findings": [{"kind": "refusal", "class": "description_defect", "seq": 3,
+                           "why": "refusal INVALID_ARGUMENT"}]},
             {"tool": "kompas_get_context", "calls": 2, "refused": {}, "schema_refusals": 0,
              "repeats": 0, "warnings": 0, "false_success": 0, "review": 0, "classes": {},
              "findings": []}],
-        "classes": {"description_defect": 1, "tool_defect": 1}}, ensure_ascii=False, indent=2))
+        "classes": {"description_defect": 1}}, ensure_ascii=False, indent=2))
     return day
 
 
@@ -1048,11 +1067,17 @@ def self_test():
                   for name in names), "README logo and project icon on every page")
         check("Черновик" not in every and "not-published" not in every, "only published tasks")
         check(home.count("data-show=") == 3 and "data-action=\"expand\"" in home, "three examples and zoom")
-        check("kompas_extrude" not in every and "8123" not in every and "out/model.step" not in every,
-              "no internal findings, usage details or prompts")
+        check("8123" not in every and "out/model.step" not in every and "C:\\\\" not in every,
+              "no usage details, prompts or machine paths")
         check(all(value not in every.lower() for value in ("fail", "провал", "не пройден", 'id="history"',
                                                             "abcdef1", "usd", "токен", "версия mcp")),
               "no verdict, attempt history or machine metadata")
+        check("Поведение MCP" in task and "Находок аудита: 2" in task
+              and "kompas_fillet" in task and "kompas_extrude" in task,
+              "the task page shows the audit findings table")
+        check("одно тело" in task and "два тела" in task, "the task page shows the model review")
+        check("MCP behaviour" in english and "description defect" in english
+              and "What the model expected" in english, "audit and review are localized")
         check("reference.glb" not in task and "reference.glb" in scored_page, "reference is only an input")
         check('data-glb="files/korpus-3d/fixture-flash/model.glb"' in home and 'data-camera=' in task,
               "interactive model and shared camera")

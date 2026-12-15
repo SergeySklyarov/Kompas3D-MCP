@@ -1,0 +1,120 @@
+{
+  "task": "tsilindr-3d",
+  "repeat": 2,
+  "task_version": 2,
+  "suite_version": "1",
+  "methodology_version": "1",
+  "verdict": "error",
+  "reason": "402 {'message': 'This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.', 'code': 402, 'metadata': {'reason': 'in_flight_budget_exhausted', 'limit_source': 'openrouter_in_flight_budget', 'remedy_hint': 'Retry after y",
+  "started_utc": "2026-12-15T12:58:53Z",
+  "elapsed_s": 111.83,
+  "commit": "2a0174fee77312ecb549bf878e15bbd9bbfc9c7f",
+  "version": "0.20.0",
+  "tree_dirty": true,
+  "build_stamp": null,
+  "host_sha256": "a9dd411988ff0b47e60e66c2495780251fa20aec1a852546e2ed0886edc9f6b8",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "openrouter",
+    "provider": "google-ai-studio",
+    "model": "Gemini 4 Hydrogen",
+    "model_id": "google/gemini-4-hydrogen",
+    "model_resolved": "google/gemini-4-hydrogen",
+    "provider_resolved": "Google AI Studio",
+    "reasoning_effort": "high"
+  },
+  "profile": null,
+  "permission_mode": "no_shell_no_filesystem",
+  "limits": {
+    "max_calls": 250,
+    "max_seconds": 2400,
+    "max_usd": 3
+  },
+  "calls": {
+    "mcp_calls": 32,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_capabilities": 1,
+      "mcp__kompas__kompas_session_status": 1,
+      "mcp__kompas__kompas_find_operations": 4,
+      "mcp__kompas__kompas_health": 1,
+      "mcp__kompas__kompas_describe_operation": 17,
+      "mcp__kompas__kompas_connect": 1,
+      "mcp__kompas__kompas_create_document": 1,
+      "mcp__kompas__kompas_run": 6
+    },
+    "tool_calls": 32,
+    "refused": 2,
+    "errors": 0,
+    "texts": 0
+  },
+  "tokens": {
+    "input": 717848,
+    "output": 14829,
+    "cache_read": 614888,
+    "cache_write": null,
+    "reasoning": 10408,
+    "total": 732677
+  },
+  "agent_finished": false,
+  "export": null,
+  "journal": {
+    "bytes": 102440,
+    "sha256": "eb532ba54e4c14c449a2a5e5f4eb10e3502cc9b0e14dd728f65ad20d99667e5b"
+  },
+  "calls_journal": {
+    "source": "openrouter_loop",
+    "transcript": null,
+    "calls": 32,
+    "timed": true,
+    "secret_redacted": false,
+    "bytes": 695946,
+    "sha256": "f4f21e28fc798e4421a0cc22160bf7ae4d7bd394ca46c1e04564a0abb46b4dd6"
+  },
+  "audit": {
+    "candidates": 1,
+    "calls": 32,
+    "table_findings": 1,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    },
+    "review": {
+      "file": "",
+      "read": false,
+      "error": "no_file",
+      "findings": []
+    }
+  },
+  "mcp_review": {
+    "file": "",
+    "read": false,
+    "error": "no_file",
+    "findings": []
+  },
+  "artifacts_copied": [
+    "journal.ndjson",
+    "calls.jsonl",
+    "audit.json"
+  ],
+  "verify": null,
+  "run_dir": "runs\\20261215-135851-tsilindr-3d\\2",
+  "runner": "openrouter",
+  "official": false,
+  "status": "infrastructure_error",
+  "mcp_version": "0.20.0",
+  "turns": 10,
+  "api_requests": 11,
+  "generations": 10,
+  "cost": {
+    "usd": 0.311774,
+    "status": "estimate",
+    "source": "catalogue_tariff"
+  },
+  "mcp_review_written": false
+}

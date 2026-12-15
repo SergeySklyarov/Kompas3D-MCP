@@ -1,0 +1,218 @@
+{
+  "generated_utc": "2026-12-15T13:01:00Z",
+  "calls": 32,
+  "candidates": 1,
+  "checks_candidates": 0,
+  "table_findings": 1,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 32,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    }
+  ],
+  "tools": [
+    {
+      "tool": "kompas_describe_operation",
+      "calls": 17,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_run_scenario",
+      "calls": 5,
+      "refused": {
+        "VERIFICATION_FAILED": 1
+      },
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_find_operations",
+      "calls": 4,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_capabilities",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_connect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_health",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_pattern_mirror",
+      "calls": 1,
+      "refused": {
+        "INVALID_ARGUMENT": 1
+      },
+      "schema_refusals": 1,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 29,
+          "why": "refusal INVALID_ARGUMENT"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_session_status",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    }
+  ],
+  "review": {
+    "file": "",
+    "read": false,
+    "error": "no_file",
+    "findings": []
+  },
+  "classes": {
+    "description_defect": 1
+  },
+  "source": "<bench-base>\\runs\\20261215-135851-tsilindr-3d\\2\\calls.jsonl"
+}

@@ -1,0 +1,41 @@
+{
+  "generated_utc": "2026-12-15T13:01:01Z",
+  "runs": 2,
+  "tasks": {
+    "tsilindr-3d": {
+      "runs": 2,
+      "pass": 0,
+      "fail": 0,
+      "partial": 0,
+      "error": 2,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 151,
+      "tokens": 13927511,
+      "seconds": 815.49,
+      "iou": {
+        "measured": 0,
+        "na": 2,
+        "mean": null,
+        "na_codes": [
+          "no_measurement",
+          "no_measurement"
+        ]
+      }
+    }
+  },
+  "agents": [
+    {
+      "provider": "google-ai-studio",
+      "model": "Gemini 4 Hydrogen",
+      "runs": 2
+    }
+  ],
+  "pass_rate": 0.0,
+  "total_tokens": 13927511,
+  "total_seconds": 815.5,
+  "audit": {
+    "runs": 2,
+    "candidates": 4
+  }
+}

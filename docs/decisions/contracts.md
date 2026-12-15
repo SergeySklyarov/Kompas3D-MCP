@@ -1403,6 +1403,43 @@ halves to differ on operation 48 would require what the help denies it, so the p
 accepted and its non-acceptance is named as a route note.
 History: docs/decisions/contracts.md#pattern-mirror-save-initial</remarks>
 
+## <a id="pattern-mirror-plane"></a>Плоскость зеркального массива
+
+**Что расходилось.** `kompas_pattern_mirror` объявлял `plane` через общий `$defs/cut_plane`:
+`plane_ref` ЛИБО `point_mm` + `normal_mm`; `base` там был объявлен, но не поддержан. Команда Worker
+`PatternMirrorCommand.Plane` ожидала `PlaneRefDto` (`base` / `reference` / `offset_mm`). Поэтому
+`plane_ref`, `point_mm` и `normal_mm` до адаптера не доходили, `base` отвергался схемой, а
+`ResolvePlaneEntity` при пустой базе отвечал «Не указана базовая плоскость эскиза» - дефект
+контракта, а не ошибка модели. Отдельно: вспомогательная плоскость `kompas_create_aux_geometry`
+приходит в адаптер как API7 `IPlane3D`, а не API5 `ksEntity`, и старый разбор ее не принимал.
+
+**Справка.** `imirrorpattern_plane.html` объявляет `IMirrorPattern.Plane` указателем на
+`IModelObject`; `ksmirrorcopydefinition_setplane.html` требует плоскость; пользовательская
+`glava_55_zerkalniy_massiv.html` говорит об отражении относительно «указанного плоского объекта».
+Плоская грань становится опорой вспомогательной плоскости по `ksapi_iplane3dbyoffset_setbaseplane.html`
+(«базовая плоскость ИЛИ ПЛОСКАЯ ГРАНЬ») - этим маршрутом продукт уже пользуется в
+`kompas_create_aux_geometry`. Плоскость по точке и нормали строится уже измеренным маршрутом
+`Planes3D.Add(o3d_plane3Points)` (`Api7SolidPlane.TryCreateByPointNormal`), которым пользуются
+`kompas_split` и `kompas_cut_by_plane`.
+
+**Что решено.** Для инструмента введена отдельная схема `$defs/pattern_mirror_plane` и отдельный
+`PatternMirrorPlaneDto`; общий `cut_plane` не менялся. Допустимы ровно три формы: `base` (+
+необязательный `offset_mm`), `plane_ref` (вспомогательная плоскость или плоская грань; грань
+превращается во вспомогательную плоскость смещением 0) и `point_mm` + `normal_mm` (вспомогательная
+плоскость по трем точкам). Форма проверяется до мутации одним правилом
+`PatternMirrorPlaneForm.Validate`; пустая форма, несколько форм, `offset_mm` без `base`, точка без
+нормали и нормаль без точки отвергаются `INVALID_ARGUMENT` с перечнем допустимых форм. Неплоская
+грань и ссылка чужого вида отвергаются до создания массива. Для `base` вызывается прежний
+`ResolvePlaneEntity`, для точки и нормали - `Api7SolidPlane.TryCreateByPointNormal`, для грани -
+`Api7AuxGeometry.CreatePlaneByOffset` с `direction=true, offset=0`. Успех по-прежнему подтверждается
+перечитыванием объема, числа тел и осей отверстий, а не `Update()`.
+
+**Попутно.** `JsonSchemaValidator` отбрасывал явный `null` из `enum`, хотя `PlaneBaseSchema` кладёт
+его туда именно ради клиентов, присылающих `base: null`: тип проходил, а `enum` отвергал. Теперь
+`null` учитывается, если он объявлен в `enum`; это тот же дефект, который был назван в
+`docs/decisions/adapter-sketch.md#sketch-plane-reference`, и он закрывал бы `base: null` у всех
+инструментов.
+
 ## <a id="sweep-route-b5"></a>Маршрут кинематического элемента (B5)
 
 <summary>Sweep: a flat closed profile is carried along a continuous path

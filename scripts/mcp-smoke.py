@@ -31015,6 +31015,80 @@ def b4_pattern_checks(client, rep, app_id, workdir):
         cut_ref = cut_dto.get("id") if isinstance(cut_dto, dict) else cut_dto
         return doc, rev, cut_ref, None
 
+    def mirror_plane_form_row(row_id, label, doc, rev, cut_ref, plane, expected_bodies,
+                              expected_volume, expected_centers, form_note):
+        """One accepted mirror-plane form: call, read the model independently, compare geometry."""
+        args = {
+            "document_id": doc, "expected_revision": rev, "mode": "selected_operations",
+            "source_refs": [cut_ref], "plane": plane, "save_initial_objects": True,
+            "expected_volume_mm3": expected_volume, "expected_body_count": expected_bodies,
+            "expected_hole_radius_mm": HOLE_R, "expected_hole_height_mm": THICK,
+            "expected_hole_count": len(expected_centers),
+            "expected_hole_centers_mm": [list(c) for c in expected_centers],
+            "operation_id": str(uuid.uuid4()),
+        }
+        _e, env, _r = client.tool("kompas_pattern_mirror", args, timeout=300)
+        code = error_of(env)
+        n_after, v_after = doc_volume(doc)
+        got = sorted((c[0], c[1], c[2]) for c in hole_centers(env))
+        want = sorted(tuple(c) for c in expected_centers)
+        centers_ok = (len(got) == len(want)
+                      and all(abs(got[i][j] - want[i][j]) <= 0.01
+                              for i in range(len(want)) for j in range(3)))
+        created = code is None and bool(pattern_result(env).get("feature_ref"))
+        geom_ok = (created and n_after == expected_bodies
+                   and near(v_after, expected_volume) and centers_ok)
+        rep.add(row_id, label, "PASS" if geom_ok else "FAIL",
+                f"форма={form_note}; err={code}; тел {n_after} (ожидание {expected_bodies}); "
+                f"V={v_after} (ожидание {expected_volume}); оси={got} (ожидание {want}); "
+                f"совпадение={centers_ok}"
+                + (f"; отказ: {error_text(env)}" if code else ""),
+                details={"form": form_note, "request": {k: v for k, v in args.items()
+                                                        if k != "operation_id"},
+                         "measured_bodies": n_after, "expected_bodies": expected_bodies,
+                         "measured_volume": v_after, "expected_volume": expected_volume,
+                         "measured_hole_centers": got, "expected_hole_centers": want})
+        return env
+
+    def aux_plane_ref(doc, rev, base_plane, offset_mm, name):
+        """Create a product auxiliary plane and return its reference and the new revision."""
+        _e, env, _r = client.tool("kompas_create_aux_geometry", {
+            "document_id": doc, "expected_revision": rev, "kind": "plane", "mode": "offset",
+            "base_plane": base_plane, "offset_mm": offset_mm, "name": name,
+            "operation_id": str(uuid.uuid4())})
+        if error_of(env):
+            return None, rev, f"вспомогательная плоскость: {error_code(env)} {error_text(env)}"
+        return (((env or {}).get("result") or {}).get("reference_id"),
+                (env or {}).get("revision_after") or rev, None)
+
+    def reference_box(doc, rev, name):
+        """A second body outside the plate; its -Y face is the symmetry plane y=0."""
+        sk, rev, err = sketch(doc, rev, 0.0, [{
+            "kind": "rectangle", "start_mm": [-120.0, 0.0], "width_mm": 20.0, "height_mm": 20.0,
+        }], name)
+        if not sk:
+            return None, rev, err
+        env, rev = extrude(sk, rev, operation="base", depth_mm=10.0, direction="positive")
+        if error_of(env):
+            return None, rev, f"эталонное тело не выдавлено: {error_code(env)} {error_text(env)}"
+        for row in list_bodies(doc):
+            lo = (row.get("bbox") or {}).get("min_mm") or []
+            if lo and float(lo[0]) < 0.0:
+                return row.get("body_ref"), rev, None
+        return None, rev, "эталонное тело с гранью y=0 не найдено"
+
+    def face_with_normal(doc, body, axis, sign):
+        """The planar face whose outward normal is axis*sign."""
+        _e, env, _r = client.tool("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": "faces"})
+        faces = (((env or {}).get("result") or {}).get("faces") or [])
+        for face in faces:
+            n = face.get("normal_at_center") or []
+            if (face.get("surface_type") == "plane" and len(n) >= 3
+                    and abs(float(n[axis]) - sign) <= 1e-6):
+                return face.get("face_ref")
+        return None
+
     def grid_args(doc, rev, cut_ref, **kw):
         args = {
             "document_id": doc, "expected_revision": rev, "copy_kind": "operations",
@@ -31763,6 +31837,90 @@ def b4_pattern_checks(client, rep, app_id, workdir):
                                  "правки адаптера и явные ссылки на тела отвергались "
                                  "STALE_REFERENCE")
         close(doc)
+
+    # ── SM-23 plane forms: each accepted form gets its own geometry row, the rejected one its refusal ──
+    center_xz = [(20.0, 20.0, 0.0), (20.0, -20.0, 0.0)]
+    expected_two_holes = PLATE_V - 2.0 * HOLE_V
+    doc, rev, cut_ref, err = plate_with_hole("B4_pm_base")
+    if err:
+        rep.add("B4.05", "зеркало: форма base + offset задаёт плоскость и отражает геометрию",
+                "FAIL", f"эталон не построен: {err}")
+    else:
+        mirror_plane_form_row(
+            "B4.05", "зеркало: форма base + offset задаёт плоскость и отражает геометрию",
+            doc, rev, cut_ref, {"base": "xz", "offset_mm": 0.0}, 1, expected_two_holes,
+            center_xz, "base xz, offset 0")
+    close(doc)
+
+    doc, rev, cut_ref, err = plate_with_hole("B4_pm_plane_ref")
+    if err:
+        rep.add("B4.06", "зеркало: plane_ref на вспомогательную плоскость отражает геометрию",
+                "FAIL", f"эталон не построен: {err}")
+    else:
+        plane_ref, rev, perr = aux_plane_ref(doc, rev, "xz", 0.0, "B4_pm_plane_ref_aux")
+        if perr or not plane_ref:
+            rep.add("B4.06", "зеркало: plane_ref на вспомогательную плоскость отражает геометрию",
+                    "FAIL", perr or "ссылка на вспомогательную плоскость не получена")
+        else:
+            mirror_plane_form_row(
+                "B4.06", "зеркало: plane_ref на вспомогательную плоскость отражает геометрию",
+                doc, rev, cut_ref, {"plane_ref": plane_ref}, 1, expected_two_holes,
+                center_xz, "plane_ref вспомогательной плоскости")
+    close(doc)
+
+    doc, rev, cut_ref, err = plate_with_hole("B4_pm_point_normal")
+    if err:
+        rep.add("B4.07", "зеркало: point_mm + normal_mm строит плоскость и отражает геометрию",
+                "FAIL", f"эталон не построен: {err}")
+    else:
+        mirror_plane_form_row(
+            "B4.07", "зеркало: point_mm + normal_mm строит плоскость и отражает геометрию",
+            doc, rev, cut_ref, {"point_mm": [0.0, 0.0, 0.0], "normal_mm": [0.0, 1.0, 0.0]},
+            1, expected_two_holes, center_xz, "point [0,0,0], normal [0,1,0]")
+    close(doc)
+
+    doc, rev, cut_ref, err = plate_with_hole("B4_pm_face_ref")
+    if err:
+        rep.add("B4.09", "зеркало: plane_ref на плоскую грань строит плоскость и отражает геометрию",
+                "FAIL", f"эталон не построен: {err}")
+    else:
+        reference_body, rev, berr = reference_box(doc, rev, "B4_pm_face_ref_box")
+        face_ref = (face_with_normal(doc, reference_body, 1, -1.0)
+                    if reference_body and not berr else None)
+        if berr or not face_ref:
+            rep.add("B4.09", "зеркало: plane_ref на плоскую грань строит плоскость и отражает геометрию",
+                    "FAIL", berr or "плоская грань с нормалью -Y не найдена")
+        else:
+            mirror_plane_form_row(
+                "B4.09", "зеркало: plane_ref на плоскую грань строит плоскость и отражает геометрию",
+                doc, rev, cut_ref, {"plane_ref": face_ref}, 2,
+                expected_two_holes + 20.0 * 20.0 * 10.0, center_xz,
+                "plane_ref плоской грани -Y отдельного тела")
+    close(doc)
+
+    doc, rev, cut_ref, err = plate_with_hole("B4_pm_negative")
+    if err:
+        rep.add("B4.10", "зеркало: непринятая форма плоскости — INVALID_ARGUMENT с допустимыми формами",
+                "FAIL", f"эталон не построен: {err}")
+    else:
+        before_n, before_v = doc_volume(doc)
+        _e, nenv, _r = client.tool("kompas_pattern_mirror", {
+            "document_id": doc, "expected_revision": rev, "mode": "selected_operations",
+            "source_refs": [cut_ref], "plane": {"point_mm": [0.0, 0.0, 0.0]},
+            "save_initial_objects": True, "operation_id": str(uuid.uuid4())}, timeout=300)
+        ncode = error_of(nenv)
+        ntext = error_text(nenv)
+        after_n, after_v = doc_volume(doc)
+        untouched = before_n == after_n and near(before_v, after_v)
+        negative_ok = (ncode == "INVALID_ARGUMENT" and "normal_mm" in ntext
+                       and "Допустимо" in ntext and untouched)
+        rep.add("B4.10",
+                "зеркало: непринятая форма плоскости — INVALID_ARGUMENT с допустимыми формами",
+                "PASS" if negative_ok else "FAIL",
+                f"код={ncode}; текст=«{ntext}»; модель до/после: тел {before_n}→{after_n}, "
+                f"V {before_v}→{after_v}",
+                details={"code": ncode, "message": ntext, "model_untouched": untouched})
+    close(doc)
 
     # ═════════════ B4.04 отрицательные проверки: отказ ДО COM, с именованным кодом ═════════════
     doc, rev, cut_ref, err = plate_with_hole("B4_negative")

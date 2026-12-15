@@ -2134,8 +2134,8 @@ public sealed record PatternMirrorCommand
     /// <c>body:</c> references.</summary>
     public required IReadOnlyList<string> SourceRefs { get; init; }
 
-    /// <summary>Symmetry plane: a <c>plane:</c> reference or a base plane through <c>base</c>.</summary>
-    public required PlaneRefDto Plane { get; init; }
+    /// <summary>Symmetry plane in exactly ONE of the published forms.</summary>
+    public required PatternMirrorPlaneDto Plane { get; init; }
 
     /// <summary>Keep the source objects (<c>SaveInitialObjects</c>). <c>true</c> adds a reflected copy, leaving the
     /// source; <c>false</c> replaces the source with it.</summary> <remarks>DOC: the scope is bounded by page
@@ -2167,6 +2167,99 @@ public sealed record PatternMirrorCommand
     public IReadOnlyList<IReadOnlyList<double>>? ExpectedHoleCentersMm { get; init; }
 
     public required long ExpectedRevision { get; init; }
+}
+
+/// <summary>Symmetry plane of a mirror pattern: base + offset, a plane/face reference, or point + normal.</summary>
+/// <remarks>INVARIANT: exactly one form — <see cref="PatternMirrorPlaneForm"/>. DOC:
+/// <c>imirrorpattern_plane.html</c> (Plane is IModelObject), <c>ksmirrorcopydefinition_setplane.html</c>
+/// (a plane entity), <c>ksapi_iplane3dbyoffset_setbaseplane.html</c> (a flat face may be the base).
+/// History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+public sealed record PatternMirrorPlaneDto
+{
+    /// <summary>Standard base plane (<c>xy</c> | <c>xz</c> | <c>yz</c>), optionally with <see cref="OffsetMm"/>.</summary>
+    public PlaneBase? Base { get; init; }
+
+    /// <summary>Reference to a plane or a planar face, never together with <see cref="Base"/>.</summary>
+    public string? PlaneRef { get; init; }
+
+    /// <summary>Point of the plane in model coordinates, mm; requires <see cref="NormalMm"/>.</summary>
+    public IReadOnlyList<double>? PointMm { get; init; }
+
+    /// <summary>Non-zero plane normal in model coordinates; requires <see cref="PointMm"/>.</summary>
+    public IReadOnlyList<double>? NormalMm { get; init; }
+
+    /// <summary>Offset along the base plane normal, mm. Only meaningful together with <see cref="Base"/>.</summary>
+    public double? OffsetMm { get; init; }
+}
+
+/// <summary>Shape verdict for the mirror plane, decided before any mutation.</summary>
+public enum PatternMirrorPlaneFormVerdict
+{
+    /// <summary>Exactly one admissible form.</summary>
+    Ok,
+
+    /// <summary>No form was named.</summary>
+    NoForm,
+
+    /// <summary>Two or more forms were named at once.</summary>
+    MoreThanOneForm,
+
+    /// <summary><c>offset_mm</c> without <c>base</c> does not express a plane.</summary>
+    OffsetWithoutBase,
+
+    /// <summary><c>point_mm</c> without <c>normal_mm</c> does not express a plane.</summary>
+    PointWithoutNormal,
+
+    /// <summary><c>normal_mm</c> without <c>point_mm</c> does not express a plane.</summary>
+    NormalWithoutPoint,
+
+    /// <summary>An empty <c>plane_ref</c> is not a reference.</summary>
+    EmptyReference,
+}
+
+/// <summary>The ONE shape rule of <see cref="PatternMirrorPlaneDto"/>.</summary>
+/// <remarks>The rule is in one place and without COM; the server applies it before any mutation.
+/// History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+public static class PatternMirrorPlaneForm
+{
+    /// <summary>The forms the tool accepts, in the wording of the refusal.</summary>
+    public const string AllowedForms =
+        "base (xy/xz/yz, при необходимости с offset_mm), plane_ref (plane: или face:) либо point_mm и normal_mm";
+
+    public static PatternMirrorPlaneFormVerdict Validate(PatternMirrorPlaneDto plane)
+    {
+        if (plane.PlaneRef is { Length: 0 })
+        {
+            return PatternMirrorPlaneFormVerdict.EmptyReference;
+        }
+
+        if (plane.OffsetMm is not null && plane.Base is null)
+        {
+            return PatternMirrorPlaneFormVerdict.OffsetWithoutBase;
+        }
+
+        var hasPoint = plane.PointMm is not null;
+        var hasNormal = plane.NormalMm is not null;
+        if (hasPoint && !hasNormal)
+        {
+            return PatternMirrorPlaneFormVerdict.PointWithoutNormal;
+        }
+
+        if (!hasPoint && hasNormal)
+        {
+            return PatternMirrorPlaneFormVerdict.NormalWithoutPoint;
+        }
+
+        var forms = (plane.Base is not null ? 1 : 0)
+            + (plane.PlaneRef is not null ? 1 : 0)
+            + (hasPoint ? 1 : 0);
+        return forms switch
+        {
+            0 => PatternMirrorPlaneFormVerdict.NoForm,
+            > 1 => PatternMirrorPlaneFormVerdict.MoreThanOneForm,
+            _ => PatternMirrorPlaneFormVerdict.Ok,
+        };
+    }
 }
 
 /// <summary>Re-read the parameters of a pattern or mirror by a feature reference.</summary>

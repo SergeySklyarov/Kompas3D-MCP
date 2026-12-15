@@ -162,6 +162,7 @@ public static class ToolCatalog
         ("reference", Sch.Str("Непрозрачная ссылка на элемент топологии, выданная этим сервером (например face:…).")),
         ("vector3", Sch.Vec3("Три конечные координаты в мм.")),
         ("cut_plane", CutPlaneSchema()),
+        ("pattern_mirror_plane", PatternMirrorPlaneSchema()),
         ("transform", TransformSchema()),
         ("bbox", BboxSchema()),
         ("sketch_entity", SketchEntitySchema()),
@@ -3117,6 +3118,9 @@ public static class ToolCatalog
                 "Bodies). ПЛОСКОСТЬ - ЯВНЫЙ ОБЪЕКТ, а не текущее выделение окна: это требование dep.refs.planes, и " +
                 "оно же снимает вопрос о знаке нормали - сторону отражения задаёт плоскость, а не порядок " +
                 "выделения. Знак нормали YOZ (в −X) остаётся фактом модели и живёт в контракте плоскости. " +
+                "ФОРМЫ ПЛОСКОСТИ (ровно одна): base с необязательным offset_mm; plane_ref на вспомогательную " +
+                "плоскость или плоскую грань (грань превращается в вспомогательную плоскость); point_mm и " +
+                "normal_mm (вспомогательная плоскость по трём точкам). " +
                 "СОХРАННОСТЬ ИСХОДНИКА ПРОВЕРЯЕТСЯ ИЗМЕРЕНИЕМ: save_initial_objects=true добавляет отражённую " +
                 "копию, false ЗАМЕНЯЕТ исходник ею; обе половины различаются в одной постановке. ПРОПУСКОВ " +
                 "ЭКЗЕМПЛЯРОВ У ЗЕРКАЛЬНОГО МАССИВА НЕ БЫВАЕТ: пользовательская справка glava_48_obzhie_svedeniy " +
@@ -3135,7 +3139,7 @@ public static class ToolCatalog
                     ("source_refs", Sch.Arr(Sch.Ref("#/$defs/reference"),
                         "Исходные объекты: feature:-ссылки для selected_operations (непустой список); " +
                         "для all_bodies — либо пусто («все тела»), либо явные body:-ссылки.", 0)),
-                    ("plane", Sch.Ref("#/$defs/cut_plane")),
+                    ("plane", Sch.Ref("#/$defs/pattern_mirror_plane")),
                     ("save_initial_objects", Sch.Bool(
                         "Сохранять исходные объекты (SaveInitialObjects). true — исходник остаётся и " +
                         "добавляется отражённая копия; false — исходник ЗАМЕНЯЕТСЯ отражённой копией. " +
@@ -6184,6 +6188,47 @@ public static class ToolCatalog
                 + "выражает плоскость, и вызов отвергается INVALID_ARGUMENT, а не принимается и "
                 + "молча игнорируется.", -1e18d, 1e18d)))),
     };
+
+    /// <summary>The mirror symmetry plane: base + offset, a plane/face reference, or point + normal.</summary>
+    /// <remarks>INVARIANT: the fields are exactly those of <c>PatternMirrorPlaneDto</c>; the one-form rule is
+    /// stated in words and enforced by the server, because not every MCP client evaluates oneOf.
+    /// MEASURED: the tool pointed at <c>cut_plane</c>, so <c>plane_ref</c>, <c>point_mm</c> and <c>normal_mm</c>
+    /// never reached the command, while <c>base</c> that the adapter supports was banned by the schema.
+    /// History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+    private static JsonObject PatternMirrorPlaneSchema()
+    {
+        var baseSchema = Sch.Nullable(Sch.Enum(
+            "Стандартная плоскость xy/xz/yz. Одна из форм: base (с необязательным offset_mm), plane_ref "
+            + "либо point_mm и normal_mm.", "xy", "xz", "yz"));
+        // MEASURED: Nullable(Enum(...)) keeps the enum without null, and a client sending base: null
+        // fails the schema of its own field. "Omitted" and "null" must stay the same request.
+        // History: docs/decisions/adapter-sketch.md#sketch-plane-reference
+        ((JsonArray)baseSchema["enum"]!).Add(null);
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["title"] = "pattern_mirror_plane",
+            ["description"] = "Плоскость симметрии зеркального массива: РОВНО ОДНА форма — base "
+                + "(xy/xz/yz, при необходимости offset_mm), plane_ref (plane: или face:) ЛИБО point_mm и "
+                + "normal_mm. Несколько форм или ни одной — INVALID_ARGUMENT до обращения к ядру.",
+            ["properties"] = Sch.Props(
+                ("base", baseSchema),
+                ("offset_mm", Sch.Nullable(Sch.Num(
+                    "Смещение вдоль нормали базовой плоскости, мм. Только вместе с base: без него вызов "
+                    + "отвергается INVALID_ARGUMENT.", -1e18d, 1e18d))),
+                ("plane_ref", Sch.Described(
+                    Sch.Nullable(Sch.Ref("#/$defs/reference")),
+                    "Ссылка вида plane (вспомогательная плоскость) или face (плоская грань). Грань "
+                    + "превращается во вспомогательную плоскость; неплоская грань отвергается.")),
+                ("point_mm", Sch.Described(
+                    Sch.Nullable(Sch.Ref("#/$defs/vector3")),
+                    "Точка плоскости в координатах модели, мм. Только вместе с normal_mm.")),
+                ("normal_mm", Sch.Described(
+                    Sch.Nullable(Sch.Ref("#/$defs/vector3")),
+                    "Ненулевая нормаль плоскости в координатах модели. Только вместе с point_mm."))),
+            ["additionalProperties"] = false,
+        };
+    }
 
     /// <summary>The sketch support: a named standard plane (optionally offset) OR a ready plane
     /// reference — exactly one of the two.</summary>

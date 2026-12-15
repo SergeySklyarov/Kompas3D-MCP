@@ -220,28 +220,19 @@ public partial class Api5Session
                 : PatternCopyKind.Operations,
             allowEmpty: command.Mode == PatternMirrorMode.AllBodies);
 
-        var planeEntity = ResolvePlaneEntity(document, command.Plane);
-        var plane7 = bridge.TransferTo7(planeEntity) as IModelObject;
-        if (plane7 is null)
-        {
-            throw new KompasContractException(
-                ErrorCodes.GeometryFailed,
-                "Плоскость симметрии не перенесена в API7 (" +
-                (bridge.BridgeFailure ?? "TransferInterface вернул null") +
-                ") — зеркальный массив не создавался. Плоскость подаётся ЯВНЫМ объектом, а не текущим " +
-                "выделением окна: это требование зависимости dep.refs.planes.",
-                RetryPolicy.ReacquireContext,
-                partialEffects: true);
-        }
+        var planeNotes = new List<string>();
+        var plane7 = ResolveMirrorPlane(document, bridge, container, command.Plane, planeNotes);
 
         ClearKompasResult(document);
-        var (pattern, failure, notes) = Api7Pattern.TryCreateMirror(
+        var (pattern, failure, creationNotes) = Api7Pattern.TryCreateMirror(
             container,
             command.Mode,
             sources7,
             plane7,
             command.SaveInitialObjects,
             command.ChooseBodiesType);
+        var notes = new List<string>(planeNotes);
+        notes.AddRange(creationNotes);
 
         var result = FinishPattern(
             document,
@@ -914,6 +905,36 @@ public partial class Api5Session
 
     private static void ValidatePatternMirrorCommand(PatternMirrorCommand command)
     {
+        var planeVerdict = PatternMirrorPlaneForm.Validate(command.Plane);
+        if (planeVerdict != PatternMirrorPlaneFormVerdict.Ok)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                MirrorPlaneRefusalText(planeVerdict),
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["allowed_forms"] = PatternMirrorPlaneForm.AllowedForms,
+                    ["form_verdict"] = planeVerdict.ToString(),
+                });
+        }
+
+        if (command.Plane.PointMm is not null && command.Plane.NormalMm is not null)
+        {
+            try
+            {
+                _ = PlaneBasis.ThreePoints(command.Plane.PointMm, command.Plane.NormalMm);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    "Точка и нормаль плоскости зеркала невыразимы: " + ex.Message +
+                    " Допустимо: " + PatternMirrorPlaneForm.AllowedForms + ".",
+                    RetryPolicy.Never);
+            }
+        }
+
         if (command.Mode == PatternMirrorMode.SelectedOperations && command.SourceRefs.Count == 0)
         {
             throw new KompasContractException(
@@ -932,6 +953,196 @@ public partial class Api5Session
                 RetryPolicy.Never);
         }
     }
+
+    /// <summary>The clear refusal for every inadmissible mirror-plane form.</summary>
+    /// <remarks>Every message names the accepted forms, so "plane is missing" cannot be mistaken for an
+    /// adapter limitation. History: docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+    private static string MirrorPlaneRefusalText(PatternMirrorPlaneFormVerdict verdict)
+    {
+        var allowed = " Допустимо ровно одно: " + PatternMirrorPlaneForm.AllowedForms + ".";
+        return verdict switch
+        {
+            PatternMirrorPlaneFormVerdict.EmptyReference =>
+                "plane_ref пуст: пустая строка не задаёт плоскость.",
+            PatternMirrorPlaneFormVerdict.OffsetWithoutBase =>
+                "offset_mm задан без base: смещение не задаёт плоскость само по себе.",
+            PatternMirrorPlaneFormVerdict.PointWithoutNormal =>
+                "point_mm задан без normal_mm: точка без нормали плоскость не задаёт.",
+            PatternMirrorPlaneFormVerdict.NormalWithoutPoint =>
+                "normal_mm задан без point_mm: нормаль без точки плоскость не задаёт.",
+            PatternMirrorPlaneFormVerdict.NoForm =>
+                "Плоскость зеркала не задана.",
+            PatternMirrorPlaneFormVerdict.MoreThanOneForm =>
+                "Плоскость зеркала задана несколькими способами: нужна ровно одна форма.",
+            _ => "Форма плоскости зеркала не принята.",
+        } + allowed;
+    }
+
+    /// <summary>Turn a mirror-plane form into the explicit API7 object <c>IMirrorPattern.Plane</c> takes.</summary>
+    /// <remarks>DOC: <c>imirrorpattern_plane.html</c> types Plane as IModelObject and
+    /// <c>ksmirrorcopydefinition_setplane.html</c> as a plane; a flat face becomes an auxiliary plane
+    /// through the documented <c>IPlane3DByOffset.BasePlane</c> route (see <see cref="Api7AuxGeometry"/>).
+    /// Point + normal uses the product's measured three-point plane route. History:
+    /// docs/decisions/contracts.md#pattern-mirror-plane</remarks>
+    private IModelObject ResolveMirrorPlane(
+        DocumentEntry document,
+        Api7Bridge bridge,
+        IModelContainer container,
+        PatternMirrorPlaneDto plane,
+        List<string> notes)
+    {
+        if (plane.PlaneRef is { Length: > 0 } reference)
+        {
+            return ResolveMirrorPlaneReference(document, bridge, container, reference, notes);
+        }
+
+        if (plane.Base is { } basePlane)
+        {
+            var entity = ResolvePlaneEntity(document, new PlaneRefDto
+            {
+                Base = basePlane,
+                OffsetMm = plane.OffsetMm ?? 0d,
+            });
+            if (bridge.TransferTo7(entity) is not IModelObject model)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.GeometryFailed,
+                    "Плоскость симметрии не перенесена в API7 (" +
+                    (bridge.BridgeFailure ?? "TransferInterface вернул null") +
+                    ") — зеркальный массив не создавался.",
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: true);
+            }
+
+            notes.Add($"Плоскость симметрии: base={basePlane.ToString().ToLowerInvariant()}, " +
+                $"offset_mm={plane.OffsetMm ?? 0d}.");
+            return model;
+        }
+
+        var created = Api7SolidPlane.TryCreateByPointNormal(
+            container, plane.PointMm!, plane.NormalMm!, name: null);
+        if (created.Plane is null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "Вспомогательная плоскость симметрии по точке и нормали не построена: " +
+                (created.Failure ?? "причина не названа") + ". Зеркальный массив не создавался.",
+                RetryPolicy.SameOperationId,
+                partialEffects: true);
+        }
+
+        notes.Add("Плоскость симметрии построена по точке и нормали как вспомогательная " +
+            "(Planes3D.Add(o3d_plane3Points)).");
+        return created.Plane;
+    }
+
+    /// <summary>A published <c>plane_ref</c>: an auxiliary plane as is, or a planar face turned into one.</summary>
+    private IModelObject ResolveMirrorPlaneReference(
+        DocumentEntry document,
+        Api7Bridge bridge,
+        IModelContainer container,
+        string reference,
+        List<string> notes)
+    {
+        var stored = References.Require(reference, document.Id, document.Revision);
+        if (stored.Payload is not { } payload)
+        {
+            throw new KompasContractException(
+                ErrorCodes.StaleReference,
+                $"Ссылка '{reference}' не несёт объекта: плоскость зеркала не из чего получить.",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?> { ["kind"] = stored.Kind });
+        }
+
+        if (stored.Kind == "plane")
+        {
+            if (ToModelObject7(bridge, payload) is not { } planeObject)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    $"Плоскость по ссылке '{reference}' не перенесена в API7 (" +
+                    (bridge.BridgeFailure ?? "TransferInterface вернул null") +
+                    "). Зеркальный массив не создавался.",
+                    RetryPolicy.ReacquireContext,
+                    details: new Dictionary<string, object?> { ["kind"] = stored.Kind });
+            }
+
+            notes.Add($"Плоскость симметрии: вспомогательная плоскость по ссылке '{reference}'.");
+            return planeObject;
+        }
+
+        if (stored.Kind == "face")
+        {
+            if (AsInterface<ksFaceDefinition>(payload) is not { } face)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.StaleReference,
+                    $"Ссылка '{reference}' не несёт плоской грани: плоскость зеркала не из чего построить.",
+                    RetryPolicy.ReacquireContext,
+                    details: new Dictionary<string, object?> { ["kind"] = stored.Kind });
+            }
+
+            if (SafeBool(() => face.IsPlanar()) is not true)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    $"Грань '{reference}' не плоская: плоскость симметрии строится только по плоской "
+                    + "грани. Допустимо: " + PatternMirrorPlaneForm.AllowedForms + ".",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?> { ["plane_ref"] = reference });
+            }
+
+            if (ToModelObject7(bridge, payload) is not { } faceModel)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    $"Грань по ссылке '{reference}' не перенесена в API7; плоскость зеркала не создавалась.",
+                    RetryPolicy.ReacquireContext,
+                    details: new Dictionary<string, object?> { ["kind"] = stored.Kind });
+            }
+
+            if (container is not IAuxiliaryGeomContainer auxiliary || auxiliary.Planes3D is null)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "IAuxiliaryGeomContainer.Planes3D недостижима: плоскость по плоской грани не создавалась.",
+                    RetryPolicy.ReacquireContext);
+            }
+
+            var (planeObject, failure) = Api7AuxGeometry.CreatePlaneByOffset(
+                auxiliary.Planes3D, faceModel, 0d, direction: true, name: null);
+            if (planeObject is null)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.GeometryFailed,
+                    "Вспомогательная плоскость симметрии по плоской грани не построена: " +
+                    (failure ?? "причина не названа") + ". Зеркальный массив не создавался.",
+                    RetryPolicy.SameOperationId,
+                    partialEffects: true);
+            }
+
+            notes.Add($"Плоскость симметрии: плоская грань '{reference}' преобразована во вспомогательную " +
+                "плоскость (offset_mm=0).");
+            return planeObject;
+        }
+
+        throw new KompasContractException(
+            ErrorCodes.InvalidArgument,
+            $"plane_ref '{reference}' имеет вид '{stored.Kind}', а плоскость зеркала принимает только "
+            + "plane: (вспомогательная плоскость) или face: (плоская грань). Допустимо ровно одно: "
+            + PatternMirrorPlaneForm.AllowedForms + ".",
+            RetryPolicy.Never,
+            details: new Dictionary<string, object?>
+            {
+                ["plane_ref"] = reference,
+                ["kind"] = stored.Kind,
+                ["allowed_forms"] = PatternMirrorPlaneForm.AllowedForms,
+            });
+    }
+
+    /// <summary>An already-API7 object is kept; an API5 object is transferred through the bridge.</summary>
+    private static IModelObject? ToModelObject7(Api7Bridge bridge, object payload) =>
+        payload as IModelObject ?? bridge.TransferTo7(payload) as IModelObject;
 
     /// <summary>Geometric copy is refused before COM.</summary>
     /// <remarks>Route B4 is measured at <c>GeometryPattern = false</c>. Documented by SDK page

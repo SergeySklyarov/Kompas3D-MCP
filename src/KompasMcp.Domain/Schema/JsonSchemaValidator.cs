@@ -142,13 +142,16 @@ public static class JsonSchemaValidator
         if (nodeSchema["enum"] is JsonArray enumValues)
         {
             var rendered = value?.ToJsonString() ?? "null";
-            var allowedValues = enumValues.Where(e => e is not null).ToArray();
-            var allowed = allowedValues.Select(e => e!.ToJsonString()).ToList();
+            // MEASURED: a nullable enum carries an explicit null node; dropping it made the schema
+            // accept null by type while the validator refused it by enum. History:
+            // docs/decisions/adapter-sketch.md#sketch-plane-reference
+            var allowedValues = enumValues.Select(e => e?.DeepClone()).ToArray();
+            var allowed = allowedValues.Select(e => e?.ToJsonString() ?? "null").ToList();
             if (!allowed.Contains(rendered, StringComparer.Ordinal))
             {
                 errors.Add(new SchemaViolation(path, "enum",
                     $"Значение {rendered} не входит в [{string.Join(", ", allowed)}].",
-                    new JsonArray(allowedValues.Select(e => e!.DeepClone()).ToArray())));
+                    new JsonArray(allowedValues)));
             }
         }
 

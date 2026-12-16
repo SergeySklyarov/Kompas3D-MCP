@@ -7,25 +7,25 @@
       "id": "E01",
       "description": "запись 'kompas' найдена и разобрана",
       "verdict": "PASS",
-      "detail": "файл=C:\\Users\\Administrator\\.dsh\\profiles\\web\\cordis.patch.yml transport=stdio command=C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe args=['--config', 'C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\KompasMCP\\\\config\\\\kompas-mcp.json']"
+      "detail": "файл=C:\\Users\\Administrator\\.dsh\\profiles\\web\\cordis.patch.yml transport=stdio command=C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\current\\KompasMcp.Host.exe args=['--config', 'C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\KompasMCP\\\\config\\\\kompas-mcp.json']"
     },
     {
       "id": "E02",
       "description": "команда записи — существующий файл (транспорт stdio)",
       "verdict": "PASS",
-      "detail": "command=C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe transport=stdio"
+      "detail": "command=C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\current\\KompasMcp.Host.exe transport=stdio"
     },
     {
       "id": "E03",
       "description": "запись указывает на тот же Host, что принят в поставке",
       "verdict": "PASS",
-      "detail": "запись 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa / поставка 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa [C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json]"
+      "detail": "запись 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa / поставка 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa [C:\\Projects\\KompasMCP\\docs\\acceptance\\delivery-v0.21.0-95d15fc2\\delivery-passport.json]"
     },
     {
       "id": "E03b",
       "description": "запись ведёт на ТУ ЖЕ поставку, что описывает опознание (хеш Host.dll)",
       "verdict": "PASS",
-      "detail": "запись d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc / поставка d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc [C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json]"
+      "detail": "запись d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc / поставка d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc [C:\\Projects\\KompasMCP\\docs\\acceptance\\delivery-v0.21.0-95d15fc2\\delivery-passport.json]"
     },
     {
       "id": "E04",
@@ -43,7 +43,7 @@
       "id": "E06a",
       "description": "журналы сервера уведены из общего файла клиента",
       "verdict": "PASS",
-      "detail": "подставлена копия конфигурации: C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\installed\\probe-logs\\entry-config-20261216-110558-308242.json"
+      "detail": "подставлена копия конфигурации: C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\installed\\probe-logs\\entry-config-20261216-162754-502183.json"
     },
     {
       "id": "E06",
@@ -55,7 +55,7 @@
       "id": "E07",
       "description": "tools/list отвечает и совпадает с принятой поставкой",
       "verdict": "PASS",
-      "detail": "инструментов 14, в опознании поставки 14 [C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json]"
+      "detail": "инструментов 14, в опознании поставки 14 [C:\\Projects\\KompasMCP\\docs\\acceptance\\delivery-v0.21.0-95d15fc2\\delivery-passport.json]"
     },
     {
       "id": "E08",
@@ -73,13 +73,13 @@
       "id": "E10",
       "description": "kompas_connect(launch) поднимает сеанс КОМПАС",
       "verdict": "PASS",
-      "detail": "app_id=a74a67b1ebed4bca845867a9d0573326 ownership=launched pid=8308; ответов running=0, ждали=0 с, последний статус=succeeded"
+      "detail": "app_id=ce0630743e554c75a317ff55d24de7af ownership=launched pid=2164; ответов running=0, ждали=0 с, последний статус=succeeded"
     },
     {
       "id": "E11",
       "description": "kompas_create_document создаёт деталь через этот же запуск",
       "verdict": "PASS",
-      "detail": "document_id=5449e93a31254f439c22af6a9e2deb9e"
+      "detail": "document_id=0ce4442a6e7649d8bd558ade6195dd88"
     },
     {
       "id": "E12",
@@ -110,7 +110,7 @@
         "revision_before": null,
         "revision_after": null,
         "result": {
-          "host_pid": 7056,
+          "host_pid": 19956,
           "cad_channel": "not_started",
           "session_state": "free",
           "reason": "сеанс свободен: записи владельца нет, владение берётся первым CAD-вызовом",
@@ -134,10 +134,10 @@
           "update": {
             "status": "up_to_date",
             "current_version": "0.21.0",
-            "latest_version": "0.20.0",
-            "checked_utc": "2026-12-16T10:05:59.3099181+00:00",
-            "release_url": "https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.20.0",
-            "release_title": "KompasMCP 0.20.0 - контрольные точки модели и ссылки по смыслу"
+            "latest_version": "0.21.0",
+            "checked_utc": "2026-12-16T15:16:51.4553549+00:00",
+            "release_url": "https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.21.0",
+            "release_title": "KompasMCP 0.21.0 - чертёж по листу и зеркальный массив по плоскости"
           },
           "config_errors": [],
           "config_warnings": [],
@@ -176,7 +176,7 @@
         "revision_before": null,
         "revision_after": null,
         "result": {
-          "host_pid": 7056,
+          "host_pid": 19956,
           "cad_channel": "not_started",
           "session_state": "free",
           "reason": "сеанс свободен: записи владельца нет, владение берётся первым CAD-вызовом",
@@ -510,19 +510,19 @@
       "arguments": {
         "mode": "launch",
         "make_visible": false,
-        "operation_id": "ba4343da-6e89-42e3-a98a-c404a9ab090d"
+        "operation_id": "95ed80b6-e888-432b-a0b5-9177a44ab495"
       },
       "is_error": false,
       "envelope": {
         "contract_version": "1.0",
-        "operation_id": "ba4343da-6e89-42e3-a98a-c404a9ab090d",
+        "operation_id": "95ed80b6-e888-432b-a0b5-9177a44ab495",
         "status": "succeeded",
-        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "application_id": "ce0630743e554c75a317ff55d24de7af",
         "document_id": null,
         "revision_before": null,
         "revision_after": null,
         "result": {
-          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "application_id": "ce0630743e554c75a317ff55d24de7af",
           "application": {
             "application_name": "КОМПАС-3D v24",
             "application_version": "24.0.7.0",
@@ -531,7 +531,7 @@
             "unavailable_reason": null,
             "source": "ksGetSystemVersion + IApplication.ApplicationName, прочитано при kompas_connect"
           },
-          "process_id": 8308,
+          "process_id": 2164,
           "version": "24.0.7.0",
           "ownership": "launched",
           "connected_as": "launch",
@@ -539,7 +539,7 @@
           "visible": false,
           "application_visible_by_com": false,
           "application_window_visible_by_windows": false,
-          "window_handle": 60033322,
+          "window_handle": 45484252,
           "document_visible_titles": [],
           "visibility_observation_error": null,
           "documents_visible": false,
@@ -567,23 +567,23 @@
     {
       "tool": "kompas_create_document",
       "arguments": {
-        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "application_id": "ce0630743e554c75a317ff55d24de7af",
         "kind": "part",
         "name": "entry-check",
-        "operation_id": "0680e567-b18f-46a7-bde1-d0dc823900d6"
+        "operation_id": "6ec74d65-0901-44fd-9899-ac04433a4d6a"
       },
       "is_error": false,
       "envelope": {
         "contract_version": "1.0",
-        "operation_id": "0680e567-b18f-46a7-bde1-d0dc823900d6",
+        "operation_id": "6ec74d65-0901-44fd-9899-ac04433a4d6a",
         "status": "succeeded",
-        "application_id": "a74a67b1ebed4bca845867a9d0573326",
-        "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+        "application_id": "ce0630743e554c75a317ff55d24de7af",
+        "document_id": "0ce4442a6e7649d8bd558ade6195dd88",
         "revision_before": null,
         "revision_after": 1,
         "result": {
-          "id": "5449e93a31254f439c22af6a9e2deb9e",
-          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "id": "0ce4442a6e7649d8bd558ade6195dd88",
+          "application_id": "ce0630743e554c75a317ff55d24de7af",
           "kind": "part",
           "path": null,
           "dirty": true,
@@ -629,7 +629,7 @@
     {
       "tool": "kompas_get_context",
       "arguments": {
-        "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+        "document_id": "0ce4442a6e7649d8bd558ade6195dd88",
         "detail": "minimal"
       },
       "is_error": false,
@@ -637,13 +637,13 @@
         "contract_version": "1.0",
         "operation_id": null,
         "status": "succeeded",
-        "application_id": "a74a67b1ebed4bca845867a9d0573326",
-        "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+        "application_id": "ce0630743e554c75a317ff55d24de7af",
+        "document_id": "0ce4442a6e7649d8bd558ade6195dd88",
         "revision_before": null,
         "revision_after": 1,
         "result": {
-          "id": "5449e93a31254f439c22af6a9e2deb9e",
-          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "id": "0ce4442a6e7649d8bd558ade6195dd88",
+          "application_id": "ce0630743e554c75a317ff55d24de7af",
           "kind": "part",
           "path": null,
           "dirty": true,
@@ -698,31 +698,31 @@
     {
       "tool": "kompas_disconnect",
       "arguments": {
-        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "application_id": "ce0630743e554c75a317ff55d24de7af",
         "close_owned_application": true,
-        "operation_id": "fec7ae55-1cfc-4f45-9001-322310d74f64"
+        "operation_id": "f39e8032-a3f1-4dd9-8fed-27372665afd2"
       },
       "is_error": false,
       "envelope": {
         "contract_version": "1.0",
-        "operation_id": "fec7ae55-1cfc-4f45-9001-322310d74f64",
+        "operation_id": "f39e8032-a3f1-4dd9-8fed-27372665afd2",
         "status": "succeeded",
-        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "application_id": "ce0630743e554c75a317ff55d24de7af",
         "document_id": null,
         "revision_before": null,
         "revision_after": null,
         "result": {
-          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "application_id": "ce0630743e554c75a317ff55d24de7af",
           "disconnected": true,
           "owned_instance_shutdown": {
             "quit_issued": true,
             "process_exited": true,
-            "process_id": 8308,
+            "process_id": 2164,
             "killed_by_pid": false,
             "rescue_copies": [
               {
-                "document_id": "5449e93a31254f439c22af6a9e2deb9e",
-                "rescue_copy": "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\control-copies\\rescue\\5449e93a31254f439c22af6a9e2deb9e-20261216-100607194.m3d",
+                "document_id": "0ce4442a6e7649d8bd558ade6195dd88",
+                "rescue_copy": "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\control-copies\\rescue\\0ce4442a6e7649d8bd558ade6195dd88-20261216-152803407.m3d",
                 "reason": null
               }
             ],
@@ -731,9 +731,9 @@
             "rescue_skipped_by_budget": 0,
             "close_skipped_by_budget": 0,
             "phase_ms": {
-              "rescue": 127,
-              "close": 36,
-              "quit": 1049
+              "rescue": 137,
+              "close": 39,
+              "quit": 1038
             }
           }
         },
@@ -762,7 +762,7 @@
     "plugin_id": "mcp-kompas",
     "plugin": "@deepseek-ai/dsh-mcp-client",
     "transport": "stdio",
-    "command": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe",
+    "command": "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\current\\KompasMcp.Host.exe",
     "args": [
       "--config",
       "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\config\\kompas-mcp.json"
@@ -771,22 +771,17 @@
     "cwd": null
   },
   "identity": {
-    "source": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json",
-    "passport": null,
-    "measurement": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json",
-    "layout": {
-      "tag": null,
-      "version_dir": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2",
-      "evidence_dir": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2",
-      "resolved_from": "каталог команды записи"
-    },
-    "note": "паспорт ЭТОЙ поставки не издан — опознание взято измерением поставки. Это законное состояние: наряд §0.4 запрещает издавать паспорт до повторной клиентской приёмки"
+    "source": "C:\\Projects\\KompasMCP\\docs\\acceptance\\delivery-v0.21.0-95d15fc2\\delivery-passport.json",
+    "passport": "C:\\Projects\\KompasMCP\\docs\\acceptance\\delivery-v0.21.0-95d15fc2\\delivery-passport.json",
+    "measurement": null,
+    "layout": null,
+    "note": null
   },
   "command_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
   "recorded_host_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
   "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
   "recorded_host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
-  "config_for_launch": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\installed\\probe-logs\\entry-config-20261216-110558-308242.json",
+  "config_for_launch": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\installed\\probe-logs\\entry-config-20261216-162754-502183.json",
   "logs_isolated": true,
   "tools_count": 14,
   "tools": [
@@ -806,13 +801,13 @@
     "kompas_session_status"
   ],
   "connect_wait": {
-    "operation_id": "ba4343da-6e89-42e3-a98a-c404a9ab090d",
+    "operation_id": "95ed80b6-e888-432b-a0b5-9177a44ab495",
     "waits": 0,
     "waited_s": 0.0,
     "last_status": "succeeded"
   },
   "model": {
-    "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+    "document_id": "0ce4442a6e7649d8bd558ade6195dd88",
     "revision": 1
   },
   "stderr_tail": "",

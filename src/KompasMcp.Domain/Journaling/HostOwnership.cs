@@ -716,6 +716,22 @@ public sealed class HostOwnership : IDisposable
     private string? WriteRecord(HostOwnerRecord record)
     {
         var temp = RecordPath + "." + Environment.ProcessId + ".tmp";
+        var directory = Path.GetDirectoryName(RecordPath);
+        // INVARIANT: the journal directory exists before the first write, on every path that writes
+        // the owner record; a missing directory on first run is not a refusal to work.
+        // History: docs/decisions/journaling.md#journal-directory
+        if (!string.IsNullOrEmpty(directory))
+        {
+            try
+            {
+                Directory.CreateDirectory(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                return $"каталог журнала '{directory}' не создан: {ex.Message}";
+            }
+        }
+
         try
         {
             // Atomicity via rename: other processes read the owner record, and half a line would read as

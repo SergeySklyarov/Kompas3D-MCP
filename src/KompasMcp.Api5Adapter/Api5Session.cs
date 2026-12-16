@@ -184,7 +184,8 @@ public sealed partial class Api5Session : IDisposable
                 ErrorCodes.ComRegistrationError,
                 $"ProgID '{KompasProgId}' не зарегистрирован: КОМПАС недоступен для COM.");
 
-        var before = KompasInteropResolver.SnapshotProcessIds("KOMPAS");
+        var serverProcess = KompasServerRegistration.ResolveProcess(KompasProgId);
+        var before = KompasInteropResolver.SnapshotProcessIds(serverProcess.ProcessName);
         object created;
         try
         {
@@ -202,7 +203,7 @@ public sealed partial class Api5Session : IDisposable
                 hresult: ex.HResult);
         }
 
-        var after = KompasInteropResolver.SnapshotProcessIds("KOMPAS");
+        var after = KompasInteropResolver.SnapshotProcessIds(serverProcess.ProcessName);
         var appeared = after.Except(before).ToArray();
 
         // Two ways to bind the object to a process; at least one must succeed (P0.4).
@@ -211,11 +212,17 @@ public sealed partial class Api5Session : IDisposable
         {
             throw new KompasContractException(
                 ErrorCodes.AmbiguousApplication,
-                $"Запущен КОМПАС, но привязать объект к PID не удалось (новых процессов: {appeared.Length}). " +
+                $"Запущен КОМПАС, но привязать объект к PID не удалось (процессов " +
+                $"'{serverProcess.ProcessName}' появилось: {appeared.Length}). " +
                 "Сеанс не регистрируется: дальше команды могли бы уйти не в тот экземпляр.",
                 RetryPolicy.SameOperationId,
                 partialEffects: true,
-                details: new Dictionary<string, object?> { ["new_process_ids"] = appeared });
+                details: new Dictionary<string, object?>
+                {
+                    ["new_process_ids"] = appeared,
+                    ["kompas_process_name"] = serverProcess.ProcessName,
+                    ["kompas_process_name_source"] = serverProcess.Source,
+                });
         }
 
         return WithVisibility(
@@ -242,7 +249,8 @@ public sealed partial class Api5Session : IDisposable
             // without both the refusal is unfalsifiable. The refusal code is NOT
             // AMBIGUOUS_APPLICATION — zero instances is "not found", not "ambiguous".
             var (total, names) = RunningObjectTable.EnumerateAllEntries();
-            var kompasProcesses = KompasInteropResolver.SnapshotProcessIds("KOMPAS");
+            var serverProcess = KompasServerRegistration.ResolveProcess(KompasProgId);
+            var kompasProcesses = KompasInteropResolver.SnapshotProcessIds(serverProcess.ProcessName);
             var refusal = AttachDiagnosis.NoInstance(kompasProcesses.Length, total, entries.Count);
 
             throw new KompasContractException(
@@ -253,6 +261,8 @@ public sealed partial class Api5Session : IDisposable
                 {
                     ["reason"] = refusal.ReasonCode,
                     ["kompas_process_ids"] = kompasProcesses,
+                    ["kompas_process_name"] = serverProcess.ProcessName,
+                    ["kompas_process_name_source"] = serverProcess.Source,
                     ["rot_entries_matching_kompas"] = entries.Count,
                     ["rot_total_entries"] = total,
                     // A COUNT, never the names: a foreign ROT entry is somebody else's document (a PDF, a

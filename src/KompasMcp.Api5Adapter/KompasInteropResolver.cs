@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
-using Microsoft.Win32;
+using KompasMcp.Domain.Applications;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -214,57 +214,10 @@ public static class KompasInteropResolver
     /// <summary>CLSID a ProgID resolves to in HKCR, or null. Needed to recognise a running instance in the
     /// ROT: KOMPAS registers there as <c>!{CLSID}</c>, not under a readable name, so matching by
     /// "kompas" in the display name silently finds nothing and a working attach looks impossible.</summary>
-    public static string? ProgIdToClsid(string progId)
-    {
-        try
-        {
-            using var root = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, RegistryView.Registry64);
-            using var clsidKey = root.OpenSubKey(progId + "\\CLSID");
-            return clsidKey?.GetValue(null) as string;
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or IOException)
-        {
-            return null;
-        }
-    }
+    public static string? ProgIdToClsid(string progId) => KompasServerRegistration.ProgIdToClsid(progId);
 
     /// <summary>Executable registered for a ProgID, or null when it is not registered.</summary>
-    public static string? LocalServerPath(string progId)
-    {
-        try
-        {
-            using var root = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, RegistryView.Registry64);
-            using var clsidKey = root.OpenSubKey(progId + "\\CLSID");
-            var clsid = clsidKey?.GetValue(null) as string;
-            if (clsid is null)
-            {
-                return null;
-            }
-
-            using var server = root.OpenSubKey("CLSID\\" + clsid + "\\LocalServer32");
-            var raw = server?.GetValue(null) as string;
-            if (raw is null)
-            {
-                return null;
-            }
-
-            raw = raw.Trim();
-            if (raw.StartsWith('"'))
-            {
-                var end = raw.IndexOf('"', 1);
-                return end > 1 ? raw[1..end] : raw.Trim('"');
-            }
-
-            var space = raw.IndexOf(' ');
-            return space > 0 ? raw[..space] : raw;
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or IOException)
-        {
-            // Registry reads can fail on a locked-down machine. "Not registered" and "not
-            // readable" are reported the same way here, and the probe distinguishes them.
-            return null;
-        }
-    }
+    public static string? LocalServerPath(string progId) => KompasServerRegistration.LocalServerPath(progId);
 
     /// <summary>Bitness self-check, run before any COM call: a 32-bit Worker against a 64-bit KOMPAS
     /// produces failures with no useful message, so it is diagnosed here instead (spec 1.3).</summary>

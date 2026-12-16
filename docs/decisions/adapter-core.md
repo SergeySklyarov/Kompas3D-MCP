@@ -2853,3 +2853,28 @@ cannot carry a block without changing the payload type»), а наряд ждё�
 и текст сохраняет перечень. Отказ `enum` в `violations[]` несёт необязательный `allowed` со значениями
 перечисления из схемы; это общее правило валидатора для любого `enum`, а `allowed_fields` для неверного
 `element` не выдумывается. `violations[]` остаётся на обоих путях.
+
+## <a id="study-edition-process-name"></a>Имя процесса КОМПАС - из LocalServer32, а не литерал (наряд `STUDY_EDITION_ATTACH`, 16.12.2026)
+
+**Что было.** Процесс сервера зашит литералом `"KOMPAS"` в трёх точках `Api5Session` (снимок до и
+после `launch`, диагностика `attach`), в `CommandDispatcher` (`runningInstances`) и в
+`DiagnosticPackage` (фильтр процессов). Учебная версия запускает `kStudy.exe`, поэтому снимок
+процессов её не видел: измерено на `study` (`LocalServer32` - `...\KOMPAS-3D_v24_Study\Bin\kStudy.exe`),
+`running_instances = 0` при `rot_kompas_entries = 1` в `kompas_capabilities`.
+
+**Справка v24 редакций не различает.** `sdk-docs/automation.html` описывает Automation через
+`IDispatch`, `sdk-docs/iapplication.html` (примечание 1) называет ProgID `KOMPAS.Application.7`;
+отдельного маршрута подключения к Учебной версии нет. `sdk-docs/kskompasvariantenum.html`
+перечисляет `ksKompasStudy` (`8192`, «КОМПАС-Study») только как вариант реализации. Подключение идёт
+тем же документированным COM-маршрутом (`KOMPAS.Application.7` / ROT), меняется лишь имя файла
+сервера, который узнаётся из `LocalServer32`.
+
+**Что решено.** Один читатель регистрации `KompasServerRegistration`
+(`src/KompasMcp.Domain/Applications/KompasServerRegistration.cs`) читает
+`ProgID` -> `CLSID` -> `LocalServer32` и берёт имя файла без расширения. Все пять вызовов снимка
+процессов идут через него. Нет записи - имя `KOMPAS` остаётся запасным, а `Source` называет и
+причину, и сам факт запаса. `kompas_connect` в отказе, `kompas_capabilities` (среда Worker) и
+`DiagnosticPackage` (`environment.json`, `processes.json`) публикуют `kompas_process_name` и
+`kompas_process_name_source` (в пакете - `searched_process_name*`). Имя не зависит от регистра,
+пробелов и подчёркиваний в пути установки. `KompasInteropResolver.ProgIdToClsid`/`LocalServerPath`
+делегируют тому же читателю. Тесты - `KompasServerRegistrationTests` (обычная, Учебная, нет записи).

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using KompasMcp.Contracts;
+using KompasMcp.Domain.Applications;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.Paths;
 
@@ -151,8 +152,9 @@ public static class DiagnosticPackage
         var files = new List<DiagnosticFile>();
         var salt = RandomNumberGenerator.GetBytes(16);
 
-        var environment = EnvironmentNode(options, notes, kompas);
-        var processes = ProcessesNode(notes);
+        var serverProcess = KompasServerRegistration.ResolveProcess();
+        var environment = EnvironmentNode(options, notes, kompas, serverProcess);
+        var processes = ProcessesNode(notes, serverProcess);
         var environmentBytes = Utf8(environment.ToJsonString(JsonOptions));
         var processBytes = Utf8(processes.ToJsonString(JsonOptions));
         var reserved = environmentBytes.Length + processBytes.Length + ManifestReserveBytes;
@@ -419,7 +421,8 @@ public static class DiagnosticPackage
     }
 
     private static JsonObject EnvironmentNode(
-        HostOptions options, List<string> notes, ApplicationBlockDto? kompas = null)
+        HostOptions options, List<string> notes, ApplicationBlockDto? kompas,
+        KompasProcessIdentity serverProcess)
     {
         // INVARIANT: the version is the one THIS Host was told at kompas_connect and its source is
         // named; a package built by a Host that never connected says so instead of reading KOMPAS,
@@ -447,6 +450,8 @@ public static class DiagnosticPackage
                 ? kompas?.UnavailableReason ?? "Хост версию КОМПАС не знает: этот процесс не подключался "
                     + "к КОМПАС, а отдельный запуск КОМПАС ради пакета запрещён"
                 : null,
+            ["kompas_process_name"] = serverProcess.ProcessName,
+            ["kompas_process_name_source"] = serverProcess.Source,
             ["config"] = new JsonObject
             {
                 ["allow_unc_paths"] = options.AllowUncPaths,
@@ -461,14 +466,14 @@ public static class DiagnosticPackage
         };
     }
 
-    private static JsonObject ProcessesNode(List<string> notes)
+    private static JsonObject ProcessesNode(List<string> notes, KompasProcessIdentity serverProcess)
     {
         var processes = new JsonArray();
         foreach (var process in Process.GetProcesses())
         {
             try
             {
-                if (!IsReported(process.ProcessName))
+                if (!IsReported(process.ProcessName, serverProcess.ProcessName))
                 {
                     continue;
                 }
@@ -499,12 +504,17 @@ public static class DiagnosticPackage
 
         notes.Add("в processes.json только имена, pid и время запуска: командная строка, окна, "
             + "заголовки и модули не читаются");
-        return new JsonObject { ["processes"] = processes };
+        return new JsonObject
+        {
+            ["searched_process_name"] = serverProcess.ProcessName,
+            ["searched_process_name_source"] = serverProcess.Source,
+            ["processes"] = processes,
+        };
     }
 
     /// <summary>Only the two families the package is about: the CAD application and this server.</summary>
-    private static bool IsReported(string name) =>
-        string.Equals(name, "KOMPAS", StringComparison.OrdinalIgnoreCase)
+    private static bool IsReported(string name, string kompasProcessName) =>
+        string.Equals(name, kompasProcessName, StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("KompasMcp.", StringComparison.OrdinalIgnoreCase)
         || string.Equals(name, "KompasMcp", StringComparison.OrdinalIgnoreCase);
 

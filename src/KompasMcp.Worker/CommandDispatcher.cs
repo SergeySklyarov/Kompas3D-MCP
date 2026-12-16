@@ -2570,6 +2570,7 @@ internal static class EnvironmentSnapshot
     public static object Collect()
     {
         var rot = CountRotKompasEntries();
+        var serverProcess = KompasServerRegistration.ResolveProcess(Api5Session.KompasProgId);
         return new
         {
             workerRuntime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
@@ -2583,7 +2584,9 @@ internal static class EnvironmentSnapshot
             interopProbed = KompasInteropResolver.ProbedDirectories,
             interopLoaded = KompasInteropResolver.LoadedAssemblies,
             localServer = KompasInteropResolver.LocalServerPath(Api5Session.KompasProgId),
-            runningInstances = KompasInteropResolver.SnapshotProcessIds("KOMPAS").Length,
+            kompasProcessName = serverProcess.ProcessName,
+            kompasProcessNameSource = serverProcess.Source,
+            runningInstances = KompasInteropResolver.SnapshotProcessIds(serverProcess.ProcessName).Length,
             // The number of instances ATTACH can choose from, counted by the SAME enumerator Attach uses.
             // runningInstances counts OS processes; the two numbers answer different questions, because a
             // KOMPAS process without a ROT entry is not an attach candidate.

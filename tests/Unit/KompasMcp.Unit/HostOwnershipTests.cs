@@ -95,6 +95,49 @@ public class HostOwnershipTests : IDisposable
     }
 
     [Fact]
+    public void TryAcquire_CreatesMissingJournalDirectoryOnFirstRun()
+    {
+        var directory = Path.Combine(_directory, "new-" + Guid.NewGuid().ToString("N")[..8]);
+        var journal = Path.Combine(directory, "nested", "operations.jsonl");
+        using var ownership = HostOwnership.Open(journal);
+
+        var result = ownership.TryAcquire(explicitRequest: true);
+
+        Assert.Equal(OwnershipOutcome.Acquired, result.Outcome);
+        Assert.True(Directory.Exists(directory), "каталог журнала обязан быть создан до первой записи");
+        Assert.True(File.Exists(HostOwnership.RecordPathFor(journal)));
+    }
+
+    [Fact]
+    public void TryAcquire_WhenDirectoryCannotBeCreated_RefusesWithPath()
+    {
+        var blocker = Path.Combine(_directory, "not-a-directory");
+        File.WriteAllText(blocker, "file");
+        var journal = Path.Combine(blocker, "nested", "operations.jsonl");
+        using var ownership = HostOwnership.Open(journal);
+
+        var result = ownership.TryAcquire(explicitRequest: true);
+
+        Assert.Equal(OwnershipOutcome.RecordUnavailable, result.Outcome);
+        Assert.Equal(ErrorCodes.JournalUnavailable, result.ErrorCode);
+        Assert.Contains(blocker, result.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
+        Assert.False(ownership.IsOwner);
+    }
+
+    [Fact]
+    public void MarkServing_RecreatesDeletedJournalDirectory()
+    {
+        using var ownership = HostOwnership.Open(_journal);
+        Assert.Equal(OwnershipOutcome.Acquired, ownership.TryAcquire(explicitRequest: true).Outcome);
+        Directory.Delete(_directory, recursive: true);
+
+        Assert.True(ownership.MarkServing());
+
+        Assert.True(Directory.Exists(_directory));
+        Assert.True(File.Exists(RecordPath));
+    }
+
+    [Fact]
     public void TryAcquire_TwiceBySameHost_DoesNotCreateSecondGeneration()
     {
         using var ownership = HostOwnership.Open(_journal);

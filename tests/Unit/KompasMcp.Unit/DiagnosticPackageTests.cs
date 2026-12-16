@@ -244,6 +244,32 @@ public class DiagnosticPackageTests : IDisposable
     }
 
     [Fact]
+    public void Package_NamesTheProcessItLookedFor_AndWhereTheNameCameFrom()
+    {
+        var journal = WriteJournal(JournalLine());
+        var options = new HostOptions
+        {
+            WritableRoots = new[] { _root },
+            JournalPath = journal,
+            LogPath = Path.Combine(_root, "host.jsonl"),
+        };
+        var target = Path.Combine(_root, "process-name.zip");
+
+        DiagnosticPackage.Build(options, target, allowOverwrite: false);
+
+        using var zip = ZipFile.OpenRead(target);
+        var environment = JsonNode.Parse(Read(zip, "environment.json"))!;
+        var processes = JsonNode.Parse(Read(zip, "processes.json"))!;
+        var name = processes["searched_process_name"]!.GetValue<string>();
+        Assert.NotEmpty(name);
+        Assert.Equal(name, environment["kompas_process_name"]!.GetValue<string>());
+        Assert.Contains("ProgID", processes["searched_process_name_source"]!.GetValue<string>(),
+            StringComparison.Ordinal);
+        Assert.Equal(processes["searched_process_name_source"]!.GetValue<string>(),
+            environment["kompas_process_name_source"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void ExistingFile_WithoutOverwrite_IsRefused()
     {
         var target = Path.Combine(_root, "diag.zip");

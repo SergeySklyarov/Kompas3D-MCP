@@ -110,3 +110,16 @@ Worker, журнал и открытые документы.
 строкой). Флаг `needs_reconciliation` снимается при новом подключении к КОМПАС: новый сеанс - новый
 контекст. Тест - `JournalAndQueueTests.UnresolvedOfPreviousProcesses_*`, строка прибора -
 `OPS.15.history`.
+
+## <a id="journal-directory"></a>Каталог журнала создаётся до первой записи (наряд `STUDY_EDITION_ATTACH`, 16.12.2026)
+
+**Что было.** На первом запуске с пустым `%TEMP%\kompas-mcp` `kompas_acquire_session` отвечал
+`JOURNAL_UNAVAILABLE`: владение писалось в `journal_path.owner.json` раньше, чем
+`OperationJournal` создавал свой каталог. Измерено на пустом каталоге журнала: «Could not find a part
+of the path ...operations.jsonl.owner.json.<pid>.tmp», владение не подтверждено.
+
+**Решение.** `HostOwnership.WriteRecord` создаёт каталог записи владельца перед первой записью и на
+всех путях записи (захват, отметка обслуживания, освобождение). Отказ создания - тот же
+`JOURNAL_UNAVAILABLE`; текст называет и каталог, и путь записи. `OperationJournal` по-прежнему
+создаёт свой каталог в конструкторе. Тесты - `HostOwnershipTests.TryAcquire_CreatesMissingJournalDirectoryOnFirstRun`,
+`TryAcquire_WhenDirectoryCannotBeCreated_RefusesWithPath`, `MarkServing_RecreatesDeletedJournalDirectory`.

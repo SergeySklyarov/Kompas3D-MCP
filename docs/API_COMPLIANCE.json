@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "docs/API_COMPLIANCE.json",
   "audit": "соответствие MCP официальной документации КОМПАС",
-  "date": "2026-12-15T22:29:48+01:00, часы машины +01:00",
+  "date": "2026-12-16T07:52:06+01:00, часы машины +01:00",
   "target": {
    "product": "КОМПАС-3D v24",
    "build": "24.0.7.2919",
@@ -19,7 +19,7 @@
    "url": "https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/",
    "version": "24",
    "version_note": "раздел справки KOMPAS_SDK/24, а не версия установленного продукта; версия продукта - в `meta.target`",
-   "retrieved": "2026-12-15",
+   "retrieved": "2026-12-16",
    "pages_read": 190,
    "routes_checked": 920,
    "note": "страницы читались по проводу; подтверждающей считается только страница СВОЕГО интерфейса и СВОЕГО члена, страница предка (цепочка читается с Automation- и ksAPI-страницы одного интерфейса), групповая страница или страница с опечаткой в заголовке; у каждого маршрута назван способ подтверждения (`how`), и 5 подтверждены поимённым перечнем (`named_name_mismatch`), а не правилом",
@@ -59,17 +59,17 @@
    "kind": "release_build",
    "dir": "src/KompasMcp.Host/bin/x64/Release/net10.0-windows",
    "host_path": "src/KompasMcp.Host/bin/x64/Release/net10.0-windows/KompasMcp.Host.exe",
-   "host_sha256": "8277f89857ce55e0522a9f951ac0cd26a826e8687c016e15afebe0b1bb8576ab",
-   "host_dll_sha256": "ba3c83fcbc829f55698045553f5bf90bea78c077432b9c05bc8bb7a77d8c23a1",
-   "worker_path": "src/KompasMcp.Host/bin/x64/Release/net10.0-windows/KompasMcp.Worker.exe",
-   "worker_sha256": "d1ce3c47ffd695829e526791a819d0612dec5acbc5ad660d394e71453f5f2c44",
-   "worker_dll_sha256": "7785d40afcf356381e13c792b095910b1aaa1febb0224d0024926526d1578ed5",
-   "adapter_sha256": "06a509e21daa61dba024d76c2a2da1a4adf2de98cadc9e7e8d3cc4c3e89ec861",
-   "source_commit": "cd6556c",
+   "host_sha256": "cfeed473f10f8b5a4458c95de390d1047df8a0b7da582373b3647966b6b8bad0",
+   "host_dll_sha256": "cba4a89a4bca3ebf2e7cd2295a1d434a862c4debb67cbbdafc9dbd41f5dc9b73",
+   "worker_path": "src/KompasMcp.Worker/bin/x64/Release/net10.0-windows/KompasMcp.Worker.exe",
+   "worker_sha256": "3e162253980820e45cf376cea37628570aa77c264dad0e2d9c2f705e7549dd32",
+   "worker_dll_sha256": "3760cc58a1ee5760ecfdd6ff4e9c1698cd8f51e782f8e2d784af3b33525d9a9c",
+   "adapter_sha256": "54e0c46f65430499ec813fe70565ecb716adebab7864bdf956fc3953c09185af",
+   "source_commit": "23db000",
    "source_tree_dirty": false,
-   "identity_source": "сборка дерева, коммит cd6556c, дерево чистое",
+   "identity_source": "сборка дерева, коммит 23db000, дерево чистое",
    "tools_count": 14,
-   "rows_complete_run": 2516,
+   "rows_complete_run": 2517,
    "failed": null
   },
   "verdict_vocabulary": {
@@ -155,13 +155,13 @@
    "object_type_constants_mismatched": 0,
    "rows_claiming_verified": 248,
    "rows_verified_without_any_linked_row": 0,
-   "rows_verified_contradicted_by_fail": 0,
+   "rows_verified_contradicted_by_fail": 1,
    "rows_action_without_dedicated_row": 44,
    "rows_actions_without_required_calls": 51,
    "rows_status_lowered_by_unsupported_actions": 51,
-   "acceptance_rows": 2516,
-   "acceptance_calls_journal": 21691,
-   "acceptance_rows_with_call_window": 2516,
+   "acceptance_rows": 2517,
+   "acceptance_calls_journal": 21694,
+   "acceptance_rows_with_call_window": 2517,
    "required_of_mismatches_matrix_vs_profile": 18,
    "dependency_verdict_control_proved": null
   }
@@ -36240,8 +36240,8 @@
    "type": "Object",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Bom.cs:445",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3156",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3186",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3159",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3189",
     "src/KompasMcp.Api5Adapter/Api7/Api7Bridge.cs:103",
     "src/KompasMcp.Api5Adapter/Api7/Api7Bridge.cs:123",
     "src/KompasMcp.Api5Adapter/Api7/Api7Bridge.cs:76"
@@ -38213,9 +38213,9 @@
     "src/KompasMcp.Api5Adapter/Api5Session.DrawingSymbols.cs:225",
     "src/KompasMcp.Api5Adapter/Api5Session.DrawingSymbols.cs:231",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:586",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1971",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2294",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4032"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1974",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2297",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4035"
    ],
    "receivers": [
     "cell",
@@ -38565,14 +38565,14 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:54",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:257",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3435",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3814",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3865",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3894",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4235",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:400",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:412",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:537",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3438",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3817",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3868",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3897",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4238",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:403",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:415",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:543",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:610",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:632",
     "src/KompasMcp.Api5Adapter/Api7/Api7SketchEntities.cs:195",
@@ -38604,10 +38604,10 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:59",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:262",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3440",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3819",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3870",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4240",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3443",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3822",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3873",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4243",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:615",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:637",
     "src/KompasMcp.Api5Adapter/Api7/Api7SketchEntities.cs:203",
@@ -38642,11 +38642,11 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:86",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:265",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:264",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3525",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3606",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:294",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:343",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:782",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3528",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3609",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:297",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:346",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:788",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:615",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:637"
    ],
@@ -38677,12 +38677,12 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:451",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:87",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:297",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3531",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3566",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3534",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3569",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:407",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1005",
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:221",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:702",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:999"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:708"
    ],
    "receivers": [
     "view"
@@ -38711,12 +38711,12 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:452",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:88",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:298",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3532",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3567",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3535",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3570",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:412",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1000",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1006",
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:222",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:707"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:713"
    ],
    "receivers": [
     "view"
@@ -38744,13 +38744,13 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:453",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:89",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3533",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3565",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3536",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3568",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:402",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5126",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5129",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1004",
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:218",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:697",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:998"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:703"
    ],
    "receivers": [
     "view"
@@ -38778,8 +38778,8 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:454",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:90",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3534",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3568",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3537",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3571",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:433"
    ],
    "receivers": [
@@ -38922,7 +38922,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:245",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:547",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3633",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3636",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:454"
    ],
    "receivers": [
@@ -38951,7 +38951,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:246",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:548",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3634",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3637",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:455"
    ],
    "receivers": [
@@ -38980,7 +38980,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:254",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:555",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3641",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3644",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:460"
    ],
    "receivers": [
@@ -39010,7 +39010,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:254",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:555",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3641",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3644",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:460"
    ],
    "receivers": [
@@ -39399,9 +39399,9 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:555",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:308",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1272",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:842",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:876",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1275",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:845",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:879",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:910"
    ],
    "receivers": [
@@ -39431,8 +39431,8 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:560",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:324",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:880",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:931"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:883",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:934"
    ],
    "receivers": [
     "collection",
@@ -39461,7 +39461,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:566",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:337",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:937"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:940"
    ],
    "receivers": [
     "collection",
@@ -39490,8 +39490,8 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:572",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:379",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5289",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:951"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5292",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:954"
    ],
    "receivers": [
     "dim",
@@ -39520,8 +39520,8 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:573",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:380",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5289",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:952"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5292",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:955"
    ],
    "receivers": [
     "dim",
@@ -39550,9 +39550,9 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:598",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:310",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1391",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:843",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:877"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1394",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:846",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:880"
    ],
    "receivers": [
     "container"
@@ -39580,8 +39580,8 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:603",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:325",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1004",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:881"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1007",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:884"
    ],
    "receivers": [
     "collection",
@@ -39610,7 +39610,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:609",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:338",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1010"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1013"
    ],
    "receivers": [
     "collection",
@@ -39639,10 +39639,10 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:611",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:417",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1024",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1436",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1496",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5111"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1027",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1439",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1499",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5114"
    ],
    "receivers": [
     "diametralParams",
@@ -39672,7 +39672,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:616",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:419",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1025"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1028"
    ],
    "receivers": [
     "dim",
@@ -39702,7 +39702,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.DimPlacement.cs:617",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:420",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1026"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1029"
    ],
    "receivers": [
     "dim",
@@ -39731,9 +39731,9 @@
    "type": "DiametralDimensions",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:312",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1462",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:844",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:878"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1465",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:847",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:881"
    ],
    "receivers": [
     "container"
@@ -39760,8 +39760,8 @@
    "type": "Int32",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:326",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1079",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:882"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1082",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:885"
    ],
    "receivers": [
     "collection",
@@ -39789,7 +39789,7 @@
    "type": "DiametralDimension",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:339",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1085"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1088"
    ],
    "receivers": [
     "collection",
@@ -39818,7 +39818,7 @@
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:386",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:431",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1417"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1420"
    ],
    "receivers": [
     "twin",
@@ -39869,8 +39869,8 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:391",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5287",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:944"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5290",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:947"
    ],
    "receivers": [
     "dim",
@@ -39898,8 +39898,8 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:392",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5287",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:945"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5290",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:948"
    ],
    "receivers": [
     "dim",
@@ -39927,8 +39927,8 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:393",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5288",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:946"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5291",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:949"
    ],
    "receivers": [
     "dim",
@@ -39956,8 +39956,8 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:394",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5288",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:947"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5291",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:950"
    ],
    "receivers": [
     "dim",
@@ -39985,7 +39985,7 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:404",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1017"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1020"
    ],
    "receivers": [
     "dim",
@@ -40013,7 +40013,7 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:405",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1092"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1095"
    ],
    "receivers": [
     "diametral",
@@ -40041,7 +40041,7 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:407",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1018"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1021"
    ],
    "receivers": [
     "dim",
@@ -40069,7 +40069,7 @@
    "type": "Double",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:408",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1093"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1096"
    ],
    "receivers": [
     "diametralY",
@@ -40149,8 +40149,8 @@
    "type": "TextLine",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:473",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4887",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5161"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4890",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5164"
    ],
    "receivers": [
     "text"
@@ -40177,12 +40177,12 @@
    "type": "String",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:473",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4889",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4907",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4948",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4892",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4910",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4951",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5096",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5166"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4954",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5099",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5169"
    ],
    "receivers": [
     "line",
@@ -40396,11 +40396,11 @@
    "type": "Int32",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:263",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3446",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3523",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3877",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:520",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:962"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3449",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3526",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3880",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:523",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:968"
    ],
    "receivers": [
     "candidate",
@@ -40427,11 +40427,11 @@
    "signature": "prop Boolean ProjectionLink",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3576",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3579",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:418",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:423",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:427",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1006",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1012",
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:213"
    ],
    "receivers": [
@@ -40461,7 +40461,7 @@
    "signature": "Boolean RebuildDocument()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:590"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:593"
    ],
    "receivers": [
     "document2d"
@@ -40487,8 +40487,8 @@
    "signature": "prop AngleDimensions AngleDimensions",
    "type": "AngleDimensions",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1664",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:879"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1667",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:882"
    ],
    "receivers": [
     "container"
@@ -40514,8 +40514,8 @@
    "signature": "prop Int32 Count",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1144",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:883"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1147",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:886"
    ],
    "receivers": [
     "angular",
@@ -40542,7 +40542,7 @@
    "signature": "prop DrawingObjectTypeEnum DrawingObjectType",
    "type": "DrawingObjectTypeEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:959"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:962"
    ],
    "receivers": [
     "dim"
@@ -40568,8 +40568,8 @@
    "signature": "prop Boolean Valid",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5290",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:960"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5293",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:963"
    ],
    "receivers": [
     "dim"
@@ -40595,7 +40595,7 @@
    "signature": "prop DrawingObjectTypeEnum DrawingObjectType",
    "type": "DrawingObjectTypeEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1032"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1035"
    ],
    "receivers": [
     "dim"
@@ -40621,7 +40621,7 @@
    "signature": "prop Boolean Valid",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1033"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1036"
    ],
    "receivers": [
     "dim"
@@ -40647,7 +40647,7 @@
    "signature": "prop Double Radius",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1034"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1037"
    ],
    "receivers": [
     "dim"
@@ -40673,7 +40673,7 @@
    "signature": "prop DrawingObjectTypeEnum DrawingObjectType",
    "type": "DrawingObjectTypeEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1100"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1103"
    ],
    "receivers": [
     "dim"
@@ -40699,7 +40699,7 @@
    "signature": "prop Boolean Valid",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1101"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1104"
    ],
    "receivers": [
     "dim"
@@ -40725,7 +40725,7 @@
    "signature": "prop Double Radius",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1102"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1105"
    ],
    "receivers": [
     "dim"
@@ -40751,7 +40751,7 @@
    "signature": "IAngleDimension get_AngleDimension(Object Index)",
    "type": "IAngleDimension",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1150"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1153"
    ],
    "receivers": [
     "collection"
@@ -40777,9 +40777,9 @@
    "signature": "prop Double Xc",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1160",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1670",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1702"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1163",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1673",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1705"
    ],
    "receivers": [
     "dim"
@@ -40805,9 +40805,9 @@
    "signature": "prop Double Yc",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1161",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1671",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1702"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1164",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1674",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1705"
    ],
    "receivers": [
     "dim"
@@ -40833,10 +40833,10 @@
    "signature": "prop Double X3",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1162",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1285",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1684",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1705"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1165",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1288",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1687",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1708"
    ],
    "receivers": [
     "dim"
@@ -40862,10 +40862,10 @@
    "signature": "prop Double Y3",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1163",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1286",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1685",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1705"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1166",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1289",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1688",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1708"
    ],
    "receivers": [
     "dim"
@@ -40891,9 +40891,9 @@
    "signature": "prop Double NominalValue",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1165",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1693",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5141",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1168",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1696",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5144",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:1034",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:709"
    ],
@@ -40922,7 +40922,7 @@
    "signature": "prop DrawingObjectTypeEnum DrawingObjectType",
    "type": "DrawingObjectTypeEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1170"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1173"
    ],
    "receivers": [
     "dim"
@@ -40948,8 +40948,8 @@
    "signature": "prop Boolean Valid",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1171",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1706"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1174",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1709"
    ],
    "receivers": [
     "dim"
@@ -40975,10 +40975,10 @@
    "signature": "prop Double X1",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1177",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1278",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1678",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1703"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1180",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1281",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1681",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1706"
    ],
    "receivers": [
     "dim"
@@ -41004,10 +41004,10 @@
    "signature": "prop Double Y1",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1177",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1279",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1679",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1703"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1180",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1282",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1682",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1706"
    ],
    "receivers": [
     "dim"
@@ -41033,9 +41033,9 @@
    "signature": "prop Double X2",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1280",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1680",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1704"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1283",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1683",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1707"
    ],
    "receivers": [
     "dim"
@@ -41061,9 +41061,9 @@
    "signature": "prop Double Y2",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1281",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1681",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1704"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1284",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1684",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1707"
    ],
    "receivers": [
     "dim"
@@ -41089,8 +41089,8 @@
    "signature": "Boolean Update()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1290",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1689"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1293",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1692"
    ],
    "receivers": [
     "dim"
@@ -41116,8 +41116,8 @@
    "signature": "prop Double ShelfAngle",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1497",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5118"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1500",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5121"
    ],
    "receivers": [
     "diametralParams",
@@ -41144,8 +41144,8 @@
    "signature": "prop Double ShelfLength",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1500",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5118"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1503",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5121"
    ],
    "receivers": [
     "diametralParams",
@@ -41172,7 +41172,7 @@
    "signature": "prop Double Radius",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1674"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1677"
    ],
    "receivers": [
     "dim"
@@ -41198,8 +41198,8 @@
    "signature": "prop Double Angle1",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1675",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1691"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1678",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1694"
    ],
    "receivers": [
     "dim"
@@ -41225,7 +41225,7 @@
    "signature": "prop Double Angle2",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1676"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1679"
    ],
    "receivers": [
     "dim"
@@ -41251,7 +41251,7 @@
    "signature": "prop Boolean Direction",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1677"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1680"
    ],
    "receivers": [
     "dim"
@@ -41277,8 +41277,8 @@
    "signature": "Text get_Text(Int32 Id)",
    "type": "Text",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1964",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4026"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1967",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4029"
    ],
    "receivers": [
     "stamp"
@@ -41304,7 +41304,7 @@
    "signature": "Boolean Update()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2003"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2006"
    ],
    "receivers": [
     "stamp"
@@ -41330,9 +41330,9 @@
    "signature": "prop Text Text",
    "type": "Text",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2287",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2363",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2658"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2290",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2366",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2661"
    ],
    "receivers": [
     "demand"
@@ -41358,9 +41358,9 @@
    "signature": "prop Boolean AutoPlacement",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2321",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2325",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4297"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2324",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2328",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4300"
    ],
    "receivers": [
     "demand"
@@ -41386,9 +41386,9 @@
    "signature": "prop Object BlocksGabarits",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2326",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4298",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4386"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2329",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4301",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4389"
    ],
    "receivers": [
     "demand"
@@ -41414,8 +41414,8 @@
    "signature": "Boolean Update()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2334",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4387"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2337",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4390"
    ],
    "receivers": [
     "demand"
@@ -41441,8 +41441,8 @@
    "signature": "prop Boolean IsCreated",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2359",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2670"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2362",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2673"
    ],
    "receivers": [
     "demand"
@@ -41468,7 +41468,7 @@
    "signature": "Object get_TablesGabarits()",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2610"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2613"
    ],
    "receivers": [
     "twin"
@@ -41492,7 +41492,7 @@
    "signature": "String GetFilter(Int32 DocType, Boolean SaveAs, Int32& Command)",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2810",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2813",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:512"
    ],
    "receivers": [
@@ -41519,7 +41519,7 @@
    "signature": "Int32 Convert(String InputFile, String Outfile, Int32 Command, Boolean ShowParam)",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2849",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2852",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:537"
    ],
    "receivers": [
@@ -41546,7 +41546,7 @@
    "signature": "Object ActiveDocument3D()",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3169"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3172"
    ],
    "receivers": [
     "application.Application"
@@ -41572,7 +41572,7 @@
    "signature": "Object Document2D()",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3181",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3184",
     "src/KompasMcp.Api5Adapter/Api5Session.cs:1412",
     "src/KompasMcp.Api5Adapter/Api5Session.cs:1470"
    ],
@@ -41601,8 +41601,8 @@
    "signature": "prop Documents Documents",
    "type": "Documents",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3222",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3262"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3225",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3265"
    ],
    "receivers": [
     "application"
@@ -41628,7 +41628,7 @@
    "signature": "prop String PathName",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3238"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3241"
    ],
    "receivers": [
     "candidate"
@@ -41654,7 +41654,7 @@
    "signature": "prop String Name",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3247"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3250"
    ],
    "receivers": [
     "candidate"
@@ -41680,7 +41680,7 @@
    "signature": "prop DocumentTypeEnum DocumentType",
    "type": "DocumentTypeEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3292",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3295",
     "src/KompasMcp.Api5Adapter/Api5Session.SpecificationDocument.cs:167",
     "src/KompasMcp.Api5Adapter/Api5Session.SpecificationDocument.cs:99"
    ],
@@ -41710,12 +41710,12 @@
    "signature": "prop LtViewType ViewType",
    "type": "LtViewType",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3526",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3529",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1000",
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:110",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:317",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:384",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:591",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:994"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:320",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:387",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:597"
    ],
    "receivers": [
     "baseView",
@@ -41742,11 +41742,11 @@
    "signature": "prop String Name",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3563",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3572",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:294",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:343",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:782"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3566",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3575",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:297",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:346",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:788"
    ],
    "receivers": [
     "view"
@@ -41772,8 +41772,8 @@
    "signature": "prop String SourceFileName",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3569",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1005"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3572",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1011"
    ],
    "receivers": [
     "association"
@@ -41799,8 +41799,8 @@
    "signature": "prop String ProjectionName",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3570",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3573",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3576",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:394"
    ],
    "receivers": [
@@ -41827,7 +41827,7 @@
    "signature": "prop Boolean HiddenLinesVisible",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3574",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3577",
     "src/KompasMcp.Api5Adapter/Api5Session.FlatPartDxf.cs:729",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalFlatDxf.cs:397"
    ],
@@ -41855,7 +41855,7 @@
    "signature": "prop Boolean CenterLinesVisible",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3575"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3578"
    ],
    "receivers": [
     "association"
@@ -41881,8 +41881,8 @@
    "signature": "prop Int32 ObjectCount",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3577",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1007",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3580",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1013",
     "src/KompasMcp.Api5Adapter/Api7/Api7SketchEntities.cs:226"
    ],
    "receivers": [
@@ -41909,9 +41909,9 @@
    "signature": "prop Boolean Section",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3580",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3583",
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:210",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:963"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:969"
    ],
    "receivers": [
     "added",
@@ -41938,7 +41938,7 @@
    "signature": "prop Boolean Valid",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3878"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3881"
    ],
    "receivers": [
     "candidate"
@@ -41964,9 +41964,9 @@
    "signature": "prop Int32 Count",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3906",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4451",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4503"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3909",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4454",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4506"
    ],
    "receivers": [
     "sheets"
@@ -41992,7 +41992,7 @@
    "signature": "prop Int32 Count",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4055"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4058"
    ],
    "receivers": [
     "cell"
@@ -42018,7 +42018,7 @@
    "signature": "TextLine get_TextLine(Int32 Index)",
    "type": "TextLine",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4060"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4063"
    ],
    "receivers": [
     "cell"
@@ -42044,7 +42044,7 @@
    "signature": "prop Int32 Count",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4066"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4069"
    ],
    "receivers": [
     "line"
@@ -42070,7 +42070,7 @@
    "signature": "TextItem get_TextItem(Int32 Index)",
    "type": "TextItem",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4071"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4074"
    ],
    "receivers": [
     "line"
@@ -42096,7 +42096,7 @@
    "signature": "prop ksTextItemEnum ItemType",
    "type": "ksTextItemEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4072"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4075"
    ],
    "receivers": [
     "item"
@@ -42122,7 +42122,7 @@
    "signature": "prop Object BlocksStartLineNumbers",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4301"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4304"
    ],
    "receivers": [
     "demand"
@@ -42148,8 +42148,8 @@
    "signature": "Boolean GetPlaceInsideFrames(Double& Left, Double& Top, Double& Right, Double& Bottom)",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4461",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4551"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4464",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4554"
    ],
    "receivers": [
     "sheet"
@@ -42175,8 +42175,8 @@
    "signature": "prop SheetFormat Format",
    "type": "SheetFormat",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4532",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4613"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4535",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4616"
    ],
    "receivers": [
     "sheet"
@@ -42202,8 +42202,8 @@
    "signature": "prop ksDocumentFormatEnum Format",
    "type": "ksDocumentFormatEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4536",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4619"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4539",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4622"
    ],
    "receivers": [
     "format"
@@ -42229,8 +42229,8 @@
    "signature": "prop Boolean VerticalOrientation",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4537",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4629"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4540",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4632"
    ],
    "receivers": [
     "format"
@@ -42256,8 +42256,8 @@
    "signature": "prop Int32 FormatMultiplicity",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4538",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4634"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4541",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4637"
    ],
    "receivers": [
     "format"
@@ -42283,8 +42283,8 @@
    "signature": "prop Double FormatWidth",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4539",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4622"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4542",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4625"
    ],
    "receivers": [
     "format"
@@ -42310,8 +42310,8 @@
    "signature": "prop Double FormatHeight",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4540",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4623"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4543",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4626"
    ],
    "receivers": [
     "format"
@@ -42337,7 +42337,7 @@
    "signature": "Boolean Update()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4638"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4641"
    ],
    "receivers": [
     "sheet"
@@ -42363,7 +42363,7 @@
    "signature": "prop Boolean AutoNominalValue",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4879"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4882"
    ],
    "receivers": [
     "text"
@@ -42389,7 +42389,7 @@
    "signature": "TextLine get_SignText()",
    "type": "TextLine",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4907"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4910"
    ],
    "receivers": [
     "twin"
@@ -42413,9 +42413,9 @@
    "signature": "prop TextLine Prefix",
    "type": "TextLine",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4947",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5017",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5291"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4950",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5020",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5294"
    ],
    "receivers": [
     "text"
@@ -42441,9 +42441,9 @@
    "signature": "prop TextLine Suffix",
    "type": "TextLine",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4950",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5022",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5292"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4953",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5025",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5295"
    ],
    "receivers": [
     "text"
@@ -42469,9 +42469,9 @@
    "signature": "prop ksDimensionDeviationEnum DeviationType",
    "type": "ksDimensionDeviationEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4960",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5056",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5299"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4963",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5059",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5302"
    ],
    "receivers": [
     "text"
@@ -42497,9 +42497,9 @@
    "signature": "prop Int32 Sign",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4964",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5027",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5293"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4967",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5030",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5296"
    ],
    "receivers": [
     "text"
@@ -42525,9 +42525,9 @@
    "signature": "prop String Tolerance",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4965",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5032",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5294"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4968",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5035",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5297"
    ],
    "receivers": [
     "text"
@@ -42553,9 +42553,9 @@
    "signature": "prop Boolean ToleranceOn",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4966",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5037",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5295"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4969",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5040",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5298"
    ],
    "receivers": [
     "text"
@@ -42581,9 +42581,9 @@
    "signature": "prop Boolean DeviationOn",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4967",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5051",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5296"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4970",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5054",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5299"
    ],
    "receivers": [
     "text"
@@ -42609,7 +42609,7 @@
    "signature": "prop Double HighDeviationValue",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4968"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4971"
    ],
    "receivers": [
     "text"
@@ -42635,7 +42635,7 @@
    "signature": "prop Double LowDeviationValue",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4969"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4972"
    ],
    "receivers": [
     "text"
@@ -42661,9 +42661,9 @@
    "signature": "prop ksAccuracyEnum Accuracy",
    "type": "ksAccuracyEnum",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4971",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5081",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5300"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4974",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5084",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5303"
    ],
    "receivers": [
     "text"
@@ -42689,7 +42689,7 @@
    "signature": "Boolean InitDeviations(Double HighDeviationValue, Double LowDeviationValue)",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5041"
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5044"
    ],
    "receivers": [
     "text"
@@ -49292,7 +49292,7 @@
    "type": "Object",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:171",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:666"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:672"
    ],
    "receivers": [
     "line"
@@ -49319,7 +49319,7 @@
    "type": "Boolean",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:172",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:691"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:697"
    ],
    "receivers": [
     "line"
@@ -49372,7 +49372,7 @@
    "type": "IDrawingObject",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:208",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:615"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:621"
    ],
    "receivers": [
     "added",
@@ -49399,7 +49399,7 @@
    "signature": "prop Circles Circles",
    "type": "Circles",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:489",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:492",
     "src/KompasMcp.Api5Adapter/Api7/Api7SketchEntities.cs:228"
    ],
    "receivers": [
@@ -49426,7 +49426,7 @@
    "signature": "Boolean CreateLocalView(IDrawingObject Contour)",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:507"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:510"
    ],
    "receivers": [
     "association"
@@ -49452,8 +49452,8 @@
    "signature": "prop Boolean Local",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:516",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:518"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:519",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:521"
    ],
    "receivers": [
     "association"
@@ -49479,7 +49479,7 @@
    "signature": "Boolean GetProjectionPoint(Double X, Double Y, Double Z, Double& Xv, Double& Yv)",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:905"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:911"
    ],
    "receivers": [
     "association"
@@ -49505,8 +49505,8 @@
    "signature": "prop String Designation",
    "type": "String",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1004",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1018"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1010",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1024"
    ],
    "receivers": [
     "designation"
@@ -49532,7 +49532,7 @@
    "signature": "prop Double Step",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1008"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1014"
    ],
    "receivers": [
     "hatch"
@@ -49558,7 +49558,7 @@
    "signature": "prop Double HatchAngle",
    "type": "Double",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1009"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1015"
    ],
    "receivers": [
     "hatch"
@@ -49584,7 +49584,7 @@
    "signature": "prop Int32 Style",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1010"
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1016"
    ],
    "receivers": [
     "hatch"
@@ -49610,7 +49610,7 @@
    "signature": "Boolean Delete()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1039",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:1045",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchEntities.cs:404"
    ],
    "receivers": [
@@ -60873,23 +60873,23 @@
   }
  ],
  "com_snapshot_check": {
-  "source": "docs/acceptance/evidence/20261215-api-audit-67069ce3/routes.json",
+  "source": "docs/acceptance/evidence/20261216-api-audit-79388b25/routes.json",
   "scanner": "tools/KompasMcp.InteropScan/bin/x64/Release/net10.0-windows/KompasMcp.InteropScan.exe",
   "adapter_sources": "src/KompasMcp.Api5Adapter",
   "fresh": true,
-  "lag_seconds": 250.2,
-  "newest_input": "src/KompasMcp.Api5Adapter/obj/x64/Release/net10.0-windows/KompasMc.15BECDC6.Up2Date",
+  "lag_seconds": 723.1,
+  "newest_input": "src/KompasMcp.Api5Adapter/bin/x64/Release/net10.0-windows/KompasMcp.Api5Adapter.deps.json",
   "reason": "свеж"
  },
  "inventory_check": {
-  "source": "docs/acceptance/evidence/20261215-api-audit-67069ce3/wire.json",
+  "source": "docs/acceptance/evidence/20261216-api-audit-79388b25/wire.json",
   "inputs": [
    "coverage/solid-v24/matrix.json",
    "coverage/solid-v24/catalog.json",
    "schemas/"
   ],
   "fresh": true,
-  "lag_seconds": 21225.7,
+  "lag_seconds": 7456.7,
   "newest_input": "schemas/output/kompas_run.json",
   "reason": "свеж"
  },
@@ -60911,14 +60911,14 @@
   "note": "обращения по ИМЕНИ через отражение: поиск по `.Член(` их не видит; попадание имени в другой интерфейс подтверждением не считается"
  },
  "receivers_without_type": {
-  "total": 11681,
+  "total": 11678,
   "by_kind": {
-   "foreign-receiver": 10792,
+   "foreign-receiver": 10789,
    "unknown": 770,
    "unknown-member": 119
   },
   "by_reason": {
-   "head-not-declared": 10792,
+   "head-not-declared": 10789,
    "head-type-not-established": 379,
    "head-type-not-com": 384,
    "member-not-on-interface": 119,
@@ -61221,27 +61221,27 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:677:overlap.Second",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:205:rows.Count",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:282:newViews.OrderBy(entry => entry.Number)",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1230:command.DimensionType.Trim()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1906:command.Cells",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2051:command.Cells",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2069:readBack.Count",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2204:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2215:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2549:cellId",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2555:readings.Count",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2616:ex.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2617:ex.HResult",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2626:value.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3174:observed.VisibleChildTitles.Count",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3209:ex.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3499:text.Trim().TrimStart()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4343:ex.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4353:array.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4354:value.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4354:value.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4441:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4441:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5316:format.Trim()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1233:command.DimensionType.Trim()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1909:command.Cells",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2054:command.Cells",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2072:readBack.Count",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2207:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2218:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2552:cellId",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2558:readings.Count",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2619:ex.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2620:ex.HResult",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2629:value.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3177:observed.VisibleChildTitles.Count",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3212:ex.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3502:text.Trim().TrimStart()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4346:ex.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4356:array.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4357:value.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4357:value.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4444:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4444:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5319:format.Trim()",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:209:shapes.Where(s => !s.Cylinder)",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:215:edge",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:218:edge",
@@ -61332,27 +61332,27 @@
    "unknown-member": [
     "src/KompasMcp.Api5Adapter/Api5Session.AuxGeometry.cs:767:IModelObject.Points3D",
     "src/KompasMcp.Api5Adapter/Api5Session.Bom.cs:536:ksDocument3D.Kind",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1400:IRadialDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1401:IRadialDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1402:IRadialDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1414:IRadialDimensions.Update",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1439:IRadialDimensions.ShelfX",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1440:IRadialDimensions.ShelfY",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1444:IRadialDimensions.Update",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1446:IRadialDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1447:IRadialDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1448:IRadialDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1449:IRadialDimensions.ShelfX",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1450:IRadialDimensions.ShelfY",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1471:IDiametralDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1472:IDiametralDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1473:IDiametralDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1506:IDiametralDimensions.Update",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1535:IDiametralDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1536:IDiametralDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1537:IDiametralDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5297:IDimensionText.HighDeviationMm",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5298:IDimensionText.LowDeviationMm",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1403:IRadialDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1404:IRadialDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1405:IRadialDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1417:IRadialDimensions.Update",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1442:IRadialDimensions.ShelfX",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1443:IRadialDimensions.ShelfY",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1447:IRadialDimensions.Update",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1449:IRadialDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1450:IRadialDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1451:IRadialDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1452:IRadialDimensions.ShelfX",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1453:IRadialDimensions.ShelfY",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1474:IDiametralDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1475:IDiametralDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1476:IDiametralDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1509:IDiametralDimensions.Update",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1538:IDiametralDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1539:IDiametralDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1540:IDiametralDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5300:IDimensionText.HighDeviationMm",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5301:IDimensionText.LowDeviationMm",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:566:ksPlacement.AreaMm2",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:567:ksPlacement.Point",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:568:ksPlacement.Normal",
@@ -61413,7 +61413,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:37:ksEntity.Document",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:75:ksEntity.Sketch",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:452:ksEntity.AngleDeg",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:893:IView.ToList",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:899:IView.ToList",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalUnfold.cs:290:ksFaceCollection.Select",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:568:IDrawingObject.Drawing",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:628:IDrawingObject.Drawing",
@@ -61695,11 +61695,11 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:209:hit",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:210:hit",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:212:hit",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2204:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2215:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2549:cellId",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4441:row",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4441:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2207:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2218:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2552:cellId",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4444:row",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4444:row",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:215:edge",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:218:edge",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:223:edge",
@@ -61909,20 +61909,20 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.TextOverlap.cs:677:overlap.Second",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:205:rows.Count",
     "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:282:newViews.OrderBy(entry => entry.Number)",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1230:command.DimensionType.Trim()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1906:command.Cells",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2051:command.Cells",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2069:readBack.Count",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2555:readings.Count",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2616:ex.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2617:ex.HResult",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2626:value.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3174:observed.VisibleChildTitles.Count",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3209:ex.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4343:ex.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4353:array.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4354:value.GetType()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4354:value.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1233:command.DimensionType.Trim()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1909:command.Cells",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2054:command.Cells",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2072:readBack.Count",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2558:readings.Count",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2619:ex.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2620:ex.HResult",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:2629:value.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3177:observed.VisibleChildTitles.Count",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3212:ex.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4346:ex.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4356:array.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4357:value.GetType()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:4357:value.GetType()",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:209:shapes.Where(s => !s.Cylinder)",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:308:shapes.Where(s => !s.Cylinder)",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:616:command.DiameterMm",
@@ -62061,27 +62061,27 @@
    "member-not-on-interface": [
     "src/KompasMcp.Api5Adapter/Api5Session.AuxGeometry.cs:767:IModelObject.Points3D",
     "src/KompasMcp.Api5Adapter/Api5Session.Bom.cs:536:ksDocument3D.Kind",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1400:IRadialDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1401:IRadialDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1402:IRadialDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1414:IRadialDimensions.Update",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1439:IRadialDimensions.ShelfX",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1440:IRadialDimensions.ShelfY",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1444:IRadialDimensions.Update",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1446:IRadialDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1447:IRadialDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1448:IRadialDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1449:IRadialDimensions.ShelfX",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1450:IRadialDimensions.ShelfY",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1471:IDiametralDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1472:IDiametralDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1473:IDiametralDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1506:IDiametralDimensions.Update",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1535:IDiametralDimensions.Radius",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1536:IDiametralDimensions.Xc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1537:IDiametralDimensions.Yc",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5297:IDimensionText.HighDeviationMm",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5298:IDimensionText.LowDeviationMm",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1403:IRadialDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1404:IRadialDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1405:IRadialDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1417:IRadialDimensions.Update",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1442:IRadialDimensions.ShelfX",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1443:IRadialDimensions.ShelfY",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1447:IRadialDimensions.Update",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1449:IRadialDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1450:IRadialDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1451:IRadialDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1452:IRadialDimensions.ShelfX",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1453:IRadialDimensions.ShelfY",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1474:IDiametralDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1475:IDiametralDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1476:IDiametralDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1509:IDiametralDimensions.Update",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1538:IDiametralDimensions.Radius",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1539:IDiametralDimensions.Xc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:1540:IDiametralDimensions.Yc",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5300:IDimensionText.HighDeviationMm",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5301:IDimensionText.LowDeviationMm",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:566:ksPlacement.AreaMm2",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:567:ksPlacement.Point",
     "src/KompasMcp.Api5Adapter/Api5Session.EdgePlacement.cs:568:ksPlacement.Normal",
@@ -62142,7 +62142,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:37:ksEntity.Document",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:75:ksEntity.Sketch",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:452:ksEntity.AngleDeg",
-    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:893:IView.ToList",
+    "src/KompasMcp.Api5Adapter/Api5Session.SectionViews.cs:899:IView.ToList",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalUnfold.cs:290:ksFaceCollection.Select",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:568:IDrawingObject.Drawing",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchDimension.cs:628:IDrawingObject.Drawing",
@@ -62181,8 +62181,8 @@
    ],
    "chain-broken-on-com-type": [
     "src/KompasMcp.Api5Adapter/Api5Session.Bom.cs:545:document.Kind",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3499:text.Trim().TrimStart()",
-    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5316:format.Trim()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:3502:text.Trim().TrimStart()",
+    "src/KompasMcp.Api5Adapter/Api5Session.Drawings.cs:5319:format.Trim()",
     "src/KompasMcp.Api5Adapter/Api5Session.Exchange.cs:46:document.Document3D",
     "src/KompasMcp.Api5Adapter/Api5Session.Exchange.cs:64:document.Document3D",
     "src/KompasMcp.Api5Adapter/Api5Session.SpecificationRow.cs:207:created.Value",
@@ -62964,10 +62964,12 @@
   "note": "пустой список - матрица и профили называют одних и тех же потребителей; null - профиль не прочитан, то есть проверки НЕ БЫЛО, а не «всё сходится»"
  },
  "claimed_actions_check": {
-  "source": "docs/acceptance/evidence/delivery-v0.21.0-67069ce3/all-v24.json",
+  "source": "docs/acceptance/evidence/delivery-v0.21.0-79388b25/all-v24.json",
   "rows_claiming_verified": 248,
   "rows_without_any_linked_row": [],
-  "rows_contradicted_by_fail": [],
+  "rows_contradicted_by_fail": [
+   "SM-09.fillet.change_edge_set"
+  ],
   "rows_action_without_dedicated_row": [
    "ASM-11.nested.placement_set",
    "ASM-12.nested.source_replace",
@@ -63186,22 +63188,32 @@
  "findings": [
   {
    "id": "F-04",
+   "class": "противоречие (verified при FAIL в связанной строке)",
+   "severity": "высокая",
+   "statement": "1 строк(и): SM-09.fillet.change_edge_set",
+   "fix": "разобрать противоречие до снятия заявки",
+   "evidence": [
+    "docs/acceptance/evidence/delivery-v0.21.0-79388b25/all-v24.json"
+   ]
+  },
+  {
+   "id": "F-05",
    "class": "заявка не подтверждена вызовами (отказ сторожа)",
    "severity": "средняя",
    "statement": "51 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position",
    "fix": "маршрут строки, посвящённая строка приёмки или понижение заявки",
    "evidence": [
-    "docs/acceptance/evidence/delivery-v0.21.0-67069ce3/all-v24.json"
+    "docs/acceptance/evidence/delivery-v0.21.0-79388b25/all-v24.json"
    ]
   },
   {
-   "id": "F-05",
+   "id": "F-06",
    "class": "пробел трассируемости (действие не названо строкой)",
    "severity": "низкая",
    "statement": "44 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text",
    "fix": "назвать действие в имени строки или объявить маршрут строки",
    "evidence": [
-    "docs/acceptance/evidence/delivery-v0.21.0-67069ce3/all-v24.json"
+    "docs/acceptance/evidence/delivery-v0.21.0-79388b25/all-v24.json"
    ]
   },
   {

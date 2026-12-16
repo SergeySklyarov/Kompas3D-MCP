@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-15T22:29:48+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-16T07:52:06+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 190, маршрутов 920.
-- Измеряемая сборка: `release_build`; сборка дерева, коммит cd6556c, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `ba3c83fcbc829f55698045553f5bf90bea78c077432b9c05bc8bb7a77d8c23a1`.
+- Измеряемая сборка: `release_build`; сборка дерева, коммит 23db000, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `cba4a89a4bca3ebf2e7cd2295a1d434a862c4debb67cbbdafc9dbd41f5dc9b73`.
 
 ## 2. Сверка полноты
 
@@ -33,13 +33,13 @@
 | object_type_constants_mismatched | 0 |
 | rows_claiming_verified | 248 |
 | rows_verified_without_any_linked_row | 0 |
-| rows_verified_contradicted_by_fail | 0 |
+| rows_verified_contradicted_by_fail | 1 |
 | rows_action_without_dedicated_row | 44 |
 | rows_actions_without_required_calls | 51 |
 | rows_status_lowered_by_unsupported_actions | 51 |
-| acceptance_rows | 2516 |
-| acceptance_calls_journal | 21691 |
-| acceptance_rows_with_call_window | 2516 |
+| acceptance_rows | 2517 |
+| acceptance_calls_journal | 21694 |
+| acceptance_rows_with_call_window | 2517 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
@@ -2309,7 +2309,15 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 
 ## 7. Находки
 
-### F-04 - заявка не подтверждена вызовами (отказ сторожа)
+### F-04 - противоречие (verified при FAIL в связанной строке)
+
+Серьёзность: высокая.
+
+1 строк(и): SM-09.fillet.change_edge_set
+
+Исправление: разобрать противоречие до снятия заявки
+
+### F-05 - заявка не подтверждена вызовами (отказ сторожа)
 
 Серьёзность: средняя.
 
@@ -2317,7 +2325,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 
 Исправление: маршрут строки, посвящённая строка приёмки или понижение заявки
 
-### F-05 - пробел трассируемости (действие не названо строкой)
+### F-06 - пробел трассируемости (действие не названо строкой)
 
 Серьёзность: низкая.
 

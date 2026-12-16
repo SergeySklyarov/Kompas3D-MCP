@@ -1,0 +1,15 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+- insert:
+    - id: mcp-kompas
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: kompas
+        transport: stdio
+        command: 'C:\Users\Administrator\AppData\Local\KompasMCP\current\KompasMcp.Host.exe'
+        args: ['--config', 'C:\Users\Administrator\AppData\Local\KompasMCP\config\kompas-mcp.json']

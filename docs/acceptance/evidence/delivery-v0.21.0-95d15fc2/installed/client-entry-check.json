@@ -1,0 +1,820 @@
+{
+  "client": "dsh web",
+  "client_kind": "dsh",
+  "profile": "C:\\Users\\Administrator\\.dsh\\profiles\\web\\cordis.patch.yml",
+  "rows": [
+    {
+      "id": "E01",
+      "description": "запись 'kompas' найдена и разобрана",
+      "verdict": "PASS",
+      "detail": "файл=C:\\Users\\Administrator\\.dsh\\profiles\\web\\cordis.patch.yml transport=stdio command=C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe args=['--config', 'C:\\\\Users\\\\Administrator\\\\AppData\\\\Local\\\\KompasMCP\\\\config\\\\kompas-mcp.json']"
+    },
+    {
+      "id": "E02",
+      "description": "команда записи — существующий файл (транспорт stdio)",
+      "verdict": "PASS",
+      "detail": "command=C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe transport=stdio"
+    },
+    {
+      "id": "E03",
+      "description": "запись указывает на тот же Host, что принят в поставке",
+      "verdict": "PASS",
+      "detail": "запись 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa / поставка 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa [C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json]"
+    },
+    {
+      "id": "E03b",
+      "description": "запись ведёт на ТУ ЖЕ поставку, что описывает опознание (хеш Host.dll)",
+      "verdict": "PASS",
+      "detail": "запись d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc / поставка d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc [C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json]"
+    },
+    {
+      "id": "E04",
+      "description": "в записи нет относительных путей",
+      "verdict": "PASS",
+      "detail": "все пути абсолютные"
+    },
+    {
+      "id": "E05",
+      "description": "KOMPAS_MCP_WORKER_PATH не задан (Worker берётся рядом с Host)",
+      "verdict": "PASS",
+      "detail": "не задан ни в записи, ни в окружении"
+    },
+    {
+      "id": "E06a",
+      "description": "журналы сервера уведены из общего файла клиента",
+      "verdict": "PASS",
+      "detail": "подставлена копия конфигурации: C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\installed\\probe-logs\\entry-config-20261216-110558-308242.json"
+    },
+    {
+      "id": "E06",
+      "description": "initialize проходит: сервер отвечает по stdio из домашнего каталога",
+      "verdict": "PASS",
+      "detail": "cwd=C:\\Users\\Administrator serverInfo={\"name\": \"kompas-mcp\", \"title\": \"КОМПАС-3D MCP\", \"version\": \"0.21.0\"}"
+    },
+    {
+      "id": "E07",
+      "description": "tools/list отвечает и совпадает с принятой поставкой",
+      "verdict": "PASS",
+      "detail": "инструментов 14, в опознании поставки 14 [C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json]"
+    },
+    {
+      "id": "E08",
+      "description": "kompas_health отвечает без подключения к КОМПАС",
+      "verdict": "PASS",
+      "detail": "status=succeeded"
+    },
+    {
+      "id": "E09",
+      "description": "kompas_capabilities отвечает",
+      "verdict": "PASS",
+      "detail": "status=succeeded worker=None process=None local_server=None running_instances=None"
+    },
+    {
+      "id": "E10",
+      "description": "kompas_connect(launch) поднимает сеанс КОМПАС",
+      "verdict": "PASS",
+      "detail": "app_id=a74a67b1ebed4bca845867a9d0573326 ownership=launched pid=8308; ответов running=0, ждали=0 с, последний статус=succeeded"
+    },
+    {
+      "id": "E11",
+      "description": "kompas_create_document создаёт деталь через этот же запуск",
+      "verdict": "PASS",
+      "detail": "document_id=5449e93a31254f439c22af6a9e2deb9e"
+    },
+    {
+      "id": "E12",
+      "description": "kompas_get_context читает контекст и ревизию",
+      "verdict": "PASS",
+      "detail": "ревизия=1 kind=part"
+    },
+    {
+      "id": "E13",
+      "description": "kompas_disconnect закрывает только свой экземпляр КОМПАС",
+      "verdict": "PASS",
+      "detail": "status=succeeded"
+    }
+  ],
+  "calls": [
+    {
+      "tool": "kompas_health",
+      "arguments": {
+        "detail": "diagnostic"
+      },
+      "is_error": false,
+      "envelope": {
+        "contract_version": "1.0",
+        "operation_id": null,
+        "status": "succeeded",
+        "application_id": null,
+        "document_id": null,
+        "revision_before": null,
+        "revision_after": null,
+        "result": {
+          "host_pid": 7056,
+          "cad_channel": "not_started",
+          "session_state": "free",
+          "reason": "сеанс свободен: записи владельца нет, владение берётся первым CAD-вызовом",
+          "remedy": "Сеанс свободен: владение будет взято первым CAD-вызовом либо явным kompas_acquire_session.",
+          "worker": "not_started",
+          "queue": {
+            "queued": 0,
+            "capacity": 64
+          },
+          "worker_timed_out": null,
+          "timed_out": 0,
+          "timed_out_scope": "клиентские бюджеты (timeout_ms), после которых Хост перестал ждать ответ: считает Хост, Worker о таком таймауте не знает; worker_timed_out - собственные истёкшие бюджеты Worker",
+          "application": {
+            "application_name": null,
+            "application_version": null,
+            "interop_directory": null,
+            "install_root": null,
+            "unavailable_reason": "этот Хост не подключался к КОМПАС: имя и версию приложения называет kompas_connect, их читает Worker; у другого Хоста версия этому неизвестна",
+            "source": null
+          },
+          "update": {
+            "status": "up_to_date",
+            "current_version": "0.21.0",
+            "latest_version": "0.20.0",
+            "checked_utc": "2026-12-16T10:05:59.3099181+00:00",
+            "release_url": "https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.20.0",
+            "release_title": "KompasMCP 0.20.0 - контрольные точки модели и ссылки по смыслу"
+          },
+          "config_errors": [],
+          "config_warnings": [],
+          "reconciliation_history": {
+            "unresolved_count": 0,
+            "oldest_started_utc": null,
+            "oldest_age_s": null,
+            "host_pid": null,
+            "host_pid_note": null
+          }
+        },
+        "verification": {
+          "level": "argument_validated",
+          "checks": [],
+          "unverified_aspects": [
+            "cad_channel_not_started"
+          ]
+        },
+        "warnings": [
+          "Worker не запущен: этот Хост не владеет сеансом КОМПАС. Диагностика отвечена локально, обращения к COM не было."
+        ],
+        "artifacts": [],
+        "error": null
+      }
+    },
+    {
+      "tool": "kompas_capabilities",
+      "arguments": {},
+      "is_error": false,
+      "envelope": {
+        "contract_version": "1.0",
+        "operation_id": null,
+        "status": "succeeded",
+        "application_id": null,
+        "document_id": null,
+        "revision_before": null,
+        "revision_after": null,
+        "result": {
+          "host_pid": 7056,
+          "cad_channel": "not_started",
+          "session_state": "free",
+          "reason": "сеанс свободен: записи владельца нет, владение берётся первым CAD-вызовом",
+          "remedy": "Сеанс свободен: владение будет взято первым CAD-вызовом либо явным kompas_acquire_session.",
+          "rot_kompas_entries": null,
+          "rot_kompas_entries_unavailable": "Worker не запущен: перечисление ROT не выполнялось. Ноль здесь означал бы «записей нет» — другое утверждение.",
+          "tools": [
+            "kompas_health",
+            "kompas_capabilities",
+            "kompas_session_status",
+            "kompas_acquire_session",
+            "kompas_release_session",
+            "kompas_connect",
+            "kompas_disconnect",
+            "kompas_create_document",
+            "kompas_open_document",
+            "kompas_get_context",
+            "kompas_close_document",
+            "kompas_find_operations",
+            "kompas_describe_operation",
+            "kompas_run"
+          ],
+          "tool_count": 14,
+          "operations": [
+            "kompas_health",
+            "kompas_diagnostic_package",
+            "kompas_capabilities",
+            "kompas_session_status",
+            "kompas_acquire_session",
+            "kompas_release_session",
+            "kompas_operation_status",
+            "kompas_operation_cancel",
+            "kompas_operation_reconcile",
+            "kompas_connect",
+            "kompas_disconnect",
+            "kompas_create_document",
+            "kompas_open_document",
+            "kompas_list_documents",
+            "kompas_get_context",
+            "kompas_save_document",
+            "kompas_close_document",
+            "kompas_checkpoint",
+            "kompas_list_checkpoints",
+            "kompas_list_features",
+            "kompas_list_sketches",
+            "kompas_list_bodies",
+            "kompas_set_visibility",
+            "kompas_get_color",
+            "kompas_set_color",
+            "kompas_get_bom",
+            "kompas_export_bom",
+            "kompas_get_component_properties",
+            "kompas_get_specification",
+            "kompas_get_specification_document",
+            "kompas_link_specification",
+            "kompas_specification_add_row",
+            "kompas_specification_edit_row",
+            "kompas_specification_delete_row",
+            "kompas_list_components",
+            "kompas_insert_component",
+            "kompas_set_component_placement",
+            "kompas_replace_component",
+            "kompas_check_component_links",
+            "kompas_delete_component",
+            "kompas_set_dismantle",
+            "kompas_list_dismantle_steps",
+            "kompas_create_section",
+            "kompas_set_section_mode",
+            "kompas_list_sections",
+            "kompas_check_interference",
+            "kompas_measure_gap",
+            "kompas_list_mates",
+            "kompas_create_mate",
+            "kompas_set_mate_parameter",
+            "kompas_set_mate_fixed",
+            "kompas_delete_mate",
+            "kompas_create_sheet_metal_body",
+            "kompas_get_sheet_metal",
+            "kompas_edit_sheet_metal_body",
+            "kompas_create_sheet_metal_bend",
+            "kompas_create_sheet_metal_hole",
+            "kompas_create_sheet_metal_cut",
+            "kompas_set_sheet_metal_unfold",
+            "kompas_get_sheet_metal_unfold",
+            "kompas_export_sheet_metal_flat_dxf",
+            "kompas_export_flat_dxf",
+            "kompas_measure",
+            "kompas_create_sketch",
+            "kompas_edit_sketch",
+            "kompas_set_sketch_plane",
+            "kompas_finish_sketch",
+            "kompas_extrude",
+            "kompas_fillet",
+            "kompas_chamfer",
+            "kompas_hole",
+            "kompas_rotated",
+            "kompas_sweep",
+            "kompas_loft",
+            "kompas_shell",
+            "kompas_rib",
+            "kompas_draft",
+            "kompas_draft_from_edges",
+            "kompas_create_thread",
+            "kompas_pattern_grid",
+            "kompas_pattern_circular",
+            "kompas_pattern_mirror",
+            "kompas_pattern_path",
+            "kompas_get_pattern",
+            "kompas_boolean",
+            "kompas_split",
+            "kompas_cut_by_plane",
+            "kompas_reposition",
+            "kompas_move_faces",
+            "kompas_delete_faces",
+            "kompas_restore_faces",
+            "kompas_get_feature",
+            "kompas_get_sketch_status",
+            "kompas_update_feature",
+            "kompas_set_feature_suppressed",
+            "kompas_delete_feature",
+            "kompas_rebuild",
+            "kompas_export_step",
+            "kompas_export_iges",
+            "kompas_export_stl",
+            "kompas_import_step",
+            "kompas_export_image",
+            "kompas_create_drawing_views",
+            "kompas_create_local_view",
+            "kompas_add_drawing_symbol",
+            "kompas_create_section_view",
+            "kompas_update_section_view",
+            "kompas_get_section_view",
+            "kompas_delete_section_view",
+            "kompas_list_drawing_views",
+            "kompas_list_dimensions",
+            "kompas_check_text_overlap",
+            "kompas_add_dimension",
+            "kompas_set_title_block",
+            "kompas_set_sheet_format",
+            "kompas_export_drawing",
+            "kompas_edit_view",
+            "kompas_rebuild_drawing_views",
+            "kompas_set_technical_demand",
+            "kompas_get_title_block",
+            "kompas_get_technical_demand",
+            "kompas_list_variables",
+            "kompas_set_variable",
+            "kompas_get_material",
+            "kompas_set_material",
+            "kompas_create_variable",
+            "kompas_list_feature_parameters",
+            "kompas_bind_parameter",
+            "kompas_run_scenario",
+            "kompas_probe_units",
+            "kompas_read_topology",
+            "kompas_resolve_selection",
+            "kompas_create_aux_geometry",
+            "kompas_list_aux_geometry",
+            "kompas_update_plane",
+            "kompas_list_sketch_entities",
+            "kompas_edit_sketch_entity",
+            "kompas_create_sketch_constraint",
+            "kompas_create_sketch_dimension",
+            "kompas_list_sketch_constraints",
+            "kompas_delete_sketch_constraint",
+            "kompas_list_copies_geometry",
+            "kompas_copy_geometry",
+            "kompas_synchronise_copy"
+          ],
+          "operations_via_run": [
+            "kompas_diagnostic_package",
+            "kompas_operation_status",
+            "kompas_operation_cancel",
+            "kompas_operation_reconcile",
+            "kompas_list_documents",
+            "kompas_save_document",
+            "kompas_checkpoint",
+            "kompas_list_checkpoints",
+            "kompas_list_features",
+            "kompas_list_sketches",
+            "kompas_list_bodies",
+            "kompas_set_visibility",
+            "kompas_get_color",
+            "kompas_set_color",
+            "kompas_get_bom",
+            "kompas_export_bom",
+            "kompas_get_component_properties",
+            "kompas_get_specification",
+            "kompas_get_specification_document",
+            "kompas_link_specification",
+            "kompas_specification_add_row",
+            "kompas_specification_edit_row",
+            "kompas_specification_delete_row",
+            "kompas_list_components",
+            "kompas_insert_component",
+            "kompas_set_component_placement",
+            "kompas_replace_component",
+            "kompas_check_component_links",
+            "kompas_delete_component",
+            "kompas_set_dismantle",
+            "kompas_list_dismantle_steps",
+            "kompas_create_section",
+            "kompas_set_section_mode",
+            "kompas_list_sections",
+            "kompas_check_interference",
+            "kompas_measure_gap",
+            "kompas_list_mates",
+            "kompas_create_mate",
+            "kompas_set_mate_parameter",
+            "kompas_set_mate_fixed",
+            "kompas_delete_mate",
+            "kompas_create_sheet_metal_body",
+            "kompas_get_sheet_metal",
+            "kompas_edit_sheet_metal_body",
+            "kompas_create_sheet_metal_bend",
+            "kompas_create_sheet_metal_hole",
+            "kompas_create_sheet_metal_cut",
+            "kompas_set_sheet_metal_unfold",
+            "kompas_get_sheet_metal_unfold",
+            "kompas_export_sheet_metal_flat_dxf",
+            "kompas_export_flat_dxf",
+            "kompas_measure",
+            "kompas_create_sketch",
+            "kompas_edit_sketch",
+            "kompas_set_sketch_plane",
+            "kompas_finish_sketch",
+            "kompas_extrude",
+            "kompas_fillet",
+            "kompas_chamfer",
+            "kompas_hole",
+            "kompas_rotated",
+            "kompas_sweep",
+            "kompas_loft",
+            "kompas_shell",
+            "kompas_rib",
+            "kompas_draft",
+            "kompas_draft_from_edges",
+            "kompas_create_thread",
+            "kompas_pattern_grid",
+            "kompas_pattern_circular",
+            "kompas_pattern_mirror",
+            "kompas_pattern_path",
+            "kompas_get_pattern",
+            "kompas_boolean",
+            "kompas_split",
+            "kompas_cut_by_plane",
+            "kompas_reposition",
+            "kompas_move_faces",
+            "kompas_delete_faces",
+            "kompas_restore_faces",
+            "kompas_get_feature",
+            "kompas_get_sketch_status",
+            "kompas_update_feature",
+            "kompas_set_feature_suppressed",
+            "kompas_delete_feature",
+            "kompas_rebuild",
+            "kompas_export_step",
+            "kompas_export_iges",
+            "kompas_export_stl",
+            "kompas_import_step",
+            "kompas_export_image",
+            "kompas_create_drawing_views",
+            "kompas_create_local_view",
+            "kompas_add_drawing_symbol",
+            "kompas_create_section_view",
+            "kompas_update_section_view",
+            "kompas_get_section_view",
+            "kompas_delete_section_view",
+            "kompas_list_drawing_views",
+            "kompas_list_dimensions",
+            "kompas_check_text_overlap",
+            "kompas_add_dimension",
+            "kompas_set_title_block",
+            "kompas_set_sheet_format",
+            "kompas_export_drawing",
+            "kompas_edit_view",
+            "kompas_rebuild_drawing_views",
+            "kompas_set_technical_demand",
+            "kompas_get_title_block",
+            "kompas_get_technical_demand",
+            "kompas_list_variables",
+            "kompas_set_variable",
+            "kompas_get_material",
+            "kompas_set_material",
+            "kompas_create_variable",
+            "kompas_list_feature_parameters",
+            "kompas_bind_parameter",
+            "kompas_run_scenario",
+            "kompas_probe_units",
+            "kompas_read_topology",
+            "kompas_resolve_selection",
+            "kompas_create_aux_geometry",
+            "kompas_list_aux_geometry",
+            "kompas_update_plane",
+            "kompas_list_sketch_entities",
+            "kompas_edit_sketch_entity",
+            "kompas_create_sketch_constraint",
+            "kompas_create_sketch_dimension",
+            "kompas_list_sketch_constraints",
+            "kompas_delete_sketch_constraint",
+            "kompas_list_copies_geometry",
+            "kompas_copy_geometry",
+            "kompas_synchronise_copy"
+          ],
+          "operations_note": "operations - весь реестр; каждая операция достижима: direct - опубликованным инструментом, run - через kompas_run (reachable_via в kompas_find_operations).",
+          "server_version": "0.21.0",
+          "read_only_roots": [
+            "C:\\Users\\Administrator\\Documents\\KompasMCP\\read-only-models"
+          ],
+          "writable_roots": [
+            "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox",
+            "C:\\Users\\Administrator\\Documents\\KompasMCP\\export"
+          ]
+        },
+        "verification": {
+          "level": "argument_validated",
+          "checks": [],
+          "unverified_aspects": [
+            "cad_channel_not_started"
+          ]
+        },
+        "warnings": [
+          "Worker не запущен: этот Хост не владеет сеансом КОМПАС. Диагностика отвечена локально, обращения к COM не было."
+        ],
+        "artifacts": [],
+        "error": null
+      }
+    },
+    {
+      "tool": "kompas_connect",
+      "arguments": {
+        "mode": "launch",
+        "make_visible": false,
+        "operation_id": "ba4343da-6e89-42e3-a98a-c404a9ab090d"
+      },
+      "is_error": false,
+      "envelope": {
+        "contract_version": "1.0",
+        "operation_id": "ba4343da-6e89-42e3-a98a-c404a9ab090d",
+        "status": "succeeded",
+        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "document_id": null,
+        "revision_before": null,
+        "revision_after": null,
+        "result": {
+          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "application": {
+            "application_name": "КОМПАС-3D v24",
+            "application_version": "24.0.7.0",
+            "interop_directory": "C:\\Program Files\\ASCON\\KOMPAS-3D v24\\Libs\\PolynomLib\\Bin\\Client",
+            "install_root": "C:\\Program Files\\ASCON\\KOMPAS-3D v24",
+            "unavailable_reason": null,
+            "source": "ksGetSystemVersion + IApplication.ApplicationName, прочитано при kompas_connect"
+          },
+          "process_id": 8308,
+          "version": "24.0.7.0",
+          "ownership": "launched",
+          "connected_as": "launch",
+          "executable_path": "C:\\Program Files\\ASCON\\KOMPAS-3D v24\\Bin\\KOMPAS.exe",
+          "visible": false,
+          "application_visible_by_com": false,
+          "application_window_visible_by_windows": false,
+          "window_handle": 60033322,
+          "document_visible_titles": [],
+          "visibility_observation_error": null,
+          "documents_visible": false,
+          "open_document_count": 0
+        },
+        "verification": {
+          "level": "call_returned",
+          "checks": [
+            {
+              "name": "host_validation",
+              "passed": true,
+              "observed": null,
+              "expected": null
+            }
+          ],
+          "unverified_aspects": [
+            "geometry_or_file_effect_verified_in_worker_payload"
+          ]
+        },
+        "warnings": [],
+        "artifacts": [],
+        "error": null
+      }
+    },
+    {
+      "tool": "kompas_create_document",
+      "arguments": {
+        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "kind": "part",
+        "name": "entry-check",
+        "operation_id": "0680e567-b18f-46a7-bde1-d0dc823900d6"
+      },
+      "is_error": false,
+      "envelope": {
+        "contract_version": "1.0",
+        "operation_id": "0680e567-b18f-46a7-bde1-d0dc823900d6",
+        "status": "succeeded",
+        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+        "revision_before": null,
+        "revision_after": 1,
+        "result": {
+          "id": "5449e93a31254f439c22af6a9e2deb9e",
+          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "kind": "part",
+          "path": null,
+          "dirty": true,
+          "revision": 1,
+          "feature_count": 0,
+          "body_count": 0,
+          "component_count": 0,
+          "unverified_aspects": [],
+          "verification": null,
+          "unit_system": "mm",
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "fingerprint": "0:0:n/a",
+          "gabarit": null,
+          "document_visible": false,
+          "documents_visible_mode": false,
+          "document_active_reported": true,
+          "sheet": null,
+          "external_change_detection": "conservative"
+        },
+        "verification": {
+          "level": "call_returned",
+          "checks": [
+            {
+              "name": "host_validation",
+              "passed": true,
+              "observed": null,
+              "expected": null
+            }
+          ],
+          "unverified_aspects": [
+            "geometry_or_file_effect_verified_in_worker_payload"
+          ]
+        },
+        "warnings": [],
+        "artifacts": [],
+        "error": null
+      }
+    },
+    {
+      "tool": "kompas_get_context",
+      "arguments": {
+        "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+        "detail": "minimal"
+      },
+      "is_error": false,
+      "envelope": {
+        "contract_version": "1.0",
+        "operation_id": null,
+        "status": "succeeded",
+        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+        "revision_before": null,
+        "revision_after": 1,
+        "result": {
+          "id": "5449e93a31254f439c22af6a9e2deb9e",
+          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "kind": "part",
+          "path": null,
+          "dirty": true,
+          "revision": 1,
+          "feature_count": 0,
+          "body_count": 0,
+          "component_count": 0,
+          "unverified_aspects": [],
+          "verification": {
+            "level": "structure_checked",
+            "checks": [
+              {
+                "name": "document_counters_read",
+                "passed": true,
+                "observed": "признаков 0, тел 0, компонентов 0",
+                "expected": null
+              }
+            ],
+            "unverified_aspects": []
+          },
+          "unit_system": "mm",
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "fingerprint": "0:0:n/a",
+          "gabarit": null,
+          "document_visible": false,
+          "documents_visible_mode": false,
+          "document_active_reported": true,
+          "sheet": null,
+          "external_change_detection": "conservative"
+        },
+        "verification": {
+          "level": "structure_checked",
+          "checks": [
+            {
+              "name": "document_counters_read",
+              "passed": true,
+              "observed": "признаков 0, тел 0, компонентов 0",
+              "expected": null
+            }
+          ],
+          "unverified_aspects": []
+        },
+        "warnings": [],
+        "artifacts": [],
+        "error": null
+      }
+    },
+    {
+      "tool": "kompas_disconnect",
+      "arguments": {
+        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "close_owned_application": true,
+        "operation_id": "fec7ae55-1cfc-4f45-9001-322310d74f64"
+      },
+      "is_error": false,
+      "envelope": {
+        "contract_version": "1.0",
+        "operation_id": "fec7ae55-1cfc-4f45-9001-322310d74f64",
+        "status": "succeeded",
+        "application_id": "a74a67b1ebed4bca845867a9d0573326",
+        "document_id": null,
+        "revision_before": null,
+        "revision_after": null,
+        "result": {
+          "application_id": "a74a67b1ebed4bca845867a9d0573326",
+          "disconnected": true,
+          "owned_instance_shutdown": {
+            "quit_issued": true,
+            "process_exited": true,
+            "process_id": 8308,
+            "killed_by_pid": false,
+            "rescue_copies": [
+              {
+                "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+                "rescue_copy": "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\control-copies\\rescue\\5449e93a31254f439c22af6a9e2deb9e-20261216-100607194.m3d",
+                "reason": null
+              }
+            ],
+            "problems": [],
+            "session_end_budget_ms": 15000,
+            "rescue_skipped_by_budget": 0,
+            "close_skipped_by_budget": 0,
+            "phase_ms": {
+              "rescue": 127,
+              "close": 36,
+              "quit": 1049
+            }
+          }
+        },
+        "verification": {
+          "level": "call_returned",
+          "checks": [
+            {
+              "name": "host_validation",
+              "passed": true,
+              "observed": null,
+              "expected": null
+            }
+          ],
+          "unverified_aspects": [
+            "geometry_or_file_effect_verified_in_worker_payload"
+          ]
+        },
+        "warnings": [],
+        "artifacts": [],
+        "error": null
+      }
+    }
+  ],
+  "entry": {
+    "server_name": "kompas",
+    "plugin_id": "mcp-kompas",
+    "plugin": "@deepseek-ai/dsh-mcp-client",
+    "transport": "stdio",
+    "command": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe",
+    "args": [
+      "--config",
+      "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\config\\kompas-mcp.json"
+    ],
+    "env_keys": [],
+    "cwd": null
+  },
+  "identity": {
+    "source": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json",
+    "passport": null,
+    "measurement": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\package-check.json",
+    "layout": {
+      "tag": null,
+      "version_dir": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2",
+      "evidence_dir": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2",
+      "resolved_from": "каталог команды записи"
+    },
+    "note": "паспорт ЭТОЙ поставки не издан — опознание взято измерением поставки. Это законное состояние: наряд §0.4 запрещает издавать паспорт до повторной клиентской приёмки"
+  },
+  "command_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+  "recorded_host_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+  "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+  "recorded_host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+  "config_for_launch": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\installed\\probe-logs\\entry-config-20261216-110558-308242.json",
+  "logs_isolated": true,
+  "tools_count": 14,
+  "tools": [
+    "kompas_acquire_session",
+    "kompas_capabilities",
+    "kompas_close_document",
+    "kompas_connect",
+    "kompas_create_document",
+    "kompas_describe_operation",
+    "kompas_disconnect",
+    "kompas_find_operations",
+    "kompas_get_context",
+    "kompas_health",
+    "kompas_open_document",
+    "kompas_release_session",
+    "kompas_run",
+    "kompas_session_status"
+  ],
+  "connect_wait": {
+    "operation_id": "ba4343da-6e89-42e3-a98a-c404a9ab090d",
+    "waits": 0,
+    "waited_s": 0.0,
+    "last_status": "succeeded"
+  },
+  "model": {
+    "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+    "revision": 1
+  },
+  "stderr_tail": "",
+  "verdict": "PASS"
+}

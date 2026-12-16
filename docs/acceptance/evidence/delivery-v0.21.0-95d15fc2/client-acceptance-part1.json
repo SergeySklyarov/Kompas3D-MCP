@@ -1,0 +1,183 @@
+{
+  "part": 1,
+  "section": "3.1 - лист и размеры на v24",
+  "client": "dsh web",
+  "completion": "complete",
+  "named_undone": [],
+  "kompas_version": "КОМПАС-3D v24, 24.0.7.0 (запущен этим сеансом mode=launch: application_id e30260d1578849c49e93242f85986880, process_id 8352, executable C:\\Program Files\\ASCON\\KOMPAS-3D v24\\Bin\\KOMPAS.exe)",
+  "delivery": {
+    "commit": "95d15fc2",
+    "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c",
+    "publish_copy": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2",
+    "client_entry_command": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe"
+  },
+  "evidence": {
+    "journal_snapshot": "client/part1-operations-journal.jsonl",
+    "files_created_in_sandbox": [
+      "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_placement_part_95d15fc2.m3d",
+      "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_view_angle_part_95d15fc2.m3d",
+      "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_dimension_text_part_95d15fc2.m3d",
+      "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_dimension_angular_part_95d15fc2.m3d"
+    ],
+    "host_pid": 13300,
+    "application_id": "e30260d1578849c49e93242f85986880",
+    "journal_snapshot_note": "Побайтовая копия журнала Host (C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\journal\\operations.jsonl, 12830488 байт, sha256 273c10b5b4438c552d8a51065ad05af7d36f6d41fc630287e8b5f3e1fd9e788f), снята после последней строки части; host_pid этого сеанса 13300, worker_pid 19768, application_id e30260d1578849c49e93242f85986880; журнал содержит и записи прошлых сеансов (reconciliation_history), поэтому отбор по operation_id строк ведётся по идентификаторам из этого файла.",
+    "worker_pid": 19768
+  },
+  "section1_checks": {
+    "checked_at_local": "2026-12-16T10:14+01:00",
+    "checks": [
+      {
+        "what": "запись клиента (~/.dsh/profiles/web/cordis.patch.yml, запись mcp-kompas пакета @deepseek-ai/dsh-mcp-client)",
+        "expected": "config.command = C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe; args не меняются; запись в чате не правится и dsh web не перезапускается",
+        "observed": "Прочитан ~/.dsh/profiles/web/cordis.patch.yml: id=mcp-kompas, name=@deepseek-ai/dsh-mcp-client, config.serverName=kompas, transport=stdio, command='C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe', args=['--config','C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\config\\kompas-mcp.json']. Сверено с копией до правки cordis.patch.yml.before-0.21.0: отличается только command (было ...\\AppData\\Local\\KompasMCP\\current\\KompasMcp.Host.exe), args те же. Запись в чате не правилась, dsh web не перезапускался.",
+        "verdict": "PASS"
+      },
+      {
+        "what": "версия и состав (kompas_capabilities, kompas_health)",
+        "expected": "server_version 0.21.0, tool_count 14; у kompas_health config_errors и config_warnings пусты",
+        "observed": "kompas_capabilities: server_version=0.21.0, tool_count=14 (14 имён mcp__kompas__*), operations=144 (kompas_find_operations с пустым запросом: matched=144, shown=144). kompas_health до подключения: config_errors=[], config_warnings=[]; после подключения: config_errors=[], config_warnings=[].",
+        "verdict": "PASS"
+      },
+      {
+        "what": "штамп сборки и хеши файлов поставки (sha256)",
+        "expected": "штамп 0.21.0+95d15fc247e1637d0d17781768508b49faca639c; пять хешей собственных сборок совпадают с таблицей раздела 1",
+        "observed": "kompas_health.build: process_path=C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Worker.exe, assemblies Worker/Api5Adapter/Contracts/Domain - informational_version='0.21.0+95d15fc247e1637d0d17781768508b49faca639c'. Get-FileHash по копии поставки: Host.exe 3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa, Host.dll d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc, Worker.exe cf57ce1d94e7d3218606cdab883b863d5155b9785452fd8ca221b5f9fa748042, Worker.dll aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789, Api5Adapter.dll 5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4 - все пять совпали с таблицей раздела 1.",
+        "verdict": "PASS"
+      },
+      {
+        "what": "рабочие корни",
+        "expected": "writable_roots = два корня: ...\\Documents\\KompasMCP\\sandbox и ...\\Documents\\KompasMCP\\export; модели и копии строк создаются в sandbox, выгрузки - в export",
+        "observed": "writable_roots = ['C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox', 'C:\\Users\\Administrator\\Documents\\KompasMCP\\export']; read_only_roots = ['C:\\Users\\Administrator\\Documents\\KompasMCP\\read-only-models']; оба рабочих корня на диске существуют.",
+        "verdict": "PASS"
+      },
+      {
+        "what": "версия КОМПАС (kompas_health, kompas_connect)",
+        "expected": "application_version начинается с 24., application_name = «КОМПАС-3D v24»",
+        "observed": "До подключения процессов KOMPAS.exe не было (Get-Process пуст), Worker не запущен, ROT не перечислялся; взят kompas_connect mode=launch с operation_id c00f3fb4-27ae-4c40-8552-26ba711a4e83: application_name='КОМПАС-3D v24', application_version='24.0.7.0', install_root='C:\\Program Files\\ASCON\\KOMPAS-3D v24', process_id=8352, ownership=launched, visible=false, open_document_count=0. kompas_health после подключения.application - те же имя и версия, source='kompas_connect этого Хоста'. Сеанс был свободен: прежний владелец pid 6440 мёртв.",
+        "verdict": "PASS"
+      }
+    ],
+    "findings": [
+      {
+        "id": "F1.1",
+        "kind": "наблюдение порядка работы (не дефект)",
+        "text": "На чистом стенде до подключения процессов KOMPAS.exe не было, поэтому сеанс взят mode=launch, а не attach. Запущен v24 (24.0.7.0), что соответствует требованию стенда."
+      },
+      {
+        "id": "F1.2",
+        "kind": "наблюдение (не требование строки)",
+        "text": "kompas_health.update: status='up_to_date', current_version='0.21.0', latest_version='0.20.0', release_url - выпуск 0.20.0. До публикации 0.21.0 пара current>latest со status='up_to_date' читается неоднозначно; строка этого не проверяет."
+      }
+    ]
+  },
+  "rows": [
+    {
+      "id": "R1.version",
+      "description": "версия, состав и схема зеркала",
+      "input": "kompas_capabilities; kompas_health; kompas_find_operations по словам «местный», «обозначение»; kompas_describe_operation для kompas_create_local_view, kompas_add_drawing_symbol, kompas_pattern_mirror",
+      "expected": "версия 0.21.0, tool_count 14, операций 144; kompas_health без config_errors и без config_warnings; обе новые операции есть в каталоге; описание kompas_pattern_mirror называет три формы plane: base (+ offset_mm), plane_ref (вспомогательная плоскость или плоская грань), point_mm + normal_mm, и отказ при пустой или смешанной форме",
+      "actual": "kompas_capabilities: server_version=0.21.0, tool_count=14, operations=144 (список operations в ответе; kompas_find_operations с пустым запросом: matched=144, shown=144); kompas_health: config_errors=[], config_warnings=[] (и до, и после подключения). kompas_find_operations «местный»: matched=2, в том числе kompas_create_local_view (group=drawing, reachable_via=run); «обозначение»: matched=12, в том числе kompas_add_drawing_symbol (group=drawing, reachable_via=run) - обе новые операции есть в каталоге. kompas_describe_operation kompas_create_local_view: описание называет CreateLocalView, Local, создание круглого контура ICircles.Add()/ICircle; новая операция reachable_via=run, output_schema_ref='schemas/output/kompas_create_local_view.json'; result - свободный объект. kompas_add_drawing_symbol: описание называет Roughs.Add()/IRough/IRoughParams, Bases.Add()/IBase, Tolerances.Add()/ITolerance, LIMIT IRough.Angle (angle_deg отвергается CAPABILITY_UNAVAILABLE); result - свободный объект. kompas_pattern_mirror: описание прямо называет три формы plane: base с необязательным offset_mm; plane_ref на вспомогательную плоскость или плоскую грань; point_mm и normal_mm (вспомогательная плоскость по трём точкам), и «Несколько форм или ни одной — INVALID_ARGUMENT до обращения к ядру»; схема pattern_mirror_plane требует ровно одну форму и перечисляет base/offset_mm/plane_ref/point_mm/normal_mm. Сверка живых имён полей ответа со схемой: у create_local_view и add_drawing_symbol result объявлен свободным объектом, у pattern_mirror result.properties перечисляет поля (feature_ref, body_count, volume_mm3, body_rows, checks и др.).",
+      "verdict": "PASS",
+      "findings": [],
+      "version": "v24"
+    },
+    {
+      "id": "R1.corpus_sheet",
+      "description": "лист «Корпуса»: наложений нет",
+      "input": "kompas_open_document копии korpus.cdw в sandbox access=read_only; kompas_check_text_overlap по документу; kompas_list_drawing_views; закрытие discard",
+      "expected": "overlaps пуст и geometry_overlaps - пустой список [] (не null; ни caption_on_geometry, ни dimension_line_inside_contour); у видов с источником contour_min/contour_max не пусты, а contour_view_min/contour_view_max названы там, где вид не повёрнут; ответ уровня structure_checked, файл не изменён, закрытие discard проходит",
+      "actual": "kompas_open_document копии C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\korpus.cdw access=read_only: document_id 8ba6b2b60a5340b097e780d1959f62f3, kind=drawing, revision=1, dirty=false, sheet a2 landscape 594x420 (frame 20/401/589/60), operation_id f7acf67e-2e62-43b5-9896-239273ea6e0d; sha256 копии до чтения 125c7102484c1d1d8fbb83177856b8c1ffde8533580eaf59f8600935b4426bf1 (совпадает с приёмочным образцом). kompas_check_text_overlap (kompas_run): verification.level=structure_checked; overlaps=[]; geometry_overlaps=[], то есть пустой СПИСОК, а не null; записей caption_on_geometry и dimension_line_inside_contour нет; texts_checked=34; verification.checks: inscriptions_read passed=true («надписей 34, наложений 0»), dimension_geometry_read passed=true («видов с размерами 4, геометрия прочитана»); notes: title_block_box_assumed, view_geometry_nurbs_control_box[view 1], caption_box_estimated, dimension_lines_not_compared, geometry_overlap_basis; unverified_aspects=[]. kompas_list_drawing_views (kompas_run, verification.level=call_returned): 6 видов. Вид 0 «Системный вид» vt_System - без source_path и без контура (contour_min/max и contour_view_min/max = null, note view_contour_view_not_read[view 0] - угол IView.Angle системного вида не прочитан). У видов 1-5 (source_path назван, angle_deg=0 у всех) contour_min/contour_max не пусты: вид 1 [79.2,79.2]..[180.8,180.8], contour_view [-50.8,-50.8]..[50.80000000000001,50.80000000000001]; вид 2 [79.2,5.6999999999999815]..[180.8,69.19999999999999], contour_view [-50.8,-63.50000000000001]..[50.80000000000001,0]; вид 3 [79.2,255]..[180.8,318.5], contour_view [-50.8,0]..[50.80000000000001,63.5]; вид 4 [300,79.2]..[363.5,180.8], contour_view [0,-50.8]..[63.5,50.80000000000001]; вид 5 [405.7091366414254,229.6]..[503.99409051224944,314.1972904249444], contour_view [-54.2908633585746,-25.400000000000006]..[43.99409051224944,59.19729042494441]. То есть contour_view_min/contour_view_max названы у всех не повёрнутых видов с контуром (angle_deg=0); вид 1 имеет note view_geometry_nurbs_control_box - контур NURBS взят огибающей по контрольным точкам. В ответе list_drawing_views есть проверки с passed=false: drawing_view_rows_read (observed 'видов 6', expected null), view_contours_read (observed 'контуров 5 из 6', expected null) и views_within_sheet (4 вида за рамкой листа - так лежит сам приёмочный образец; note view_outside_sheet и совет сдвинуть виды внутри текущего A2). После чтения sha256 файла 125c7102484c1d1d8fbb83177856b8c1ffde8533580eaf59f8600935b4426bf1 - не изменился, .bak не создан. kompas_close_document dirty_policy=discard (operation_id a9bd9844-aeb9-46fd-8af0-534a765df490): status=succeeded, closed=true; после закрытия sha256 файла тот же.",
+      "verdict": "PASS_WITH_NOTE",
+      "findings": [
+        {
+          "id": "F1.3",
+          "kind": "наблюдение: проверки ответа kompas_list_drawing_views с passed=false на успешном чтении",
+          "text": "kompas_list_drawing_views успешно прочитал 6 видов и контуры 5 из 6 (у системного вида контура нет), но вернул проверки drawing_view_rows_read (observed 'видов 6', expected null) и view_contours_read (observed 'контуров 5 из 6', expected null) с passed=false. Третья проверка views_within_sheet passed=false отражает исходное положение приёмочного образца korpus.cdw: 4 вида лежат за рамкой листа (note view_outside_sheet, формат листа менять не нужно). Поля строки на месте: overlaps=[], geometry_overlaps=[], contour_min/max и contour_view_min/max не пусты у видов с контуром, level ответа check_text_overlap = structure_checked; строка не требует, чтобы проверки list_drawing_views были passed=true.",
+          "impact": "не блокирует строку: успешное чтение сопровождается passed=false с expected=null, семантика этих двух проверок неоднозначна; запрошенные поля получены и сверены"
+        }
+      ]
+    },
+    {
+      "id": "R1.placement",
+      "description": "размер по умолчанию вынесен за контур, явный - остаётся",
+      "input": "чертёж с ассоциативным видом детали 100×80×10 (вид масштаба 1:1); kompas_list_drawing_views до размеров; kompas_add_dimension линейный и радиальный БЕЗ position; затем линейный с явным position ВНУТРИ контура; снова kompas_list_drawing_views",
+      "expected": "у размеров без position position_mm перечитан СНАРУЖИ контура (линейный - ниже/выше кромки, радиальный - полкой за контуром), geometry_overlaps - пустой список [] (не null); у явного position проверяется уровень Y и нахождение внутри контура (X ядро нормализует вдоль размерной линии, сервер не сдвигает), в geometry_overlaps есть запись с kind=dimension_line_inside_contour и предупреждение; контур вида после постановки размеров не изменился (в него входит геометрия, а не размеры)",
+      "actual": "Новая деталь fde68508eee6405e88ce93b453aee42f («R1_placement_part_95d15fc2», operation_id b059c4a0-9ba5-4898-a644-c7d1b9037df1): create_sketch plane.base=xy (sketch:716fd5572813433aa538245bf340b1d2, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - entity_count=1, profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - succeeded, verification.level=geometry_checked, body_count=1, volume_mm3=79999.99999999999, volume_delta_mm3=80000, material_added_toward=+z, material_toward_source=sketch_normal_rule, rev 3->4; save_document target_path=...\\sandbox\\R1_placement_part_95d15fc2.m3d - succeeded, 42208 байт, sha256 4491d5cdb51d5b2d451a7597e7eb6cfe3d9fb1243f13398c74e7a3fb96f52784 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж a6411d4866d34826a27a564f439f3f89 (create_document kind=drawing a3 landscape, sheet 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, verification.level=structure_checked, вид 1 «Спереди 1» projection=front, scale=1, angle_deg=0, source_path назван, contour_min=[120,110], contour_max=[220,190], contour_view_min=[-50,-40], contour_view_max=[50,40]; в штампе изменены ячейки 1,3,5,6 (названы в title_block_changes). kompas_list_drawing_views до размеров (rev 2): contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]; затем list_drawing_views на rev 3 (после линейного размера) - gabarit вырос до [120,98]..[220,190], contour НЕ изменился [120,110]..[220,190]; на rev 4 (после радиального) - gabarit [120,98]..[256.5733299255371,190], contour тот же. Размер linear БЕЗ position, points [-30,-40,0] и [30,-40,0] (rev 2->3, operation_id b186a504-e08e-464b-b704-023da15e4214): succeeded, verification.level=structure_checked, value_mm=60, position_mm=[-4.1511454582214355,-50] - при x вида 170 листовая y=100, нижняя кромка контура 110, то есть position на 10 мм НИЖЕ контура; geometry_overlaps=[] (пустой список, не null), overlaps=null, warnings=null. Размер radial БЕЗ position, point1=[0,0,0] центр, point2=[10,0,0], value_mm=10 (rev 3->4, operation_id c30aedf5-35f1-4ee9-9d3d-88bc928efa4d): succeeded, value_mm=10, nominal_mm=10, text_type=shelf, shelf_angle_deg=0, shelf_length_mm=62.286664962768555, position_mm=[72.28666496276855,0] - при x вида 170 листовая x=242.29, правая кромка контура 220, то есть полка на 22.29 мм ПРАВЕЕ контура; geometry_overlaps=[], warnings=null. Размер linear с ЯВНЫМ position=[0,-20,0] (rev 4->5, operation_id 4b70505f-20ed-470e-8287-4e67b3e6db6d): succeeded, value_mm=60, прочитанное position_mm=[-4.1511454582214355,-20] (Y совпал с запрошенным, X ядро нормализовало вдоль размерной линии; сервер position не сдвигал); точка лежит ВНУТРИ контура: листовая y = 150-20 = 130 при контуре 110..190; в ответе geometry_overlaps=[{kind:'dimension_line_inside_contour', caption:'60', dimension_kind:'linear', view_number:1, geometry_kind:'contour', caption_bounds_min:[140,130], caption_bounds_max:[200,130], geometry_bounds_min:[120,110], geometry_bounds_max:[220,190], depth_mm:0, advice:'Сторона: снизу; расстояние от контура: 10.0 мм листа; вынесите position (X3/Y3) на [0.000, -50.000] мм вида.'}] и warnings содержит ровно одну строку dimension_line_inside_contour. kompas_list_drawing_views после всех размеров (rev 5): 2 вида; вид 1 contour_min=[120,110], contour_max=[220,190], contour_view_min=[-50,-40], contour_view_max=[50,40] - контур вида не изменился (размеры вошли в gabarit, но не в contour); проверки list_drawing_views: drawing_view_rows_read и view_contours_read с passed=false (то же наблюдение F1.3), views_within_sheet passed=true. Закрытие чертежа (operation_id 5b5f3e76-7b2e-44f5-8119-630625e5e7be) и детали (dc5eca7c-a273-46b1-a002-eb24a1a921cd) discard: closed=true у обоих; файл детали на диске остался 42208 байт с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "evidence": {
+        "files_created_in_sandbox": [
+          "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_placement_part_95d15fc2.m3d"
+        ]
+      }
+    },
+    {
+      "id": "R1.view_angle",
+      "description": "поворот вида",
+      "input": "чертёж с двумя видами по сохранённой детали; kompas_edit_view производного вида с angle_deg=90 без projection_link; затем kompas_get_context и kompas_list_drawing_views",
+      "expected": "угол перечитан около 90; projection_link=false и в ответе названа проверка projection_link_cleared_for_angle; контур мм вида (contour_view_min/contour_view_max) пересчитан и не пуст; повторное чтение вида подтверждает угол. Свойство описано справкой v25, на v24 проверено измерением",
+      "actual": "Новая деталь 17a1755405c542d3bcead921a8afeb0f («R1_view_angle_part_95d15fc2»): create_sketch plane.base=xy (sketch:bfbbac247d484615a4717aff97bef1fe, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z - verification.level=geometry_checked, volume_mm3=79999.99999999999, rev 3->4; save_document target_path=...\\sandbox\\R1_view_angle_part_95d15fc2.m3d - 42223 байта, sha256 33fb701b70e15340c9eff6bc955196e6e9acaeebf81b1598f7c1f4274a58f157 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж 0c94d79be079448faf62ffd52b2b97e8 (a3 landscape 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[top], x=150, y=190, scale=1 - created_count=2, verification.level=structure_checked: вид 1 «Спереди 1» front, angle 0, contour [100,150]..[200,230], contour_view [-50,-40]..[50,40]; вид 2 «Проекционный вид 2» vt_Standart, projection=top, projection_link=true, angle 0, contour [100,130]..[200,140], contour_view [-50,-10]..[50,0]. kompas_edit_view производного вида (view:8d8c0b8903af461f89431f17f7d31ad0, на rev 2) с angle_deg=90 БЕЗ поля projection_link (operation_id 0fd23b98-c694-442a-99d1-854542a22450): succeeded, rev 2->3, verification.level=structure_checked; before: angle_deg=0, projection_link=true, contour [100,130]..[200,140], contour_view [-50,-10]..[50,0]; after: angle_deg=90, projection_link=false, contour_min=[150,90], contour_max=[160,190], contour_view_min=[-50,-10.000000000000004], contour_view_max=[50,3.061616997868383E-15] - контур мм вида пересчитан и не пуст; checks: view_updated passed=true (observed «неприменима: IDrawingObject.Update() вернул True; правка подтверждается перечитыванием записанного свойства»), angle_changed passed=true (observed 90, expected 90), projection_link_cleared_for_angle passed=true (observed False, expected false), views_within_sheet passed=true. Связь с опорным видом снята сервером сам при заданном angle_deg, как и описано. kompas_get_context (прямой инструмент) после правки: revision=3, dirty=true, kind=drawing, sheet a3 landscape; его проверка document_counters_read passed=false («признаков не прочитан, тел не прочитан, компонентов 0» - счётчики неприменимы к чертежу, названы в unverified_aspects). kompas_list_drawing_views (kompas_run) после правки: 3 вида; вид 2 «Проекционный вид 2» angle_deg=90, projection_link=false, contour_min=[150,90], contour_max=[160,190], contour_view_min=[-50,-10.000000000000004], contour_view_max=[50,3.061616997868383E-15] - повторное чтение вида подтверждает угол. Проверки list_drawing_views drawing_view_rows_read/view_contours_read с passed=false - то же наблюдение F1.3. Свойство IView.Angle описано справкой v25, на v24 проверено измерением (исключение заказчика 15.12.2026). Закрытие чертежа (operation_id bd7a9125-549d-4c60-bf04-5cc35df7032d) и детали (e369f313-72fc-48e8-8351-83b717fc64f1) discard: closed=true у обоих; файл детали на диске остался 42223 байта с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "evidence": {
+        "files_created_in_sandbox": [
+          "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_view_angle_part_95d15fc2.m3d"
+        ]
+      }
+    },
+    {
+      "id": "R1.dimension_text",
+      "description": "текст и допуск размера",
+      "input": "линейный kompas_add_dimension с prefix «4 отв. », suffix « M16», sign=1, tolerance «H9», high_deviation_mm=0.1, low_deviation_mm=-0.1, deviation_on=true, deviation_type=deviation, accuracy=2; затем тот же вызов только с high_deviation_mm (без пары)",
+      "expected": "успех; ответ перечитывает prefix, suffix, sign, accuracy, deviation_on, deviation_type, high_deviation_mm, low_deviation_mm; при ручных отклонениях квалитет очищается (tolerance='', это описано), поэтому tolerance в этой паре не ожидать (проверки перечитывания квалитета нет); один high_deviation_mm без low_deviation_mm отвергается INVALID_ARGUMENT до COM, документ не изменён. Свойство описано справкой v25, на v24 проверено измерением",
+      "actual": "Новая деталь 12da813a454c4c449c9c6885c89e4089 («R1_dimension_text_part_95d15fc2»): create_sketch plane.base=xy (sketch:4022dd4dda064ee98698f7912ffa8051, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z - verification.level=geometry_checked, volume_mm3=79999.99999999999, rev 3->4; save_document target_path=...\\sandbox\\R1_dimension_text_part_95d15fc2.m3d - 42225 байт, sha256 a39f636fbfb41dc0e97aefc8047e22a33939a9da8227ff35f1fb1e2c32424c88 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж 6af1521b82da4bd887c1c3e207dd6abf (a3 landscape 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, verification.level=structure_checked, вид 1 «Спереди 1», contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]. Первый kompas_add_dimension (linear, точки [-30,-40]..[30,-40], prefix='4 отв. ', suffix=' M16', sign=1, tolerance='H9', high_deviation_mm=0.1, low_deviation_mm=-0.1, deviation_on=true, deviation_type=deviation, accuracy=2; operation_id b73bae9f-9e68-42ad-a775-ac67c4a6d26e): succeeded, rev 2->3, verification.level=structure_checked; перечитано: value_mm=60, prefix='4 отв. ', suffix=' M16', sign=1, tolerance='' (пусто - ручные отклонения очищают квалитет, это описано), tolerance_on=true, deviation_on=true, high_deviation_mm=0.1, low_deviation_mm=-0.1, deviation_type='deviation', accuracy=2, position_mm=[-25.185518264770508,-50], geometry_overlaps=[]. Проверки: dimension_read_back, prefix_read_back, suffix_read_back, sign_read_back, high_deviation_read_back, low_deviation_read_back, deviation_on_read_back, deviation_type_read_back, accuracy_read_back - все passed=true; проверки tolerance_read_back в списке НЕТ (как и сказано в строке). Второй вызов - тот же набор без low_deviation_mm, только с high_deviation_mm=0.1 (view_ref view:a62a835639424b14a73cb5d926715495 на rev 3, operation_id 2591abcc-6c61-408a-88e2-353f150ff8eb): failed INVALID_ARGUMENT «Отклонения задаются парой high_deviation_mm и low_deviation_mm: одно без другого не определяет допуск.», retry_policy=never, verification.level=none, revision 3->3, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), restore_decision=copy_not_made, rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась'. kompas_get_context (прямой инструмент) после отказа: revision=3, dirty=true, kind=drawing - документ не изменён; проверка document_counters_read passed=false (счётчики неприменимы к чертежу), как и в R1.view_angle. Свойство IDimensionText.InitDeviations описано справкой v25, на v24 проверено измерением (исключение заказчика 15.12.2026). Закрытие чертежа (operation_id 0726ab36-8ef6-4b54-b4d3-873bcb8259eb) и детали (a36bcc6b-30aa-48b8-80de-fe587215ca71) discard: closed=true у обоих; файл детали на диске остался 42225 байт с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "evidence": {
+        "files_created_in_sandbox": [
+          "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_dimension_text_part_95d15fc2.m3d"
+        ]
+      }
+    },
+    {
+      "id": "R1.dimension_angular",
+      "description": "угловой размер",
+      "input": "линейный/базовый вид; kompas_add_dimension с dimension_type=angular, вершина point1=[0,0,0], точки сторон point2=[30,0,0] и point3=[0,30,0]; затем угловой без point3",
+      "expected": "успех, value_deg около 90 (допуск 0,01), kompas_list_dimensions перечисляет угловой размер; без point3 - INVALID_ARGUMENT до COM, документ не изменён. Свойство описано справкой v25, на v24 проверено измерением",
+      "actual": "Новая деталь e78f15b66bf742d08ac349bfc8b8f390 («R1_dimension_angular_part_95d15fc2»): create_sketch plane.base=xy (sketch:05fca4b0b3314dc89e93bce15894e598, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z - verification.level=geometry_checked, volume_mm3=79999.99999999999, rev 3->4; save_document target_path=...\\sandbox\\R1_dimension_angular_part_95d15fc2.m3d - 42246 байт, sha256 592487c6adb38b672ecd8a05bc98d36ca6bcc1342030a39fbaa6ca59ac1df8a3 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж 299550850cf248b0adb20768a2bc5cc2 (a3 landscape 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, verification.level=structure_checked, вид 1 «Спереди 1», contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]. kompas_add_dimension dimension_type=angular, point1=[0,0,0] (вершина), point2=[30,0,0], point3=[0,30,0] (view_ref view:11e182681fd0473a8f930892a2e83df5, expected_revision 2, operation_id a53ee516-bc51-4c6c-9a75-5fa6e899ff48): succeeded, rev 2->3, verification.level=structure_checked, dimension.kind=angular, value_deg=90 (точно 90, допуск 0,01 выполнен), value_mm=null, valid=true, point1=[0,0], point2=[30,0], point3=[1.83697019872103E-15,30] (это [0,30] с плавающей точностью), position_mm=[5.071721800232388,-30.000924426366925], geometry_overlaps=[]; проверка dimension_read_back passed=true (observed '30'). kompas_list_dimensions (kompas_run) для view 1: dimensions=[1], kind='angular', drawing_object_type=10, valid=true, value_deg=90, value_mm=null, nominal_mm=null, caption='90@1~', caption_overridden=false, point1=[0,0], point2=[30,0], position_mm=[5.071721800232388,-30.000924426366925], sign_text=null; unavailable_fields=['sign_text — поле доступно с КОМПАС v25; подключён v24.0.7.0, значения в ответе нет.']; verification.level=structure_checked, check view_dimensions_read passed=true (observed 'размеров 1 из 1 ожидаемых; коллекции: линейных есть, радиальных есть, диаметральных есть, угловых есть'). Второй angular БЕЗ point3 (point1 и point2 заданы; view_ref view:6d2646f6cdfa49ffb6df073e45b18f42 на rev 3, operation_id 4a547363-d2ca-42cf-a67d-bcb31a1a3a74): failed INVALID_ARGUMENT «Угловой размер требует point1 (вершину угла), point2 и point3 (по точке на каждой из его сторон).», retry_policy=never, verification.level=none, revision 3->3, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), restore_decision=copy_not_made, rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась'; details.dimension_type=angular. kompas_get_context (прямой инструмент) после отказа: revision=3, dirty=true, kind=drawing - документ не изменён; проверка document_counters_read passed=false (счётчики неприменимы к чертежу), как и в R1.view_angle и R1.dimension_text. Свойство IAngleDimension* описано справкой v25, на v24 проверено измерением (исключение заказчика 15.12.2026). Закрытие чертежа (operation_id 3ff13f25-b510-4dad-986e-a1a2d8e88400) и детали (601bd797-45e7-47f6-a185-677b383788e8) discard: closed=true у обоих; файл детали на диске остался 42246 байт с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "evidence": {
+        "files_created_in_sandbox": [
+          "C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_dimension_angular_part_95d15fc2.m3d"
+        ]
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1.1",
+      "row": "раздел 1, строка «версия КОМПАС» и раздел 2 (порядок работы)",
+      "kind": "наблюдение порядка работы (не дефект продукта)",
+      "text": "На чистом стенде до подключения процессов KOMPAS.exe не было (Get-Process пуст), ROT не перечислялся; сеанс взят kompas_connect mode=launch, а не attach. Запущен КОМПАС-3D v24 (24.0.7.0), что соответствует требованию стенда v24.",
+      "impact": "нет: строка требует v24, и подключённый экземпляр - v24"
+    },
+    {
+      "id": "F1.2",
+      "row": "раздел 1, строка «версия и состав» (kompas_health.update)",
+      "kind": "наблюдение (не требование строки, не блокирует)",
+      "text": "kompas_health.update отдаёт status='up_to_date' при current_version='0.21.0' и latest_version='0.20.0' (release_url - выпуск 0.20.0). До публикации 0.21.0 пара current>latest рядом со status='up_to_date' читается неоднозначно.",
+      "impact": "не блокирует: это состояние до публикации выпуска, строка его не проверяет"
+    },
+    {
+      "id": "F1.3",
+      "row": "R1.corpus_sheet (и R1.placement, R1.view_angle, R1.dimension_text, R1.dimension_angular)",
+      "kind": "наблюдение: проверки ответа kompas_list_drawing_views с passed=false на успешном чтении",
+      "text": "kompas_list_drawing_views успешно прочитал виды и контуры (например, в R1.corpus_sheet 6 видов и контуры 5 из 6 - у системного вида контура нет), но вернул проверки drawing_view_rows_read (observed 'видов N', expected null) и view_contours_read (observed 'контуров K из N', expected null) с passed=false. Третья проверка views_within_sheet passed=false на приёмочном образце korpus.cdw отражает исходное положение образца: 4 вида лежат за рамкой листа (note view_outside_sheet, формат листа менять не нужно). Поля строк на месте: overlaps=[], geometry_overlaps=[] (исправлено после первой попытки), contour_min/max и contour_view_min/max не пусты у видов с контуром, ответ check_text_overlap уровня structure_checked. Аналогично kompas_get_context на чертеже отдаёт проверку document_counters_read passed=false («признаков не прочитан, тел не прочитан»), хотя счётчики к чертежу неприменимы и это названо в unverified_aspects.",
+      "impact": "не блокирует строки: запрошенные поля получены и сверены; успешное чтение сопровождается passed=false с expected=null, семантика этих проверок неоднозначна"
+    }
+  ],
+  "verdict_reason": "Все шесть строк части 1 выполнены на КОМПАС-3D v24 (24.0.7.0) на поставке коммита 95d15fc2 со штампом 0.21.0+95d15fc247e1637d0d17781768508b49faca639c (Host pid 13300, workers pid 19768, application_id e30260d1578849c49e93242f85986880, KOMPAS.exe pid 8352). Раздел 1 пройден: запись клиента указывает на копию поставки вне дерева, server_version=0.21.0, tool_count=14, операций 144, пять sha256 совпали, writable_roots - два корня (sandbox и export), приложение - КОМПАС-3D v24 24.0.7.0, config_errors и config_warnings пусты. Пять строк PASS (R1.version, R1.placement, R1.view_angle, R1.dimension_text, R1.dimension_angular), одна - PASS_WITH_NOTE (R1.corpus_sheet). Лист «Корпуса»: overlaps=[], geometry_overlaps=[] (пустой список, а не null - исправлено после первой попытки), texts_checked=34, verification.level=structure_checked, контуры видов 1-5 не пусты, contour_view названы у не повёрнутых видов, файл не изменён (sha256 до/после совпал), закрыт discard. Размеры без position вынесены за контур (линейный на 10 мм ниже кромки, радиальный полкой на 22.29 мм правее контура), geometry_overlaps=[]; явный position остался внутри контура, geometry_overlaps несёт dimension_line_inside_contour и предупреждение, контур вида не изменился. Поворот производного вида на 90 подтверждён перечитыванием, projection_link=false и проверка projection_link_cleared_for_angle passed, contour_view не пуст. Текст и допуск перечитаны (кроме очищенного ручными отклонениями квалитета - это описано), отказ с одним high_deviation_mm - INVALID_ARGUMENT до COM, revision 3->3. Угловой размер value_deg=90, kompas_list_dimensions его перечисляет, отказ без point3 - INVALID_ARGUMENT до COM, revision 3->3. Дефектов продукта, блокирующих выпуск, не найдено. Находки F1.1/F1.2 - наблюдения порядка работы и health.update до публикации; F1.3 - успешное чтение kompas_list_drawing_views/kompas_get_context сопровождается проверками passed=false с expected=null (не блокирует: запрошенные поля получены). Ожидания строк не правились.",
+  "verdict": "PASS_WITH_NOTES"
+}

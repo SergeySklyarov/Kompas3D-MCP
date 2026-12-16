@@ -1,0 +1,58 @@
+{
+  "delivery": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2",
+  "config_path": "C:\\Projects\\KompasMCP\\config\\kompas-mcp.local.json",
+  "measured_config_path": "C:\\Projects\\KompasMCP\\docs\\acceptance\\evidence\\delivery-v0.21.0-95d15fc2\\probe-logs\\delivery-config-20261216-075626-500445.json",
+  "file_count": 341,
+  "size_mb": 12.8,
+  "pe_machine": {
+    "KompasMcp.Host.exe": "0x8664",
+    "KompasMcp.Worker.exe": "0x8664"
+  },
+  "host_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe",
+  "host_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+  "host_dll_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.dll",
+  "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+  "worker_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Worker.exe",
+  "worker_sha256": "cf57ce1d94e7d3218606cdab883b863d5155b9785452fd8ca221b5f9fa748042",
+  "worker_dll_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Worker.dll",
+  "worker_dll_sha256": "aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789",
+  "adapter_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Api5Adapter.dll",
+  "adapter_sha256": "5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4",
+  "worker_path_env": "",
+  "server_info": {
+    "name": "kompas-mcp",
+    "title": "КОМПАС-3D MCP",
+    "version": "0.21.0"
+  },
+  "protocol_version": "2025-06-18",
+  "tools_count": 14,
+  "tools": [
+    "kompas_acquire_session",
+    "kompas_capabilities",
+    "kompas_close_document",
+    "kompas_connect",
+    "kompas_create_document",
+    "kompas_describe_operation",
+    "kompas_disconnect",
+    "kompas_find_operations",
+    "kompas_get_context",
+    "kompas_health",
+    "kompas_open_document",
+    "kompas_release_session",
+    "kompas_run",
+    "kompas_session_status"
+  ],
+  "schemas_shipped_count": 144,
+  "schemas_repo_count": 144,
+  "operations_count": 144,
+  "operations_via_run_count": 133,
+  "tools_without_schema": [
+    "kompas_describe_operation",
+    "kompas_find_operations",
+    "kompas_run"
+  ],
+  "schema_mismatches": [],
+  "repo_drift": [],
+  "problems": [],
+  "verdict": "PASS"
+}

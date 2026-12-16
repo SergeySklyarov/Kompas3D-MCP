@@ -1,0 +1,686 @@
+{
+  "delivery": {
+    "commit": "95d15fc2",
+    "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c",
+    "publish_copy": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2",
+    "client_entry_command": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe"
+  },
+  "client": "dsh web",
+  "kompas_version": "КОМПАС-3D v24, 24.0.7.0 (один сеанс частей 1-3: Host process_id 13300, Worker process_id 19768, application_id e30260d1578849c49e93242f85986880, generation e05d143fcd684b799b3c59b503423ef5; KOMPAS.exe process_id 8352, executable C:\\Program Files\\ASCON\\KOMPAS-3D v24\\Bin\\KOMPAS.exe)",
+  "completion": "complete",
+  "named_undone": [],
+  "parts": [
+    "client-acceptance-part1.json",
+    "client-acceptance-part2.json",
+    "client-acceptance-part3.json"
+  ],
+  "rows_summary": {
+    "rows_total": 19,
+    "acceptance_rows": 19,
+    "PASS": 18,
+    "PASS_WITH_NOTE": 1,
+    "FAIL": 0,
+    "NOT_PERFORMED_BY_CLIENT": 0
+  },
+  "rows": [
+    {
+      "id": "R1.version",
+      "part": 1,
+      "description": "версия, состав и схема зеркала",
+      "input": "kompas_capabilities; kompas_health; kompas_find_operations по словам «местный», «обозначение»; kompas_describe_operation для kompas_create_local_view, kompas_add_drawing_symbol, kompas_pattern_mirror",
+      "expected": "версия 0.21.0, tool_count 14, операций 144; kompas_health без config_errors и без config_warnings; обе новые операции есть в каталоге; описание kompas_pattern_mirror называет три формы plane: base (+ offset_mm), plane_ref (вспомогательная плоскость или плоская грань), point_mm + normal_mm, и отказ при пустой или смешанной форме",
+      "actual": "kompas_capabilities: server_version=0.21.0, tool_count=14, operations=144 (список operations в ответе; kompas_find_operations с пустым запросом: matched=144, shown=144); kompas_health: config_errors=[], config_warnings=[] (и до, и после подключения). kompas_find_operations «местный»: matched=2, в том числе kompas_create_local_view (group=drawing, reachable_via=run); «обозначение»: matched=12, в том числе kompas_add_drawing_symbol (group=drawing, reachable_via=run) - обе новые операции есть в каталоге. kompas_describe_operation kompas_create_local_view: описание называет CreateLocalView, Local, создание круглого контура ICircles.Add()/ICircle; новая операция reachable_via=run, output_schema_ref='schemas/output/kompas_create_local_view.json'; result - свободный объект. kompas_add_drawing_symbol: описание называет Roughs.Add()/IRough/IRoughParams, Bases.Add()/IBase, Tolerances.Add()/ITolerance, LIMIT IRough.Angle (angle_deg отвергается CAPABILITY_UNAVAILABLE); result - свободный объект. kompas_pattern_mirror: описание прямо называет три формы plane: base с необязательным offset_mm; plane_ref на вспомогательную плоскость или плоскую грань; point_mm и normal_mm (вспомогательная плоскость по трём точкам), и «Несколько форм или ни одной — INVALID_ARGUMENT до обращения к ядру»; схема pattern_mirror_plane требует ровно одну форму и перечисляет base/offset_mm/plane_ref/point_mm/normal_mm. Сверка живых имён полей ответа со схемой: у create_local_view и add_drawing_symbol result объявлен свободным объектом, у pattern_mirror result.properties перечисляет поля (feature_ref, body_count, volume_mm3, body_rows, checks и др.).",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.corpus_sheet",
+      "part": 1,
+      "description": "лист «Корпуса»: наложений нет",
+      "input": "kompas_open_document копии korpus.cdw в sandbox access=read_only; kompas_check_text_overlap по документу; kompas_list_drawing_views; закрытие discard",
+      "expected": "overlaps пуст и geometry_overlaps - пустой список [] (не null; ни caption_on_geometry, ни dimension_line_inside_contour); у видов с источником contour_min/contour_max не пусты, а contour_view_min/contour_view_max названы там, где вид не повёрнут; ответ уровня structure_checked, файл не изменён, закрытие discard проходит",
+      "actual": "kompas_open_document копии C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\korpus.cdw access=read_only: document_id 8ba6b2b60a5340b097e780d1959f62f3, kind=drawing, revision=1, dirty=false, sheet a2 landscape 594x420 (frame 20/401/589/60), operation_id f7acf67e-2e62-43b5-9896-239273ea6e0d; sha256 копии до чтения 125c7102484c1d1d8fbb83177856b8c1ffde8533580eaf59f8600935b4426bf1 (совпадает с приёмочным образцом). kompas_check_text_overlap (kompas_run): verification.level=structure_checked; overlaps=[]; geometry_overlaps=[], то есть пустой СПИСОК, а не null; записей caption_on_geometry и dimension_line_inside_contour нет; texts_checked=34; verification.checks: inscriptions_read passed=true («надписей 34, наложений 0»), dimension_geometry_read passed=true («видов с размерами 4, геометрия прочитана»); notes: title_block_box_assumed, view_geometry_nurbs_control_box[view 1], caption_box_estimated, dimension_lines_not_compared, geometry_overlap_basis; unverified_aspects=[]. kompas_list_drawing_views (kompas_run, verification.level=call_returned): 6 видов. Вид 0 «Системный вид» vt_System - без source_path и без контура (contour_min/max и contour_view_min/max = null, note view_contour_view_not_read[view 0] - угол IView.Angle системного вида не прочитан). У видов 1-5 (source_path назван, angle_deg=0 у всех) contour_min/contour_max не пусты: вид 1 [79.2,79.2]..[180.8,180.8], contour_view [-50.8,-50.8]..[50.80000000000001,50.80000000000001]; вид 2 [79.2,5.6999999999999815]..[180.8,69.19999999999999], contour_view [-50.8,-63.50000000000001]..[50.80000000000001,0]; вид 3 [79.2,255]..[180.8,318.5], contour_view [-50.8,0]..[50.80000000000001,63.5]; вид 4 [300,79.2]..[363.5,180.8], contour_view [0,-50.8]..[63.5,50.80000000000001]; вид 5 [405.7091366414254,229.6]..[503.99409051224944,314.1972904249444], contour_view [-54.2908633585746,-25.400000000000006]..[43.99409051224944,59.19729042494441]. То есть contour_view_min/contour_view_max названы у всех не повёрнутых видов с контуром (angle_deg=0); вид 1 имеет note view_geometry_nurbs_control_box - контур NURBS взят огибающей по контрольным точкам. В ответе list_drawing_views есть проверки с passed=false: drawing_view_rows_read (observed 'видов 6', expected null), view_contours_read (observed 'контуров 5 из 6', expected null) и views_within_sheet (4 вида за рамкой листа - так лежит сам приёмочный образец; note view_outside_sheet и совет сдвинуть виды внутри текущего A2). После чтения sha256 файла 125c7102484c1d1d8fbb83177856b8c1ffde8533580eaf59f8600935b4426bf1 - не изменился, .bak не создан. kompas_close_document dirty_policy=discard (operation_id a9bd9844-aeb9-46fd-8af0-534a765df490): status=succeeded, closed=true; после закрытия sha256 файла тот же.",
+      "verdict": "PASS_WITH_NOTE",
+      "findings": [
+        {
+          "id": "F1.3",
+          "kind": "наблюдение: проверки ответа kompas_list_drawing_views с passed=false на успешном чтении",
+          "text": "kompas_list_drawing_views успешно прочитал 6 видов и контуры 5 из 6 (у системного вида контура нет), но вернул проверки drawing_view_rows_read (observed 'видов 6', expected null) и view_contours_read (observed 'контуров 5 из 6', expected null) с passed=false. Третья проверка views_within_sheet passed=false отражает исходное положение приёмочного образца korpus.cdw: 4 вида лежат за рамкой листа (note view_outside_sheet, формат листа менять не нужно). Поля строки на месте: overlaps=[], geometry_overlaps=[], contour_min/max и contour_view_min/max не пусты у видов с контуром, level ответа check_text_overlap = structure_checked; строка не требует, чтобы проверки list_drawing_views были passed=true.",
+          "impact": "не блокирует строку: успешное чтение сопровождается passed=false с expected=null, семантика этих двух проверок неоднозначна; запрошенные поля получены и сверены"
+        }
+      ],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.placement",
+      "part": 1,
+      "description": "размер по умолчанию вынесен за контур, явный - остаётся",
+      "input": "чертёж с ассоциативным видом детали 100×80×10 (вид масштаба 1:1); kompas_list_drawing_views до размеров; kompas_add_dimension линейный и радиальный БЕЗ position; затем линейный с явным position ВНУТРИ контура; снова kompas_list_drawing_views",
+      "expected": "у размеров без position position_mm перечитан СНАРУЖИ контура (линейный - ниже/выше кромки, радиальный - полкой за контуром), geometry_overlaps - пустой список [] (не null); у явного position проверяется уровень Y и нахождение внутри контура (X ядро нормализует вдоль размерной линии, сервер не сдвигает), в geometry_overlaps есть запись с kind=dimension_line_inside_contour и предупреждение; контур вида после постановки размеров не изменился (в него входит геометрия, а не размеры)",
+      "actual": "Новая деталь fde68508eee6405e88ce93b453aee42f («R1_placement_part_95d15fc2», operation_id b059c4a0-9ba5-4898-a644-c7d1b9037df1): create_sketch plane.base=xy (sketch:716fd5572813433aa538245bf340b1d2, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - entity_count=1, profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - succeeded, verification.level=geometry_checked, body_count=1, volume_mm3=79999.99999999999, volume_delta_mm3=80000, material_added_toward=+z, material_toward_source=sketch_normal_rule, rev 3->4; save_document target_path=...\\sandbox\\R1_placement_part_95d15fc2.m3d - succeeded, 42208 байт, sha256 4491d5cdb51d5b2d451a7597e7eb6cfe3d9fb1243f13398c74e7a3fb96f52784 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж a6411d4866d34826a27a564f439f3f89 (create_document kind=drawing a3 landscape, sheet 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, verification.level=structure_checked, вид 1 «Спереди 1» projection=front, scale=1, angle_deg=0, source_path назван, contour_min=[120,110], contour_max=[220,190], contour_view_min=[-50,-40], contour_view_max=[50,40]; в штампе изменены ячейки 1,3,5,6 (названы в title_block_changes). kompas_list_drawing_views до размеров (rev 2): contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]; затем list_drawing_views на rev 3 (после линейного размера) - gabarit вырос до [120,98]..[220,190], contour НЕ изменился [120,110]..[220,190]; на rev 4 (после радиального) - gabarit [120,98]..[256.5733299255371,190], contour тот же. Размер linear БЕЗ position, points [-30,-40,0] и [30,-40,0] (rev 2->3, operation_id b186a504-e08e-464b-b704-023da15e4214): succeeded, verification.level=structure_checked, value_mm=60, position_mm=[-4.1511454582214355,-50] - при x вида 170 листовая y=100, нижняя кромка контура 110, то есть position на 10 мм НИЖЕ контура; geometry_overlaps=[] (пустой список, не null), overlaps=null, warnings=null. Размер radial БЕЗ position, point1=[0,0,0] центр, point2=[10,0,0], value_mm=10 (rev 3->4, operation_id c30aedf5-35f1-4ee9-9d3d-88bc928efa4d): succeeded, value_mm=10, nominal_mm=10, text_type=shelf, shelf_angle_deg=0, shelf_length_mm=62.286664962768555, position_mm=[72.28666496276855,0] - при x вида 170 листовая x=242.29, правая кромка контура 220, то есть полка на 22.29 мм ПРАВЕЕ контура; geometry_overlaps=[], warnings=null. Размер linear с ЯВНЫМ position=[0,-20,0] (rev 4->5, operation_id 4b70505f-20ed-470e-8287-4e67b3e6db6d): succeeded, value_mm=60, прочитанное position_mm=[-4.1511454582214355,-20] (Y совпал с запрошенным, X ядро нормализовало вдоль размерной линии; сервер position не сдвигал); точка лежит ВНУТРИ контура: листовая y = 150-20 = 130 при контуре 110..190; в ответе geometry_overlaps=[{kind:'dimension_line_inside_contour', caption:'60', dimension_kind:'linear', view_number:1, geometry_kind:'contour', caption_bounds_min:[140,130], caption_bounds_max:[200,130], geometry_bounds_min:[120,110], geometry_bounds_max:[220,190], depth_mm:0, advice:'Сторона: снизу; расстояние от контура: 10.0 мм листа; вынесите position (X3/Y3) на [0.000, -50.000] мм вида.'}] и warnings содержит ровно одну строку dimension_line_inside_contour. kompas_list_drawing_views после всех размеров (rev 5): 2 вида; вид 1 contour_min=[120,110], contour_max=[220,190], contour_view_min=[-50,-40], contour_view_max=[50,40] - контур вида не изменился (размеры вошли в gabarit, но не в contour); проверки list_drawing_views: drawing_view_rows_read и view_contours_read с passed=false (то же наблюдение F1.3), views_within_sheet passed=true. Закрытие чертежа (operation_id 5b5f3e76-7b2e-44f5-8119-630625e5e7be) и детали (dc5eca7c-a273-46b1-a002-eb24a1a921cd) discard: closed=true у обоих; файл детали на диске остался 42208 байт с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.view_angle",
+      "part": 1,
+      "description": "поворот вида",
+      "input": "чертёж с двумя видами по сохранённой детали; kompas_edit_view производного вида с angle_deg=90 без projection_link; затем kompas_get_context и kompas_list_drawing_views",
+      "expected": "угол перечитан около 90; projection_link=false и в ответе названа проверка projection_link_cleared_for_angle; контур мм вида (contour_view_min/contour_view_max) пересчитан и не пуст; повторное чтение вида подтверждает угол. Свойство описано справкой v25, на v24 проверено измерением",
+      "actual": "Новая деталь 17a1755405c542d3bcead921a8afeb0f («R1_view_angle_part_95d15fc2»): create_sketch plane.base=xy (sketch:bfbbac247d484615a4717aff97bef1fe, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z - verification.level=geometry_checked, volume_mm3=79999.99999999999, rev 3->4; save_document target_path=...\\sandbox\\R1_view_angle_part_95d15fc2.m3d - 42223 байта, sha256 33fb701b70e15340c9eff6bc955196e6e9acaeebf81b1598f7c1f4274a58f157 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж 0c94d79be079448faf62ffd52b2b97e8 (a3 landscape 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[top], x=150, y=190, scale=1 - created_count=2, verification.level=structure_checked: вид 1 «Спереди 1» front, angle 0, contour [100,150]..[200,230], contour_view [-50,-40]..[50,40]; вид 2 «Проекционный вид 2» vt_Standart, projection=top, projection_link=true, angle 0, contour [100,130]..[200,140], contour_view [-50,-10]..[50,0]. kompas_edit_view производного вида (view:8d8c0b8903af461f89431f17f7d31ad0, на rev 2) с angle_deg=90 БЕЗ поля projection_link (operation_id 0fd23b98-c694-442a-99d1-854542a22450): succeeded, rev 2->3, verification.level=structure_checked; before: angle_deg=0, projection_link=true, contour [100,130]..[200,140], contour_view [-50,-10]..[50,0]; after: angle_deg=90, projection_link=false, contour_min=[150,90], contour_max=[160,190], contour_view_min=[-50,-10.000000000000004], contour_view_max=[50,3.061616997868383E-15] - контур мм вида пересчитан и не пуст; checks: view_updated passed=true (observed «неприменима: IDrawingObject.Update() вернул True; правка подтверждается перечитыванием записанного свойства»), angle_changed passed=true (observed 90, expected 90), projection_link_cleared_for_angle passed=true (observed False, expected false), views_within_sheet passed=true. Связь с опорным видом снята сервером сам при заданном angle_deg, как и описано. kompas_get_context (прямой инструмент) после правки: revision=3, dirty=true, kind=drawing, sheet a3 landscape; его проверка document_counters_read passed=false («признаков не прочитан, тел не прочитан, компонентов 0» - счётчики неприменимы к чертежу, названы в unverified_aspects). kompas_list_drawing_views (kompas_run) после правки: 3 вида; вид 2 «Проекционный вид 2» angle_deg=90, projection_link=false, contour_min=[150,90], contour_max=[160,190], contour_view_min=[-50,-10.000000000000004], contour_view_max=[50,3.061616997868383E-15] - повторное чтение вида подтверждает угол. Проверки list_drawing_views drawing_view_rows_read/view_contours_read с passed=false - то же наблюдение F1.3. Свойство IView.Angle описано справкой v25, на v24 проверено измерением (исключение заказчика 15.12.2026). Закрытие чертежа (operation_id bd7a9125-549d-4c60-bf04-5cc35df7032d) и детали (e369f313-72fc-48e8-8351-83b717fc64f1) discard: closed=true у обоих; файл детали на диске остался 42223 байта с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.dimension_text",
+      "part": 1,
+      "description": "текст и допуск размера",
+      "input": "линейный kompas_add_dimension с prefix «4 отв. », suffix « M16», sign=1, tolerance «H9», high_deviation_mm=0.1, low_deviation_mm=-0.1, deviation_on=true, deviation_type=deviation, accuracy=2; затем тот же вызов только с high_deviation_mm (без пары)",
+      "expected": "успех; ответ перечитывает prefix, suffix, sign, accuracy, deviation_on, deviation_type, high_deviation_mm, low_deviation_mm; при ручных отклонениях квалитет очищается (tolerance='', это описано), поэтому tolerance в этой паре не ожидать (проверки перечитывания квалитета нет); один high_deviation_mm без low_deviation_mm отвергается INVALID_ARGUMENT до COM, документ не изменён. Свойство описано справкой v25, на v24 проверено измерением",
+      "actual": "Новая деталь 12da813a454c4c449c9c6885c89e4089 («R1_dimension_text_part_95d15fc2»): create_sketch plane.base=xy (sketch:4022dd4dda064ee98698f7912ffa8051, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z - verification.level=geometry_checked, volume_mm3=79999.99999999999, rev 3->4; save_document target_path=...\\sandbox\\R1_dimension_text_part_95d15fc2.m3d - 42225 байт, sha256 a39f636fbfb41dc0e97aefc8047e22a33939a9da8227ff35f1fb1e2c32424c88 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж 6af1521b82da4bd887c1c3e207dd6abf (a3 landscape 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, verification.level=structure_checked, вид 1 «Спереди 1», contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]. Первый kompas_add_dimension (linear, точки [-30,-40]..[30,-40], prefix='4 отв. ', suffix=' M16', sign=1, tolerance='H9', high_deviation_mm=0.1, low_deviation_mm=-0.1, deviation_on=true, deviation_type=deviation, accuracy=2; operation_id b73bae9f-9e68-42ad-a775-ac67c4a6d26e): succeeded, rev 2->3, verification.level=structure_checked; перечитано: value_mm=60, prefix='4 отв. ', suffix=' M16', sign=1, tolerance='' (пусто - ручные отклонения очищают квалитет, это описано), tolerance_on=true, deviation_on=true, high_deviation_mm=0.1, low_deviation_mm=-0.1, deviation_type='deviation', accuracy=2, position_mm=[-25.185518264770508,-50], geometry_overlaps=[]. Проверки: dimension_read_back, prefix_read_back, suffix_read_back, sign_read_back, high_deviation_read_back, low_deviation_read_back, deviation_on_read_back, deviation_type_read_back, accuracy_read_back - все passed=true; проверки tolerance_read_back в списке НЕТ (как и сказано в строке). Второй вызов - тот же набор без low_deviation_mm, только с high_deviation_mm=0.1 (view_ref view:a62a835639424b14a73cb5d926715495 на rev 3, operation_id 2591abcc-6c61-408a-88e2-353f150ff8eb): failed INVALID_ARGUMENT «Отклонения задаются парой high_deviation_mm и low_deviation_mm: одно без другого не определяет допуск.», retry_policy=never, verification.level=none, revision 3->3, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), restore_decision=copy_not_made, rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась'. kompas_get_context (прямой инструмент) после отказа: revision=3, dirty=true, kind=drawing - документ не изменён; проверка document_counters_read passed=false (счётчики неприменимы к чертежу), как и в R1.view_angle. Свойство IDimensionText.InitDeviations описано справкой v25, на v24 проверено измерением (исключение заказчика 15.12.2026). Закрытие чертежа (operation_id 0726ab36-8ef6-4b54-b4d3-873bcb8259eb) и детали (a36bcc6b-30aa-48b8-80de-fe587215ca71) discard: closed=true у обоих; файл детали на диске остался 42225 байт с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.dimension_angular",
+      "part": 1,
+      "description": "угловой размер",
+      "input": "линейный/базовый вид; kompas_add_dimension с dimension_type=angular, вершина point1=[0,0,0], точки сторон point2=[30,0,0] и point3=[0,30,0]; затем угловой без point3",
+      "expected": "успех, value_deg около 90 (допуск 0,01), kompas_list_dimensions перечисляет угловой размер; без point3 - INVALID_ARGUMENT до COM, документ не изменён. Свойство описано справкой v25, на v24 проверено измерением",
+      "actual": "Новая деталь e78f15b66bf742d08ac349bfc8b8f390 («R1_dimension_angular_part_95d15fc2»): create_sketch plane.base=xy (sketch:05fca4b0b3314dc89e93bce15894e598, rev 1->2); edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3; extrude base depth_mm=10 material_toward=+z - verification.level=geometry_checked, volume_mm3=79999.99999999999, rev 3->4; save_document target_path=...\\sandbox\\R1_dimension_angular_part_95d15fc2.m3d - 42246 байт, sha256 592487c6adb38b672ecd8a05bc98d36ca6bcc1342030a39fbaa6ca59ac1df8a3 (совпал с файлом на диске), file_kind=Part, rev 4->5. Новый чертёж 299550850cf248b0adb20768a2bc5cc2 (a3 landscape 420x297, rev 1); create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, verification.level=structure_checked, вид 1 «Спереди 1», contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]. kompas_add_dimension dimension_type=angular, point1=[0,0,0] (вершина), point2=[30,0,0], point3=[0,30,0] (view_ref view:11e182681fd0473a8f930892a2e83df5, expected_revision 2, operation_id a53ee516-bc51-4c6c-9a75-5fa6e899ff48): succeeded, rev 2->3, verification.level=structure_checked, dimension.kind=angular, value_deg=90 (точно 90, допуск 0,01 выполнен), value_mm=null, valid=true, point1=[0,0], point2=[30,0], point3=[1.83697019872103E-15,30] (это [0,30] с плавающей точностью), position_mm=[5.071721800232388,-30.000924426366925], geometry_overlaps=[]; проверка dimension_read_back passed=true (observed '30'). kompas_list_dimensions (kompas_run) для view 1: dimensions=[1], kind='angular', drawing_object_type=10, valid=true, value_deg=90, value_mm=null, nominal_mm=null, caption='90@1~', caption_overridden=false, point1=[0,0], point2=[30,0], position_mm=[5.071721800232388,-30.000924426366925], sign_text=null; unavailable_fields=['sign_text — поле доступно с КОМПАС v25; подключён v24.0.7.0, значения в ответе нет.']; verification.level=structure_checked, check view_dimensions_read passed=true (observed 'размеров 1 из 1 ожидаемых; коллекции: линейных есть, радиальных есть, диаметральных есть, угловых есть'). Второй angular БЕЗ point3 (point1 и point2 заданы; view_ref view:6d2646f6cdfa49ffb6df073e45b18f42 на rev 3, operation_id 4a547363-d2ca-42cf-a67d-bcb31a1a3a74): failed INVALID_ARGUMENT «Угловой размер требует point1 (вершину угла), point2 и point3 (по точке на каждой из его сторон).», retry_policy=never, verification.level=none, revision 3->3, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), restore_decision=copy_not_made, rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась'; details.dimension_type=angular. kompas_get_context (прямой инструмент) после отказа: revision=3, dirty=true, kind=drawing - документ не изменён; проверка document_counters_read passed=false (счётчики неприменимы к чертежу), как и в R1.view_angle и R1.dimension_text. Свойство IAngleDimension* описано справкой v25, на v24 проверено измерением (исключение заказчика 15.12.2026). Закрытие чертежа (operation_id 3ff13f25-b510-4dad-986e-a1a2d8e88400) и детали (601bd797-45e7-47f6-a185-677b383788e8) discard: closed=true у обоих; файл детали на диске остался 42246 байт с тем же sha256.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.section_broken",
+      "part": 2,
+      "description": "ломаный разрез",
+      "input": "новая деталь 100x80x10 сохраняется в sandbox\\R1_section_broken_part_95d15fc2.m3d; новый чертёж a3 landscape; kompas_create_drawing_views source_path=деталь, x=170, y=150, scale=1, projections=[front]; kompas_create_section_view mode=broken с трассой из двух секущих участков (trace_view с изломом, три точки), look=left, x=170, y=90, scale=1; kompas_get_section_view по полученной ссылке вида; kompas_list_drawing_views; затем kompas_create_section_view mode=broken с трассой без излома (три коллинеарные точки); kompas_get_context после отказа; закрытие чертежа и детали discard",
+      "expected": "успех: section.mode=broken, view_ref получен, вид-разрез виден в kompas_list_drawing_views; kompas_get_section_view выводит режим broken из трассы; трасса без излома отвергается INVALID_ARGUMENT до COM, документ не изменён",
+      "actual": "Деталь 33642eca07ad46a4b190d364fc86709c («R1_section_broken_part_95d15fc2»): kompas_create_document kind=part rev 1; компас_create_sketch plane.base=xy - sketch:f6d45bf1f45f4d2ea09ac803ed835264, rev 1->2; kompas_edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - entity_count=1, kinds=['rectangle'], edit_closed_out=true, profile_area_mm2=8000, rev 2->3; kompas_extrude operation=base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - succeeded, rev 3->4, verification.level=geometry_checked, body_count=1, volume_mm3=79999.99999999999, volume_delta_mm3=79999.99999999999, material_added_toward=+z, body_refs=['body:e96523f66755490bac7dd0f0ad210ef1'], проверки volume_delta и expected_volume_delta passed (observed 80000, expected 80000); kompas_save_document target_path=C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1_section_broken_part_95d15fc2.m3d - succeeded, rev 4->5, byte_length=42230, sha256=327b41a59f561e01d6b97f993e06dac9cf89dfc024b388a2b08528f1808c56d4, file_kind=Part, проверка на диске после закрытия: 42230 байт, sha256 совпал. Чертёж 6dca46e7bd1a432da13152dfb3044e62 (kind=drawing, sheet a3 landscape 420x297, frame x[20..415] y[60..278], rev 1); kompas_create_drawing_views source_path=сохранённая деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, rev 1->2, verification.level=structure_checked, проверка views_within_sheet passed=true; вид 1 «Спереди 1» view_type=vt_Arbitrary, projection=front, projection_name='#Спереди', angle_deg=0, contour_min=[120,110], contour_max=[220,190], contour_view_min=[-50,-40], contour_view_max=[50,40], view_ref при создании view:464e18a5c38b43d6b56c18853dafd4fb. kompas_create_section_view mode=broken, kind=cut, trace_view=[-30,-20,30,-20,30,20] (три точки, два секущих участка под прямым углом), look=left, x=170, y=90, scale=1, base_view_ref=view из create_drawing_views, expected_revision=2 (operation_id 91bcd23f-8193-44ad-a09e-7ff23f140a55): succeeded, rev 2->3, verification.level=structure_checked; section: view_ref='view:d1457b03758a46b392339f124a7b280a', cut_line_ref='cutline:dbf19329067c410b9eb01b46e1dfb2f7', view_type='vt_Section', mode='broken', section=false, kind='cut', scale=1, x=170, y=90, trace_view=[-30,-20,30,-20,30,20], look_left=true, letter='А', designation='А-А(1:1)', projection_link=false, object_count=5, hatch_step=3, hatch_angle=45, hatch_style=0; проверки cut_line_updated, view_updated (passed=true, observed 'неприменима: IDrawingObject.Update() вернул True; разрез подтверждается числом объектов и перечитанной трассой'), objects_drawn (5), trace_re_read (6), section_value (False), views_within_sheet (вид «Разрез А-А» x[140..240] y[80..106.8], лист x[20..415] y[60..278]) - все passed=true. kompas_get_section_view по view_ref (operation_id нет): succeeded, rev 3, section.mode='broken', view_type='vt_Section', kind='cut', designation='А-А(1:1)', trace_view тот же, object_count=5; проверки view_is_section, trace_re_read, objects_drawn, views_within_sheet - passed=true. kompas_list_drawing_views: succeeded, rev 3, 3 вида; вид 2 «Разрез А-А» view_type='vt_Section', kind='cut', angle_deg=0, contour_min=[140,80], contour_max=[240,90], contour_view_min=[-30,-10], contour_view_max=[70,0], object_count=5 - вид-разрез виден в перечислении. Повтор kompas_create_section_view mode=broken с трассой без излома trace_view=[-30,-20,0,-20,30,-20] (три коллинеарные точки), look=left, x=170, y=90, expected_revision=3 (operation_id 05afa456-217f-4bec-a2ac-101c02db976d): failed INVALID_ARGUMENT «Трасса разреза недопустима: точка 2 не является изломом: участки лежат на одной прямой.», retry_policy=never, verification.level=none, revision_before=3, revision_after=3, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), details.trace_points=3, details.problems=['точка 2 не является изломом: участки лежат на одной прямой'], rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась'. kompas_get_context detail=full после отказа: revision=3 (та же), kind=drawing, sheet a3 landscape; документ не изменён. Закрытие чертежа (operation_id 322643ed-0499-4495-a66c-cd228fdf8861) и детали (operation_id b1914a8e-b7ff-44a3-8496-419149dda239) dirty_policy=discard: closed=true у обоих.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.local_view",
+      "part": 2,
+      "description": "местный вид / вырыв",
+      "input": "новая деталь 100x80x10 сохраняется в sandbox\\R1_local_view_part_95d15fc2.m3d; новый чертёж a3 landscape; kompas_create_drawing_views source_path=деталь, x=170, y=150, scale=1, projections=[front]; kompas_list_drawing_views до местного вида; kompas_create_section_view mode=broken (трасса с изломом) x=170, y=90; kompas_list_drawing_views; kompas_create_local_view на опорном виде, contour_center=[0,0,0], contour_radius_mm=80; kompas_list_drawing_views; kompas_create_local_view на созданном разрезе mode=broken, contour_center=[0,0,0], contour_radius_mm=80; kompas_list_drawing_views; kompas_create_local_view с contour_radius_mm=0; kompas_get_context после отказа; закрытие чертежа и детали discard",
+      "expected": "оба вызова успешны, local_display_enabled=true, view_ref соответствует целевому виду; успешные ответы не несут проверки с passed=false (проверка view_updated названа неприменимой и называет возврат Update() в observed); новых видов не появляется; нулевой радиус - INVALID_ARGUMENT до COM",
+      "actual": "Деталь f9ccbe6522a9436ab2f61dcd4e1f977f («R1_local_view_part_95d15fc2»): kompas_create_document kind=part rev 1; kompas_create_sketch plane.base=xy - sketch:61b95a5db7dd420f85a2b5956cef9447, rev 1->2; kompas_edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - entity_count=1, kinds=['rectangle'], profile_area_mm2=8000, rev 2->3; kompas_extrude operation=base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - succeeded, rev 3->4, verification.level=geometry_checked, body_count=1, volume_mm3=79999.99999999999, body_refs=['body:5e8520f521c342b7b66a9242c46d062f']; kompas_save_document target_path=...\\sandbox\\R1_local_view_part_95d15fc2.m3d - succeeded, rev 4->5, byte_length=42221, sha256=163dc6b01056c88096ae13b1a715586c3d874a62b97b0dcb16bfce7004aed84b, file_kind=Part, проверка на диске после закрытия: 42221 байт, sha256 совпал. Чертёж a86b921544d2491d937be3d3f58016b1 (a3 landscape 420x297, frame x[20..415] y[60..278], rev 1); kompas_create_drawing_views source_path=деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, rev 1->2, verification.level=structure_checked, views_within_sheet passed=true; вид 1 «Спереди 1» projection=front, contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]. kompas_create_section_view mode=broken, trace_view=[-30,-20,30,-20,30,20], look=left, x=170, y=90, scale=1, expected_revision=2 (operation_id 27fad5ee-fd66-4ea2-8a56-c68800bd68b5): succeeded, rev 2->3, section view «Разрез А-А», view_type='vt_Section', kind='cut', mode='broken', object_count=5, designation='А-А(1:1)', verification.level=structure_checked, views_within_sheet passed=true. kompas_list_drawing_views до местного вида (rev 3): 3 вида (0 «Системный вид», 1 «Спереди 1» object_count=4, 2 «Разрез А-А» object_count=5). Первый kompas_create_local_view на опорном виде 1 (view_ref view:6af1ed54cf5549eba569c175f2c20c0b из list), contour_center=[0,0,0], contour_radius_mm=80, expected_revision=3 (operation_id 3edcb79a-9ca0-4c6d-b672-21a0dfdcca30): succeeded, rev 3->4, verification.level=structure_checked; view_ref='view:bb04eaaabda5480aa4476135f40ce6dd', local_view_created=true, local_display_enabled=true, view_count=3; проверки: local_display_enabled passed=true (observed True, expected true), view_updated passed=true (observed 'неприменима: IDrawingObject.Update() вернул False; местный вид подтверждается перечитанным IAssociationView.Local', expected '—'); passed=false-проверок в ответе НЕТ. kompas_list_drawing_views после первого вызова (rev 4): видов по-прежнему 3 - новых видов не появилось; у вида 1 object_count 4->5, contour [120,110]..[220,190] -> [90,70]..[250,230], contour_view [-50,-40]..[50,40] -> [-80,-80]..[80,80] (круг радиуса 80 с центром [0,0] в мм вида). Второй kompas_create_local_view на созданном разрезе (view_ref view:7743e60cd9fe4f18b3c3703a0f6fa753 из list), contour_center=[0,0,0], contour_radius_mm=80, expected_revision=4 (operation_id 0ba99de7-0466-4ea3-8f53-684bc80de19e): succeeded, rev 4->5, verification.level=structure_checked; view_ref='view:af202014880c44c79a6e94706461dcfc', local_view_created=true, local_display_enabled=true, view_count=3; те же две проверки: local_display_enabled passed=true, view_updated passed=true (observed 'неприменима: IDrawingObject.Update() вернул False; местный вид подтверждается перечитанным IAssociationView.Local'); passed=false-проверок НЕТ. kompas_list_drawing_views после обоих вызовов (rev 5): видов по-прежнему 3 - новых видов не появилось; у разреза object_count 5->6, contour [140,80]..[240,90] -> [90,15.83801512904337]..[250,164.16198487095664], contour_view [-30,-10]..[70,0] -> [-80,-74.16198487095663]..[80,74.16198487095664]. Увеличенный из-за заданного строкой радиуса 80 контур вывел разрез за рамку листа: views_within_sheet passed=false, note view_outside_sheet («вид «Разрез А-А» ... сдвиньте вид внутрь рамок, формат менять не нужно»); это следствие выбранного строкой радиуса, а не условие строки. Третий kompas_create_local_view с contour_radius_mm=0 (expected_revision=5): failed INVALID_ARGUMENT «Аргументы операции 'kompas_create_local_view' не прошли её схему: Значение 0 должно быть больше 0.», retry_policy=never, verification.level=none, operation_id=null (отказ валидации схемы до обращения к COM), details.violations: path='$/contour_radius_mm', keyword='exclusiveMinimum', message='Значение 0 должно быть больше 0.'; revision не названа (документ не затронут). kompas_get_context detail=full после отказа: revision=5 (та же), kind=drawing, sheet a3 - документ не изменён. Закрытие чертежа (operation_id 0446f185-3cb2-4588-815b-3ffe49a726f4) и детали (operation_id 2562c897-5b16-446a-b3e4-bfdf8fc3a59b) discard: closed=true у обоих.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.drawing_symbols",
+      "part": 2,
+      "description": "обозначения шероховатости, базы и допуска",
+      "input": "новая деталь 100x80x10 сохраняется в sandbox\\R1_drawing_symbols_part_95d15fc2.m3d; новый чертёж a3 landscape; kompas_create_drawing_views source_path=деталь, x=170, y=150, scale=1, projections=[front]; kompas_add_drawing_symbol три раза: kind=roughness (text='Ra 12,5', sign=0, position=[0,50,0], branch_point=[0,40,0]), kind=base (text='Б', auto_sorted=false, position=[30,-50,0], branch_point=[30,-40,0]), kind=tolerance (text='0,05', sign=101, position=[70,0,0], branch_point=[50,0,0]); затем kind=roughness с angle_deg=10; kompas_get_context после отказа; закрытие чертежа и детали discard",
+      "expected": "все три успешны, ответ перечитывает текст/знак; angle_deg у шероховатости отвергается CAPABILITY_UNAVAILABLE (члена IRough.Angle в поставляемом v24 interop нет), документ не изменён",
+      "actual": "Деталь 463e6b14f5824df0be9b92ffba39fc48 («R1_drawing_symbols_part_95d15fc2»): kompas_create_document kind=part rev 1; kompas_create_sketch plane.base=xy - sketch:7a6b7c3a17c94a569281a7abfff9c6d6, rev 1->2; kompas_edit_sketch mode=append rectangle center_mm=[0,0], width_mm=100, height_mm=80 - entity_count=1, kinds=['rectangle'], profile_area_mm2=8000, rev 2->3; kompas_extrude operation=base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - succeeded, rev 3->4, verification.level=geometry_checked, body_count=1, volume_mm3=79999.99999999999, body_refs=['body:1eaf3bedd8de48ab9aa939719ec6273c']; kompas_save_document target_path=...\\sandbox\\R1_drawing_symbols_part_95d15fc2.m3d - succeeded, rev 4->5, byte_length=42252, sha256=301a29f680ddaddd37a1c92bc4280d4f4a509d28b3d681657f55ae311f808329, file_kind=Part, проверка на диске после закрытия: 42252 байта, sha256 совпал. Чертёж 221b32d0786c4235aa3a2892b5d9ae2d (a3 landscape 420x297, rev 1); kompas_create_drawing_views source_path=деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, rev 1->2, verification.level=structure_checked, views_within_sheet passed=true; вид 1 «Спереди 1» projection=front, contour [120,110]..[220,190], contour_view [-50,-40]..[50,40]. 1) kompas_add_drawing_symbol kind=roughness, text='Ra 12,5', sign=0, position=[0,50,0], branch_point=[0,40,0], expected_revision=2 (operation_id 91625ecf-1d96-4b3a-809b-b3be67bcfd2c): succeeded, rev 2->3, verification.level=structure_checked; symbol_ref='drawing_symbol:2378b7b847a0450e913f67b960379202', kind='roughness', text='Ra 12,5', sign=0, position_mm=[0,50]; проверки text_read_back passed=true (observed 'Ra 12,5'), sign_read_back passed=true (observed '0'); unverified_aspects: symbol_geometry_not_checked. 2) kompas_add_drawing_symbol kind=base, text='Б', auto_sorted=false, position=[30,-50,0], branch_point=[30,-40,0], expected_revision=3 (operation_id 0c337e71-0a4b-4f62-b31d-112dddd26961): succeeded, rev 3->4, verification.level=structure_checked; symbol_ref='drawing_symbol:d1ba3606e7534c47b0d17d635a286b9a', kind='base', text='Б', sign=null, position_mm=[30,-50]; проверка text_read_back passed=true (observed 'Б'). 3) kompas_add_drawing_symbol kind=tolerance, text='0,05', sign=101, position=[70,0,0], branch_point=[50,0,0], expected_revision=4 (operation_id 4038a733-07e5-4950-849f-e65b953b0bdc): succeeded, rev 4->5, verification.level=structure_checked; symbol_ref='drawing_symbol:68c65a3de3604adbafdbe69542d17203', kind='tolerance', text='0,05', sign=101, position_mm=[70,0]; проверки text_read_back passed=true (observed '0,05'), sign_read_back passed=true (observed '101'). 4) kompas_add_drawing_symbol kind=roughness, text='Ra 6,3', sign=0, position=[0,60,0], branch_point=[0,40,0], angle_deg=10, expected_revision=5 (operation_id 00a866bc-2c90-418d-9805-38ae799e5b8e): failed CAPABILITY_UNAVAILABLE «Угол значка шероховатости (IRough.Angle) не объявлен в поставляемом v24 interop: наклон значка не задаётся этим инструментом.», retry_policy=never, verification.level=none, revision_before=5, revision_after=5, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), details.field='angle_deg', rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась'. kompas_get_context detail=full после отказа: revision=5 (та же), kind=drawing, sheet a3 - документ не изменён. Закрытие чертежа (operation_id 89f8e019-da40-4e31-8fab-7e0af3aeb45d) и детали (operation_id 97b3ca65-e158-447d-b1cf-2c62d07d45b3) discard: closed=true у обоих.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.dimension_diametral_position",
+      "part": 2,
+      "description": "положение диаметрального размера",
+      "input": "новая круглая деталь (окружность R20, выдавливание 10 мм) сохраняется в sandbox\\R1_dimension_diametral_circle_part_95d15fc2.m3d; новый чертёж a3 landscape; kompas_create_drawing_views source_path=деталь, x=170, y=150, scale=1, projections=[front]; kompas_add_dimension dimension_type=diametral, point1=[0,0,0], point2=[10,0,0], value_mm=10, position=[30,30,0]; затем kompas_add_dimension dimension_type=diametral с position=[30,30,0] и angle_deg=45 одновременно; kompas_get_context после отказа; закрытие чертежа и детали discard",
+      "expected": "успех: text_type=shelf, shelf_angle_deg и shelf_length_mm перечитаны (не пусты), geometry_overlaps не называет надпись на геометрии (пустой список []); position и angle_deg вместе - INVALID_ARGUMENT до COM, документ не изменён",
+      "actual": "Круглая деталь fa3c72e541f045ad9b5a717d32dafe28 («R1_dimension_diametral_circle_part_95d15fc2»): kompas_create_document kind=part rev 1; kompas_create_sketch plane.base=xy - sketch:efdc0220751740baa1217dd515909426, rev 1->2; kompas_edit_sketch mode=append circle center_mm=[0,0], radius_mm=20 - entity_count=1, kinds=['circle'], profile_area_mm2=1256.6370614359173, rev 2->3; kompas_extrude operation=base depth_mm=10 material_toward=+z expected_volume_delta_mm3=12566.370614359172 - succeeded, rev 3->4, verification.level=geometry_checked, body_count=1, volume_mm3=12566.370614359228, volume_delta_mm3=12566.370614359228, body_refs=['body:690e1a4414d141aa87b54c67bf7f1f21']; kompas_save_document target_path=...\\sandbox\\R1_dimension_diametral_circle_part_95d15fc2.m3d - succeeded, rev 4->5, byte_length=49333, sha256=f62ba481d3c85f982ba812e2f05d36dd3e6a6acbddb1bc1d7a3bb80b6e6f8699, file_kind=Part, проверка на диске после закрытия: 49333 байта, sha256 совпал. Чертёж 31c5c610446c4040bcf44c8a47c5ee1d (a3 landscape 420x297, rev 1); kompas_create_drawing_views source_path=деталь, projections=[front], x=170, y=150, scale=1 - created_count=1, rev 1->2, verification.level=structure_checked, views_within_sheet passed=true; вид 1 «Спереди 1» projection=front, contour_min=[150,130], contour_max=[190,170], contour_view_min=[-20,-20], contour_view_max=[20,20]; view_ref='view:f5622eaf25974ae4a8cf7264cf781ef5'. kompas_add_dimension dimension_type=diametral, point1=[0,0,0] (центр), point2=[10,0,0], value_mm=10, position=[30,30,0], expected_revision=2 (operation_id 7571bc77-13a7-4f6e-b33d-a264b32686c4): succeeded, rev 2->3, verification.level=structure_checked; dimension: dimension_ref='dimension:febf1d313d4a4d2bbca9d83786413bd5', kind='diametral', value_mm=10, nominal_mm=20, point1=[0,0], valid=true, sign=1, text_type='shelf', shelf_angle_deg=45.00000125223909, shelf_length_mm=42.42640687119286, tolerance='', high_deviation_mm=0, low_deviation_mm=0, accuracy=-1; оба поля полки перечитаны и НЕ пусты; geometry_overlaps=[] (пустой список, не null), overlaps=null, warnings=null - надпись на геометрии не названа; проверка dimension_read_back passed=true (observed '10', expected 'число'); unverified_aspects: dimension_associativity_not_claimed. Повтор kompas_add_dimension dimension_type=diametral с position=[30,30,0] и angle_deg=45 одновременно, expected_revision=3 (operation_id be6d5217-f1e3-48c2-8274-86bc99700240): failed INVALID_ARGUMENT «Диаметральному нельзя одновременно задать position и angle_deg: измерено, что полка пишет ShelfAngle и ядро отражает его в Angle размерной линии. Задайте position (полка) либо angle_deg (поворот без полки).», retry_policy=never, verification.level=none (host_validation passed=false), revision_before=3, revision_after=3, partial_effects=false, feature_left_in_tree=false (у чертежа нет дерева признаков), details: dimension_type='diametral', position=[30,30], angle_deg=45, rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась' - отказ до COM, документ не изменён. kompas_get_context detail=full после отказа: revision=3 (та же), kind=drawing, sheet a3 - документ не изменён. Закрытие чертежа (operation_id e4992703-f55a-4351-97c1-deefc670152f) и детали (operation_id 53afcc19-9103-4553-93dc-005eaf865a6b) discard: closed=true у обоих.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.sketch_center",
+      "part": 2,
+      "description": "прямоугольник эскиза по center_mm",
+      "input": "новая деталь; kompas_create_sketch base=xy; kompas_edit_sketch rectangle center_mm=[0,0], width=60, height=40; kompas_edit_sketch с rectangle, где заданы и start_mm, и center_mm вместе; kompas_get_context после отказа; kompas_extrude operation=base, depth_mm=10, material_toward=+z, expected_volume_delta_mm3=24000; закрытие детали discard",
+      "expected": "площадь профиля profile_area_mm2=2400 (допуск 0,5), выдавленный объём 24000 мм³ (допуск 1 %); оба поля вместе - INVALID_ARGUMENT до COM с именем поля rectangle",
+      "actual": "Деталь 30ac5780e4c94108a48abcdb296551c0 («R1_sketch_center_part_95d15fc2»): kompas_create_document kind=part rev 1; kompas_create_sketch plane.base=xy - sketch:8319d19a754b439d9cd53bada86ab40f, rev 1->2; kompas_edit_sketch mode=replace с прямоугольником center_mm=[0,0], width_mm=60, height_mm=40, expected_revision=2 (operation_id 92922b3e-ebe7-409a-ba7f-05cf390f67ba): succeeded, rev 2->3, entity_count=1, kinds=['rectangle'], edit_closed_out=true, profile_area_mm2=2400 (ровно; допуск 0,5 выполнен), profile_area_unavailable=null, deleted_entities=0, expected_deleted=0. Повтор kompas_edit_sketch mode=append с прямоугольником, где одновременно заданы start_mm=[-30,-20] и center_mm=[0,0] (width=60, height=40), expected_revision=3 (operation_id 8c99a903-4b23-4159-9b97-0da6c55592c0): failed INVALID_ARGUMENT «Эскиз не прошёл проверку (rectangle): Прямоугольник задаётся ЛИБО start_mm (левый нижний угол), ЛИБО center_mm (центр), не обоими одновременно.. КОМПАС не вызывался.», retry_policy=never, verification.level=none (host_validation passed=false), revision_before=3, revision_after=3, partial_effects=false, feature_left_in_tree=false, details.field='rectangle', details.reason='Прямоугольник задаётся ЛИБО start_mm (левый нижний угол), ЛИБО center_mm (центр), не обоими одновременно.', rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась' - отказ до COM, документ не изменён. kompas_get_context detail=full после отказа: succeeded, verification.level=structure_checked, revision=3 (та же), feature_count=0, body_count=0, component_count=0, проверка document_counters_read passed=true, fingerprint='0:0:60;40;0;-30;-20;0;30;20;0' (границы 60x40 с центром [0,0]); модель не изменилась. kompas_extrude operation=base, depth_mm=10, end_condition=blind, material_toward=+z, expected_volume_delta_mm3=24000, expected_revision=3 (operation_id f2404636-6d31-4e00-9904-5976fbceca0f): succeeded, rev 3->4, verification.level=geometry_checked, body_count=1, volume_mm3=24000, volume_delta_mm3=24000, material_added_toward=+z, body_refs=['body:a75be06b2ce14456b402757e7a48d985']; проверки volume_delta (observed 24000, expected 24000) и expected_volume_delta (observed 24000, expected 24000) passed=true. Допуск 1 % по объёму выполнен точно. Закрытие детали (operation_id 34939dbf-79ec-4102-add4-d9968c3eef2b) discard: closed=true.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.reg_core",
+      "part": 2,
+      "description": "регрессия 0.20.0: ядро и сохранение",
+      "input": "новая деталь; kompas_create_sketch base=xy; kompas_edit_sketch rectangle center_mm=[0,0], width=60, height=40; kompas_extrude base depth_mm=10, material_toward=+z, expected_volume_delta_mm3=24000; kompas_measure volume по ссылке тела; kompas_save_document в sandbox\\R1p2_95d15fc2_reg_new_dir\\R1_reg_core_part_95d15fc2.m3d (каталога до вызова нет, путь внутри writable_roots); проверка каталога и sha256 файла на диске; kompas_close_document; kompas_open_document сохранённого файла; kompas_get_context переоткрытого документа; закрытие discard",
+      "expected": "объём 24000 мм³ (допуск 1 %); сохранение успешно, каталог создан, факт его создания назван в warnings; sha256 ответа равен файлу на диске; kompas_get_context на переоткрытом документе проходит без STALE_REFERENCE",
+      "actual": "Деталь 78026450357a448ba539534dbf4885b3 («R1_reg_core_part_95d15fc2»): kompas_create_document kind=part rev 1; kompas_create_sketch plane.base=xy - sketch:5fde49011aa84413a479d3d80e2dc8bb, rev 1->2; kompas_edit_sketch mode=replace rectangle center_mm=[0,0], width_mm=60, height_mm=40 - entity_count=1, kinds=['rectangle'], profile_area_mm2=2400, rev 2->3; kompas_extrude operation=base depth_mm=10, end_condition=blind, material_toward=+z, expected_volume_delta_mm3=24000 - succeeded, rev 3->4, verification.level=geometry_checked, body_count=1, volume_mm3=24000, volume_delta_mm3=24000, body_refs=['body:d65637edb39941e08eaee6fa8180a590'], проверки volume_delta и expected_volume_delta passed (observed 24000, expected 24000); kompas_measure target_ref=это тело, properties=['volume'] - succeeded, verification.level=structure_checked, volume_mm3=24000 (допуск 1 % выполнен точно), проверка measurement_read passed=true. Перед сохранением каталог C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1p2_95d15fc2_reg_new_dir не существовал (Test-Path=False). kompas_save_document target_path=C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1p2_95d15fc2_reg_new_dir\\R1_reg_core_part_95d15fc2.m3d, expected_revision=4 (operation_id b5e9f99e-39d3-423d-a401-cca39b83350c): succeeded, rev 4->5, verification.level=syntax_checked; warnings=['save_directory_created — каталога 'C:\\Users\\Administrator\\Documents\\KompasMCP\\sandbox\\R1p2_95d15fc2_reg_new_dir' не было, он создан этим вызовом; создание выполняется всегда, когда каталога нет, и называется здесь, а не произносится молча'] - факт создания каталога назван. Ответ: byte_length=46302, sha256=a26dc7646e1d94ed2b96c00137bca70f37a9bb85b20f8c9d9927578ec64a7d8a, file_kind=Part, revision=5, fingerprint='1:1:60;40;10;-30;-20;0;30;20;10'. Проверка на диске после сохранения: каталог существует, файл существует, 46302 байта, sha256=a26dc7646e1d94ed2b96c00137bca70f37a9bb85b20f8c9d9927578ec64a7d8a - совпал с ответом. Закрытие документа (operation_id 85e7ced9-a073-487a-9285-fead525e1ed8) discard: closed=true. Переоткрытие kompas_open_document сохранённого файла access=edit (operation_id 3a5e2007-5dce-4863-9fb1-20ebe7a31f4a): succeeded, новый document_id 956799594f3e42dfbff9a066d67da659, kind=part, revision=1, dirty=false, feature_count=1, body_count=1, component_count=0, path назван, fingerprint тот же. kompas_get_context detail=full на переоткрытом документе: succeeded, verification.level=structure_checked, STALE_REFERENCE не было, revision=1, kind=part, feature_count=1, body_count=1, component_count=0, проверка document_counters_read passed=true (observed 'признаков 1, тел 1, компонентов 0'); габарит full и bodies: min_mm=[-30,-20,0], max_mm=[30,20,10], size_mm=[60,40,10]. После переоткрытия и закрытия (operation_id edee531b-6a37-4485-853b-ae6ef5d136eb, discard: closed=true) файл на диске не изменился: 46302 байта, тот же sha256, .bak не появился.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.mirror_point_normal",
+      "part": 3,
+      "description": "зеркало по точке с нормалью",
+      "input": "пластина 100×80×10 (x 0..100, y -40..40, z 0..10) со сквозным отверстием Ø10 в (20,20,0); kompas_pattern_mirror mode=selected_operations, source_refs - признак отверстия, plane={\"point_mm\":[0,0,0],\"normal_mm\":[0,1,0]}, save_initial_objects=true, expected_volume_mm3=80000-2π·5²·10, expected_body_count=1; независимо kompas_list_bodies/kompas_measure",
+      "expected": "успех; после операции одно тело, его объём 78429,2037 (допуск 1 %), отверстий два, их центры (20,20,0) и (20,-20,0); признак зеркала в дереве есть",
+      "actual": "Новая деталь d9a3bf3a26084cd19f12215a43a974f0 («R1_mirror_point_normal_part_95d15fc2», rev 1): kompas_create_sketch plane.base=xy offset 0 (sketch:e06a3c23174b4426b49ca531548ba3f0, rev 1->2); kompas_edit_sketch mode=append rectangle start_mm=[0,-40], width_mm=100, height_mm=80 - entity_count=1, kinds=['rectangle'], profile_area_mm2=8000, rev 2->3; kompas_finish_sketch - profile_input_check=passed, rev 3->4; kompas_extrude operation=base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - verification.level=geometry_checked, volume_mm3=79999.99999999999, volume_delta_mm3=79999.99999999999, body_refs=['body:c3e94a221569449593a6c2f99b8dd39a'], feature_ref='feature:75aabf12befc424f942c2e4f3d5a8c2a', rev 4->5. Отверстие Ø10: kompas_create_sketch plane.base=xy offset 0 (sketch:2a4d57054396497b99ec635e89bb3678, rev 5->6); kompas_edit_sketch mode=append circle center_mm=[20,20], radius_mm=5 - profile_area_mm2=78.53981633974483, rev 6->7; kompas_finish_sketch - profile_input_check=passed, rev 7->8; kompas_extrude operation=cut end_condition=through direction=symmetric target_body_ref=body:c3e94a..., expected_volume_delta_mm3=785.3981633974483 - verification.level=geometry_checked, volume_delta_mm3=785.3981633974472, volume_mm3=79214.60183660254, feature_ref='feature:759071381f6b42f2b59c999d38ac5fe4' (Cut насквозь), rev 8->9. Зеркало (operation_id ba49b5ae-8c2e-4832-a7a6-e441fa208af0): mode=selected_operations, source_refs=['feature:759071381f6b42f2b59c999d38ac5fe4'], plane={point_mm:[0,0,0], normal_mm:[0,1,0]}, save_initial_objects=true, expected_volume_mm3=78429.2036732051, expected_body_count=1; дополнительно переданы expected_hole_radius_mm=5, expected_hole_height_mm=10, expected_hole_count=2, expected_hole_centers_mm=[[20,20,0],[20,-20,0]] - succeeded, rev 9->10, feature_ref={id:'feature:1c085aec5de14c72a14a1982c594897e', kind:'feature', semantic_hint='mirror pattern'}, family='mirror', readout.type_name='o3d_mirrorOperation', readout.plane_present=true, readout.save_initial_objects=true, readout.initial_object_count=1. Результат: body_count=1, volume_mm3=78429.20367320509, bounds_mm [0,-40,0]..[100,40,10], hole_axes=[{center_mm:[20,-20,0], radius_mm:5, height_mm:10}, {center_mm:[20,20,0], radius_mm:5, height_mm:10}] - отверстий два, центры (20,20,0) и (20,-20,0). Проверки pattern_created, initial_objects_bound, exemplar_counts_read, body_count (observed '1→1'), document_volume (observed '78429.203673', expected '78429.203673'), hole_count_per_instance (observed '1→2 цилиндрических граней Ø10'), hole_centers_per_instance (observed 'совпало 2 из 2; не найдено 0, лишних 0') - все passed=true. route_notes: плоскость симметрии построена по точке и нормали как вспомогательная (Planes3D.Add(o3d_plane3Points)); save_initial_objects записано и прочитано True. Независимо: kompas_list_bodies (rev 10) - один solid body body:c3e94a221569449593a6c2f99b8dd39a, bbox [0,-40,0]..[100,40,10], face_count=8, edge_count=16, hidden=false; kompas_measure target_ref этого тела, properties=['volume','bbox'] - volume_mm3=78429.20367320509 (допуск 1 % выполнен: ожидание 78429.2036732051), bbox [0,-40,0]..[100,40,10], verification.level=structure_checked. kompas_list_features (rev 10): три операции - feature:7a6c4f33c5cc442fa7355f4b55ff3609 type 25 «Элемент выдавливания:1», feature:d55ac7b552454738ba624a808b5d6694 type 26 «Элемент выдавливания:2», feature:6fe63f43969543b4a68f7bef59537e32 type 48 «Зеркальный массив:1» state=true - признак зеркала (тип 48) в дереве есть. Наблюдение: feature_ref, который вернул kompas_pattern_mirror (feature:1c085aec...), не совпадает со строкой того же признака в kompas_list_features (feature:6fe63f43...) при одной ревизии 10; оба вызова называют признак типа 48 «Зеркальный массив:1» (ссылка - ручка, а не постоянный идентификатор).",
+      "verdict": "PASS",
+      "findings": [
+        {
+          "id": "F3.1",
+          "kind": "наблюдение (не требование строки, не блокирует)",
+          "text": "feature_ref, который вернул kompas_pattern_mirror (feature:1c085aec5de14c72a14a1982c594897e), отличается от feature_ref зеркального массива типа 48 в kompas_list_features (feature:6fe63f43969543b4a68f7bef59537e32) при одной ревизии 10; оба указывают на один признак «Зеркальный массив:1». Ссылка здесь - ручка, а не постоянный идентификатор; строка требует только наличия признака в дереве, и оно подтверждено типом 48.",
+          "impact": "не блокирует: признак зеркала в дереве есть и опознан по типу 48; объём, тела и оси отверстий подтверждены независимым чтением"
+        }
+      ],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.mirror_face",
+      "part": 3,
+      "description": "зеркало по плоской грани",
+      "input": "та же пластина с отверстием; отдельным телом 20×20×10 (x 60..80, y -20..0, z 0..10) добавлена плоская грань y=0; ссылка kompas_resolve_selection на эту грань (element=face, semantic_hint normal около [0,1,0]); kompas_pattern_mirror с plane={\"plane_ref\":<грань>}, mode=selected_operations, source_refs - признак отверстия, expected_volume_mm3=80000-2π·5²·10+4000, expected_body_count=2",
+      "expected": "успех; после операции два тела, суммарный объём 82429,2037 (допуск 1 %), у пластины два отверстия в (20,20,0) и (20,-20,0), блок y -20..0 не сдвинут; грань находится тем же предикатом на новой ревизии, а прежняя строка ссылки отвечает STALE_REFERENCE",
+      "actual": "Новая деталь aabdf8493b4b4319abbf0b17ce68f162 («R1_mirror_face_part_95d15fc2», rev 1): пластина - create_sketch plane.base=xy offset 0 (sketch:6a4ed1e40d6749f4b9bbad98fc3cae9d, rev 1->2), edit_sketch append rectangle start_mm=[0,-40], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3, finish_sketch - profile_input_check=passed, rev 3->4, extrude base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - geometry_checked, volume_mm3=79999.99999999999, body_refs=['body:7eb81f8c559048b59e422062d809e319'], feature_ref='feature:33a58a837bfb4503b2446d6422ed71d7', rev 4->5. Сквозное отверстие Ø10 в (20,20): create_sketch xy offset 0 (sketch:7ff28c55f7f54671a429bd64ec205a0f, rev 5->6), edit_sketch append circle center_mm=[20,20], radius_mm=5 - profile_area_mm2=78.53981633974483, rev 6->7, finish_sketch - passed, rev 7->8, extrude cut end_condition=through direction=symmetric target_body_ref=body:7eb81f8c..., expected_volume_delta_mm3=785.3981633974483 - geometry_checked, volume_delta_mm3=785.3981633974472, volume_mm3=79214.60183660254, feature_ref='feature:ef957d9aadd9463eb5ebc3779878a3bd', rev 8->9. Второе тело 20×20×10 (x 60..80, y -20..0, z 0..10): create_sketch xy offset 0 (sketch:800ffea7557c4800abd17093162ff08d, rev 9->10), edit_sketch append rectangle start_mm=[60,-20], width_mm=20, height_mm=20 - profile_area_mm2=400, rev 10->11, finish_sketch - passed, rev 11->12, extrude base depth_mm=10 material_toward=+z expected_volume_delta_mm3=4000 - geometry_checked, body_count=2, volume_mm3=83214.60183660254, body_refs=['body:7eb81f8c559048b59e422062d809e319','body:0848cd108e98442b8d3622fdef28842b'], feature_ref='feature:fbfea53edb6f45a88429e3b18232c27b', rev 12->13. Ссылка на грань: kompas_resolve_selection (element=face, body_ref=body:0848cd108e98442b8d3622fdef28842b, predicate={surface_type:'plane', normal_direction:[0,1,0], normal_angle_tolerance_deg:0.5, area_range_mm2:[199,201]}, require_unique=true) - ровно один кандидат face:142a30c21b9e413a95166d3984ce62eb, semantic_hint='area 200 mm2', revision=13 (плоская грань y=0 блока, нормаль +Y; диапазон площади 199..201 отсекает грань пластины y=40 площадью 1000). Первый вызов resolve_selection с опечаткой в body_ref отвергнут STALE_REFERENCE на несуществующей строке ссылки (ошибка клиента, не отказ продукта); с корректной ссылкой вызов успешен. Зеркало (operation_id 83967488-ab5f-4e20-8d81-79b0f597e7de): mode=selected_operations, source_refs=['feature:ef957d9aadd9463eb5ebc3779878a3bd'], plane={plane_ref:'face:142a30c21b9e413a95166d3984ce62eb'}, save_initial_objects=true, expected_volume_mm3=82429.2036732051, expected_body_count=2; дополнительно expected_hole_radius_mm=5, expected_hole_height_mm=10, expected_hole_count=2, expected_hole_centers_mm=[[20,20,0],[20,-20,0]] - succeeded, rev 13->14, feature_ref={id:'feature:e5f3139a19c24e13939ec80be3142f8d', kind:'feature', semantic_hint:'mirror pattern'}, family='mirror', readout.type_name='o3d_mirrorOperation', readout.plane_present=true, readout.save_initial_objects=true, readout.initial_object_count=1. Результат: body_count=2, volume_mm3=82429.20367320509, bounds_mm [0,-40,0]..[100,40,10], hole_axes=[{center_mm:[20,-20,0], radius_mm:5, height_mm:10}, {center_mm:[20,20,0], radius_mm:5, height_mm:10}]. body_rows: 'тел0: V 79214.60183660254 -> 78429.20367320509, ΔV=-785.3981633974472, габарит [0,-40,0|100,40,10] -> тот же, граней 7 -> 8'; 'тел1: V 3999.9999999999995 -> 3999.9999999999995, ΔV=0, габарит [60,-20,0|80,0,10] -> тот же, граней 6 -> 6'; untouched_body_indexes=[1] - блок y -20..0 не сдвинут и не изменён. Проверки pattern_created, initial_objects_bound, exemplar_counts_read, body_count ('2→2'), document_volume ('82429.203673'), hole_count_per_instance ('1→2 цилиндрических граней Ø10'), hole_centers_per_instance ('совпало 2 из 2; не найдено 0, лишних 0') - все passed=true. route_notes: плоская грань face:142a30... преобразована во вспомогательную плоскость (offset_mm=0); save_initial_objects записано и прочитано True. Независимо: kompas_list_bodies (rev 14) - два solid-тела: body:7eb81f8c559048b59e422062d809e319 bbox [0,-40,0]..[100,40,10], face_count=8, edge_count=16; body:0848cd108e98442b8d3622fdef28842b bbox [60,-20,0]..[80,0,10], face_count=6, edge_count=12. kompas_measure: пластина volume_mm3=78429.20367320509, bbox [0,-40,0]..[100,40,10]; блок volume_mm3=3999.9999999999995, bbox [60,-20,0]..[80,0,10]; сумма=82429.20367320509 (допуск 1 % выполнен: ожидание 82429.2036732051), оба structure_checked. Тот же предикат на новой ревизии 14 находит ровно одну грань face:05dcd7e400ed40139edba6dae1ddc810, semantic_hint='area 200 mm2', revision=14. Прежняя строка ссылки face:142a30c21b9e413a95166d3984ce62eb отвечает STALE_REFERENCE ('Ссылка ... не найдена.', retry_policy=reacquirecontext).",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.mirror_invalid_plane",
+      "part": 3,
+      "description": "неверная плоскость - названный отказ",
+      "input": "та же пластина; kompas_pattern_mirror с plane={\"point_mm\":[0,0,0]} (без normal_mm), затем с пустым plane={}",
+      "expected": "оба отвергнуты INVALID_ARGUMENT до COM; текст называет допустимые формы (в первом - нехватку normal_mm); объём, число тел и ревизия документа те же - модель не изменилась",
+      "actual": "Новая деталь 7618fc9a1dc14c50afad374c42fd1daa («R1_mirror_invalid_plane_part_95d15fc2», rev 1): пластина 100×80×10 - create_sketch xy offset 0 (sketch:6ebf3936f8074a53a80c8c75b64c770e, rev 1->2), edit_sketch append rectangle start_mm=[0,-40], width_mm=100, height_mm=80 - profile_area_mm2=8000, rev 2->3, finish_sketch, rev 3->4, extrude base depth_mm=10 material_toward=+z expected_volume_delta_mm3=80000 - geometry_checked, volume_mm3=79999.99999999999, body: d59796a8427e40319c0341204b74653d, feature:2bdf51c4b3814c949db5b334a789afb2, rev 4->5. Отверстие Ø10 в (20,20): create_sketch xy offset 0 (sketch:62ea0dbd822745dbae289f651e6502dd, rev 5->6), edit_sketch append circle center_mm=[20,20], radius_mm=5 - profile_area_mm2=78.53981633974483, rev 6->7, finish_sketch, rev 7->8, extrude cut end_condition=through direction=symmetric target_body_ref=body:d59796..., expected_volume_delta_mm3=785.3981633974483 - geometry_checked, volume_delta_mm3=785.3981633974472, volume_mm3=79214.60183660254, feature_ref='feature:007091ad12474ce6a76e4dfe983ac388', rev 8->9. kompas_get_context detail=full до отказов: revision=9, feature_count=2, body_count=1, fingerprint='1:2:100;80;10;0;-40;0;100;40;10', body gabarit [0,-40,0]..[100,40,10]. Вызов 1 (operation_id 87fc1924-8b32-4ddb-b470-0b5dd9143a9d, plane={point_mm:[0,0,0]} без normal_mm): failed INVALID_ARGUMENT - message «point_mm задан без normal_mm: точка без нормали плоскость не задаёт. Допустимо ровно одно: base (xy/xz/yz, при необходимости с offset_mm), plane_ref (plane: или face:) либо point_mm и normal_mm.», retry_policy=never, verification.level=none, host_validation passed=false, hresult=null, revision_before=9, revision_after=9, partial_effects=false, details.feature_left_in_tree=false, details.restore_attempted=false, details.rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась', details.allowed_forms='base (xy/xz/yz, при необходимости с offset_mm), plane_ref (plane: или face:) либо point_mm и normal_mm', details.form_verdict='PointWithoutNormal' - отказ до COM, текст называет нехватку normal_mm и допустимые формы. kompas_get_context после вызова 1: revision=9, feature_count=2, body_count=1, fingerprint тот же. Вызов 2 (operation_id ed3c6e44-b2dc-49ce-b60f-79a2cb8f42af, plane={}): failed INVALID_ARGUMENT - message «Плоскость зеркала не задана. Допустимо ровно одно: base (xy/xz/yz, при необходимости с offset_mm), plane_ref (plane: или face:) либо point_mm и normal_mm.», retry_policy=never, verification.level=none, host_validation passed=false, revision_before=9, revision_after=9, partial_effects=false, details.feature_left_in_tree=false, details.allowed_forms тот же, details.form_verdict='NoForm' - отказ до COM, текст называет допустимые формы. kompas_get_context после вызова 2: revision=9, feature_count=2, body_count=1, fingerprint='1:2:100;80;10;0;-40;0;100;40;10' - тот же; kompas_list_bodies: одно solid-тело body:d59796a8427e40319c0341204b74653d, bbox [0,-40,0]..[100,40,10], face_count=7, edge_count=14; kompas_measure этого тела: volume_mm3=79214.60183660254, bbox [0,-40,0]..[100,40,10], structure_checked. Объём, число тел и ревизия те же - модель не изменилась.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.mirror_plane_named",
+      "part": 3,
+      "description": "отказ после построенной плоскости называет её",
+      "input": "новая деталь с эскизом прямоугольника, БЕЗ тела; kompas_pattern_mirror mode=all_bodies, source_refs=[], plane={\"point_mm\":[0,0,0],\"normal_mm\":[0,1,0]}, save_initial_objects=true; затем kompas_list_aux_geometry",
+      "expected": "отказ GEOMETRY_FAILED (не ложный успех); в details feature_left_in_tree=false, feature_ref не выдан (ключа нет или null), aux_plane_left_in_tree=true, aux_plane_ref - строка, она же названа в тексте отказа и находится в kompas_list_aux_geometry как плоскость; текст отказа не утверждает, что признак остался в дереве, не предлагает kompas_delete_feature и говорит «в дереве не остался»; ревизия документа после отказа больше ревизии до вызова (revision_after); модель не «откатилась» молча",
+      "actual": "Новая деталь f951bc8d671545579c31537c0d9a3107 («R1_mirror_plane_named_part_95d15fc2», rev 1), БЕЗ тела: kompas_create_sketch plane.base=xy offset 0 (sketch:95cf2e5f2428426db6cc984d48a8e600, rev 1->2); kompas_edit_sketch mode=append rectangle start_mm=[0,0], width_mm=10, height_mm=10 - entity_count=1, kinds=['rectangle'], profile_area_mm2=100, rev 2->3; kompas_finish_sketch - profile_input_check=passed, rev 3->4. kompas_get_context detail=full до вызова: revision=4, feature_count=0, body_count=0, fingerprint='0:0:10;10;0;0;0;0;10;10;0', gabarit=null. kompas_pattern_mirror (operation_id cd69e499-2acd-4bac-82c4-6673cc724506): mode=all_bodies, source_refs=[], plane={point_mm:[0,0,0], normal_mm:[0,1,0]}, save_initial_objects=true, expected_revision=4 - failed GEOMETRY_FAILED (не ложный успех), revision_before=4, revision_after=5, retry_policy=reacquirecontext, partial_effects=true, message: «Массив: КОМПАС принял запись, но признак сообщает об ошибке ядра: object_error=5. Признак в дереве не остался: удалять нечего. В модели осталась вспомогательная плоскость, построенная для зеркала: plane:560d87588c534c0c821a1b45d75eea6a (ссылка пригодна для удаления или повторного использования).». details: feature_left_in_tree=false; ключа feature_ref НЕТ (не выдан); aux_plane_left_in_tree=true; aux_plane_ref='plane:560d87588c534c0c821a1b45d75eea6a'; aux_plane_note='Вспомогательная плоскость симметрии построена до отказа зеркала и не удалена: её можно удалить или использовать по этой ссылке.'; code='feature_error', object_error=5, rollback_scope='ничего не откачено: файл документа не перезаписывался; модель в памяти КОМПАСа не откатывалась', restore_attempted=false. Текст отказа называет aux_plane_ref (plane:560d...) и говорит «в дереве не остался: удалять нечего»; он не утверждает, что признак остался в дереве, и не предлагает kompas_delete_feature (слова «kompas_delete_feature»/«удалять» в отношении признака нет; «удалять нечего» - отрицание). kompas_get_context detail=full после отказа: revision=5 (>4), feature_count=0, body_count=0, fingerprint='0:0:11;10;1;-1;0;-1;10;10;0' (изменился - осталась вспомогательная геометрия), gabarit=null - модель не откатилась молча. kompas_list_aux_geometry include=all (rev 5): collection_counts={planes:1, axes:0, points:3}; строка плоскости - {kind:'plane', mode:null, index:0, name:'Плоскость через три точки:1', sub_kind:'o3d_plane3Points', point_mm:[0,0,0], direction_mm:[0,1,0], reference_id:'plane:560d87588c534c0c821a1b45d75eea6a'}, то есть aux_plane_ref находится в перечне именно как плоскость; рядом три опорные точки o3d_plane3Points (Точка:1..3, ksPParamCoord); verification.level=structure_checked, aux_geometry_rows_read passed=true ('строк 4; коллекций прочитано 3 из 3').",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R1.reg_sheet",
+      "part": 3,
+      "description": "регрессия 0.20.0: формат листа",
+      "input": "kompas_create_document kind=drawing с sheet_format=a3/landscape; kompas_set_sheet_format на a2; kompas_get_context",
+      "expected": "формат sheet.format=a3, стороны 420×297 мм (допуск 0,5); после смены - a2, стороны 594×420; повтор того же формата не пишет документ (document_changed=false)",
+      "actual": "Новый чертёж caafa13e94e24775b8bae9ba87af8a77 (kompas_create_document kind=drawing, sheet_format=a3, sheet_orientation=landscape, operation_id 5abe5d6d-7cf4-4ec5-a44b-5367695da342): succeeded, rev 1, sheet={format:'a3', orientation:'landscape', multiplicity:1, width_mm:420, height_mm:297, frame_left_mm:20, frame_top_mm:278, frame_right_mm:415, frame_bottom_mm:60} - стороны 420×297 мм (допуск 0,5 выполнен точно). kompas_get_context detail=full до смены: sheet.format='a3', orientation='landscape', width_mm=420, height_mm=297, revision=1, dirty=true (feature_count/body_count=null с названными причинами not_applicable; проверка document_counters_read passed=false на неприменимых счётчиках - наблюдение, повторяющее F1.3 части 1; причины названы в unverified_aspects). kompas_set_sheet_format sheet_format=a2, expected_revision=1 (operation_id c0d2430e-e517-4e34-bdd8-7dcfc48e21b0): succeeded, rev 1->2, document_changed=true, before={a3 landscape 420×297}, after={format:'a2', orientation:'landscape', multiplicity:1, width_mm:594, height_mm:420, frame_left_mm:20, frame_top_mm:401, frame_right_mm:589, frame_bottom_mm:60}, verification.level=structure_checked, sheet_format_read_back passed=true ('A2, альбомная'/'A2, альбомная') - стороны 594×420 мм (допуск 0,5 выполнен точно). Повтор того же формата a2, expected_revision=2 (operation_id b74158a1-1bcd-4551-80e2-b6cbde623b71): succeeded, document_changed=false, revision 2->2 (ревизия не двигалась), before=after={a2 landscape 594×420}, verification.level=structure_checked, sheet_format_read_back passed=true ('A2, альбомная, 594.0×420.0 мм, кратность 1'), unverified_aspects=['sheet_format_unchanged — лист уже имел запрошенные параметры: запись не выполнялась, ревизия не поднята'] - документ не записан. kompas_get_context detail=full после смены: sheet.format='a2', orientation='landscape', width_mm=594, height_mm=420, revision=2, dirty=true, external_change_detection='conservative' - стороны 594×420 мм. Чертёж оставлен открытым и несохранённым (dirty=true, path=null) для проверки rescue_copies при конце сеанса.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R3.version",
+      "part": 3,
+      "description": "версия, состав и честность отслеживания правок",
+      "input": "kompas_capabilities; kompas_health detail=minimal; kompas_get_context на несохранённом документе (external_change_detection)",
+      "expected": "версия 0.21.0, tool_count 14, 144 операции; kompas_health без config_errors и без config_warnings, external_change_detection не обещает reliable. Строку «конец сеанса» выполняет ТЕХЛИД: Хост сеанса и его KOMPAS.exe завершились по PID из ОС, несохранённые документы не потеряны, журнал называет rescue_copies. Клиент строку НЕ выполняет: вердикт NOT_PERFORMED_BY_CLIENT",
+      "actual": "kompas_capabilities: server_version='0.21.0', tool_count=14 (14 имён mcp__kompas__*), operations - 144 имени (полный список операций в ответе; kompas_find_operations с пустым запросом: matched=144, см. section1_checks); worker_runtime='.NET 10.0.12', process_bitness='x64', running_instances=1, rot_kompas_entries=1; writable_roots - два корня (sandbox, export). kompas_health detail=minimal: status=succeeded, config_errors=[], config_warnings=[], build.assemblies (Worker, Api5Adapter, Contracts, Domain) - informational_version='0.21.0+95d15fc247e1637d0d17781768508b49faca639c', process_path и base_directory в копии поставки вне дерева; application={application_name:'КОМПАС-3D v24', application_version:'24.0.7.0'}; needs_reconciliation=false, operations_needing_reconciliation=0, cad_disconnected=false. external_change_detection: kompas_get_context detail=full на несохранённом чертеже caafa13e94e24775b8bae9ba87af8a77 (rev 2, sheet a2, dirty=true, path=null) - 'conservative' (НЕ 'reliable'); в unverified_aspects названо, что чужую правку ловит сверка отпечатка; 'reliable' не обещается ни в одном ответе этой части. Сеансом владеет этот Хост: kompas_session_status - session_state='owned_by_self', host_pid 13300, worker_pid 19768, generation e05d143fcd684b799b3c59b503423ef5, application_id e30260d1578849c49e93242f85986880; KOMPAS process_id 8352 (24.0.7.0). Строку «конец сеанса» клиент не выполнял: R3.session_end - NOT_PERFORMED_BY_CLIENT, её выполняет техлид после свода (см. session_end).",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    },
+    {
+      "id": "R3.session_end",
+      "part": 3,
+      "description": "конец сеанса - процедурная строка техлида",
+      "input": "по тексту строки: kompas_capabilities, kompas_health; затем несохранённые изменения и свод приёмки, затем ОСТАНОВКА dsh web (не закрытие чата). Клиент строку НЕ выполняет.",
+      "expected": "Хост сеанса и его KOMPAS.exe завершились по PID из ОС, несохранённые документы не потеряны, журнал называет rescue_copies.",
+      "actual": "Строку выполнил ТЕХЛИД (клиент её не выполняет): остановлен только процесс dsh web PID 16184 (taskkill /F без /T) в 10:35:36; Host 13300, его Worker 19768 и KOMPAS.exe 8352 (24.0.7.0) завершились за 2 с; копия спасения 1 (caafa13e94e24775b8bae9ba87af8a77-20261216-093537195.cdw - несохранённый чертёж, оставленный клиентом; было 387, стало 388); журнал Worker: «host closed the pipe», «host disconnected; worker exiting», applications_ended (e30260d1578849c49e93242f85986880) с quit_issued=true, process_exited=true, killed_by_pid=false.",
+      "verdict": "PASS",
+      "findings": [],
+      "named_undone": [],
+      "completion": "complete",
+      "kompas_version": "24.0.7.0",
+      "delivery": {
+        "commit": "95d15fc2",
+        "stamp": "0.21.0+95d15fc247e1637d0d17781768508b49faca639c"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1.1",
+      "row": "раздел 1, строка «версия КОМПАС» и раздел 2 (порядок работы)",
+      "kind": "наблюдение порядка работы (не дефект продукта)",
+      "text": "На чистом стенде до подключения процессов KOMPAS.exe не было (Get-Process пуст), ROT не перечислялся; сеанс взят kompas_connect mode=launch, а не attach. Запущен КОМПАС-3D v24 (24.0.7.0), что соответствует требованию стенда v24.",
+      "impact": "нет: строка требует v24, и подключённый экземпляр - v24"
+    },
+    {
+      "id": "F1.2",
+      "row": "раздел 1, строка «версия и состав» (kompas_health.update)",
+      "kind": "наблюдение (не требование строки, не блокирует)",
+      "text": "kompas_health.update отдаёт status='up_to_date' при current_version='0.21.0' и latest_version='0.20.0' (release_url - выпуск 0.20.0). До публикации 0.21.0 пара current>latest рядом со status='up_to_date' читается неоднозначно.",
+      "impact": "не блокирует: это состояние до публикации выпуска, строка его не проверяет"
+    },
+    {
+      "id": "F1.3",
+      "row": "R1.corpus_sheet (и R1.placement, R1.view_angle, R1.dimension_text, R1.dimension_angular)",
+      "kind": "наблюдение: проверки ответа kompas_list_drawing_views с passed=false на успешном чтении",
+      "text": "kompas_list_drawing_views успешно прочитал виды и контуры (например, в R1.corpus_sheet 6 видов и контуры 5 из 6 - у системного вида контура нет), но вернул проверки drawing_view_rows_read (observed 'видов N', expected null) и view_contours_read (observed 'контуров K из N', expected null) с passed=false. Третья проверка views_within_sheet passed=false на приёмочном образце korpus.cdw отражает исходное положение образца: 4 вида лежат за рамкой листа (note view_outside_sheet, формат листа менять не нужно). Поля строк на месте: overlaps=[], geometry_overlaps=[] (исправлено после первой попытки), contour_min/max и contour_view_min/max не пусты у видов с контуром, ответ check_text_overlap уровня structure_checked. Аналогично kompas_get_context на чертеже отдаёт проверку document_counters_read passed=false («признаков не прочитан, тел не прочитан»), хотя счётчики к чертежу неприменимы и это названо в unverified_aspects.",
+      "impact": "не блокирует строки: запрошенные поля получены и сверены; успешное чтение сопровождается passed=false с expected=null, семантика этих проверок неоднозначна"
+    },
+    {
+      "id": "F3.1",
+      "row": "R1.mirror_point_normal",
+      "kind": "наблюдение (не требование строки, не блокирует)",
+      "text": "feature_ref, который вернул kompas_pattern_mirror (feature:1c085aec5de14c72a14a1982c594897e), отличается от feature_ref зеркального массива типа 48 в kompas_list_features (feature:6fe63f43969543b4a68f7bef59537e32) при одной ревизии 10; оба указывают на один признак «Зеркальный массив:1». Ссылка здесь - ручка, а не постоянный идентификатор; строка требует только наличия признака в дереве, и оно подтверждено типом 48.",
+      "impact": "не блокирует: признак зеркала в дереве есть и опознан по типу 48; объём, тела и оси отверстий подтверждены независимым чтением"
+    },
+    {
+      "id": "F3.2",
+      "row": "независимая сверка (раздел 2, п. 6)",
+      "kind": "поле живого ответа не объявлено в result.properties схемы",
+      "text": "Сверка живых ответов этой части с schemas/output/<id>.json копии поставки показала: у kompas_finish_sketch живой result несёт body_refs (в вызовах этой части - пустой список), но в result.properties схемы schemas/output/kompas_finish_sketch.json поля body_refs нет (объявлено 11 полей: control_copy, control_copy_deleted_after_success, control_copy_made, control_copy_path, document_id, profile_closed_confirmed, profile_input_check, profile_input_reason, revision, unverified_aspects, warnings). additionalProperties=true, поэтому ответ формально не отвергается, но утверждение заметок выпуска «схемы ответа объявляют все живые поля result» для этой операции не выполнено. Остальные операции части 3 сверены: create_sketch 12/12, edit_sketch 14/14, extrude 27/27, pattern_mirror 25/25, set_sheet_format - все живые поля объявлены (в схеме есть и не наблюдавшееся control_copy_cleanup_failure), get_context 20/20, create_document 20/20, close_document 2/2; свободные объекты (resolve_selection, list_bodies, measure, list_features, list_aux_geometry, list_documents, capabilities, health, session_status, find_operations, describe_operation) поля не перечисляют по объявленному контракту, поля сверены с описаниями операций, выдуманных полей нет.",
+      "impact": "не блокирует строки: тело ответа доходит полностью (additionalProperties=true), а поля описаны в описании операции; но объявление схемы неполное и расходится с утверждением заметок выпуска - решение техлида: поправить схему или принять как есть"
+    }
+  ],
+  "independent_check": {
+    "checked_at_local": "2026-12-16T10:33+01:00",
+    "note": "Независимая сверка раздела 2 п. 6-8 выполнена ДО строки «конец сеанса» (её клиент не выполняет) и до сборки свода; полная таблица - в client-acceptance-part3.json, independent_check.",
+    "items": [
+      {
+        "item": 6,
+        "what": "имена полей ответа берутся из живого ответа этой поставки и сверяются со схемой ответа (output_schema/output_schema_ref операции; у прямых инструментов - outputSchema из schemas/output этой же поставки)",
+        "method": "по операциям части 3 выписаны ключи живого result и сравнены с properties.result из schemas/output/<id>.json копии поставки (те же output_schema_ref, что отдаёт kompas_describe_operation). tools/list в чате приёмки не вызывается (такого инструмента у клиента нет); схемы прямых инструментов прочитаны из schemas/output этой же поставки. У операций со свободным объектом (result.properties={}, additionalProperties=true) поля сверены с описанием операции и решением, а не выдуманы.",
+        "observed": [
+          {
+            "operation": "kompas_create_document",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "application_id",
+              "body_count",
+              "component_count",
+              "dirty",
+              "document_active_reported",
+              "document_visible",
+              "documents_visible_mode",
+              "external_change_detection",
+              "feature_count",
+              "fingerprint",
+              "gabarit",
+              "id",
+              "kind",
+              "origin",
+              "path",
+              "revision",
+              "sheet",
+              "unit_system",
+              "unverified_aspects",
+              "verification"
+            ],
+            "note": "совпадает по всем 20 полям (исправление первой попытки подтверждено: verification объявлен)"
+          },
+          {
+            "operation": "kompas_close_document",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "closed",
+              "document_id"
+            ],
+            "note": "совпадает по всем 2 полям"
+          },
+          {
+            "operation": "kompas_create_sketch",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "body_refs",
+              "control_copy",
+              "control_copy_deleted_after_success",
+              "control_copy_made",
+              "control_copy_path",
+              "document_id",
+              "face_ref",
+              "id",
+              "kind",
+              "revision",
+              "semantic_hint",
+              "support"
+            ],
+            "note": "совпадает по всем 12 полям; body_refs объявлен (исправление первой попытки подтверждено)"
+          },
+          {
+            "operation": "kompas_edit_sketch",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "body_refs",
+              "control_copy",
+              "control_copy_deleted_after_success",
+              "control_copy_made",
+              "control_copy_path",
+              "deleted_entities",
+              "document_id",
+              "edit_closed_out",
+              "entity_count",
+              "expected_deleted",
+              "kinds",
+              "profile_area_mm2",
+              "profile_area_unavailable",
+              "revision"
+            ],
+            "note": "совпадает по всем 14 полям; body_refs объявлен (исправление первой попытки подтверждено)"
+          },
+          {
+            "operation": "kompas_finish_sketch",
+            "live_fields_not_in_schema": [
+              "body_refs"
+            ],
+            "schema_result_properties": [
+              "control_copy",
+              "control_copy_deleted_after_success",
+              "control_copy_made",
+              "control_copy_path",
+              "document_id",
+              "profile_closed_confirmed",
+              "profile_input_check",
+              "profile_input_reason",
+              "revision",
+              "unverified_aspects",
+              "warnings"
+            ],
+            "note": "F3.2: живой result несёт body_refs (пустой список), схема его не объявляет; additionalProperties=true"
+          },
+          {
+            "operation": "kompas_extrude",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "body_changes",
+              "body_count",
+              "body_refs",
+              "control_copy",
+              "control_copy_deleted_after_success",
+              "control_copy_made",
+              "control_copy_path",
+              "direction_resolved",
+              "document_id",
+              "document_volume_after_mm3",
+              "document_volume_before_mm3",
+              "feature_ref",
+              "material_added_toward",
+              "material_removed_toward",
+              "material_toward_requested",
+              "material_toward_requested_axis",
+              "material_toward_sketch_normal",
+              "material_toward_source",
+              "material_toward_unavailable",
+              "revision",
+              "target_body_index",
+              "verification",
+              "volume_delta_basis",
+              "volume_delta_mm3",
+              "volume_mm3",
+              "volume_note",
+              "warnings"
+            ],
+            "note": "совпадает по всем 27 полям"
+          },
+          {
+            "operation": "kompas_pattern_mirror",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "body_count",
+              "body_refs",
+              "body_rows",
+              "bounds_mm",
+              "checks",
+              "components_after",
+              "components_before",
+              "control_copy",
+              "control_copy_deleted_after_success",
+              "control_copy_made",
+              "control_copy_path",
+              "document_id",
+              "family",
+              "feature_ref",
+              "hole_axes",
+              "instance_origins_mm",
+              "readout",
+              "revision",
+              "route_notes",
+              "save_initial_orientation",
+              "save_initial_orientation_defaulted",
+              "untouched_body_indexes",
+              "unverified_aspects",
+              "volume_mm3",
+              "warnings"
+            ],
+            "note": "совпадает по всем 25 полям"
+          },
+          {
+            "operation": "kompas_set_sheet_format",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "after",
+              "before",
+              "control_copy",
+              "control_copy_cleanup_failure",
+              "control_copy_deleted_after_success",
+              "control_copy_made",
+              "control_copy_path",
+              "document_changed",
+              "document_id",
+              "revision",
+              "verification"
+            ],
+            "note": "все живые поля объявлены; в схеме есть не наблюдавшееся control_copy_cleanup_failure"
+          },
+          {
+            "operation": "kompas_get_context",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [
+              "application_id",
+              "body_count",
+              "component_count",
+              "dirty",
+              "document_active_reported",
+              "document_visible",
+              "documents_visible_mode",
+              "external_change_detection",
+              "feature_count",
+              "fingerprint",
+              "gabarit",
+              "id",
+              "kind",
+              "origin",
+              "path",
+              "revision",
+              "sheet",
+              "unit_system",
+              "unverified_aspects",
+              "verification"
+            ],
+            "note": "совпадает по всем 20 полям"
+          },
+          {
+            "operation": "kompas_resolve_selection",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "result.properties пуст (свободный объект, additionalProperties=true); живой result - массив строк {id, kind, document_id, revision, persistent_feature_id, bbox, semantic_hint}; поля сверены с описанием операции, выдуманных нет"
+          },
+          {
+            "operation": "kompas_list_bodies",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "result.properties пуст (свободный объект); живой result - массив строк {body_ref, kind, bbox, face_count, edge_count, hidden}; поля сверены с описанием"
+          },
+          {
+            "operation": "kompas_measure",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "result.properties пуст (свободный объект); живой result: bbox, volume_mm3, surface_area_mm2, mass_kg, centroid_mm, inertia, unverified_aspects, verification; поля сверены с описанием"
+          },
+          {
+            "operation": "kompas_list_features",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "result.properties пуст (свободный объект); живой result - массив строк {feature_ref, type, name, state, persistent_id, dependencies, sketch_ref, family}; поля сверены с описанием"
+          },
+          {
+            "operation": "kompas_list_aux_geometry",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "result.properties пуст (свободный объект); живой result: rows, collection_counts, route, notes, verification, document_id, revision; поля сверены с описанием"
+          },
+          {
+            "operation": "kompas_list_documents",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "result.properties пуст (свободный объект); живой result - массив документов с теми же 20 полями, что у контекста; поля сверены с описанием"
+          },
+          {
+            "operation": "kompas_capabilities, kompas_health, kompas_session_status, kompas_find_operations, kompas_describe_operation",
+            "live_fields_not_in_schema": [],
+            "schema_result_properties": [],
+            "note": "прямые инструменты чтения; result.properties пуст (свободный объект); поля живых ответов (server_version, tool_count, operations, writable_roots; config_errors/config_warnings/build/application; host_pid/session_state/owner; matched/operations; id/schema/output_schema и т.д.) сверены с описаниями и решениями, выдуманных полей нет"
+          }
+        ],
+        "verdict": "PASS_WITH_NOTE"
+      },
+      {
+        "item": 7,
+        "what": "находка - в отчёт с разбором; ожидание строки не правится",
+        "observed": "Находки F3.1 (различные feature_ref-ручки одного признака зеркала при одной ревизии) и F3.2 (живое поле body_refs не объявлено в схеме kompas_finish_sketch) записаны с разбором и влиянием. Поля expected всех шести строк части 3 скопированы из промпта ДО вызовов и после ответов не правились; расхождений actual с expected в строках части 3 нет. Дефектов продукта, останавливающих строки, в части 3 нет: F3.1 - наблюдение о ссылках-ручках; F3.2 - неполная схема (additionalProperties=true, ответ доходит полностью) и расходится с утверждением заметок выпуска; решение за техлидом.",
+        "verdict": "PASS"
+      },
+      {
+        "item": 8,
+        "what": "версия КОМПАС каждой строки",
+        "observed": "Все шесть строк части 3 и процедурная строка конца сеанса выполнены на КОМПАС-3D v24: application_name='КОМПАС-3D v24', application_version 24.0.7.0, process_id 8352, application_id e30260d1578849c49e93242f85986880, host_pid 13300, worker_pid 19768; строк на другой версии нет, стенд из чата не переключался.",
+        "verdict": "PASS"
+      }
+    ]
+  },
+  "verdict": "ACCEPTED",
+  "verdict_client": "STOPPED_ON_DISCREPANCY",
+  "verdict_reason": "Все 18 строк клиентской приёмки (6+6+6) выполнены на КОМПАС-3D v24 (24.0.7.0) на поставке коммита 95d15fc2 со штампом 0.21.0+95d15fc247e1637d0d17781768508b49faca639c (Host pid 13300, worker pid 19768, application_id e30260d1578849c49e93242f85986880, KOMPAS.exe pid 8352); раздел 1 проверен заново в каждой части; FAIL-строк нет (PASS 17, PASS_WITH_NOTE 1 - R1.corpus_sheet). Строка R3.session_end выполнена техлидом - PASS: остановлен только процесс dsh web PID 16184 (taskkill /F без /T) в 10:35:36; Host 13300, Worker 19768 и KOMPAS.exe 8352 завершились за 2 с; копия спасения 1 (caafa13e94e24775b8bae9ba87af8a77-20261216-093537195.cdw - несохранённый чертёж, оставленный клиентом; было 387, стало 388); журнал Worker: «host closed the pipe», «host disconnected; worker exiting», applications_ended (e30260d1578849c49e93242f85986880) с quit_issued=true, process_exited=true, killed_by_pid=false. Свод назван ACCEPTED по решению техлида (замечание .cycle/remarks/RELEASE_0_21_0-2.md, п. 1); слово клиента STOPPED_ON_DISCREPANCY сохранено полем verdict_client: он остановился на F3.2 - живое поле body_refs у kompas_finish_sketch не объявлено в result.properties его схемы (additionalProperties=true, ответ доходит полностью). Решение техлида: F3.2 не блокирует, заметки выпуска поправлены, полная сверка output-schema - пункт DEBT_REVIEW_0_21_0; остальные операции части 3 совпали со схемами полностью. Остальные находки - наблюдения, не блокирующие строки: F1.1 (на чистом стенде сеанс взят mode=launch), F1.2 (kompas_health.update при current 0.21.0 показывает latest 0.20.0 до публикации 0.21.0), F1.3 (успешное чтение kompas_list_drawing_views/kompas_get_context сопровождается проверками passed=false с expected=null), F3.1 (feature_ref зеркального массива в ответе создания отличается от строки того же признака в kompas_list_features при одной ревизии - ручки одного признака типа 48). Часть 1: R1.version PASS; R1.corpus_sheet PASS_WITH_NOTE (overlaps=[], geometry_overlaps=[] - пустой список, texts_checked=34, structure_checked, контуры видов не пусты, файл не изменён, закрыт discard); R1.placement PASS (размеры без position вынесены за контур, явный position внутри даёт geometry_overlaps с dimension_line_inside_contour, контур не изменился); R1.view_angle PASS (угол 90, projection_link=false, проверка projection_link_cleared_for_angle passed, contour_view не пуст); R1.dimension_text PASS (prefix/suffix/sign/accuracy/отклонения перечитаны, квалитет очищен ручными отклонениями как описано, один high_deviation_mm - INVALID_ARGUMENT до COM, ревизия 3->3); R1.dimension_angular PASS (value_deg=90, kompas_list_dimensions перечисляет, без point3 - INVALID_ARGUMENT до COM, ревизия 3->3). Часть 2: R1.section_broken PASS (mode=broken, kompas_get_section_view выводит broken из трассы, трасса без излома - INVALID_ARGUMENT до COM, ревизия 3->3); R1.local_view PASS (local_display_enabled=true, view_updated passed=true с возвратом Update() в observed, новых видов нет, нулевой радиус - INVALID_ARGUMENT до COM, ревизия 5->5); R1.drawing_symbols PASS (шероховатость/база/допуск перечитаны, angle_deg у шероховатости - CAPABILITY_UNAVAILABLE, ревизия 5->5); R1.dimension_diametral_position PASS (text_type=shelf, shelf_angle_deg=45.00000125223909, shelf_length_mm=42.42640687119286, geometry_overlaps=[], position и angle_deg вместе - INVALID_ARGUMENT до COM, ревизия 3->3); R1.sketch_center PASS (profile_area_mm2=2400, объём 24000, start_mm и center_mm вместе - INVALID_ARGUMENT с details.field=rectangle, ревизия 3->3); R1.reg_core PASS (объём 24000, сохранение в новый каталог с warning save_directory_created, sha256 совпал с файлом, переоткрытие без STALE_REFERENCE). Часть 3: R1.mirror_point_normal PASS (объём 78429.20367320509, одно тело, два отверстия в (20,20,0) и (20,-20,0), признак зеркала типа 48 в дереве); R1.mirror_face PASS (два тела, суммарный объём 82429.20367320509, блок y -20..0 не сдвинут, грань находится тем же предикатом на ревизии 14, прежняя ссылка отвечает STALE_REFERENCE); R1.mirror_invalid_plane PASS (plane {point_mm} без normal_mm и plane {} отвергнуты INVALID_ARGUMENT до COM с допустимыми формами, ревизия 9->9, объём и тело не изменились); R1.mirror_plane_named PASS (GEOMETRY_FAILED, feature_left_in_tree=false, feature_ref не выдан, aux_plane_left_in_tree=true, aux_plane_ref=plane:560d87588c534c0c821a1b45d75eea6a названа в тексте и найдена как плоскость, текст «в дереве не остался», ревизия 4->5); R1.reg_sheet PASS (a3 420×297 -> a2 594×420, повтор document_changed=false, ревизия 2->2); R3.version PASS (0.21.0, 14 инструментов, 144 операции, config_errors/config_warnings пусты, external_change_detection=conservative).",
+  "verdict_client_reason": "Клиент остановился на F3.2: живое поле body_refs у kompas_finish_sketch не объявлено в result.properties его схемы ответа (additionalProperties=true, ответ доходит полностью). Решение техлида: F3.2 не блокирует выпуск; заметки выпуска поправлены, полная сверка схем - пункт DEBT_REVIEW_0_21_0.",
+  "verdict_client_remark": ".cycle/remarks/RELEASE_0_21_0-2.md",
+  "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+  "worker_dll_sha256": "aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789",
+  "adapter_sha256": "5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4",
+  "host_pid": 13300,
+  "worker_pid": 19768
+}

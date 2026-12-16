@@ -110,7 +110,17 @@ public sealed class OutputSchemaTests
                 {
                     Assert.All(types, node => Assert.True(known.Contains(node!.GetValue<string>()),
                         tool.Name + ": неизвестный тип у " + name));
-                    Assert.Contains(types, node => node!.GetValue<string>() == "null");
+                    // INVARIANT: a field the answer never returns null for must not advertise null; every
+                    // other measured field keeps null allowed as "not read".
+                    if ((tool.Name, name) is ("kompas_add_dimension", "geometry_overlaps")
+                        or ("kompas_check_text_overlap", "geometry_overlaps"))
+                    {
+                        Assert.DoesNotContain(types, node => node!.GetValue<string>() == "null");
+                    }
+                    else
+                    {
+                        Assert.Contains(types, node => node!.GetValue<string>() == "null");
+                    }
                 }
             }
         }

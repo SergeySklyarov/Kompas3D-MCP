@@ -45,11 +45,21 @@ public static class OutputSchemas
             ("artifacts", Sch.Arr(Artifact(), "Файлы, созданные вызовом.")),
             ("error", Sch.Described(Error(), "Структурный отказ; null — отказа не было."))));
 
+    /// <summary>Payload fields whose answer is never null and whose schema therefore omits null.</summary>
+    /// <remarks>INVARIANT: a field is named here only when every answer carries the declared JSON type;
+    /// a schema that allows null would let a client accept null as "not read".
+    /// History: docs/decisions/drawings.md#geometry-overlaps-empty</remarks>
+    private static readonly HashSet<(string Tool, string Field)> NonNullPayloadFields = new()
+    {
+        ("kompas_add_dimension", "geometry_overlaps"),
+        ("kompas_check_text_overlap", "geometry_overlaps"),
+    };
+
     /// <summary>The payload of one operation: open, with the field names its answers were measured with.
     /// </summary>
     /// <remarks>MEASURED: a field's type is named only when the same JSON type was observed for it; null is
-    /// always allowed because a null here means "not read", not zero. A field the run never took is absent
-    /// from <c>properties</c> and still legal — the payload is open on purpose.
+    /// allowed unless <see cref="NonNullPayloadFields"/> says the answer never returns it. A field the run
+    /// never took is absent from <c>properties</c> and still legal — the payload is open on purpose.
     /// History: docs/decisions/contracts.md#output-schema-depth</remarks>
     private static JsonObject Result(string name)
     {
@@ -57,7 +67,12 @@ public static class OutputSchemas
         foreach (var (field, type) in OutputResultFields.Of(name))
         {
             properties[field] = type.Length > 0
-                ? new JsonObject { ["type"] = new JsonArray(JsonValue.Create(type), JsonValue.Create("null")) }
+                ? new JsonObject
+                {
+                    ["type"] = NonNullPayloadFields.Contains((name, field))
+                        ? new JsonArray(JsonValue.Create(type))
+                        : new JsonArray(JsonValue.Create(type), JsonValue.Create("null")),
+                }
                 : new JsonObject();
         }
 

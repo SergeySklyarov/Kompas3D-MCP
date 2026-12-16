@@ -89,8 +89,7 @@
         },
         "geometry_overlaps": {
           "type": [
-            "array",
-            "null"
+            "array"
           ]
         },
         "overlaps": {

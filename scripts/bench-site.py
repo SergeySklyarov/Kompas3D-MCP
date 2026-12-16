@@ -553,23 +553,30 @@ def collect(task, runs, artifacts, base, tasks_dir=TASKS):
     return entry
 
 
+def published_work(task, run):
+    """Selected work the site shows: measured, or a completed comparison the judge left inconclusive."""
+    if run.get("_score") is not None:
+        return True
+    return run_status(run) == "completed" and run_measurement(task, run) == "na:symdiff_inconclusive"
+
+
 def missing_downloads(tasks, selected, entries):
-    """Report absent media for measured results and their inputs before publishing."""
+    """Report absent media for published works and their inputs before publishing."""
     missing = []
     for task in tasks:
         task_id = task["id"]
         entry = entries[task_id]
+        works = [run for run in selected[task_id] if published_work(task, run)]
         parts = []
-        if not any(run["_score"] is not None for run in selected[task_id]):
+        if not works:
             missing.append(f"{task_id}: no measured work")
         if task["direction"] != "3d_to_drawing":
             parts.append(("input", entry, False))
         if task["direction"] != "drawing_to_3d":
             parts.append(("input", entry.get("reference") or {}, True))
-        for run in selected[task_id]:
-            if run["_score"] is not None:
-                slug = run["_slug"]
-                parts.append((slug, entry["runs"][slug], task["direction"] == "drawing_to_3d"))
+        for run in works:
+            slug = run["_slug"]
+            parts.append((slug, entry["runs"][slug], task["direction"] == "drawing_to_3d"))
         for name, part, solid in parts:
             required = ("native", "step") if solid else ("pdf", "jpeg")
             for key in required:
@@ -1154,6 +1161,51 @@ def self_test():
         for key, value in (("measurement", "na:unknown"), ("status", "timeout"), ("status", "limit")):
             check(best_results(probe, [{**sample, key: value}])[0]["_score"] is None, "missing score is not zero")
         check(best_results(probe, [sample, {**sample, "_key": "2"}])[0]["_key"] == "2", "stable tie break")
+        # TEST: a measured task whose only work has an inconclusive shape comparison is still published,
+        # and its downloads are required; a task without any work stays a refusal.
+        sym = os.path.join(root, "inconclusive")
+        sym_task = {"id": "one", "kind": "3d", "title": "Один", "title_en": "One",
+                    "direction": "drawing_to_3d", "level": "advanced", "task_version": 1,
+                    "prompt": "task.md", "inputs": ["inputs/drawing.png"],
+                    "reference": {"kind": "step", "path": "reference.step", "units": "mm"},
+                    "verify": {"kind": "geom", "tol_mm": 1.1}, "export": "out/model.step",
+                    "limits": {"max_calls": 1, "max_seconds": 1},
+                    "publish": {"source": "fixture", "license": "fixture", "order": 1}}
+        write_text(os.path.join(sym, "tasks", "one", "task.json"),
+                   json.dumps(sym_task, ensure_ascii=False, indent=2))
+        write_text(os.path.join(sym, "tasks", "one", "task.md"), "Построй деталь")
+        write_text(os.path.join(sym, "tasks", "one", "inputs", "drawing.png"), "png")
+        write_text(os.path.join(sym, "tasks", "one", "reference.step"), "ISO-10303-21;")
+        run_dir = os.path.join(sym, "results", "20261201-abcdef1", "one", "1")
+        result = {"task": "one", "repeat": 1, "task_version": 1, "verdict": "fail", "status": "completed",
+                  "reason": None, "started_utc": "2026-12-01T01:00:00Z", "elapsed_s": 60.0,
+                  "suite_version": "fixture-set", "methodology_version": "1", "version": "0.19.0",
+                  "official": True, "agent": {"provider": "fixture", "model": "flash"},
+                  "artifacts_copied": ["model.step", "model.m3d"],
+                  "verify": {"rows": [{"id": "symdiff", "status": "inconclusive"}]}}
+        write_text(os.path.join(run_dir, "result.json"), json.dumps(result, ensure_ascii=False, indent=2))
+        write_text(os.path.join(run_dir, "model.step"), "ISO-10303-21;")
+        write_text(os.path.join(run_dir, "model.m3d"), "m3d")
+        sym_suite = {"suite_version": "fixture-set", "methodology_version": "1", "tasks": {"one": 1}}
+        sym_out = os.path.join(sym, "site")
+        names = generate(sym_out, os.path.join(sym, "tasks"), os.path.join(sym, "results"),
+                         base=os.path.join(root, "base"), occt=None, verbose=False,
+                         previewer=stub_previewer, suite=sym_suite, require_downloads=True)
+        page = read_text(os.path.join(sym_out, "task-one.ru.html"))
+        check("task-one.ru.html" in names and "Нет оценки" in page and "Нет измерения" in page,
+              "only an inconclusive shape comparison still publishes the work honestly")
+        os.remove(os.path.join(run_dir, "model.m3d"))
+        check(refused(lambda: generate(os.path.join(sym, "site-strict"), os.path.join(sym, "tasks"),
+                                       os.path.join(sym, "results"), base=os.path.join(root, "base"),
+                                       occt=None, verbose=False, previewer=stub_previewer, suite=sym_suite,
+                                       require_downloads=True), "missing downloads"),
+              "an inconclusive work still requires its native download")
+        write_text(os.path.join(run_dir, "model.m3d"), "m3d")
+        check(refused(lambda: generate(os.path.join(sym, "site-empty"), os.path.join(sym, "tasks"),
+                                       os.path.join(sym, "no-results"), base=os.path.join(root, "base"),
+                                       occt=None, verbose=False, previewer=stub_previewer, suite=sym_suite,
+                                       require_downloads=True), "no measured work"),
+              "a task without any work refuses the strict build")
         # TEST: A stale page and a stale model of an unpublished task must not survive a rebuild.
         write_text(os.path.join(out, "task-loop-pocket.ru.html"), "stale")
         write_text(os.path.join(out, "files", "loop-pocket", "model.glb"), "stale")

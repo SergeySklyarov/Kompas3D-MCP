@@ -646,6 +646,28 @@ Debug/Release - 2541 PASS / 0 FAIL; `--self-test` - 136, 0 FAIL; `contract-diff.
 `docs/decisions/contracts.md#pattern-mirror-plane`, отчёт -
 `PATTERN_MIRROR_PLANE_0_21_REPORT_20261215.md`.
 
+**После наряда `STUDY_EDITION_ATTACH`** (16.12.2026, коммит `879a4c5f`) сервер берёт имя процесса
+КОМПАС из `LocalServer32` зарегистрированного CLSID (`kStudy` для Учебной, `KOMPAS` для обычной;
+без записи - прежний `KOMPAS` с причиной), поэтому attach, launch и attach по PID работают с
+Учебной версией; диагностика называет искомое имя и его источник. Каталог журнала создаётся до
+первой записи на всех путях владения, отказ - `JOURNAL_UNAVAILABLE` с путём. Справка v24 редакций
+не различает (`automation.html`, `iapplication.html`, `kskompasvariantenum.html`); маршрут тот же,
+меняется имя файла сервера. Зачётный `--all` на Release чистого `879a4c5f`, v24 `24.0.7.0`:
+**PASS 2505 / NAMED 9 / UNKNOWN 3 / FAIL 0** (44 мин,
+`scratch/mcp-smoke/runs/20261216-193120-all-879a4c5f`, `full_run.py find 879a4c5f 24` - reusable).
+Группа подключения на v25: attach, launch, attach по PID, capabilities и отказ без экземпляра -
+PASS (`scratch/stand-connect-v25-release.log`). Учебная (Release, v24 interop только в окружении
+процесса проверки): attach, launch, attach по PID, новая деталь -> эскиз -> выдавливание 10 мм
+(`body_count=1`) -> сохранение, каталог журнала - PASS (`scratch/study-after-release.log`); своих
+interop у Учебной на стенде нет, у пользователя issue они есть. Без переменной Учебная не
+запускается: Worker пишет причину и проверенные каталоги
+(`scratch/study-no-interop.log`, `study-repro/probe-logs/study-no-interop-worker-*.jsonl`); это
+свойство стенда, не FAIL. В конце стенд на v24, `KOMPAS_MCP_INTEROP_DIR` отсутствует в
+Process/User/Machine. Стражи: комментарии, тире, ссылки доказательств - 0. Решения -
+`docs/decisions/adapter-core.md#study-edition-process-name`,
+`docs/decisions/journaling.md#journal-directory`; отчёт -
+`STUDY_EDITION_ATTACH_REPORT_20261216.md`. Открытых строк техдолга нет.
+
 ## Журнал текущего цикла выпуска (с публикации 0.21.0)
 
 Цикл открывает запись о публикации выпуска `v0.21.0` (16.12.2026). Записи цикла выпуска 0.20.0

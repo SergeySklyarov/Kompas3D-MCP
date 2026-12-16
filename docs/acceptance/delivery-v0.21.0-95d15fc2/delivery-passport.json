@@ -1,0 +1,539 @@
+{
+  "run_id": "delivery-publish-v0.21.0-95d15fc2",
+  "generated_utc": "2026-12-16T10:09:31+00:00",
+  "source": {
+    "measured": true,
+    "commit": "2783a6dbc3c78c7cbbbddf9bb59a2f9b4ac20eda",
+    "commit_short": "2783a6dbc3c7",
+    "tree_dirty": false,
+    "changed_files": 0,
+    "changed_files_sample": [],
+    "changed_files_truncated": false,
+    "rule": "паспорт издаётся из закоммиченного дерева: грязное дерево означает, что исходник поставки из репозитория не восстанавливается, и паспорт не издаётся без явного --allow-dirty-tree"
+  },
+  "environment": {
+    "os": "Microsoft Windows 10.0.26200",
+    "runtime": ".NET 10.0.12 (Microsoft.WindowsDesktop.App 10.0.12 установлен — поставка --self-contained false)",
+    "delivery_dir": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2",
+    "launch_command": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe --config C:\\Projects\\KompasMCP\\config\\kompas-mcp.local.json",
+    "local_config": "C:\\Projects\\KompasMCP\\config\\kompas-mcp.local.json",
+    "local_config_note": "содержит абсолютные пути этой машины и в поставку не входит; в поставке только шаблон config/kompas-mcp.example.json",
+    "worker_path_env": "",
+    "install_root": "C:\\Program Files\\ASCON\\KOMPAS-3D v24",
+    "install_root_source": "Directory.Build.props.local: KompasRoot",
+    "local_server_path": "C:\\Program Files\\ASCON\\KOMPAS-3D v24\\Bin\\KOMPAS.Exe",
+    "kompas_sha256": "13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756",
+    "local_server_pe_machine": "0x8664",
+    "kompas_file_version": "24.0.7.2919",
+    "kompas_file_version_source": "docs/acceptance/api7/env-passport.json (тот же хеш KOMPAS.Exe)"
+  },
+  "package": {
+    "file_count": 341,
+    "size_mb": 12.8,
+    "pe_machine": {
+      "KompasMcp.Host.exe": "0x8664",
+      "KompasMcp.Worker.exe": "0x8664"
+    },
+    "host_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe",
+    "host_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+    "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+    "worker_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Worker.exe",
+    "worker_sha256": "cf57ce1d94e7d3218606cdab883b863d5155b9785452fd8ca221b5f9fa748042",
+    "worker_dll_sha256": "aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789",
+    "adapter_sha256": "5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4",
+    "server_info": {
+      "name": "kompas-mcp",
+      "title": "КОМПАС-3D MCP",
+      "version": "0.21.0"
+    },
+    "protocol_version": "2025-06-18",
+    "tools_count": 14,
+    "schemas_shipped_count": 144,
+    "schema_mismatches": [],
+    "repo_drift": [],
+    "problems": [],
+    "verdict": "PASS"
+  },
+  "acceptance": {
+    "groups": [
+      {
+        "group": "full",
+        "title": "Приёмка: вертикальный сценарий плюс все группы вне него (режим --all)",
+        "rows": 2517,
+        "unique_rows": 2489,
+        "verdicts": {
+          "PASS": 2505,
+          "NAMED": 9,
+          "UNKNOWN": 3
+        },
+        "report": "docs/acceptance/evidence/delivery-v0.21.0-95d15fc2/smoke-all-report.json",
+        "host_path": "C:\\Projects\\KompasMCP\\artifacts\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe",
+        "host_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+        "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+        "worker_sha256": "cf57ce1d94e7d3218606cdab883b863d5155b9785452fd8ca221b5f9fa748042",
+        "worker_dll_sha256": "aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789",
+        "adapter_sha256": "5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4"
+      }
+    ],
+    "rows": 2517,
+    "rows_complete_run": 2517,
+    "rows_complete_run_source": "full",
+    "rows_group_runs": 0,
+    "rows_group_runs_note": "Вердикт приёмки выведен из ПОЛНОГО прогона. Групповые прогоны ниже — подмножества его же проверок и в это число НЕ входят: складывать их с полным прогоном нельзя, это посчитало бы одни проверки дважды.",
+    "failed": 0,
+    "measured_binaries": {
+      "rule": "Приёмка поставки проводится её собственными двоичными файлами: scripts/mcp-smoke.py --host <поставка>/KompasMcp.Host.exe, Worker берётся рядом с Host. apphost-заглушка .exe в Debug и Release одинакова, поэтому сверяются управляемые сборки.",
+      "fields": [
+        "host_dll_sha256",
+        "worker_dll_sha256",
+        "adapter_sha256"
+      ],
+      "package": {
+        "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+        "worker_dll_sha256": "aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789",
+        "adapter_sha256": "5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4"
+      },
+      "divergences": [],
+      "verdict": "PASS",
+      "note": "Пусто — отчёты групп сняты на сборке поставки. Непусто — паспорт описывает поставку, приёмка которой проведена на другой сборке; такое публикуется только осознанно, ключом --allow-foreign-binaries, и расхождения остаются здесь перечисленными."
+    },
+    "transport_and_delivery": {
+      "verdict": "PASS",
+      "subject": "поставка и запись клиента: доходят ли файлы и запускается ли записанное",
+      "package_verdict": "PASS",
+      "package_files": 341,
+      "package_problems": [],
+      "schema_mismatches": [],
+      "repo_drift": [],
+      "client_entry_verdict": "PASS",
+      "client_entry_report": "docs/acceptance/evidence/delivery-v0.21.0-95d15fc2/installed/client-entry-check.json"
+    },
+    "functional_acceptance": {
+      "verdict": "PASS",
+      "subject": "строки приёмки: соответствие объявленному ожиданию",
+      "rows": 2517,
+      "pass": 2505,
+      "fail": 0,
+      "not_applicable": 0,
+      "other": {
+        "NAMED": 9,
+        "UNKNOWN": 3
+      }
+    },
+    "mandatory_scope": {
+      "verdict": "COMPLETE",
+      "subject": "обязательные режимы ВСЕХ профилей выпуска и их общие зависимости",
+      "rule": "closed_definition.mode_closed: все применимые действия verified или not_applicable с обоснованием; blocked_api НЕ закрывает",
+      "modes_closed": 151,
+      "modes_total": 151,
+      "deps_closed": 82,
+      "deps_total": 82,
+      "open_total": 0,
+      "profiles": [
+        {
+          "profile_id": "mechanical-core-v1",
+          "profile_revision": "1.2",
+          "profile_artifact": "coverage/solid-v24/release-profiles/mechanical-core-v1.json",
+          "modes_closed": 55,
+          "modes_total": 55,
+          "deps_closed": 16,
+          "deps_total": 16,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "assemblies-minimal-v1",
+          "profile_revision": "1.2",
+          "profile_artifact": "coverage/solid-v24/release-profiles/assemblies-minimal-v1.json",
+          "modes_closed": 8,
+          "modes_total": 8,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "mates-minimal-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/mates-minimal-v1.json",
+          "modes_closed": 6,
+          "modes_total": 6,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "drawings-minimal-v1",
+          "profile_revision": "1.6",
+          "profile_artifact": "coverage/solid-v24/release-profiles/drawings-minimal-v1.json",
+          "modes_closed": 7,
+          "modes_total": 7,
+          "deps_closed": 6,
+          "deps_total": 6,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "variables-material-minimal-v1",
+          "profile_revision": "1.6",
+          "profile_artifact": "coverage/solid-v24/release-profiles/variables-material-minimal-v1.json",
+          "modes_closed": 5,
+          "modes_total": 5,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "assembly-interference-minimal-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/assembly-interference-minimal-v1.json",
+          "modes_closed": 4,
+          "modes_total": 4,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "sketch-bulk-minimal-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/sketch-bulk-minimal-v1.json",
+          "modes_closed": 3,
+          "modes_total": 3,
+          "deps_closed": 3,
+          "deps_total": 3,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "variables-bind-minimal-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/variables-bind-minimal-v1.json",
+          "modes_closed": 4,
+          "modes_total": 4,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "assembly-ext-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/assembly-ext-v1.json",
+          "modes_closed": 7,
+          "modes_total": 7,
+          "deps_closed": 0,
+          "deps_total": 0,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "bom-minimal-v1",
+          "profile_revision": "1.2",
+          "profile_artifact": "coverage/solid-v24/release-profiles/bom-minimal-v1.json",
+          "modes_closed": 4,
+          "modes_total": 4,
+          "deps_closed": 0,
+          "deps_total": 0,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "direct-faces-v1",
+          "profile_revision": "1.2",
+          "profile_artifact": "coverage/solid-v24/release-profiles/direct-faces-v1.json",
+          "modes_closed": 4,
+          "modes_total": 4,
+          "deps_closed": 2,
+          "deps_total": 2,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "dismantle-minimal-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/dismantle-minimal-v1.json",
+          "modes_closed": 2,
+          "modes_total": 2,
+          "deps_closed": 1,
+          "deps_total": 1,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "drafts-minimal-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/drafts-minimal-v1.json",
+          "modes_closed": 5,
+          "modes_total": 5,
+          "deps_closed": 6,
+          "deps_total": 6,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "export-inertia-minimal-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/export-inertia-minimal-v1.json",
+          "modes_closed": 5,
+          "modes_total": 5,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "master-geometry-minimal-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/master-geometry-minimal-v1.json",
+          "modes_closed": 2,
+          "modes_total": 2,
+          "deps_closed": 1,
+          "deps_total": 1,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "material-toward-minimal-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/material-toward-minimal-v1.json",
+          "modes_closed": 1,
+          "modes_total": 1,
+          "deps_closed": 0,
+          "deps_total": 0,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "mechanical-mates-minimal-v1",
+          "profile_revision": "1.2",
+          "profile_artifact": "coverage/solid-v24/release-profiles/mechanical-mates-minimal-v1.json",
+          "modes_closed": 1,
+          "modes_total": 1,
+          "deps_closed": 4,
+          "deps_total": 4,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "rib-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/rib-v1.json",
+          "modes_closed": 3,
+          "modes_total": 3,
+          "deps_closed": 4,
+          "deps_total": 4,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "sections-minimal-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/sections-minimal-v1.json",
+          "modes_closed": 2,
+          "modes_total": 2,
+          "deps_closed": 1,
+          "deps_total": 1,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "sheet-metal-minimal-v1",
+          "profile_revision": "1.1",
+          "profile_artifact": "coverage/solid-v24/release-profiles/sheet-metal-minimal-v1.json",
+          "modes_closed": 5,
+          "modes_total": 5,
+          "deps_closed": 0,
+          "deps_total": 0,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "sketch-constraints-minimal-v1",
+          "profile_revision": "1.12",
+          "profile_artifact": "coverage/solid-v24/release-profiles/sketch-constraints-minimal-v1.json",
+          "modes_closed": 5,
+          "modes_total": 5,
+          "deps_closed": 5,
+          "deps_total": 5,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "spec-ext-v1",
+          "profile_revision": "1.3",
+          "profile_artifact": "coverage/solid-v24/release-profiles/spec-ext-v1.json",
+          "modes_closed": 4,
+          "modes_total": 4,
+          "deps_closed": 0,
+          "deps_total": 0,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "spec-spw-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/spec-spw-v1.json",
+          "modes_closed": 5,
+          "modes_total": 5,
+          "deps_closed": 0,
+          "deps_total": 0,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        },
+        {
+          "profile_id": "threads-minimal-v1",
+          "profile_revision": "1.0",
+          "profile_artifact": "coverage/solid-v24/release-profiles/threads-minimal-v1.json",
+          "modes_closed": 4,
+          "modes_total": 4,
+          "deps_closed": 3,
+          "deps_total": 3,
+          "open_total": 0,
+          "verdict": "COMPLETE"
+        }
+      ],
+      "profiles_note": "Вердикт объёма — по КАЖДОМУ профилю отдельно и по их сводке. Общий процент не выводится: «ядро закрыто» не означает «выпуск закрыт».",
+      "unattached_profiles": [],
+      "open": [],
+      "open_published": 0,
+      "open_note": "`open` совпадает по длине с `open_total`: список открытого печатается ПОЛНОСТЬЮ. Прежняя редакция обрезала его до 12 записей без пометки, и усечение без пометки читается как «это всё»",
+      "profile_artifact": [
+        "coverage/solid-v24/release-profiles/mechanical-core-v1.json",
+        "coverage/solid-v24/release-profiles/assemblies-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/mates-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/drawings-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/variables-material-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/assembly-interference-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/sketch-bulk-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/variables-bind-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/assembly-ext-v1.json",
+        "coverage/solid-v24/release-profiles/bom-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/direct-faces-v1.json",
+        "coverage/solid-v24/release-profiles/dismantle-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/drafts-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/export-inertia-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/master-geometry-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/material-toward-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/mechanical-mates-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/rib-v1.json",
+        "coverage/solid-v24/release-profiles/sections-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/sheet-metal-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/sketch-constraints-minimal-v1.json",
+        "coverage/solid-v24/release-profiles/spec-ext-v1.json",
+        "coverage/solid-v24/release-profiles/spec-spw-v1.json",
+        "coverage/solid-v24/release-profiles/threads-minimal-v1.json"
+      ],
+      "matrix_artifact": "coverage/solid-v24/matrix.json",
+      "note": "вердикт объёма НЕ выводится из строк приёмки: приёмка покрывает часть режимов, а объём считается по строкам матрицы",
+      "profile_revision": "1.2+1.2+1.1+1.6+1.6+1.1+1.0+1.0+1.0+1.2+1.2+1.1+1.1+1.0+1.0+1.0+1.2+1.1+1.1+1.1+1.12+1.3+1.0+1.0"
+    },
+    "client_acceptance": {
+      "verdict": "PASS",
+      "subject": "вызовы инструментов РАБОЧИМ КЛИЕНТОМ: приняла ли поставку клиентская сессия, а не прибор",
+      "gate": "применяется: PASS только при status=run и verdict=PASS или ACCEPTED",
+      "status": "run",
+      "report_verdict": "ACCEPTED",
+      "reason": "клиентская приёмка принята: verdict='ACCEPTED'"
+    },
+    "full_run": {
+      "verdict": "PASS",
+      "subject": "отчёт полного прогона `--all`: из него выводится вердикт приёмки",
+      "report": "docs/acceptance/evidence/delivery-v0.21.0-95d15fc2/smoke-all-report.json",
+      "rows": 2517,
+      "reason": null
+    },
+    "fully_ready": true,
+    "verdict": "PASS",
+    "verdict_rule": "PASS только когда пройдены ВСЕ уровни: транспорт/доставка, функциональная приёмка, обязательный объём И клиентская приёмка; иначе FAIL. Уровни не подменяют друг друга: «канал работает» не означает «объём выполнен», а «объём выполнен» не означает «клиент принял». Невыполненная клиентская приёмка (`not_run`) даёт FAIL, а не пропускается: отсутствие проверки не является PASS",
+    "verdict_note": "Вердикт обязательного объёма НЕ выводится из строк приёмки: приёмка покрывает часть режимов, а объём считается по строкам матрицы тем же правилом, что и в coverage/solid-v24/matrix.md."
+  },
+  "client_entry": {
+    "config_path": "C:\\Users\\Administrator\\.dsh\\profiles\\web\\cordis.patch.yml",
+    "entry": {
+      "server_name": "kompas",
+      "plugin_id": "mcp-kompas",
+      "plugin": "@deepseek-ai/dsh-mcp-client",
+      "transport": "stdio",
+      "command": "C:\\Projects\\KompasMCP-accept\\publish-v0.21.0-95d15fc2\\KompasMcp.Host.exe",
+      "args": [
+        "--config",
+        "C:\\Users\\Administrator\\AppData\\Local\\KompasMCP\\config\\kompas-mcp.json"
+      ],
+      "env_keys": [],
+      "cwd": null
+    },
+    "command_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+    "recorded_host_sha256": "3095d3753189e4918eb66c6112fa9c8ecf2256cacc089c7bb04b35d98abb68aa",
+    "tools_count": 14,
+    "model": {
+      "document_id": "5449e93a31254f439c22af6a9e2deb9e",
+      "revision": 1
+    },
+    "rows": 15,
+    "verdicts": {
+      "PASS": 15
+    },
+    "verdict": "PASS",
+    "report": "docs/acceptance/evidence/delivery-v0.21.0-95d15fc2/installed/client-entry-check.json",
+    "note": "вызовы инструментов выполнены проверкой, а не клиентом: включение записи требует действия пользователя"
+  },
+  "client_acceptance": {
+    "status": "run",
+    "client": "dsh web",
+    "client_version": null,
+    "session_id": null,
+    "host_pid": 13300,
+    "worker_pid": 19768,
+    "checked_at": null,
+    "delivery_dir": null,
+    "host_dll_sha256": "d57463777ff98dd8180674213e0e8ad6660fdf91a29ab9cc430b30c0e11a5bbc",
+    "host_dll_sha256_after_text_channel_fix": null,
+    "delivery_republished_same_path": null,
+    "worker_dll_sha256": "aeb50905df75cd8bcba0a2696a54ebca0c2b3abb4d24d0cef8ef431fb0aee789",
+    "adapter_sha256": "5455b9ec6347b16285eb56877e43fc561bda0167701fc1f7d39f8a79bbf360a4",
+    "config_path": null,
+    "tool_source": null,
+    "tools_visible": null,
+    "tools_invoked": null,
+    "trust": null,
+    "scenarios": null,
+    "models": null,
+    "rows": 19,
+    "verdicts": {
+      "PASS": 18,
+      "PASS_WITH_NOTE": 1
+    },
+    "evidence_limit": null,
+    "blocker": null,
+    "defect_found": null,
+    "defect_found_text_channel": null,
+    "instruction_defects": null,
+    "instrument_defects": null,
+    "report": "docs/acceptance/evidence/delivery-v0.21.0-95d15fc2/client-acceptance.json",
+    "delivery_matches_package": true,
+    "problems": [],
+    "verdict": "ACCEPTED",
+    "transport_and_delivery": null,
+    "functional_acceptance": null,
+    "mandatory_scope": null,
+    "fully_ready": null,
+    "verdict_rule": null,
+    "verdict_basis": null,
+    "corrections": null,
+    "reacceptance": null
+  },
+  "notes": [
+    "Приёмка идёт по бинарям поставки: scripts/mcp-smoke.py --host <поставка>; KOMPAS_MCP_WORKER_PATH не задаётся, Worker берётся рядом с Host. Это СВЕРЯЕТСЯ, а не заявляется: блок acceptance.measured_binaries сравнивает управляемые сборки каждой группы с поставкой и при расхождении ОТКАЗЫВАЕТ в записи паспорта (ключ --allow-foreign-binaries публикует расхождение полем, а не прячет).",
+    "Полный прогон не заменяет отдельные группы вращения, отверстия и скругления — они измеряют больше строк на ту же возможность.",
+    "СТРОКИ ПОЛНОГО ПРОГОНА И ГРУППОВЫХ ПРОГОНОВ НЕ СКЛАДЫВАЮТСЯ: имена строк групповых прогонов ЦЕЛИКОМ входят в полный прогон (измерено при сборке паспорта: 0 имён групповых против 2489 имён полного). Сумма дала бы 2517 «строк» там, где проверок 2517, то есть посчитала бы одни проверки дважды. Паспорт публикует оба числа РЯДОМ: `rows_complete_run` (он же `rows`) и `rows_group_runs`.",
+    "Группа определённости эскиза идёт первой: она создаёт внешний документ, который открывает строка KS.09 полного прогона.",
+    "client_entry и client_acceptance — разные утверждения: первое про запуск записи из конфига, второе про реальные вызовы инструментов агентом клиента. Одно не заменяет другое.",
+    "Подтверждение записи клиентом проверяется отдельно (scripts/verify-mcp-approval.py): и client_entry, и client_acceptance запускают Host сами и потому не различают «запись рабочая» и «клиент её запустит».",
+    "Вердикт паспорта — производная ЧЕТЫРЁХ уровней (транспорт/доставка, функциональная приёмка, обязательный объём, клиентская приёмка) и не может быть PASS, если хоть один не пройден. Правило и контроль к нему (положительный плюс по одному отрицательному на уровень) живут в scripts/acceptance-levels.py (--self-test); своя копия правила в паспорте разошлась бы с клиентской приёмкой. Клиентская приёмка вошла в правило 21.09.2026: до этого паспорт печатал `verdict PASS` и `fully_ready true` рядом с собственным `client_acceptance.verdict FAIL` (измерено на артефактах сеанса 2), а `client_acceptance: not_run` не мешал вердикту вовсе.",
+    "`client_acceptance` встречается ДВАЖДЫ и это разные вещи: в `acceptance` лежит УРОВЕНЬ (вердикт и причина отказа, он входит в `fully_ready`), в корне паспорта — ПОЛНЫЙ блок отчёта клиентской приёмки (сеанс, pid, сценарии, строки). Один без другого читается неверно: вердикт без блока не объясняет, что именно клиент не сделал, а блок без вердикта не говорит, как он повлиял на выпуск.",
+    "ОБЪЁМ ВЫПУСКА — ТРИ ПРОФИЛЯ (`mechanical-core-v1`, `assemblies-minimal-v1`, `mates-minimal-v1`). `mandatory_scope.profiles` печатает числители и знаменатели КАЖДОГО профиля рядом со сводкой; вердикт `COMPLETE` требует закрытия ВСЕХ трёх. Знаменатель ядра не подменяется расширенным составом: прежний `COMPLETE 54/54 · 15/15` описывал только ядро и не является gate объединённого выпуска."
+  ]
+}

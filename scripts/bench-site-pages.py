@@ -313,6 +313,11 @@ class Site:
         if part.get("imported"):
             note = t("Файл КОМПАС получен из STEP. В нём сохранена форма детали без истории построения.",
                      "The KOMPAS file contains the solid imported from STEP without feature history.")
+        elif part.get("step") and not part.get("native"):
+            note = t("Файл КОМПАС не выдаётся: импорт STEP прогона в КОМПАС "
+                     "не воспроизводит его геометрию.",
+                     "The KOMPAS file is not provided: importing the run's STEP into KOMPAS "
+                     "does not reproduce its geometry.")
         elif part.get("sheet") and not part.get("original_pdf"):
             note = t("PDF и JPEG передают вид листа. Для работы в масштабе откройте чертёж в КОМПАС.",
                      "PDF and JPEG show the sheet as an image. Use the KOMPAS drawing for work to scale.")

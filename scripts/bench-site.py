@@ -571,14 +571,20 @@ def missing_downloads(tasks, selected, entries):
         if not works:
             missing.append(f"{task_id}: no measured work")
         if task["direction"] != "3d_to_drawing":
-            parts.append(("input", entry, False))
+            parts.append(("input", entry, ("pdf", "jpeg")))
         if task["direction"] != "drawing_to_3d":
-            parts.append(("input", entry.get("reference") or {}, True))
+            parts.append(("input", entry.get("reference") or {}, ("native", "step")))
         for run in works:
             slug = run["_slug"]
-            parts.append((slug, entry["runs"][slug], task["direction"] == "drawing_to_3d"))
-        for name, part, solid in parts:
-            required = ("native", "step") if solid else ("pdf", "jpeg")
+            # INVARIANT: an inconclusive comparison still ships its STEP; a KOMPAS file is optional
+            # there because importing the STEP does not reproduce the work's geometry.
+            # History: docs/decisions/bench.md#inconclusive-native
+            if run_measurement(task, run) == "na:symdiff_inconclusive":
+                required = ("step",)
+            else:
+                required = ("native", "step") if task["direction"] == "drawing_to_3d" else ("pdf", "jpeg")
+            parts.append((slug, entry["runs"][slug], required))
+        for name, part, required in parts:
             for key in required:
                 if not part.get(key):
                     missing.append(f"{task_id}/{name}: {key}")
@@ -1181,11 +1187,10 @@ def self_test():
                   "reason": None, "started_utc": "2026-12-01T01:00:00Z", "elapsed_s": 60.0,
                   "suite_version": "fixture-set", "methodology_version": "1", "version": "0.19.0",
                   "official": True, "agent": {"provider": "fixture", "model": "flash"},
-                  "artifacts_copied": ["model.step", "model.m3d"],
+                  "artifacts_copied": ["model.step"],
                   "verify": {"rows": [{"id": "symdiff", "status": "inconclusive"}]}}
         write_text(os.path.join(run_dir, "result.json"), json.dumps(result, ensure_ascii=False, indent=2))
         write_text(os.path.join(run_dir, "model.step"), "ISO-10303-21;")
-        write_text(os.path.join(run_dir, "model.m3d"), "m3d")
         sym_suite = {"suite_version": "fixture-set", "methodology_version": "1", "tasks": {"one": 1}}
         sym_out = os.path.join(sym, "site")
         names = generate(sym_out, os.path.join(sym, "tasks"), os.path.join(sym, "results"),
@@ -1194,13 +1199,17 @@ def self_test():
         page = read_text(os.path.join(sym_out, "task-one.ru.html"))
         check("task-one.ru.html" in names and "Нет оценки" in page and "Нет измерения" in page,
               "only an inconclusive shape comparison still publishes the work honestly")
-        os.remove(os.path.join(run_dir, "model.m3d"))
+        check("result.step" in page and ".m3d" not in page
+              and "Файл КОМПАС не выдаётся: импорт STEP прогона в КОМПАС "
+                  "не воспроизводит его геометрию" in page,
+              "an inconclusive work without native still publishes STEP with an honest note")
+        os.remove(os.path.join(run_dir, "model.step"))
         check(refused(lambda: generate(os.path.join(sym, "site-strict"), os.path.join(sym, "tasks"),
                                        os.path.join(sym, "results"), base=os.path.join(root, "base"),
                                        occt=None, verbose=False, previewer=stub_previewer, suite=sym_suite,
                                        require_downloads=True), "missing downloads"),
-              "an inconclusive work still requires its native download")
-        write_text(os.path.join(run_dir, "model.m3d"), "m3d")
+              "an inconclusive work without STEP refuses the strict build")
+        write_text(os.path.join(run_dir, "model.step"), "ISO-10303-21;")
         check(refused(lambda: generate(os.path.join(sym, "site-empty"), os.path.join(sym, "tasks"),
                                        os.path.join(sym, "no-results"), base=os.path.join(root, "base"),
                                        occt=None, verbose=False, previewer=stub_previewer, suite=sym_suite,

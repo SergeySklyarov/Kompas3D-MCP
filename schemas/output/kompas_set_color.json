@@ -115,6 +115,43 @@
             "array",
             "null"
           ]
+        },
+        "body_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "control_copy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "control_copy_deleted_after_success": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "control_copy_made": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "control_copy_path": {},
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

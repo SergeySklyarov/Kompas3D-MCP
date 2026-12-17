@@ -91,6 +91,12 @@
             "array",
             "null"
           ]
+        },
+        "verification": {
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

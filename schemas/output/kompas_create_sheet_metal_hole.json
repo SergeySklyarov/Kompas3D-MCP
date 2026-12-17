@@ -122,6 +122,12 @@
             "object",
             "null"
           ]
+        },
+        "body_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

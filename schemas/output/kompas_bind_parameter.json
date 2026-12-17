@@ -178,7 +178,13 @@
             "null"
           ]
         },
-        "warnings": {}
+        "warnings": {},
+        "body_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        }
       },
       "additionalProperties": true
     },

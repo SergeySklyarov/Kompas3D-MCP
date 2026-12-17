@@ -140,6 +140,12 @@
             "integer",
             "null"
           ]
+        },
+        "notes": {
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

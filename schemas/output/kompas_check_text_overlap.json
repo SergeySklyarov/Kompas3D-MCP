@@ -84,6 +84,18 @@
             "object",
             "null"
           ]
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

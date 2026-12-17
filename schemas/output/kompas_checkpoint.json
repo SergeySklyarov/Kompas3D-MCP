@@ -184,6 +184,12 @@
             "boolean",
             "null"
           ]
+        },
+        "verification": {
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

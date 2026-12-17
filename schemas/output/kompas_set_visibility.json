@@ -127,7 +127,32 @@
             "object",
             "null"
           ]
-        }
+        },
+        "body_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "control_copy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "control_copy_deleted_after_success": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "control_copy_made": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "control_copy_path": {}
       },
       "additionalProperties": true
     },

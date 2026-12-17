@@ -47,7 +47,9 @@ public static class OutputResultFields
             ["kompas_check_text_overlap"] = new[]
             {
             ("geometry_overlaps", "array"), ("notes", "array"), ("overlaps", "array"),
-                ("texts_checked", "integer"), ("verification", "object")
+                ("texts_checked", "integer"), ("verification", "object"),
+                ("document_id", "string"),
+                ("revision", "integer")
             },
             ["kompas_checkpoint"] = new[]
             {
@@ -58,12 +60,14 @@ public static class OutputResultFields
                 ("files_deleted", "array"), ("files_failed", "array"), ("files_restored", "array"),
                 ("kind", "string"), ("label", ""), ("notes", "array"), ("partial_effects", "boolean"),
                 ("path", "string"), ("reopened", "boolean"), ("revision", "integer"),
-                ("revision_after", ""), ("saved", "boolean")
+                ("revision_after", ""), ("saved", "boolean"),
+                ("verification", "object")
             },
             ["kompas_list_checkpoints"] = new[]
             {
             ("checkpoints", "array"), ("count", "integer"), ("document_path", "string"),
-                ("limit", "integer"), ("path", "string"), ("unreadable", "array")
+                ("limit", "integer"), ("path", "string"), ("unreadable", "array"),
+                ("verification", "object")
             },
             ["kompas_bind_parameter"] = new[]
             {
@@ -75,7 +79,8 @@ public static class OutputResultFields
                 ("requested_expression", "string"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("value_after", "number"), ("verification", "object"),
                 ("volume_after_mm3", "number"), ("volume_before_mm3", "number"),
-                ("volume_delta_mm3", "number"), ("warnings", "")
+                ("volume_delta_mm3", "number"), ("warnings", ""),
+                ("body_refs", "array")
             },
             ["kompas_boolean"] = new[]
             {
@@ -107,7 +112,8 @@ public static class OutputResultFields
                 ("document_visible_titles", "array"), ("documents_visible", "boolean"),
                 ("executable_path", "string"), ("open_document_count", "integer"), ("ownership", "string"),
                 ("process_id", "integer"), ("version", "string"), ("visibility_observation_error", ""),
-                ("visible", "boolean"), ("window_handle", "integer")
+                ("visible", "boolean"), ("window_handle", "integer"),
+                ("notes", "array")
             },
             ["kompas_copy_geometry"] = new[]
             {
@@ -124,7 +130,8 @@ public static class OutputResultFields
                 ("kind", "string"), ("line_name", "string"), ("mode", "string"), ("name", "string"),
                 ("offset_mm", "number"), ("plane_count", "integer"), ("point_count", "integer"),
                 ("point_mm", "array"), ("reference_id", "string"), ("revision", "integer"),
-                ("sub_kind", "string"), ("verification", "object")
+                ("sub_kind", "string"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_create_document"] = new[]
             {
@@ -159,7 +166,8 @@ public static class OutputResultFields
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("mode", "boolean"), ("notes", "array"), ("revision", "integer"), ("sections", "array"),
                 ("sections_count_after", "integer"), ("sections_count_before", "integer"),
-                ("steps_written", "array"), ("verification", "object")
+                ("steps_written", "array"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_create_section_view"] = new[]
             {
@@ -173,7 +181,8 @@ public static class OutputResultFields
                 ("bends_before", "integer"), ("body", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("revision", "integer"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_create_sheet_metal_body"] = new[]
             {
@@ -181,7 +190,8 @@ public static class OutputResultFields
                 ("body_ref", "object"), ("control_copy", "string"),
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", ""), ("document_id", "string"), ("revision", "integer"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_create_sheet_metal_cut"] = new[]
             {
@@ -190,14 +200,16 @@ public static class OutputResultFields
                 ("cut_ref", "object"), ("cuts_after", "integer"), ("cuts_before", "integer"),
                 ("document_id", "string"), ("faces_after", "number"), ("faces_before", "number"),
                 ("gabarit_after", "string"), ("gabarit_before", "string"), ("revision", "integer"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_create_sheet_metal_hole"] = new[]
             {
             ("body", "object"), ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
                 ("hole", "object"), ("hole_ref", "object"), ("holes_after", "integer"),
-                ("holes_before", "integer"), ("revision", "integer"), ("verification", "object")
+                ("holes_before", "integer"), ("revision", "integer"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_create_sketch"] = new[]
             {
@@ -216,7 +228,8 @@ public static class OutputResultFields
                 ("object_ref", "string"), ("relation_expected", "number"), ("relation_measured", "number"),
                 ("relation_tolerance", "number"), ("revision", "integer"), ("route", "string"),
                 ("state_name", "string"), ("state_raw", "integer"), ("type_code", "integer"),
-                ("unverified_aspects", "array"), ("verified_relation", "string")
+                ("unverified_aspects", "array"), ("verified_relation", "string"),
+                ("body_refs", "array")
             },
             ["kompas_create_sketch_dimension"] = new[]
             {
@@ -231,7 +244,8 @@ public static class OutputResultFields
                 ("notes", "array"), ("object_ref", "string"), ("points_match_segment", "boolean"),
                 ("revision", "integer"), ("route", "string"), ("second_object_ref", "string"),
                 ("value_deg", "number"), ("value_dim_created", "boolean"), ("value_mm", "number"),
-                ("value_read", "number"), ("value_unit", "string")
+                ("value_read", "number"), ("value_unit", "string"),
+                ("body_refs", "array")
             },
             ["kompas_create_thread"] = new[]
             {
@@ -258,7 +272,8 @@ public static class OutputResultFields
                 ("requested_expression", "string"), ("requested_external", "boolean"),
                 ("requested_name", "string"), ("requested_value", "number"), ("revision", "integer"),
                 ("revision_after", "integer"), ("revision_before", "integer"), ("value", "number"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_cut_by_plane"] = new[]
             {
@@ -318,7 +333,8 @@ public static class OutputResultFields
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("notes", "array"),
                 ("object_ref", "string"), ("revision", "integer"), ("route", "string"),
-                ("state_name", "string"), ("state_raw", "integer")
+                ("state_name", "string"), ("state_raw", "integer"),
+                ("body_refs", "array")
             },
             ["kompas_disconnect"] = new[]
             {
@@ -351,7 +367,8 @@ public static class OutputResultFields
             ("body_after", "object"), ("body_before", "object"), ("body_ref", "object"),
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("revision", "integer"), ("verification", "object")
+                ("revision", "integer"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_edit_sketch"] = new[]
             {
@@ -370,7 +387,8 @@ public static class OutputResultFields
                 ("control_copy_path", ""), ("document_id", "string"), ("entity_count_after", "integer"),
                 ("entity_count_before", "integer"), ("kind_after", "string"), ("layer_after", "integer"),
                 ("notes", "array"), ("resolved_after", "boolean"), ("revision", "integer"),
-                ("route", "string")
+                ("route", "string"),
+                ("body_refs", "array")
             },
             ["kompas_edit_view"] = new[]
             {
@@ -398,7 +416,8 @@ public static class OutputResultFields
                 ("entity_counts", "object"), ("face_area_mm2", "number"), ("inner_loops", "integer"),
                 ("layer", "string"), ("loops", "integer"), ("normal", "array"), ("outer_loops", "integer"),
                 ("output_path", "string"), ("reached_level", "string"), ("revision", "integer"),
-                ("thickness_mm", "number"), ("verification", "object")
+                ("thickness_mm", "number"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_export_iges"] = new[]
             {
@@ -434,7 +453,8 @@ public static class OutputResultFields
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("flat_height_mm", "number"), ("flat_width_mm", "number"), ("output_path", "string"),
                 ("reached_level", "string"), ("revision", "integer"), ("unfold_kind", "string"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_export_step"] = new[]
             {
@@ -483,7 +503,8 @@ public static class OutputResultFields
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("profile_closed_confirmed", "boolean"), ("profile_input_check", "string"),
                 ("profile_input_reason", "string"), ("revision", "integer"), ("unverified_aspects", "array"),
-                ("warnings", "array")
+                ("warnings", "array"),
+                ("body_refs", "array")
             },
             ["kompas_get_bom"] = new[]
             {
@@ -494,7 +515,9 @@ public static class OutputResultFields
             ["kompas_get_color"] = new[]
             {
             ("notes", "array"), ("state", "object"), ("target", "string"), ("target_ref", "string"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("document_id", "string"),
+                ("revision", "integer")
             },
             ["kompas_get_context"] = new[]
             {
@@ -509,7 +532,9 @@ public static class OutputResultFields
             ["kompas_get_title_block"] = new[]
             {
             ("cells", "array"), ("notes", "array"), ("tables_gabarits", "array"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("document_id", "string"),
+                ("revision", "integer")
             },
             ["kompas_hole"] = new[]
             {
@@ -707,7 +732,14 @@ public static class OutputResultFields
             ("after", "object"), ("before", "object"), ("changed_fields", "array"),
                 ("document_changed_after", "boolean"), ("document_changed_before", "boolean"),
                 ("notes", "array"), ("target", "string"), ("target_ref", "string"),
-                ("verification", "object"), ("written_fields", "array")
+                ("verification", "object"), ("written_fields", "array"),
+                ("body_refs", "array"),
+                ("control_copy", "string"),
+                ("control_copy_deleted_after_success", "boolean"),
+                ("control_copy_made", "boolean"),
+                ("control_copy_path", ""),
+                ("document_id", "string"),
+                ("revision", "integer")
             },
             ["kompas_set_component_placement"] = new[]
             {
@@ -758,13 +790,15 @@ public static class OutputResultFields
                 ("read_name_after", "string"), ("requested_density_kg_per_m3", "number"),
                 ("requested_name", "string"), ("revision", "integer"), ("revision_after", "integer"),
                 ("revision_before", "integer"), ("set_material_returned", "boolean"),
-                ("update_returned", "boolean"), ("written_density_g_per_cm3", "number")
+                ("update_returned", "boolean"), ("written_density_g_per_cm3", "number"),
+                ("body_refs", "array")
             },
             ["kompas_set_section_mode"] = new[]
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
-                ("mode", "boolean"), ("notes", "array"), ("revision", "integer"), ("verification", "object")
+                ("mode", "boolean"), ("notes", "array"), ("revision", "integer"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_set_sheet_format"] = new[]
             {
@@ -780,7 +814,8 @@ public static class OutputResultFields
                 ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
                 ("extent_after_mm", "number"), ("extent_before_mm", "number"), ("revision", "integer"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_set_sketch_plane"] = new[]
             {
@@ -790,7 +825,8 @@ public static class OutputResultFields
                 ("gabarit_after", "string"), ("gabarit_before", "string"), ("geometry_changed", "boolean"),
                 ("revision", "integer"), ("sketch_ref", "string"), ("support_name_after", "string"),
                 ("support_type_after", "string"), ("support_type_before", "string"),
-                ("volume_after", "number"), ("volume_before", "number")
+                ("volume_after", "number"), ("volume_before", "number"),
+                ("body_refs", "array")
             },
             ["kompas_set_technical_demand"] = new[]
             {
@@ -814,7 +850,8 @@ public static class OutputResultFields
                 ("document_id", "string"), ("expression_after", "string"), ("expression_before", "string"),
                 ("mode", "string"), ("name", "string"), ("read_back_verified", "boolean"),
                 ("rebuild_result", "boolean"), ("revision", "integer"), ("revision_after", "integer"),
-                ("revision_before", "integer"), ("value_after", "number"), ("value_before", "number")
+                ("revision_before", "integer"), ("value_after", "number"), ("value_before", "number"),
+                ("body_refs", "array")
             },
             ["kompas_set_visibility"] = new[]
             {
@@ -822,7 +859,12 @@ public static class OutputResultFields
                 ("document_id", "string"), ("hidden_after", "boolean"), ("hidden_before", "boolean"),
                 ("notes", "array"), ("observed_state", "string"), ("requested_visible", "boolean"),
                 ("revision", "integer"), ("target", "string"), ("target_ref", "string"),
-                ("verification", "object")
+                ("verification", "object"),
+                ("body_refs", "array"),
+                ("control_copy", "string"),
+                ("control_copy_deleted_after_success", "boolean"),
+                ("control_copy_made", "boolean"),
+                ("control_copy_path", "")
             },
             ["kompas_shell"] = new[]
             {
@@ -838,7 +880,8 @@ public static class OutputResultFields
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
                 ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
                 ("notes", "array"), ("revision", "integer"), ("route", "string"), ("row", "object"),
-                ("row_ref", "object"), ("unverified_aspects", "array"), ("verification", "object")
+                ("row_ref", "object"), ("unverified_aspects", "array"), ("verification", "object"),
+                ("body_refs", "array")
             },
             ["kompas_specification_delete_row"] = new[]
             {
@@ -899,7 +942,8 @@ public static class OutputResultFields
                 ("direction_mm", "array"), ("document_id", "string"), ("kind", "string"), ("mode", "string"),
                 ("name", "string"), ("offset_mm", "number"), ("plane_count", "integer"),
                 ("point_mm", "array"), ("reference_id", "string"), ("revision", "integer"),
-                ("sub_kind", "string")
+                ("sub_kind", "string"),
+                ("body_refs", "array")
             },
             ["kompas_update_section_view"] = new[]
             {
@@ -907,6 +951,249 @@ public static class OutputResultFields
                 ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
                 ("control_copy_path", "string"), ("document_id", "string"), ("revision", "integer"),
                 ("verification", "object")
+            },
+            ["kompas_acquire_session"] = new[]
+            {
+            ("acquired", "boolean"), ("already_owner", "boolean"), ("generation", "string"),
+                ("journal_path", "string"), ("new_generation", "boolean"), ("next", "array"),
+                ("session_state", "string"), ("took_over_from_live_owner", "boolean"),
+                ("took_over_from_pid", ""), ("worker_pid", "integer")
+            },
+            ["kompas_add_drawing_symbol"] = new[]
+            {
+            ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+                ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
+                ("kind", "string"), ("position_mm", "array"), ("revision", "integer"), ("sign", "integer"),
+                ("symbol_ref", "string"), ("text", "string"), ("verification", "object")
+            },
+            ["kompas_check_component_links"] = new[]
+            {
+            ("broken_count", "integer"), ("links", "array"), ("verification", "object")
+            },
+            ["kompas_check_interference"] = new[]
+            {
+            ("check_tangent", "boolean"), ("check_tangent_meaning", "string"), ("notes", "array"),
+                ("pairs", "array"), ("pairs_checked", "integer"), ("revision", "integer"),
+                ("route", "string"), ("verification", "object")
+            },
+            ["kompas_create_local_view"] = new[]
+            {
+            ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+                ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
+                ("local_display_enabled", "boolean"), ("local_view_created", "boolean"),
+                ("revision", "integer"), ("verification", "object"), ("view_count", "integer"),
+                ("view_ref", "string")
+            },
+            ["kompas_describe_operation"] = new[]
+            {
+            ("behaviour", "object"), ("description", "string"), ("example", "object"), ("group", "string"),
+                ("id", "string"), ("output_schema", "object"), ("output_schema_ref", "string"),
+                ("purpose", "string"), ("reachable_via", "string"), ("schema", "object"),
+                ("schema_ref", "string"), ("title", "string")
+            },
+            ["kompas_diagnostic_package"] = new[]
+            {
+            ("captured_at", "string"), ("files", "array"), ("notes", "array"), ("path", "string"),
+                ("sha256", "string"), ("size_bytes", "integer")
+            },
+            ["kompas_find_operations"] = new[]
+            {
+            ("group", ""), ("matched", "integer"), ("operations", "array"), ("query", "string"),
+                ("shown", "integer")
+            },
+            ["kompas_get_component_properties"] = new[]
+            {
+            ("notes", "array"), ("properties", "object"), ("route", "string"), ("verification", "object")
+            },
+            ["kompas_get_feature"] = new[]
+            {
+            ("chamfer", "object"), ("definition_interface", "string"), ("direction_type", "integer"),
+                ("draft", "object"), ("entity_type_name", "integer"), ("excluded", "boolean"),
+                ("family", "string"), ("feature_ref", "object"), ("fillet", "object"), ("hole", "object"),
+                ("is_roll_backed", "boolean"), ("is_valid", "boolean"), ("loft", "object"),
+                ("material_toward", "string"), ("material_toward_sketch_normal", "array"),
+                ("material_toward_source", "string"), ("name", "string"), ("object_error", "integer"),
+                ("owner_feature_name", "string"), ("rib", "object"), ("rotated", "object"),
+                ("shell", "object"), ("sides", "array"), ("sketch_ref", "string"), ("solid", "object"),
+                ("sweep", "object"), ("thin", "object"), ("thread", "object"), ("update_stamp", "integer"),
+                ("verification", "object")
+            },
+            ["kompas_get_material"] = new[]
+            {
+            ("density_kg_per_m3", "number"), ("density_read", "boolean"), ("density_route", "string"),
+                ("density_unit", "string"), ("diagnostics", "array"), ("document_id", "string"),
+                ("get_density_raw_diagnostic", "number"), ("get_density_raw_unit_documented", "string"),
+                ("material_name", "string"), ("name_read", "boolean"), ("revision", "integer"),
+                ("verification", "object")
+            },
+            ["kompas_get_pattern"] = new[]
+            {
+            ("deleted_instances_applicable", "boolean"), ("document_id", "string"), ("family", "string"),
+                ("initial_objects", "array"), ("notes", "array"), ("pattern_count", "integer"),
+                ("pattern_index", "integer"), ("readout", "object"), ("revision", "integer"),
+                ("verification", "object")
+            },
+            ["kompas_get_section_view"] = new[]
+            {
+            ("document_id", "string"), ("revision", "integer"), ("section", "object"),
+                ("verification", "object")
+            },
+            ["kompas_get_sheet_metal"] = new[]
+            {
+            ("bends", "array"), ("bodies", "array"), ("counters", "object"), ("cuts", "array"),
+                ("holes", "array"), ("verification", "object")
+            },
+            ["kompas_get_sheet_metal_unfold"] = new[]
+            {
+            ("body", "object"), ("unfold", "object"), ("verification", "object")
+            },
+            ["kompas_get_sketch_status"] = new[]
+            {
+            ("definition_status", "string"), ("degrees_of_freedom", ""), ("diagnostics", "array"),
+                ("document_id", "string"), ("is_fully_defined", "boolean"), ("limitations", "array"),
+                ("native_state_name", "string"), ("raw_state", "integer"), ("revision", "integer"),
+                ("sketch_name", "string"), ("transfer_route", "string"), ("verification", "object")
+            },
+            ["kompas_get_specification"] = new[]
+            {
+            ("count", "integer"), ("link", "object"), ("notes", "array"), ("route", "string"),
+                ("rows", "array"), ("verification", "object")
+            },
+            ["kompas_get_specification_document"] = new[]
+            {
+            ("count", "integer"), ("document", "object"), ("notes", "array"), ("route", "string"),
+                ("rows", "array"), ("unverified_aspects", "array"), ("verification", "object")
+            },
+            ["kompas_get_technical_demand"] = new[]
+            {
+            ("document_id", "string"), ("is_created", "boolean"), ("revision", "integer"), ("text", "string"),
+                ("verification", "object")
+            },
+            ["kompas_health"] = new[]
+            {
+            ("application", "object"), ("build", "object"), ("cad_channel", "string"),
+                ("cad_disconnect_cleared_reason", "string"),
+                ("cad_disconnect_ignored_outside_session", "integer"), ("cad_disconnected", "boolean"),
+                ("cad_disconnected_reason", "object"), ("com_filter", "object"), ("config_errors", "array"),
+                ("config_warnings", "array"), ("failed", "integer"), ("handled", "integer"),
+                ("host_pid", "integer"), ("needs_reconciliation", "boolean"), ("queue", "object"),
+                ("reason", "string"), ("reconciliation_history", "object"), ("remedy", "string"),
+                ("session_state", "string"), ("sta", "object"), ("timed_out", "integer"),
+                ("timed_out_scope", "string"), ("update", "object"), ("uptime_ms", "integer"),
+                ("worker", "string"), ("worker_pid", "integer"), ("worker_start_failure", "object"),
+                ("worker_timed_out", "integer"), ("worker_utc", "string")
+            },
+            ["kompas_list_aux_geometry"] = new[]
+            {
+            ("collection_counts", "object"), ("document_id", "string"), ("notes", "array"),
+                ("revision", "integer"), ("route", "string"), ("rows", "array"), ("verification", "object")
+            },
+            ["kompas_list_components"] = new[]
+            {
+            ("components", "array"), ("instance_count", "integer"), ("notes", "array"), ("route", "string"),
+                ("unique_part_count", "integer"), ("verification", "object")
+            },
+            ["kompas_list_copies_geometry"] = new[]
+            {
+            ("notes", "array"), ("route", "string"), ("rows", "array"), ("verification", "object")
+            },
+            ["kompas_list_dimensions"] = new[]
+            {
+            ("dimensions", "array"), ("document_id", "string"), ("notes", "array"), ("revision", "integer"),
+                ("route", "string"), ("unavailable_fields", "array"), ("verification", "object")
+            },
+            ["kompas_list_dismantle_steps"] = new[]
+            {
+            ("dismantle_mode", "boolean"), ("notes", "array"), ("route", "string"), ("steps", "array"),
+                ("steps_count", "integer"), ("verification", "object")
+            },
+            ["kompas_list_drawing_views"] = new[]
+            {
+            ("document_id", "string"), ("notes", "array"), ("revision", "integer"), ("route", "string"),
+                ("verification", "object"), ("views", "array")
+            },
+            ["kompas_list_feature_parameters"] = new[]
+            {
+            ("diagnostics", "array"), ("document_id", "string"), ("feature_name", "string"),
+                ("feature_ref", "string"), ("parameters", "array"), ("revision", "integer"),
+                ("total", "integer"), ("verification", "object")
+            },
+            ["kompas_list_mates"] = new[]
+            {
+            ("mate_count", "integer"), ("mates", "array"), ("notes", "array"), ("route", "string"),
+                ("verification", "object")
+            },
+            ["kompas_list_sections"] = new[]
+            {
+            ("mode", "boolean"), ("notes", "array"), ("route", "string"), ("sections", "array"),
+                ("sections_count", "integer"), ("verification", "object")
+            },
+            ["kompas_list_sketch_constraints"] = new[]
+            {
+            ("constraint_total", "integer"), ("document_id", "string"), ("notes", "array"),
+                ("objects", "array"), ("parametric_mode", "boolean"), ("revision", "integer"),
+                ("route", "string"), ("verification", "object")
+            },
+            ["kompas_list_sketch_entities"] = new[]
+            {
+            ("collection_counts", "object"), ("document_id", "string"), ("notes", "array"),
+                ("revision", "integer"), ("route", "string"), ("rows", "array"), ("verification", "object")
+            },
+            ["kompas_list_sketches"] = new[]
+            {
+            ("document_id", "string"), ("notes", "array"), ("revision", "integer"), ("route", "string"),
+                ("rows", "array"), ("verification", "object")
+            },
+            ["kompas_list_variables"] = new[]
+            {
+            ("diagnostics", "array"), ("document_id", "string"), ("returned", "integer"),
+                ("revision", "integer"), ("scope", "string"), ("total", "integer"), ("truncated", "boolean"),
+                ("variables", "array"), ("verification", "object")
+            },
+            ["kompas_measure"] = new[]
+            {
+            ("bbox", "object"), ("centroid_mm", "array"), ("inertia", "object"), ("mass_kg", "number"),
+                ("surface_area_mm2", "number"), ("unverified_aspects", "array"), ("verification", "object"),
+                ("volume_mm3", "number")
+            },
+            ["kompas_operation_status"] = new[]
+            {
+            ("answered_utc", "string"), ("command", "string"), ("document_id", "string"),
+                ("expires_utc", "string"), ("request_id", "string"), ("requested_utc", "string"),
+                ("result", "object"), ("result_size_bytes", "integer"), ("result_truncated", "boolean"),
+                ("retention", "object"), ("revision_answer", "integer"), ("revision_check", "string"),
+                ("revision_check_reason", "string"), ("revision_now", "integer"), ("stale", "boolean"),
+                ("status", "string"), ("tool", "string")
+            },
+            ["kompas_read_topology"] = new[]
+            {
+            ("body_source", "string"), ("counts", "object"), ("detail", "string"), ("edges", "array"),
+                ("face_count", "integer"), ("faces", "array"), ("matched_edge_count", "integer"),
+                ("matched_face_count", "integer"), ("notes", "array"), ("raw_edge_references", "integer"),
+                ("truncated", "boolean"), ("unique_edge_count", "integer"), ("verification", "object")
+            },
+            ["kompas_release_session"] = new[]
+            {
+            ("documents_in_session", "integer"), ("next", "string"), ("released", "boolean"),
+                ("released_by_this_request", "boolean"), ("rescue_copies_directory", "string"),
+                ("session_state", "string"), ("unknown_document_state_acknowledged", "boolean"),
+                ("worker", "object")
+            },
+            ["kompas_run_scenario"] = new[]
+            {
+            ("atomicity", "string"), ("checkpoint", "object"), ("document_id", "string"),
+                ("document_id_after", "string"), ("document_path", "string"), ("failed_step", ""),
+                ("on_error", "string"), ("operation_id", "string"), ("partial_effects", "array"),
+                ("restore", "object"), ("scenario_version", "integer"), ("status", "string"),
+                ("steps", "array")
+            },
+            ["kompas_session_status"] = new[]
+            {
+            ("can_acquire", "boolean"), ("host_pid", "integer"), ("journal_path", "string"),
+                ("operations_needing_reconciliation", "integer"), ("owner", "object"),
+                ("ownership_record", "string"), ("reason", "string"), ("remedy", "string"),
+                ("requires_explicit_acquire", "boolean"), ("session_state", "string"),
+                ("this_host", "object")
             },
         };
 }

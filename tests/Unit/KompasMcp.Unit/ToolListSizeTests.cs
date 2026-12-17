@@ -21,7 +21,7 @@ public sealed class ToolListSizeTests
     /// ceiling is the published answer schema of every tool (`outputSchema`) and the call-route sentence
     /// of every direct tool - deliberate additions, not accumulation.
     /// History: docs/decisions/host.md#tools-list-size-guard</remarks>
-    private const int CeilingChars = 90_381;
+    private const int CeilingChars = 97_134;
 
     /// <summary>How many direct tools the catalog publishes beside the three catalog tools.</summary>
     /// <remarks>INVARIANT: the number is exact — growth is a deliberate edit of this test, not a silent

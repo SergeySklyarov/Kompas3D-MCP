@@ -2534,3 +2534,32 @@ v24 в окружении процесса - на стенде у Учебной
 отвечает клиенту `WORKER_UNRESPONSIVE`, причина только в журнале Worker).
 
 Очередь: `RELEASE_0_21_1` -> `DEBT_REVIEW_0_21_1` -> этап устранения долга 0.21 -> `ARG_HINTS_RESEARCH`.
+
+**ДАТИРОВАННАЯ ПОПРАВКА 17.12.2026, сто восьмидесятая (`DEBT_REVIEW_0_21_1`: этапы устранения долга 0.21).**
+
+Разбор `DEBT_REVIEW_0_21_1` (17.12.2026, `HEAD` `245333d2`, дерево чистое) закрыл сверкой 0 пунктов и завёл
+146-153; строка 97 остаётся открытой с прежним условием возврата. Этапы устранения - по именам нарядов, до
+`ARG_HINTS_RESEARCH`:
+
+- этап 1 (высший риск): `CAPABILITIES_COLD_ANSWER_0_22` (146) - холодный `kompas_capabilities` отвечает по
+  тому же контракту, что с Worker (поля среды собирает Хост без COM либо описание сужено до фактического);
+  `WORKER_START_FAILURE_0_22` (149) - причина нестарта Worker (нет interop-каталога и проверенные каталоги)
+  доходит до клиента вместо `WORKER_UNRESPONSIVE` через 30 с;
+- этап 2 (контракт ответа): `READ_CHECK_PASSED_0_22` (147) - смысл `passed`/`expected` у проверок полноты
+  чтения назван однозначно для `drawing_view_rows_read`, `view_contours_read`, `document_counters_read`;
+  `OUTPUT_SCHEMA_LIVE_0_22` (148) - прибор по всем операциям сверяет живые поля `result` с `outputSchema`;
+  поштучная правка полей (`body_refs` у `kompas_finish_sketch`, `document_id`/`revision` у
+  `kompas_check_text_overlap`) - только после прибора;
+- этап 3 (записи): `DEBT_DOCS_SYNC_0_22` (150-153) - `project-status.md` (151/151), `02_TOOL_CONTRACTS.md`
+  (текущие поля `kompas_checkpoint`), «Чем подтверждено» в `files.md`/`adapter-core.md` (`CPA.04`/`CPA.05`/
+  `SEM.05`), `catalog.json` (`SM-17.reposition.mcp_support` против `mcp_verified`).
+
+Этапы 1-3 снимают все восемь новых строк; бюджет цикла 0.22 - не больше 1 открытого (на публикацию
+`v0.21.1`: строки 145, закрыто 144, открыто 97), после этапов остаётся 97. Проверки: этапы 1-2 меняют
+`src/` - `--all` на v24 и v25, модульные тесты, `contract-diff.py`, стражи; этап 3 - только записи:
+`sync-matrix-rows.py --dry-run`, `acceptance-levels.py`, `lint-dashes.py`, `check-evidence-links.py`,
+`check-history-anchors.py`; `--all` не нужен. `--all` для всего наряда не запускался: наряд меняет только
+записи.
+
+Очередь: `CAPABILITIES_COLD_ANSWER_0_22` -> `WORKER_START_FAILURE_0_22` -> `READ_CHECK_PASSED_0_22` ->
+`OUTPUT_SCHEMA_LIVE_0_22` -> `DEBT_DOCS_SYNC_0_22` -> `ARG_HINTS_RESEARCH`.

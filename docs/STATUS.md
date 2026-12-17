@@ -14,7 +14,7 @@
 
 ## Текущее состояние
 
-- **Наряд `RELEASE_0_21_1` (17.12.2026): выпуск подготовлен до клиентской приёмки.** Версия `0.21.1`
+- **Наряд `RELEASE_0_21_1` (17.12.2026): выпуск принят клиентской приёмкой, паспорт готов; стоп-доклад перед публикацией.** Версия `0.21.1`
   (`81649811`), замки пакетов переписаны штатным restore (`1e520372`), приборы
   `study-after-release.py` и `stand-connect-check-release.py` перенесены в `scripts/` (`1b7c274e`),
   доказательства 0.21.0 убраны из индекса (`dd87502a`), заметки `docs/distribution/v0.21.1.md` и
@@ -28,10 +28,12 @@
   и `IMG.34.negative_tests`. Учебная редакция v24: `study-after-release.py` - все строки PASS;
   `stand-connect-check-release.py` на v25 - все строки PASS. Аудит API - 14 инструментов, 252 режима, 938 COM-маршрутов (920 подтверждены справкой), находок 3; `ci-check.py`
   стенд и `--no-kompas` - 0 (тесты 2552 и 2507, схем 291, контракт 0, SBOM 42 и 41, стражи 0).
-  Бюджет долга - одна открытая строка (97). Паспорт
-  `docs/acceptance/delivery-v0.21.1-dd87502a` - `fully_ready=false`: ждёт клиентской приёмки
-  (`RELEASE_0_21_1_CLIENT_PROMPT.md`). Сдача - `blocked` перед этапом 2: её ведёт техлид,
-  разрешения на публикацию нет.
+  Бюджет долга - одна открытая строка (97). Клиентская приёмка `dsh web` (7 строк: PASS 3 /
+  PASS_WITH_NOTE 4 / FAIL 0; строка `R3.session_end` - PASS техлида) - свод `ACCEPTED`, слово
+  клиента `STOPPED_ON_DISCREPANCY` сохранено полем `verdict_client` (F1.1 не блокирует, заметки
+  поправлены). Паспорт `docs/acceptance/delivery-v0.21.1-dd87502a` - `fully_ready=true` (из чистого
+  `06284d5d`); `verify-client-entry.py` - PASS (15/15), пробный `package-release.py` - 0. Сдача -
+  `blocked` на стоп-докладе перед публикацией: разрешения заказчика нет.
 - **Версия:** `<Version>0.21.0</Version>` в `Directory.Build.props`; номер нигде больше не пишется.
 - **Последний выпуск:** `v0.21.0` -
   <https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.21.0>, тег на `accf8ac3` (коммит

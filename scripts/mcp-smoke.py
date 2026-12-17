@@ -126,6 +126,89 @@ OUTPUT_SCHEMA_VIOLATIONS = []
 # случаях. Счётчик называет ОБЪЁМ сверки, а имена инструментов - ответы, у которых схемы не нашлось.
 OUTPUT_SCHEMA_COUNTS = {"checked": 0, "missing": {}}
 
+# LIVE PAYLOAD FIELDS AGAINST THE PUBLISHED SCHEMA (order OUTPUT_SCHEMA_LIVE_0_22).
+# INVARIANT: every top-level key of a successful answer's `result` is declared in the `properties`
+# of that operation's outputSchema; the payload is open, so the type validator accepts undeclared
+# keys and this acceptance row is the only place that names them.
+# MEASURED: a declared key that the run never returned is not a failure - the run does not have to
+# take every branch; such keys are listed for information only.
+# History: docs/decisions/contracts.md#output-schema-live-fields
+OUTPUT_LIVE_FIELDS = {
+    "responses": 0,
+    "operations": {},
+    "declared": {},
+    "types": {},
+    "schema_missing": {},
+}
+
+
+def count_live_fields(name, envelope, schema, live=None):
+    """Collect the live top-level keys of a successful answer's `result` for one operation."""
+    live = OUTPUT_LIVE_FIELDS if live is None else live
+    if not isinstance(envelope, dict) or envelope.get("status") != "succeeded":
+        return
+    payload = envelope.get("result")
+    if not isinstance(payload, dict):
+        return
+    result_schema = ((schema or {}).get("properties") or {}).get("result")
+    properties = result_schema.get("properties") if isinstance(result_schema, dict) else None
+    if not isinstance(properties, dict):
+        missing = live.setdefault("schema_missing", {})
+        missing[name] = missing.get(name, 0) + 1
+        return
+    live["responses"] = live.get("responses", 0) + 1
+    live.setdefault("declared", {})[name] = set(str(key) for key in properties)
+    seen = live.setdefault("operations", {}).setdefault(name, set())
+    types = live.setdefault("types", {}).setdefault(name, {})
+    for key, value in payload.items():
+        seen.add(str(key))
+        types.setdefault(str(key), set()).add(_json_type_of(value))
+
+
+def live_field_operation(name, arguments):
+    """Operation whose outputSchema judges the answer; a `kompas_run` answer owns its inner id."""
+    if name == "kompas_run" and isinstance(arguments, dict):
+        inner = arguments.get("id")
+        if isinstance(inner, str) and inner:
+            return inner
+    return name
+
+
+def live_field_row(live=None):
+    """Verdict, observation and details of the acceptance row for live payload fields."""
+    live = OUTPUT_LIVE_FIELDS if live is None else live
+    operations = live.get("operations", {})
+    declared = live.get("declared", {})
+    undeclared = []
+    not_seen = []
+    undeclared_types = {}
+    for name in sorted(operations):
+        keys = set(operations[name])
+        declared_keys = set(declared.get(name, ()))
+        missing = sorted(keys - declared_keys)
+        if missing:
+            undeclared.append(name + ": " + ", ".join(missing))
+            observed = live.get("types", {}).get(name, {})
+            undeclared_types[name] = {key: sorted(observed.get(key, ())) for key in missing}
+        unseen = sorted(declared_keys - keys)
+        if unseen:
+            not_seen.append(name + ": " + ", ".join(unseen))
+    verdict = "FAIL" if undeclared else ("PASS" if live.get("responses", 0) else "NAMED")
+    detail = f"операций={len(operations)} ответов={live.get('responses', 0)} нарушений={len(undeclared)}"
+    if undeclared:
+        detail += ": " + " | ".join(undeclared[:5])
+        if len(undeclared) > 5:
+            detail += f" и ещё {len(undeclared) - 5}"
+    details = {
+        "operations": len(operations),
+        "responses": live.get("responses", 0),
+        "undeclared": undeclared,
+        "undeclared_types": undeclared_types,
+        "declared_not_seen": not_seen,
+        "schema_missing": dict(sorted(live.get("schema_missing", {}).items())),
+    }
+    return verdict, detail, details
+
 
 def count_output_schema(name, envelope, schema, counts=None):
     """Сверить ответ с его опубликованной схемой и посчитать объём сверки.
@@ -456,8 +539,12 @@ class Client:
         # операции реестра — из kompas_describe_operation; у kompas_run своя схема, а ответ здесь
         # принадлежит вызванной операции.
         if isinstance(env, dict):
-            for entry in count_output_schema(name, env, self.output_schema_of(name)):
+            schema = self.output_schema_of(name)
+            for entry in count_output_schema(name, env, schema):
                 OUTPUT_SCHEMA_VIOLATIONS.append({"seq": seq, "tool": name, **entry})
+            operation = live_field_operation(name, arguments)
+            live_schema = schema if operation == name else self.output_schema_of(operation)
+            count_live_fields(operation, env, live_schema)
         return result.get("isError", False), env, result
 
     def output_schema_of(self, name):
@@ -2642,6 +2729,61 @@ def instrument_self_test():
           count_output_schema("kompas_probe", {"status": 7, "result": {}},
                               response_schema, counts)
           and counts["checked"] == 2, str(counts))
+
+    # TEST: live payload fields against the published schema. An undeclared live key is a FAIL named
+    # in the acceptance row; a declared key the run never returned is listed but does not fail; a
+    # failed answer and a schema without payload properties are not counted as undeclared keys.
+    live_schema = {"properties": {"result": {
+        "additionalProperties": True,
+        "properties": {"volume_mm3": {"type": ["number", "null"]}},
+    }}}
+    live = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
+    count_live_fields("kompas_probe",
+                      {"status": "succeeded", "result": {"volume_mm3": 2.5, "stray": 1}},
+                      live_schema, live)
+    verdict, detail, live_details = live_field_row(live)
+    check("живые поля: незаявленный ключ даёт FAIL и назван",
+          verdict == "FAIL" and live_details["undeclared"] == ["kompas_probe: stray"]
+          and "kompas_probe: stray" in detail,
+          f"{verdict} {detail}")
+    check("живые поля: тип незаявленного ключа назван для правки",
+          live_details["undeclared_types"] == {"kompas_probe": {"stray": ["integer"]}},
+          str(live_details["undeclared_types"]))
+
+    live = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
+    count_live_fields("kompas_probe",
+                      {"status": "succeeded", "result": {"volume_mm3": 2.5}},
+                      live_schema, live)
+    verdict, detail, live_details = live_field_row(live)
+    check("живые поля: объявленный ключ проходит",
+          verdict == "PASS" and live_details["undeclared"] == [], f"{verdict} {detail}")
+
+    live["declared"]["kompas_probe"].add("never_returned")
+    verdict, detail, live_details = live_field_row(live)
+    check("живые поля: объявленный, но не пришедший ключ не FAIL, а список для сведения",
+          verdict == "PASS"
+          and live_details["declared_not_seen"] == ["kompas_probe: never_returned"],
+          f"{verdict} {live_details['declared_not_seen']}")
+
+    live = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
+    count_live_fields("kompas_probe",
+                      {"status": "failed", "result": {"stray": 1}}, live_schema, live)
+    verdict, detail, live_details = live_field_row(live)
+    check("живые поля: ответ со статусом failed не считается",
+          verdict == "NAMED" and live["responses"] == 0 and not live["operations"],
+          f"{verdict} {detail}")
+
+    live = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
+    count_live_fields("kompas_probe", {"status": "succeeded", "result": {"stray": 1}},
+                      {"properties": {"result": {"additionalProperties": True}}}, live)
+    check("живые поля: схема без properties нагрузки названа, а не выдана за undeclared",
+          live["schema_missing"] == {"kompas_probe": 1} and not live["operations"],
+          str(live))
+
+    check("живые поля: ответ kompas_run судит схема вызванной операции",
+          live_field_operation("kompas_run", {"id": "kompas_finish_sketch", "args": {}})
+          == "kompas_finish_sketch"
+          and live_field_operation("kompas_finish_sketch", {}) == "kompas_finish_sketch")
 
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" — {failures}" if failures else ""))
@@ -57651,6 +57793,13 @@ def finish(rep, client):
             f"проверок={expectation_seen} по_именам={dict(sorted(expectation_counts.items()))} "
             f"нарушений={len(expectation_troubles)}"
             + ("; " + " | ".join(expectation_troubles[:5]) if expectation_troubles else ""))
+    # TEST: the row and its verdict come from one helper that `instrument_self_test` exercises, so
+    # the self-test holds the running rule; the report keeps the full key and type lists in details.
+    live_verdict, live_detail, live_details = live_field_row()
+    rep.add("ALL.output_schema_live_fields",
+            "каждое живое поле нагрузки result объявлено в properties нагрузки outputSchema операции; "
+            "объявленное, но ни разу не пришедшее поле - не отказ, а сведение",
+            live_verdict, live_detail, live_details)
     counts = rep.save()
     if argument("--dump-calls"):
         dump_calls_journal(argument("--dump-calls"))

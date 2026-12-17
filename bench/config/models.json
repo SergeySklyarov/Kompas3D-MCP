@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "source": "coverage/solid-v24/implementation-plan.md, amendment 159",
+  "source": "coverage/solid-v24/implementation-plan.md, amendments 159, 181",
   "baseUrl": "https://openrouter.ai/api/v1",
   "apiKeyEnv": "OPENROUTER_API_KEY",
   "verified": "2026-12-11",
@@ -14,6 +14,16 @@
       "id": "google/gemini-4-hydrogen",
       "displayName": "Gemini 4 Hydrogen",
       "provider": "google-ai-studio",
+      "allowFallbacks": false,
+      "parallelToolCalls": false,
+      "reasoningEffort": "high",
+      "implicitCaching": false,
+      "enabled": true
+    },
+    {
+      "id": "google/gemini-4-argon",
+      "displayName": "Gemini 4 Argon",
+      "provider": "google-vertex",
       "allowFallbacks": false,
       "parallelToolCalls": false,
       "reasoningEffort": "high",

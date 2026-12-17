@@ -692,7 +692,7 @@ interop-каталога клиент видит `WORKER_UNRESPONSIVE` чере�
 **89 284 байт** (порог переноса 100 КБ). Открытые обязательства не удалялись; вопросы заказчика -
 закреплённый пост Telegram (0.16.0) и включение Claude/GPT.
 
-**После наряда `CAPABILITIES_COLD_ANSWER_0_22`** (17.12.2026, коммит `__CLOSURE_COMMIT__`) строка **146
+**После наряда `CAPABILITIES_COLD_ANSWER_0_22`** (17.12.2026, коммит `7ff65789`) строка **146
 ЗАКРЫТА**: выбран вариант (а) - Хост собирает без COM/Worker `host_runtime`, `host_process_bitness`,
 `machine_bitness`, `os`, `local_server`, `kompas_process_name`/`_source` и `running_instances` (общий
 `KompasServerRegistration.SnapshotProcessIds`); поля только Worker (`worker_runtime`, `process_bitness`,

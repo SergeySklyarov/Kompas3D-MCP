@@ -724,7 +724,7 @@ UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-171625-all-408b0573`). По
 предусловиям наряда выпуска 0.22 остаётся **97** - один пункт при бюджете 1. Стенд возвращён на v24
 (`kompas_switch.py v24 --force`). Отчёт - `WORKER_START_FAILURE_0_22_REPORT_20261217.md`.
 
-**После наряда `READ_CHECK_PASSED_0_22`** (17.12.2026, коммит `__CLOSURE_COMMIT__`, реализация
+**После наряда `READ_CHECK_PASSED_0_22`** (17.12.2026, коммит `86e2c691`, реализация
 `c21f695b`) строка **147 ЗАКРЫТА**: `ReadVerification.Check`/`Build` всегда называют `Expected`;
 подтверждённое чтение - `passed=true` с `expected` и `observed`, у `drawing_view_rows_read`,
 `view_contours_read` и `document_counters_read` ожидание конкретное, у остальных проверок чтения -

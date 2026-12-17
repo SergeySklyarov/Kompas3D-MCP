@@ -724,6 +724,22 @@ UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-171625-all-408b0573`). По
 предусловиям наряда выпуска 0.22 остаётся **97** - один пункт при бюджете 1. Стенд возвращён на v24
 (`kompas_switch.py v24 --force`). Отчёт - `WORKER_START_FAILURE_0_22_REPORT_20261217.md`.
 
+**После наряда `READ_CHECK_PASSED_0_22`** (17.12.2026, коммит `__CLOSURE_COMMIT__`, реализация
+`c21f695b`) строка **147 ЗАКРЫТА**: `ReadVerification.Check`/`Build` всегда называют `Expected`;
+подтверждённое чтение - `passed=true` с `expected` и `observed`, у `drawing_view_rows_read`,
+`view_contours_read` и `document_counters_read` ожидание конкретное, у остальных проверок чтения -
+«прочитано»; непрочитанное остаётся в `unverified_aspects`, `passed=false` без ожидания не
+публикуется. Решение - `docs/decisions/contracts.md#read-check-expectation`. Проверки: модульные
+`ReadVerificationTests` (2559 PASS / 0 FAIL), строка приёмки `ALL.read_checks_expected` PASS
+(3212 проверок, нарушений 0), `contract-diff.py` - 0 ломок, `--emit-schemas`/`update-tool-listing.py` -
+без расхождений, стражи - 0; `--all` Release чистого `c21f695b` на v24 (`24.0.7.0`) - PASS 2508 /
+NAMED 9 / UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-192733-all-c21f695b`), на v25
+(`25.0.5.0`) на `6f5924e3` (код продукта тот же) - PASS 2508 / NAMED 10 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261217-202321-all-6f5924e3`). По таблице реестра: строк **153**, закрыто
+**147**, открыто **6** - 97, 148 и 150-153; к предусловиям наряда выпуска 0.22 остаётся **97** - один
+пункт при бюджете 1. Стенд возвращён на v24 (`kompas_switch.py v24`). Отчёт -
+`READ_CHECK_PASSED_0_22_REPORT_20261217.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.21.1)
 
 Цикл открывает запись о публикации выпуска `v0.21.1` (17.12.2026). Записи цикла выпуска 0.21.0

@@ -495,6 +495,25 @@ def drawing_downloads(artifacts, entries):
             part.update(pdf=files["pdf"], jpeg=files["jpeg"])
 
 
+def result_cost(task, run, runs):
+    """USD the shown work cost: every paid attempt of the same model on the task, broken ones too.
+
+    INVARIANT: the site shows this one sum and nothing else about money; an attempt with no recorded
+    cost adds nothing, and a work with no recorded cost at all shows no sum rather than a zero.
+    History: docs/decisions/bench.md#result-cost
+    """
+    total, known = 0.0, False
+    for other in runs:
+        if other.get("task") != task["id"] or other.get("role") == "reference":
+            continue
+        if model_key(other) != model_key(run):
+            continue
+        usd = (other.get("cost") or {}).get("usd")
+        if isinstance(usd, (int, float)) and math.isfinite(usd):
+            total, known = total + float(usd), True
+    return round(total, 2) if known else None
+
+
 def collect(task, runs, artifacts, base, tasks_dir=TASKS):
     """Keep the geometry, downloads and measurements of a selected attempt together."""
     task_id = task["id"]
@@ -787,6 +806,7 @@ def generate(out_dir, tasks_dir=TASKS, results_dir=RESULTS, base=None, occt=None
     selected = {task["id"]: best_results(task, runs) for task in tasks}
     for task in tasks:
         for run in selected[task["id"]]:
+            run["_cost"] = result_cost(task, run, runs)
             audit_path = os.path.join(run["_dir"], "audit.json")
             if os.path.isfile(audit_path):
                 with open(audit_path, encoding="utf-8-sig") as handle:
@@ -1074,6 +1094,7 @@ def self_test():
         drawing, scored_page = read("task-korpus-2d.ru.html"), read("task-korpus-3d-to-2d.ru.html")
         models = read("models.ru.html")
         every = "".join(read(name) for name in names)
+        english_every = "".join(read(name) for name in names if ".en." in name)
         check(read("index.html") == home and "index.en.html" in home, "root and languages")
         check("Корпус" in home and "Korpus" in english and "Drawing to 3D" in english_home, "localized headings")
         check(all('src="kompas3d-mcp.svg"' in read(name) and 'href="kompas3d-icon.svg"' in read(name)
@@ -1083,8 +1104,13 @@ def self_test():
         check("8123" not in every and "out/model.step" not in every and "C:\\\\" not in every,
               "no usage details, prompts or machine paths")
         check(all(value not in every.lower() for value in ("fail", "провал", "не пройден", 'id="history"',
-                                                            "abcdef1", "usd", "токен", "версия mcp")),
+                                                            "abcdef1", "токен", "версия mcp")),
               "no verdict, attempt history or machine metadata")
+        # TEST: money appears only as the one result sum, never as a zero for a work without a cost.
+        check("Стоимость результата: 1,25 USD" in every and "Result cost: 1.25 USD" in english_every
+              and "0,00 USD" not in every and every.count("USD") == every.count("Стоимость результата")
+              + every.count("Result cost"),
+              "the work shows only its result cost")
         check("Поведение MCP" in task and "Находок аудита: 2" in task
               and "kompas_fillet" in task and "kompas_extrude" in task,
               "the task page shows the audit findings table")

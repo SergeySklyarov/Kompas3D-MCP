@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "source": "coverage/solid-v24/implementation-plan.md, amendments 159, 181",
+  "source": "coverage/solid-v24/implementation-plan.md, amendments 159, 181, 183",
   "baseUrl": "https://openrouter.ai/api/v1",
   "apiKeyEnv": "OPENROUTER_API_KEY",
   "verified": "2026-12-11",
@@ -28,7 +28,7 @@
       "parallelToolCalls": false,
       "reasoningEffort": "high",
       "implicitCaching": false,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "anthropic/claude-sonnet-5.5",
@@ -47,6 +47,16 @@
       "parallelToolCalls": false,
       "reasoningEffort": "high",
       "enabled": false
+    },
+    {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "displayName": "DeepSeek V4.1 Flash 1214",
+      "provider": "deepinfra",
+      "allowFallbacks": false,
+      "parallelToolCalls": false,
+      "reasoningEffort": "high",
+      "implicitCaching": true,
+      "enabled": true
     }
   ]
 }

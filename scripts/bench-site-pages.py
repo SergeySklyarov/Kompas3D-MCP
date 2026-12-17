@@ -325,8 +325,13 @@ class Site:
             note = f'<p class="note">{icon("info")}{note}</p>'
         if not groups:
             groups.append(f'<p>{t("Подробных измерений пока нет.", "No detailed measurements yet.")}</p>')
+        cost = ""
+        if isinstance(run.get("_cost"), (int, float)):
+            usd = "%.2f" % run["_cost"]
+            cost = (f'<p class="cost">{t("Стоимость результата: %s USD", "Result cost: %s USD")}</p>'
+                    % (usd.replace(".", ",") if self.lang == "ru" else usd))
         return (f'<div class="report" id="report-{run["_slug"]}"><h2>{t("Разбор результата", "Result details")}</h2>'
-                f'<div class="checks">{"".join(groups)}</div>{note}{self.audit(run)}</div>')
+                f'<div class="checks">{"".join(groups)}</div>{note}{cost}{self.audit(run)}</div>')
 
     def selector(self, task, run):
         runs = self.results[task["id"]]

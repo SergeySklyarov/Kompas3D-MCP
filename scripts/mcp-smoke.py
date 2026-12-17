@@ -69819,6 +69819,8 @@ def diag_checks(client, rep, app_id, workdir, process_id=None):
     import hashlib
     import subprocess as _subprocess
 
+    from localconfig import isolate_config
+
     canary = "KANAR" + uuid.uuid4().hex[:10].upper()
     folder = os.path.join(workdir, canary)
     os.makedirs(folder, exist_ok=True)
@@ -69842,6 +69844,67 @@ def diag_checks(client, rep, app_id, workdir, process_id=None):
     def revision(doc):
         _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
         return result(env).get("revision") or 1
+
+    # ── холодный kompas_capabilities: отдельный Хост без владения и без Worker ──
+    _acquire_env, acquire_code = call("kompas_acquire_session", {})
+    _e, warm_env, _r = client.tool("kompas_capabilities", {}, timeout=120)
+    warm = result(warm_env)
+    cold_client = Client(client.host_exe, isolate_config(client.config, workdir, "dg-cold-caps"))
+    try:
+        cold_client.call("initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "mcp-smoke-dg-cold", "version": "0"}}, timeout=60)
+        cold_client.notify("notifications/initialized")
+        _e, cold_env, _r = cold_client.tool("kompas_capabilities", {}, timeout=60)
+        cold = result(cold_env)
+    finally:
+        try:
+            if cold_client.p.stdin:
+                cold_client.p.stdin.close()
+        except OSError:
+            pass
+        try:
+            cold_client.p.wait(timeout=30)
+        except Exception:
+            cold_client.p.kill()
+
+    host_only = ["host_runtime", "host_process_bitness", "machine_bitness", "os",
+                 "kompas_process_name", "kompas_process_name_source"]
+    worker_only = ["worker_runtime", "process_bitness", "interop_directory", "install_root",
+                   "interop_probed", "interop_loaded", "rot_kompas_entries"]
+    missing = sorted(set(warm) - set(cold))
+    extra = sorted(set(cold) - set(warm))
+    bad = []
+    for field in host_only:
+        if not isinstance(cold.get(field), str) or not cold[field]:
+            bad.append(field + ": не строка")
+    if not isinstance(cold.get("running_instances"), int) or cold["running_instances"] < 0:
+        bad.append("running_instances: не счётчик")
+    for field in worker_only:
+        if field in cold and cold[field] is not None:
+            bad.append(field + ": должен быть null")
+    if cold.get("rot_kompas_entries_failure") is not None:
+        bad.append("rot_kompas_entries_failure: не null")
+    for field in ("environment_unavailable", "rot_kompas_entries_unavailable"):
+        if not isinstance(cold.get(field), str) or not cold[field].strip():
+            bad.append(field + ": нет причины")
+    if cold.get("cad_channel") != "not_started":
+        bad.append("cad_channel=" + repr(cold.get("cad_channel")))
+    for field in ("tools", "tool_count", "operations", "operations_via_run", "server_version"):
+        if cold.get(field) != warm.get(field):
+            bad.append(field + ": холодный ответ расходится с тёплым")
+    rep.add("DG.capabilities.cold",
+            "холодный kompas_capabilities: тот же набор ключей, что с Worker; среда Хоста собрана, "
+            "поля Worker равны null с причиной, ROT не равен нулю",
+            "PASS" if (acquire_code is None and warm and missing == [] and extra == []
+                       and not bad) else "FAIL",
+            f"acquire={acquire_code}; ключей warm={len(warm)} cold={len(cold)}; "
+            f"нет в холодном={missing[:8]}; лишние={extra[:8]}; "
+            f"cold: worker_runtime={cold.get('worker_runtime')!r}, "
+            f"rot_kompas_entries={cold.get('rot_kompas_entries')!r}, "
+            f"running_instances={cold.get('running_instances')!r}, "
+            f"environment_unavailable={(cold.get('environment_unavailable') or '')[:80]!r}; "
+            f"замечания={bad[:8]}")
 
     # ── постановка с канарейкой: каталог, имя файла, имя документа, переменная, текст чертежа ──
     env, code = call("kompas_create_document",

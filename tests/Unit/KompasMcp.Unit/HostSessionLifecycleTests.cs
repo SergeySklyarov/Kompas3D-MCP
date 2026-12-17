@@ -242,13 +242,13 @@ public class HostSessionLifecycleTests : IDisposable
     }
 
     /// <summary>INVARIANT: a <c>kompas_capabilities</c> answer produced by the WORKER (the environment
-    /// block of <c>env.probe</c>, which knows nothing about the catalog) gets the same three fields,
-    /// and its own environment fields are left alone.</summary>
+    /// block of <c>env.probe</c>, which knows nothing about the catalog) gets the same catalog and
+    /// session fields, and its own environment fields are left alone.</summary>
     /// <remarks>MEASURED defect: the catalog appeared only while the Host owned no session, so one and
     /// the same tool answered a different contract depending on who replied. The test drives the merge
     /// function on the WORKER-answer shape: the test project does not reference KompasMcp.Worker, and the
-    /// live run in the order's §6 covers the real Worker path.
-    /// History: docs/decisions/host.md#capabilities-catalog</remarks>
+    /// live run covers the real Worker path.
+    /// History: docs/decisions/host.md#capabilities-cold</remarks>
     [Fact]
     public void Capabilities_WorkerAnswer_GetsTheSameCatalogAndKeepsItsEnvironment()
     {
@@ -256,22 +256,83 @@ public class HostSessionLifecycleTests : IDisposable
         {
             Status = OperationStatus.Succeeded,
             Result = JsonNode.Parse("""
-                {"worker_runtime":"net10.0","running_instances":2,"rot_kompas_entries":1}
+                {
+                  "worker_runtime":"net10.0","process_bitness":"x64","machine_bitness":"x64",
+                  "os":"Windows","interop_directory":"C:\\interop","install_root":"C:\\kompas",
+                  "interop_probed":["C:\\interop"],"interop_loaded":[],"local_server":"C:\\kompas\\KOMPAS.exe",
+                  "kompas_process_name":"KOMPAS","kompas_process_name_source":"LocalServer32",
+                  "running_instances":2,"rot_kompas_entries":1,"rot_kompas_entries_failure":null
+                }
                 """)!.AsObject(),
         };
 
         // The subject here is the merge of the WORKER's environment block, not the catalog itself.
-        var merged = HostSession.WithCapabilitiesCatalog(workerAnswer, new HostOptions());
+        var context = new HostSession.CapabilitiesSessionContext(
+            true, "started", "owned_by_self", "сеанс принадлежит этому Хосту", "Работайте обычными вызовами.");
+        var merged = HostSession.WithCapabilitiesCatalog(workerAnswer, new HostOptions(), context);
         var body = (JsonObject)merged.Result!;
 
         Assert.Equal(CompactCatalog.Listing().Count, body["tool_count"]!.GetValue<int>());
         Assert.Equal(CompactCatalog.Listing().Select(t => t.Name),
             ((JsonArray)body["tools"]!).Select(n => n!.GetValue<string>()));
         Assert.Equal(Program.ServerVersion, body["server_version"]!.GetValue<string>());
+        Assert.Equal("started", body["cad_channel"]!.GetValue<string>());
+        Assert.Equal("owned_by_self", body["session_state"]!.GetValue<string>());
+        Assert.False(string.IsNullOrWhiteSpace(body["host_runtime"]!.GetValue<string>()));
+        Assert.False(string.IsNullOrWhiteSpace(body["host_process_bitness"]!.GetValue<string>()));
+        Assert.True(body["environment_unavailable"] is null);
 
         // The Worker's own numbers are not overwritten, and the two of them are different questions.
         Assert.Equal(2, body["running_instances"]!.GetValue<int>());
         Assert.Equal(1, body["rot_kompas_entries"]!.GetValue<int>());
+    }
+
+    /// <summary>INVARIANT: the cold and the warm answer declare the same result keys; the cold one
+    /// gathers host facts and leaves Worker-only values null with a named reason, never zero.</summary>
+    /// <remarks>MEASURED: the cold answer lacked every environment field the Worker brings. The Host
+    /// can read the machine, the registered server and the process count without COM; runtime, process
+    /// bitness, interop paths and the ROT count belong to the Worker and are not substituted.
+    /// History: docs/decisions/host.md#capabilities-cold</remarks>
+    [Fact]
+    public async Task Capabilities_ColdAndWarm_DeclareTheSameResultKeys()
+    {
+        await using var session = Session();
+        var coldEnvelope = await session.InvokeAsync("kompas_capabilities", new JsonObject(), CancellationToken.None);
+        var cold = Body(coldEnvelope);
+
+        Assert.False(string.IsNullOrWhiteSpace(cold["host_runtime"]!.GetValue<string>()));
+        Assert.False(string.IsNullOrWhiteSpace(cold["host_process_bitness"]!.GetValue<string>()));
+        Assert.False(string.IsNullOrWhiteSpace(cold["os"]!.GetValue<string>()));
+        Assert.True(cold["running_instances"]!.GetValue<int>() >= 0);
+        Assert.True(cold["worker_runtime"] is null);
+        Assert.True(cold["process_bitness"] is null);
+        Assert.True(cold["interop_directory"] is null);
+        Assert.True(cold["interop_probed"] is null);
+        Assert.True(cold["rot_kompas_entries"] is null);
+        Assert.False(string.IsNullOrWhiteSpace(cold["environment_unavailable"]!.GetValue<string>()));
+        Assert.False(string.IsNullOrWhiteSpace(cold["rot_kompas_entries_unavailable"]!.GetValue<string>()));
+
+        var workerAnswer = new ResultEnvelope<JsonNode?>
+        {
+            Status = OperationStatus.Succeeded,
+            Result = JsonNode.Parse("""
+                {
+                  "worker_runtime":"net10.0","process_bitness":"x64","machine_bitness":"x64",
+                  "os":"Windows","interop_directory":"C:\\interop","install_root":"C:\\kompas",
+                  "interop_probed":["C:\\interop"],"interop_loaded":[],"local_server":"C:\\kompas\\KOMPAS.exe",
+                  "kompas_process_name":"KOMPAS","kompas_process_name_source":"LocalServer32",
+                  "running_instances":2,"rot_kompas_entries":1,"rot_kompas_entries_failure":null
+                }
+                """)!.AsObject(),
+        };
+        var context = new HostSession.CapabilitiesSessionContext(
+            true, "started", "owned_by_self", "сеанс принадлежит этому Хосту", "Работайте обычными вызовами.");
+        var warm = Body(HostSession.WithCapabilitiesCatalog(workerAnswer, new HostOptions(), context));
+
+        Assert.Equal(
+            cold.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal),
+            warm.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal));
+        Assert.True(warm["environment_unavailable"] is null);
     }
 
     /// <summary>INVARIANT: an enumeration that did not happen is <c>null</c> with a named reason, never

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace KompasMcp.Domain.Applications;
@@ -88,6 +89,26 @@ public static class KompasServerRegistration
     /// <summary>Executable registered for a ProgID, or null when it is not registered.</summary>
     public static string? LocalServerPath(string progId) =>
         ExecutableFromLocalServer(LocalServerRaw(ProgIdToClsid(progId)));
+
+    /// <summary>Process ids of a named executable, for launch-PID attribution and instance counting.</summary>
+    /// <remarks>INVARIANT: the Host and the Worker use this one enumerator, so `running_instances`
+    /// answers the same question in both answers.
+    /// History: docs/decisions/host.md#capabilities-cold</remarks>
+    public static int[] SnapshotProcessIds(string processName)
+    {
+        var processes = Process.GetProcessesByName(processName);
+        try
+        {
+            return processes.Select(p => p.Id).OrderBy(id => id).ToArray();
+        }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
+        }
+    }
 
     private static string? LocalServerRaw(string? clsid)
     {

@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Applications;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.Journaling;
 using KompasMcp.Domain.Schema;
@@ -167,19 +169,30 @@ public sealed class HostSession : IAsyncDisposable
         // owns it, else the second chat could not learn why it has no work.
         if (DiagnosticTools.Contains(tool.Name, StringComparer.Ordinal))
         {
-            var answer = !_ownership.IsOwner
+            var answeredByWorker = _ownership.IsOwner;
+            var answer = !answeredByWorker
                 ? DiagnosticWithoutOwnership(toolName)
                 : await DispatchAsync(toolName, arguments, cancellationToken).ConfigureAwait(false);
 
-            // INVARIANT: the catalog and the version are added HERE, on both paths, so the answer does
-            // not depend on who produced the environment block. MEASURED defect: with a Worker the call
-            // went to env.probe, which reports the environment only, so tools/tool_count appeared only
-            // while this Host owned no session.
-            // History: docs/decisions/host.md#capabilities-catalog
-            return string.Equals(tool.Name, CapabilitiesTool, StringComparison.Ordinal)
-                ? WithCapabilitiesCatalog(answer, _options)
-                : WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(WithApplicationBlock(
-                    WithHostTimeouts(answer, _worker?.TimedOutCount ?? 0)))));
+            if (string.Equals(tool.Name, CapabilitiesTool, StringComparison.Ordinal))
+            {
+                var probe = _ownership.Probe();
+                var state = Classify(probe);
+                var context = new CapabilitiesSessionContext(
+                    answeredByWorker,
+                    answeredByWorker ? "started" : "not_started",
+                    state,
+                    probe.Reason,
+                    RemedyFor(probe, state));
+
+                // INVARIANT: one contract on both paths; host-gathered environment facts are filled
+                // where the Worker's answer had no key, and a Worker-only field stays null with a
+                // named reason. History: docs/decisions/host.md#capabilities-cold
+                return WithCapabilitiesCatalog(answer, _options, context);
+            }
+
+            return WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(WithApplicationBlock(
+                WithHostTimeouts(answer, _worker?.TimedOutCount ?? 0)))));
         }
 
         if (!_ownership.IsOwner)
@@ -1728,16 +1741,24 @@ public sealed class HostSession : IAsyncDisposable
         }
     }
 
-    /// <summary>Adds the tool catalog and the server version to a <c>kompas_capabilities</c> answer,
-    /// whichever process produced the environment block.</summary>
-    /// <remarks>INVARIANT: the catalog lives in the Host (<see cref="ToolCatalog.All"/>), so it needs no
-    /// Worker, no COM and no ownership. MEASURED defect: with a Worker the call went to <c>env.probe</c>,
-    /// whose answer carries the environment only, so one tool answered a different contract depending on
-    /// the session state. INVARIANT: <c>rot_kompas_entries</c> is <c>null</c> with a NAMED reason when the
-    /// enumeration did not happen; zero is a different statement ("there are no entries").
-    /// History: docs/decisions/host.md#capabilities-catalog</remarks>
+    /// <summary>Adds the tool catalog, the session block and the environment facts to a
+    /// <c>kompas_capabilities</c> answer, whichever process produced it.</summary>
+    /// <remarks>INVARIANT: both paths carry the same keys; a Worker-only value is null with a named
+    /// reason and is never replaced by a Host value under the Worker's name.
+    /// History: docs/decisions/host.md#capabilities-cold</remarks>
     public static ResultEnvelope<JsonNode?> WithCapabilitiesCatalog(
-        ResultEnvelope<JsonNode?> envelope, HostOptions? options = null)
+        ResultEnvelope<JsonNode?> envelope, HostOptions? options = null) =>
+        WithCapabilitiesCatalog(envelope, options, session: null);
+
+    internal sealed record CapabilitiesSessionContext(
+        bool WorkerEnvironmentProbed,
+        string CadChannel,
+        string SessionState,
+        string Reason,
+        string Remedy);
+
+    internal static ResultEnvelope<JsonNode?> WithCapabilitiesCatalog(
+        ResultEnvelope<JsonNode?> envelope, HostOptions? options, CapabilitiesSessionContext? session)
     {
         if (envelope.Result is not JsonObject result)
         {
@@ -1776,15 +1797,138 @@ public sealed class HostSession : IAsyncDisposable
                     .Select(r => (JsonNode)JsonValue.Create(r)).ToArray());
         }
 
+        if (session is not null)
+        {
+            node["host_pid"] = Environment.ProcessId;
+            node["cad_channel"] = session.CadChannel;
+            node["session_state"] = session.SessionState;
+            node["reason"] = session.Reason;
+            node["remedy"] = session.Remedy;
+        }
+        else if (!node.ContainsKey("host_pid"))
+        {
+            node["host_pid"] = Environment.ProcessId;
+        }
+
+        FillEnvironment(node, session);
+        return envelope with { Result = node };
+    }
+
+    /// <summary>Adds the fields the Host can honestly collect without the Worker, and names the
+    /// Worker-only fields it cannot.</summary>
+    /// <remarks>MEASURED: the Worker's <c>env.probe</c> carries runtime, process bitness, interop paths,
+    /// loaded assemblies and the ROT count; the Host has none of those for a Worker that never ran.
+    /// INVARIANT: a Host value never stands under the Worker's field name.
+    /// History: docs/decisions/host.md#capabilities-cold</remarks>
+    private static void FillEnvironment(JsonObject node, CapabilitiesSessionContext? session)
+    {
+        const string workerNotProbed =
+            "Worker не запущен: worker_runtime, process_bitness, interop_directory, install_root, "
+            + "interop_probed, interop_loaded и перечисление ROT не выполнялись; null здесь значит "
+            + "«неизвестно», а не ноль, пустой список или отсутствие установки.";
+
+        var workerProbed = session?.WorkerEnvironmentProbed
+            ?? node.ContainsKey("worker_runtime");
+        var reasons = new List<string>();
+        if (!workerProbed)
+        {
+            reasons.Add(workerNotProbed);
+        }
+
+        if (!node.ContainsKey("host_runtime"))
+        {
+            node["host_runtime"] = RuntimeInformation.FrameworkDescription;
+        }
+
+        if (!node.ContainsKey("host_process_bitness"))
+        {
+            node["host_process_bitness"] = Environment.Is64BitProcess ? "x64" : "x86";
+        }
+
+        foreach (var field in new[]
+                 {
+                     "worker_runtime", "process_bitness", "interop_directory", "install_root",
+                     "interop_probed", "interop_loaded", "rot_kompas_entries_failure",
+                 })
+        {
+            if (!node.ContainsKey(field))
+            {
+                node[field] = null;
+            }
+        }
+
+        if (!node.ContainsKey("machine_bitness"))
+        {
+            node["machine_bitness"] = Environment.Is64BitOperatingSystem ? "x64" : "x86";
+        }
+
+        if (!node.ContainsKey("os"))
+        {
+            node["os"] = RuntimeInformation.OSDescription;
+        }
+
+        var serverNeeded = !node.ContainsKey("local_server")
+            || !node.ContainsKey("kompas_process_name")
+            || !node.ContainsKey("kompas_process_name_source")
+            || !node.ContainsKey("running_instances");
+        if (serverNeeded)
+        {
+            var serverProcess = KompasServerRegistration.ResolveProcess();
+            if (!node.ContainsKey("local_server"))
+            {
+                node["local_server"] = serverProcess.LocalServerPath;
+            }
+
+            if (!node.ContainsKey("kompas_process_name"))
+            {
+                node["kompas_process_name"] = serverProcess.ProcessName;
+            }
+
+            if (!node.ContainsKey("kompas_process_name_source"))
+            {
+                node["kompas_process_name_source"] = serverProcess.Source;
+            }
+
+            if (!node.ContainsKey("running_instances"))
+            {
+                try
+                {
+                    node["running_instances"] =
+                        KompasServerRegistration.SnapshotProcessIds(serverProcess.ProcessName).Length;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException
+                                               or System.ComponentModel.Win32Exception or ArgumentException)
+                {
+                    node["running_instances"] = null;
+                    reasons.Add("running_instances: " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+
         if (!node.ContainsKey("rot_kompas_entries"))
         {
             node["rot_kompas_entries"] = null;
-            node["rot_kompas_entries_unavailable"] =
-                "Среда не опрошена: перечисление ROT не выполнялось, поэтому число записей неизвестно. "
-                + "Ноль здесь означал бы «записей нет» — другое утверждение.";
         }
 
-        return envelope with { Result = node };
+        if (!node.ContainsKey("rot_kompas_entries_unavailable"))
+        {
+            var countMissing = node["rot_kompas_entries"] is null;
+            var failureMissing = node["rot_kompas_entries_failure"] is null;
+            node["rot_kompas_entries_unavailable"] =
+                countMissing && failureMissing
+                    ? "Среда не опрошена: перечисление ROT не выполнялось, поэтому число записей "
+                      + "неизвестно. Ноль здесь означал бы «записей нет» — другое утверждение."
+                    : null;
+        }
+
+        if (!node.ContainsKey("environment_unavailable"))
+        {
+            node["environment_unavailable"] = reasons.Count == 0 ? null : string.Join(" ", reasons);
+        }
+        else if (reasons.Count > 0 && node["environment_unavailable"] is null)
+        {
+            node["environment_unavailable"] = string.Join(" ", reasons);
+        }
     }
 
     /// <summary>Publishes the HOST's timeout count as <c>timed_out</c>; the Worker's keeps its own name.</summary>

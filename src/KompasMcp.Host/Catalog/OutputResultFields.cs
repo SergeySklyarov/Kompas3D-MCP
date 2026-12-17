@@ -26,6 +26,24 @@ public static class OutputResultFields
                 ("requested_angle_deg", "number"), ("revision", "integer"),
                 ("verification", "object"), ("warnings", "array")
             },
+            ["kompas_capabilities"] = new[]
+            {
+                ("cad_channel", "string"), ("environment_unavailable", "string"),
+                ("host_pid", "integer"), ("host_process_bitness", "string"),
+                ("host_runtime", "string"), ("install_root", "string"),
+                ("interop_directory", "string"), ("interop_loaded", "array"),
+                ("interop_probed", "array"), ("kompas_process_name", "string"),
+                ("kompas_process_name_source", "string"), ("local_server", "string"),
+                ("machine_bitness", "string"), ("operations", "array"),
+                ("operations_note", "string"), ("operations_via_run", "array"),
+                ("os", "string"), ("process_bitness", "string"),
+                ("read_only_roots", "array"), ("reason", "string"), ("remedy", "string"),
+                ("rot_kompas_entries", "integer"), ("rot_kompas_entries_failure", "string"),
+                ("rot_kompas_entries_unavailable", "string"), ("running_instances", "integer"),
+                ("server_version", "string"), ("session_state", "string"),
+                ("tool_count", "integer"), ("tools", "array"), ("worker_runtime", "string"),
+                ("writable_roots", "array")
+            },
             ["kompas_check_text_overlap"] = new[]
             {
             ("geometry_overlaps", "array"), ("notes", "array"), ("overlaps", "array"),

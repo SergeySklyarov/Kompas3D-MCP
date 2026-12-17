@@ -621,6 +621,30 @@ attach): `result` нёс только `worker_runtime`, разрядность, 
 `Capabilities_WorkerAnswer_GetsTheSameCatalogAndKeepsItsEnvironment` (форма ответа Worker'а: среда
 сохранена, каталог добавлен). Живой прогон с настоящим Worker — в наряде §6.
 
+## <a id="capabilities-cold"></a>Холодный `kompas_capabilities` отвечает по тому же контракту (наряд `CAPABILITIES_COLD_ANSWER_0_22`, 17.12.2026)
+
+**Что было.** Без Worker ответ нёс только `host_pid`, `cad_channel`, `session_state`, `reason`,
+`remedy` и `rot_kompas_entries=null` с причиной; поля среды, которые приносит `env.probe`, отсутствовали,
+хотя описание обещало одинаковый ответ. Дефект найден приёмкой 0.21.1 (F1.1).
+
+**Что решено - вариант (а).** Хост сам собирает то, что не требует COM и Worker: `host_runtime`,
+`host_process_bitness` (его собственные среда и разрядность, отдельные имена), `machine_bitness`, `os`,
+`local_server`, `kompas_process_name` / `kompas_process_name_source` (реестр сервера) и
+`running_instances` (тот же `KompasServerRegistration.SnapshotProcessIds`, что у Worker). Поля, которые
+даёт только Worker, остаются в ответе с `null` и названной причиной: `worker_runtime`, `process_bitness`,
+`interop_directory`, `install_root`, `interop_probed`, `interop_loaded`, `rot_kompas_entries`; причина -
+`environment_unavailable`, для ROT - ещё `rot_kompas_entries_unavailable`. Ноль не подставляется вместо
+невыполненного перечисления, `worker_runtime` не заменяется версией Хоста. Оба пути несут один набор
+ключей: блок сеанса (`host_pid`, `cad_channel`, `session_state`, `reason`, `remedy`) Хост добавляет и к
+ответу Worker, `cad_channel` равен `started` на тёплом пути и `not_started` на холодном.
+
+**Где видно.** Описание `kompas_capabilities` в `ToolCatalog.cs`; поля `result` объявлены в
+`OutputResultFields` (`schemas/output/kompas_capabilities.json`). Тесты:
+`Capabilities_ColdAndWarm_DeclareTheSameResultKeys` (равенство ключей и `null` с причиной) и
+`Capabilities_WorkerAnswer_GetsTheSameCatalogAndKeepsItsEnvironment`; приёмочная строка
+`DG.capabilities.cold` запускает отдельный Хост без владения и сверяет живой ответ с тёплым. Полный
+прогон `--all` - на v24 и v25.
+
 ## <a id="schema-defs-pruned"></a>Состав `$defs` в схеме инструмента: только используемые определения (12.10.2026)
 
 **Что было.** `ToolCatalog.SharedDefinitions` - 17 определений общим весом около 9,7 тыс. символов -

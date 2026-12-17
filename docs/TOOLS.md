@@ -14,7 +14,7 @@
 |---|---|---|---|
 | `kompas_health` | direct | Состояние сервера | Жив ли Host, в каком состоянии Worker и очередь. |
 | `kompas_diagnostic_package` | run | Диагностический пакет | Собирает zip для разбора неполадки: манифест, окружение, процессы КОМПАС и сервера, хвосты журнала операций и журнала Хоста. |
-| `kompas_capabilities` | direct | Что реально поддержано | Перечень инструментов ЭТОЙ сборки (те же имена, что в tools/list), версия сервера (та же, что в serverInfo.version) и среда исполнения: worker_runtime, разрядность, ОС, путь к интероп-сборкам, число процессов КОМПАС (running_instances) и… |
+| `kompas_capabilities` | direct | Что реально поддержано | Перечень инструментов ЭТОЙ сборки (те же имена, что в tools/list), версия сервера (та же, что в serverInfo.version) и среда исполнения. host_runtime и host_process_bitness приходят от Хоста всегда; machine_bitness, os, local_server,… |
 | `kompas_session_status` | direct | Состояние сеанса | Кто владеет сеансом КОМПАС и можно ли его занять. |
 | `kompas_acquire_session` | direct | Занять сеанс | Явный захват CAD-сеанса. |
 | `kompas_release_session` | direct | Освободить сеанс | Отдать CAD-сеанс другому чату, не завершая приложение-клиент. |

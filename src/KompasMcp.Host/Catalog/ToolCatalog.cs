@@ -209,21 +209,27 @@ public static class ToolCatalog
 
             ReadOnly("kompas_capabilities", "Что реально поддержано",
                 "Перечень инструментов ЭТОЙ сборки (те же имена, что в tools/list), версия сервера "
-                + "(та же, что в serverInfo.version) и среда исполнения: worker_runtime, разрядность, "
-                + "ОС, путь к интероп-сборкам, число процессов КОМПАС (running_instances) и число "
-                + "записей ROT, из которых выбирает attach (rot_kompas_entries; null с причиной, если "
-                + "перечисление не выполнялось). running_instances и rot_kompas_entries — РАЗНЫЕ "
-                + "числа и разные вопросы: первый считает процессы ОС, второй — кандидатов attach. "
-                + "Ответ одинаков и когда Worker запущен, и когда его нет. Режимы и ограничения "
-                + "КАЖДОГО инструмента читаются из его схемы и описания в tools/list и здесь не "
-                + "пересказываются: перечень без выдачи ограничений выдавал бы их за проверенные. "
-                +                 "Политика путей видна ЗДЕСЬ, до первой попытки: read_only_roots и writable_roots "
-                + "приходят из того же источника, что и отказ PATH_NOT_ALLOWED, поэтому клиент "
-                + "выбирает разрешённый путь, не провоцируя пробный отказ. writable_roots - ОБЪЕДИНЕНИЕ "
-                + "корней сохранения и экспорта: путь разрешён, если он лежит в любом из них. Ответ называет "
-                + "опубликованный набор (tools, tool_count) и весь реестр отдельно: operations - "
-                + "все операции, operations_via_run - те, что вызываются через kompas_run; каждая "
-                + "операция реестра достижима ровно одним из двух путей.",
+                + "(та же, что в serverInfo.version) и среда исполнения. host_runtime и "
+                + "host_process_bitness приходят от Хоста всегда; machine_bitness, os, local_server, "
+                + "kompas_process_name, kompas_process_name_source и running_instances Хост собирает сам "
+                + "без Worker. worker_runtime, process_bitness, interop_directory, install_root, "
+                + "interop_probed, interop_loaded и rot_kompas_entries приносит только Worker; без него "
+                + "они null, причина названа в environment_unavailable (для rot — ещё в "
+                + "rot_kompas_entries_unavailable), а не ноль и не пустой список; worker_runtime не "
+                + "подменяется версией Хоста. running_instances и rot_kompas_entries — РАЗНЫЕ числа и "
+                + "разные вопросы: первый считает процессы ОС, второй — кандидатов attach. host_pid, "
+                + "cad_channel, session_state, reason и remedy описывают состояние сеанса в обоих "
+                + "ответах; cad_channel равен not_started без Worker и started, когда среду ответил "
+                + "Worker. Набор ключей одинаков и когда Worker запущен, и когда его нет. Режимы и "
+                + "ограничения КАЖДОГО инструмента читаются из его схемы и описания в tools/list и "
+                + "здесь не пересказываются: перечень без выдачи ограничений выдавал бы их за "
+                + "проверенные. Политика путей видна ЗДЕСЬ, до первой попытки: read_only_roots и "
+                + "writable_roots приходят из того же источника, что и отказ PATH_NOT_ALLOWED, поэтому "
+                + "клиент выбирает разрешённый путь, не провоцируя пробный отказ. writable_roots - "
+                + "ОБЪЕДИНЕНИЕ корней сохранения и экспорта: путь разрешён, если он лежит в любом из "
+                + "них. Ответ называет опубликованный набор (tools, tool_count) и весь реестр отдельно: "
+                + "operations - все операции, operations_via_run - те, что вызываются через kompas_run; "
+                + "каждая операция реестра достижима ровно одним из двух путей.",
                 Sch.Props(),
                 WorkerCommands.EnvironmentProbe),
 

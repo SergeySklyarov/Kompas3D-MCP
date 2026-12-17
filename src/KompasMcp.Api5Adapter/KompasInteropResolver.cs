@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
@@ -248,19 +247,6 @@ public static class KompasInteropResolver
     }
 
     /// <summary>Processes of a given executable name, for launch-PID attribution.</summary>
-    public static int[] SnapshotProcessIds(string processName)
-    {
-        var processes = Process.GetProcessesByName(processName);
-        try
-        {
-            return processes.Select(p => p.Id).OrderBy(id => id).ToArray();
-        }
-        finally
-        {
-            foreach (var process in processes)
-            {
-                process.Dispose();
-            }
-        }
-    }
+    public static int[] SnapshotProcessIds(string processName) =>
+        KompasServerRegistration.SnapshotProcessIds(processName);
 }

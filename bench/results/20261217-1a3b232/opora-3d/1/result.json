@@ -1,0 +1,122 @@
+{
+  "task": "opora-3d",
+  "repeat": 1,
+  "task_version": 1,
+  "suite_version": "1",
+  "methodology_version": "1",
+  "verdict": "error",
+  "reason": "402 {'message': 'This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.', 'code': 402, 'metadata': {'reason': 'in_flight_budget_exhausted', 'limit_source': 'openrouter_in_flight_budget', 'remedy_hint': 'Retry after y",
+  "started_utc": "2026-12-17T18:42:45Z",
+  "elapsed_s": 1099.79,
+  "commit": "1a3b232941495e25e96825f38a9bc54935055326",
+  "version": "0.21.1",
+  "tree_dirty": false,
+  "build_stamp": null,
+  "host_sha256": "b5305514f529a77d26aaf53cbe4aa24e14ec15ba84237a87215785b8d44e2745",
+  "dsh_pkg": null,
+  "agent": {
+    "kind": "openrouter",
+    "provider": "google-vertex",
+    "model": "Gemini 4 Argon",
+    "model_id": "google/gemini-4-argon",
+    "model_resolved": "google/gemini-4-argon",
+    "provider_resolved": "Google",
+    "reasoning_effort": "high"
+  },
+  "profile": null,
+  "permission_mode": "no_shell_no_filesystem",
+  "limits": {
+    "max_calls": 250,
+    "max_seconds": 3600,
+    "max_usd": 8.57
+  },
+  "calls": {
+    "mcp_calls": 57,
+    "mcp_by_tool": {
+      "mcp__kompas__kompas_capabilities": 1,
+      "mcp__kompas__kompas_find_operations": 5,
+      "mcp__kompas__kompas_connect": 2,
+      "mcp__kompas__kompas_describe_operation": 13,
+      "mcp__kompas__kompas_create_document": 1,
+      "mcp__kompas__kompas_run": 35
+    },
+    "tool_calls": 57,
+    "refused": 2,
+    "errors": 0,
+    "texts": 0
+  },
+  "tokens": {
+    "input": 4580895,
+    "output": 56906,
+    "cache_read": 4081536,
+    "cache_write": null,
+    "reasoning": 41312,
+    "total": 4637801
+  },
+  "agent_finished": false,
+  "export": {
+    "bytes": 501660,
+    "sha256": "7ec1eb80d6f2c0781e661e66264be06392c39bb5b32eac36ec4209f634407df8"
+  },
+  "journal": {
+    "bytes": 161984,
+    "sha256": "7a547c8613ef4ce4a1737745915dcfab7b3b6fdebeee4ae9f947e6f2b904a039"
+  },
+  "calls_journal": {
+    "source": "openrouter_loop",
+    "transcript": null,
+    "calls": 57,
+    "timed": true,
+    "secret_redacted": false,
+    "bytes": 928341,
+    "sha256": "f0cfa7bd15fc916ef7d3d2de88bb904df47eb4f5489e4229ae31417c17bc3dcd"
+  },
+  "audit": {
+    "candidates": 1,
+    "calls": 57,
+    "table_findings": 1,
+    "checks": {
+      "1": "clean",
+      "2": "clean",
+      "3": "clean",
+      "4": "clean",
+      "5": "clean",
+      "6": "clean",
+      "7": "clean",
+      "8": "clean"
+    },
+    "review": {
+      "file": "",
+      "read": false,
+      "error": "no_file",
+      "findings": []
+    }
+  },
+  "mcp_review": {
+    "file": "",
+    "read": false,
+    "error": "no_file",
+    "findings": []
+  },
+  "artifacts_copied": [
+    "model.step",
+    "journal.ndjson",
+    "calls.jsonl",
+    "audit.json"
+  ],
+  "verify": null,
+  "run_dir": "runs\\20261217-194242-opora-3d\\1",
+  "runner": "openrouter",
+  "official": false,
+  "status": "infrastructure_error",
+  "mcp_version": "0.21.1",
+  "turns": 38,
+  "api_requests": 39,
+  "generations": 38,
+  "cost": {
+    "usd": 3.951863,
+    "status": "estimate",
+    "source": "catalogue_tariff"
+  },
+  "mcp_review_written": false
+}

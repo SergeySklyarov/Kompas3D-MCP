@@ -1,0 +1,40 @@
+{
+  "generated_utc": "2026-12-17T19:01:20Z",
+  "runs": 1,
+  "tasks": {
+    "opora-3d": {
+      "runs": 1,
+      "pass": 0,
+      "fail": 0,
+      "partial": 0,
+      "error": 1,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 57,
+      "tokens": 4637801,
+      "seconds": 1099.79,
+      "iou": {
+        "measured": 0,
+        "na": 1,
+        "mean": null,
+        "na_codes": [
+          "no_measurement"
+        ]
+      }
+    }
+  },
+  "agents": [
+    {
+      "provider": "google-vertex",
+      "model": "Gemini 4 Argon",
+      "runs": 1
+    }
+  ],
+  "pass_rate": 0.0,
+  "total_tokens": 4637801,
+  "total_seconds": 1099.8,
+  "audit": {
+    "runs": 1,
+    "candidates": 1
+  }
+}

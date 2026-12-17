@@ -191,8 +191,16 @@ public sealed class HostSession : IAsyncDisposable
                 return WithCapabilitiesCatalog(answer, _options, context);
             }
 
-            return WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(WithApplicationBlock(
-                WithHostTimeouts(answer, _worker?.TimedOutCount ?? 0)))));
+            // Health still answers when the Worker could not start: the refusal reason is the answer
+            // this call exists to deliver. History: docs/decisions/host.md#worker-start-failure
+            if (string.Equals(tool.Name, HealthTool, StringComparison.Ordinal)
+                && answer.Error?.Code == ErrorCodes.WorkerStartFailed)
+            {
+                answer = HealthAfterStartFailure(answer);
+            }
+
+            return WithWorkerStartFailure(WithReconciliationHistory(WithConfigProblems(WithUpdateNotice(
+                WithApplicationBlock(WithHostTimeouts(answer, _worker?.TimedOutCount ?? 0))))));
         }
 
         if (!_ownership.IsOwner)
@@ -1731,6 +1739,46 @@ public sealed class HostSession : IAsyncDisposable
                 + "локально, обращения к COM не было.",
             },
             caveats: new[] { "cad_channel_not_started" });
+    }
+
+    /// <summary>A health answer when the Worker exited before its pipe existed.</summary>
+    /// <remarks>INVARIANT: the refusal is not returned as the health answer — the client already saw it
+    /// on the refused call; health names the reason, the exit code and the probed directories in
+    /// <c>worker_start_failure</c>. History: docs/decisions/host.md#worker-start-failure</remarks>
+    private ResultEnvelope<JsonNode?> HealthAfterStartFailure(ResultEnvelope<JsonNode?> failed)
+    {
+        var node = new JsonObject
+        {
+            ["host_pid"] = Environment.ProcessId,
+            ["cad_channel"] = "not_started",
+            ["worker"] = "not_started",
+            ["queue"] = new JsonObject { ["queued"] = 0, ["capacity"] = _options.QueueCapacity },
+        };
+
+        return Succeeded(
+            node,
+            warnings: new[]
+            {
+                "Worker не запустился: " + (failed.Error?.Message ?? "причина не названа Worker")
+                + ". Причина и проверенные каталоги — в worker_start_failure.",
+            },
+            caveats: new[] { "cad_channel_not_started" });
+    }
+
+    /// <summary>Adds the last Worker start failure to a <c>kompas_health</c> answer.</summary>
+    /// <remarks>INVARIANT: the field is ALWAYS present; null means this Host recorded no early exit,
+    /// not "the Worker is running now". Only the Host's memory holds it.
+    /// History: docs/decisions/host.md#worker-start-failure</remarks>
+    private ResultEnvelope<JsonNode?> WithWorkerStartFailure(ResultEnvelope<JsonNode?> envelope)
+    {
+        if (envelope.Result is not JsonObject result)
+        {
+            return envelope;
+        }
+
+        var node = (JsonObject)result.DeepClone();
+        node["worker_start_failure"] = _worker?.LastStartFailure?.ToJson();
+        return envelope with { Result = node };
     }
 
     private void LogOwnershipProblem()

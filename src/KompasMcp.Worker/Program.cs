@@ -25,16 +25,22 @@ public static class Program
         if (!KompasInteropResolver.TryInstall(out var resolverFailure))
         {
             log.Write("fatal", "interop not found", new { reason = resolverFailure, probed = KompasInteropResolver.ProbedDirectories });
-            Console.Error.WriteLine("[worker] " + resolverFailure);
+            Console.Error.WriteLine(WorkerStartFailureLine.Format(
+                resolverFailure,
+                KompasInteropResolver.ProbedDirectories,
+                "Установите КОМПАС-3D или задайте KOMPAS_MCP_INTEROP_DIR каталогом с "
+                + "Interop.Kompas6API5.dll; проверенные каталоги — в details.probed."));
             return 3;
         }
 
         if (!Environment.Is64BitProcess)
         {
-            // KOMPAS v24 is x64: a 32-bit worker would fail later with messages that do not mention
+            // KOMPAS v24/v25 are x64: a 32-bit worker would fail later with messages that do not mention
             // bitness at all.
             log.Write("fatal", "bitness mismatch", new { process = "x86" });
-            Console.Error.WriteLine("[worker] процесс x86, а КОМПАС v24 — x64: COM-подключение невозможно.");
+            Console.Error.WriteLine(WorkerStartFailureLine.Format(
+                "процесс x86, а КОМПАС — x64: COM-подключение невозможно.",
+                remedy: "Используйте 64-разрядную (x64) сборку KompasMCP."));
             return 4;
         }
 
@@ -61,6 +67,7 @@ public static class Program
         {
             log.Write("fatal", "worker crashed", new { type = ex.GetType().Name, message = ex.Message });
             Console.Error.WriteLine("[worker] crash: " + ex);
+            Console.Error.WriteLine(WorkerStartFailureLine.Format("worker crashed: " + ex.Message));
             return 5;
         }
         finally
@@ -276,7 +283,8 @@ public sealed class WorkerOptions
 
         if (string.IsNullOrWhiteSpace(pipe))
         {
-            Console.Error.WriteLine("использование: KompasMcp.Worker --pipe <имя> --copies <каталог> [--log <файл>]");
+            Console.Error.WriteLine(WorkerStartFailureLine.Format(
+                "не указан --pipe", remedy: "Запустите Worker с --pipe <имя> --copies <каталог>; его запускает Хост."));
             Environment.Exit(2);
         }
 
@@ -284,7 +292,8 @@ public sealed class WorkerOptions
         {
             // The directory is NOT substituted silently: "next to the document" is the very defect that was
             // fixed. Without a named directory no copies are taken at all.
-            Console.Error.WriteLine("использование: KompasMcp.Worker --pipe <имя> --copies <каталог> [--log <файл>]");
+            Console.Error.WriteLine(WorkerStartFailureLine.Format(
+                "не указан --copies", remedy: "Запустите Worker с --pipe <имя> --copies <каталог>; его запускает Хост."));
             Environment.Exit(2);
         }
 

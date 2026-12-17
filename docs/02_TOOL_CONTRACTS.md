@@ -54,9 +54,15 @@
 
 **`revision_after` у ОТКАЗА мутации (уточнено 09.10.2026, наряды `ENTITY_CREATE_FALSE` и `ENTITY_CREATE_FALSE_FOLLOWUP`).** Успешный вызов несёт ревизию в `result`; у отказа `result` нет вовсе, поэтому ревизия едет в `error.details.revision_after`, и конверт читает её оттуда (`EnvelopeRevisions.After`: сначала `result`, затем `error.details`). Правило: если отказ оставил изменения (`partial_effects = true` — признак остался в дереве), ответ несёт ФАКТИЧЕСКУЮ ревизию после операции; если откат прошёл, ответ несёт ревизию после отката (модель в памяти КОМПАСа не откатывается, поэтому это текущая ревизия документа). `null` остаётся только там, где ревизия не названа вовсе — отказ до COM или обрыв связи. Причина правила измерена: `kompas_extrude`, отказавший `NO_GEOMETRY_CHANGE`, отвечал `revision_after = null`, и следующий вызов клиента с прежней ревизией получал `REVISION_CONFLICT` («ожидалась 6, фактически 7»), хотя ответил не он. Проверяется строками `EC9.16`/`EC9.17`.
 
-Минимальный каталог ошибок: INVALID_ARGUMENT, CAPABILITY_UNAVAILABLE, KOMPAS_NOT_INSTALLED, COM_REGISTRATION_ERROR, BITNESS_MISMATCH, LICENSE_UNAVAILABLE, AMBIGUOUS_APPLICATION, APPLICATION_DISCONNECTED, WRONG_DOCUMENT_KIND, DOCUMENT_NOT_FOUND, DOCUMENT_DIRTY, REVISION_CONFLICT, STALE_REFERENCE, AMBIGUOUS_SELECTION, NO_BODY, GEOMETRY_FAILED, NO_GEOMETRY_CHANGE, INTERSECTION_UNKNOWN, COM_BUSY, WORKER_UNRESPONSIVE, OUTCOME_UNKNOWN, QUEUE_FULL, OPERATION_ID_CONFLICT, PATH_NOT_ALLOWED, FILE_EXISTS, SAVE_FAILED, EXTERNAL_REFERENCES, EXPORT_FAILED, IMPORT_FAILED, UNITS_UNVERIFIED, NOT_CONSTANT_THICKNESS, AMBIGUOUS_FLAT_PATTERN, VERIFICATION_FAILED, CANCEL_NOT_CONFIRMED, SESSION_OWNER_ACTIVE, JOURNAL_UNAVAILABLE,
+Минимальный каталог ошибок: INVALID_ARGUMENT, CAPABILITY_UNAVAILABLE, KOMPAS_NOT_INSTALLED, COM_REGISTRATION_ERROR, BITNESS_MISMATCH, LICENSE_UNAVAILABLE, AMBIGUOUS_APPLICATION, APPLICATION_DISCONNECTED, WRONG_DOCUMENT_KIND, DOCUMENT_NOT_FOUND, DOCUMENT_DIRTY, REVISION_CONFLICT, STALE_REFERENCE, AMBIGUOUS_SELECTION, NO_BODY, GEOMETRY_FAILED, NO_GEOMETRY_CHANGE, INTERSECTION_UNKNOWN, COM_BUSY, WORKER_UNRESPONSIVE, WORKER_START_FAILED, OUTCOME_UNKNOWN, QUEUE_FULL, OPERATION_ID_CONFLICT, PATH_NOT_ALLOWED, FILE_EXISTS, SAVE_FAILED, EXTERNAL_REFERENCES, EXPORT_FAILED, IMPORT_FAILED, UNITS_UNVERIFIED, NOT_CONSTANT_THICKNESS, AMBIGUOUS_FLAT_PATTERN, VERIFICATION_FAILED, CANCEL_NOT_CONFIRMED, SESSION_OWNER_ACTIVE, JOURNAL_UNAVAILABLE,
 SESSION_NOT_ACQUIRED, SESSION_RELEASE_BUSY, SESSION_RELEASE_FAILED, OWNERSHIP_STATE_UNKNOWN,
 CONFIG_INVALID.
+
+`WORKER_START_FAILED` добавлен 17.12.2026 нарядом `WORKER_START_FAILURE_0_22` (строка долга 149):
+процесс Worker завершился до открытия IPC-канала, поэтому канала не существовало и `WORKER_UNRESPONSIVE`
+называл бы не ту причину. `details` несёт `exit_code`, `reason`, `probed` и `remedy` от самого Worker
+(строка stderr `[worker] start-failure {...}`); без строки `reason` - последняя непустая строка stderr,
+иначе `null`. Настоящий таймаут канала остаётся `WORKER_UNRESPONSIVE`.
 
 `CONFIG_INVALID` добавлен 22.10.2026 нарядом `HOST_START_REFUSAL` (строка долга 55): конфигурация
 Хоста негодна - корень записи не канонизируется либо лежит внутри только-для-чтения (или совпадает с

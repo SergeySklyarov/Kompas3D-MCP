@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- TEST: a real child process for the Host start-failure and live-without-channel paths. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>StartFailureProbe</AssemblyName>
+    <EnableSonarAnalyzer>false</EnableSonarAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\KompasMcp.Contracts\KompasMcp.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

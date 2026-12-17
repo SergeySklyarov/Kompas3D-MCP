@@ -36,6 +36,11 @@ public static class ErrorCodes
     public const string IntersectionUnknown = "INTERSECTION_UNKNOWN";
     public const string ComBusy = "COM_BUSY";
     public const string WorkerUnresponsive = "WORKER_UNRESPONSIVE";
+
+    /// <summary>The Worker process exited before opening the IPC pipe. A separate code, not
+    /// <see cref="WorkerUnresponsive"/>: the channel never existed, and the reason comes from the Worker itself.
+    /// History: docs/decisions/host.md#worker-start-failure</summary>
+    public const string WorkerStartFailed = "WORKER_START_FAILED";
     public const string OutcomeUnknown = "OUTCOME_UNKNOWN";
     public const string QueueFull = "QUEUE_FULL";
     public const string OperationIdConflict = "OPERATION_ID_CONFLICT";
@@ -238,6 +243,8 @@ public static class ErrorMessages
         [ErrorCodes.IntersectionUnknown] = "Результат проверки пересечения получить не удалось.",
         [ErrorCodes.ComBusy] = "COM-объект занят (RPC_E_SERVERBUSY/CO_E_SERVERCALL_RETRYLATER).",
         [ErrorCodes.WorkerUnresponsive] = "Worker не отвечает; очередь CAD-команд занята или процесс завис.",
+        [ErrorCodes.WorkerStartFailed] =
+            "Worker завершился до подключения к каналу; причина, код выхода и проверенные каталоги - в details.",
         [ErrorCodes.OutcomeUnknown] = "Исход операции не определён; повтор запрещён до согласования.",
         [ErrorCodes.QueueFull] = "Очередь CAD-команд переполнена; сервер применяет backpressure.",
         [ErrorCodes.OperationIdConflict] = "Тот же operation_id уже использован с другими аргументами.",

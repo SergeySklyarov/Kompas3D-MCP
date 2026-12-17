@@ -185,7 +185,9 @@ public static class ToolCatalog
                 + "needs_reconciliation — о ТЕКУЩЕМ сеансе; операции прежних процессов называет "
                 + "reconciliation_history (unresolved_count, oldest_started_utc, oldest_age_s, host_pid). "
                 + "Объект application: имя и версия приложения от самого КОМПАС "
-                + "(application_name, application_version).",
+                + "(application_name, application_version). "
+                + "worker_start_failure — последняя причина нестарта Worker в этом Хосте "
+                + "(exit_code, reason, probed, remedy, at_utc); null — нестартов не было.",
                 Sch.Props(("detail", Sch.Enum("minimal — только состояния; diagnostic — добавает статистику COM-фильтра и окружение.", "minimal", "diagnostic"))),
                 WorkerCommands.Ping),
 

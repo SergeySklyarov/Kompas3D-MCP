@@ -69845,6 +69845,86 @@ def diag_checks(client, rep, app_id, workdir, process_id=None):
         _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
         return result(env).get("revision") or 1
 
+    # ── DG.worker_start_failure: Worker выходит до канала — отказ называет код и причину ────────
+    # Запускается со своим Хостом и пустым --copies: настоящий Worker выходит с кодом 2 до канала.
+    # Причина и код приходят из stderr самого Worker, а не из кода возврата.
+    start_cfg_path = isolate_config(client.config, workdir, "dg-worker-start")
+    with open(start_cfg_path, encoding="utf-8-sig") as fh:
+        start_cfg = _json.load(fh)
+    worker_exe = os.environ.get("KOMPAS_MCP_WORKER_PATH") or os.path.join(
+        os.path.dirname(client.host_exe), "KompasMcp.Worker.exe")
+    start_cfg["worker_path"] = worker_exe
+    start_cfg["control_copy_directory"] = " "
+    with open(start_cfg_path, "w", encoding="utf-8") as fh:
+        _json.dump(start_cfg, fh, ensure_ascii=False, indent=2)
+
+    start_client = None
+    start_failed = None
+    start_health = None
+    start_elapsed = None
+    health_elapsed = None
+    start_problem = None
+    try:
+        start_client = Client(client.host_exe, start_cfg_path)
+        start_client.call("initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "mcp-smoke-dg-start", "version": "0"}}, timeout=60)
+        start_client.notify("notifications/initialized")
+        _e, acq_env, _r = start_client.tool("kompas_acquire_session", {}, timeout=60)
+        if (acq_env or {}).get("status") != "succeeded":
+            start_problem = "сеанс не захвачен: " + str(error_code(acq_env))
+        else:
+            started_at = time.monotonic()
+            _e, start_failed, _r = start_client.tool("kompas_capabilities", {}, timeout=60)
+            start_elapsed = time.monotonic() - started_at
+            health_at = time.monotonic()
+            _e, start_health, _r = start_client.tool("kompas_health", {"detail": "minimal"}, timeout=60)
+            health_elapsed = time.monotonic() - health_at
+    except Exception as exc:  # noqa: BLE001 - строка обязана назвать отказ постановки
+        start_problem = f"{type(exc).__name__}: {exc}"
+    finally:
+        if start_client is not None:
+            try:
+                if start_client.p.stdin:
+                    start_client.p.stdin.close()
+            except OSError:
+                pass
+            try:
+                start_client.p.wait(timeout=30)
+            except Exception:
+                start_client.p.kill()
+
+    failed_error = (start_failed or {}).get("error") or {}
+    failed_details = failed_error.get("details") or {}
+    last_failure = ((start_health or {}).get("result") or {}).get("worker_start_failure") or {}
+    failure_named = (
+        isinstance(failed_details.get("reason"), str) and bool(failed_details["reason"].strip())
+        and isinstance(last_failure.get("reason"), str) and bool(last_failure["reason"].strip()))
+    fast = (start_elapsed is not None and start_elapsed < 15
+            and health_elapsed is not None and health_elapsed < 15)
+    start_ok = (
+        start_problem is None and fast and failure_named
+        and (start_failed or {}).get("status") == "failed"
+        and failed_error.get("code") == "WORKER_START_FAILED"
+        and failed_details.get("exit_code") == 2
+        and "probed" in failed_details
+        and (start_health or {}).get("status") == "succeeded"
+        and last_failure.get("exit_code") == 2
+        and last_failure.get("reason") == failed_details.get("reason"))
+    rep.add("DG.worker_start_failure",
+            "ранний выход Worker до канала: отказ WORKER_START_FAILED (не WORKER_UNRESPONSIVE) с кодом "
+            "выхода и причиной из Worker быстрее ConnectTimeout; kompas_health отвечает и называет "
+            "последнюю причину нестарта",
+            "PASS" if start_ok else "FAIL",
+            f"проблема={start_problem}; код={(failed_error or {}).get('code')}; "
+            f"exit_code={failed_details.get('exit_code')}; "
+            f"reason={(failed_details.get('reason') or '')[:80]!r}; "
+            f"probed-поле={'probed' in failed_details}; "
+            f"время отказа={start_elapsed if start_elapsed is None else round(start_elapsed, 2)} с; "
+            f"health={(start_health or {}).get('status')}; "
+            f"health.reason={(last_failure.get('reason') or '')[:80]!r}; "
+            f"время health={health_elapsed if health_elapsed is None else round(health_elapsed, 2)} с")
+
     # ── холодный kompas_capabilities: отдельный Хост без владения и без Worker ──
     _acquire_env, acquire_code = call("kompas_acquire_session", {})
     _e, warm_env, _r = client.tool("kompas_capabilities", {}, timeout=120)

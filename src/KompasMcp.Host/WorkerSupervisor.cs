@@ -28,13 +28,22 @@ public sealed class WorkerSupervisor : IAsyncDisposable
     private readonly HostOptions _options;
     private readonly HostLog _log;
     private readonly SemaphoreSlim _restartGate = new(1, 1);
+    private readonly object _stderrGate = new();
 
     private Process? _process;
     private NamedPipeClientStream? _pipe;
     private IpcRequestChannel? _channel;
     private int _timedOut;
+    private List<string> _stderrLines = new();
+    private Task _stderrPump = Task.CompletedTask;
 
     public string PipeName { get; }
+
+    /// <summary>The last reason this Host saw the Worker exit before opening the pipe, if any.</summary>
+    /// <remarks>INVARIANT: the reason is what the Worker wrote to stderr, never a value inferred from the
+    /// exit code. The field stays until the next failure; a successful start does not erase history.
+    /// History: docs/decisions/host.md#worker-start-failure</remarks>
+    public WorkerStartFailure? LastStartFailure { get; private set; }
 
     public bool IsConnected =>
         _pipe is { IsConnected: true } &&
@@ -139,9 +148,31 @@ public sealed class WorkerSupervisor : IAsyncDisposable
             Start();
 
             var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            using var connectWindow = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             try
             {
-                await pipe.ConnectAsync(ConnectTimeout, cancellationToken).ConfigureAwait(false);
+                var process = _process!;
+                var connectTask = pipe.ConnectAsync(ConnectTimeout, connectWindow.Token);
+                await Task.WhenAny(connectTask, process.WaitForExitAsync(CancellationToken.None)).ConfigureAwait(false);
+                if (!connectTask.IsCompletedSuccessfully && process.HasExited)
+                {
+                    // INVARIANT: an early exit ends the wait at once; the reason comes from the stderr
+                    // pump, not from the exit code. History: docs/decisions/host.md#worker-start-failure
+                    connectWindow.Cancel();
+                    pipe.Dispose();
+                    try
+                    {
+                        await connectTask.ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+                    {
+                        // The connect wait was abandoned because the process had already exited.
+                    }
+
+                    throw await BuildStartFailureAsync(process).ConfigureAwait(false);
+                }
+
+                await connectTask.ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
@@ -155,6 +186,16 @@ public sealed class WorkerSupervisor : IAsyncDisposable
                     ErrorCodes.WorkerUnresponsive,
                     $"Worker не подключился к каналу '{PipeName}' за {ConnectTimeout.TotalSeconds:0} с.",
                     RetryPolicy.SameOperationId);
+            }
+            catch (IOException) when (_process is { HasExited: true })
+            {
+                pipe.Dispose();
+                throw await BuildStartFailureAsync(_process).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                pipe.Dispose();
+                throw;
             }
 
             _pipe = pipe;
@@ -220,13 +261,6 @@ public sealed class WorkerSupervisor : IAsyncDisposable
                 RetryPolicy.SameOperationId);
         }
 
-        _process.ErrorDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
-            {
-                _log.Write("worker", e.Data);
-            }
-        };
         _process.OutputDataReceived += (_, e) =>
         {
             if (!string.IsNullOrWhiteSpace(e.Data))
@@ -234,8 +268,19 @@ public sealed class WorkerSupervisor : IAsyncDisposable
                 _log.Write("worker", e.Data);
             }
         };
-        _process.BeginErrorReadLine();
         _process.BeginOutputReadLine();
+
+        // Stderr is pumped as a task instead of ErrorDataReceived: the start-failure path awaits the
+        // pump after process exit, so the reason line is not lost in an event race.
+        // History: docs/decisions/host.md#worker-start-failure
+        var stderrLines = new List<string>();
+        Task stderrPump = PumpStderrAsync(_process, stderrLines);
+        lock (_stderrGate)
+        {
+            _stderrLines = stderrLines;
+            _stderrPump = stderrPump;
+        }
+
         HasStarted = true;
 
         // INVARIANT: without EnableRaisingEvents the event NEVER fires — a subscription without the
@@ -253,6 +298,144 @@ public sealed class WorkerSupervisor : IAsyncDisposable
                 " завершился: состояние его документов неизвестно");
             _log.Write("warn", "worker exited", new { exit_code = SafeExitCode(_process) });
             WorkerLost?.Invoke();
+        };
+    }
+
+    private async Task PumpStderrAsync(Process process, List<string> lines)
+    {
+        try
+        {
+            while (await process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                lock (lines)
+                {
+                    lines.Add(line);
+                    if (lines.Count > 100)
+                    {
+                        lines.RemoveAt(0);
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    _log.Write("worker", line);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The process was stopped and disposed while closing stderr: no line remains to read.
+        }
+    }
+
+    private async Task<WorkerStartFailure> ReadStartFailureAsync(Process process)
+    {
+        Task pump;
+        List<string> lines;
+        lock (_stderrGate)
+        {
+            pump = _stderrPump;
+            lines = _stderrLines;
+        }
+
+        try
+        {
+            await pump.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // The pipe is still open after the process exited; use what has arrived so far.
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The pump failed; the reason remains unknown rather than invented.
+        }
+
+        string[] snapshot;
+        lock (lines)
+        {
+            snapshot = lines.ToArray();
+        }
+
+        string? reason = null;
+        IReadOnlyList<string>? probed = null;
+        string? remedy = null;
+        var structured = false;
+        foreach (var line in snapshot.Reverse())
+        {
+            if (WorkerStartFailureLine.TryParse(line, out var payload) && payload is not null)
+            {
+                reason = payload.Reason;
+                probed = payload.Probed;
+                remedy = payload.Remedy;
+                structured = true;
+                break;
+            }
+        }
+
+        // INVARIANT: a Worker that dies before the structured write still leaves its own stderr text;
+        // that text is the reason, never an interpretation of the exit code. A structured line with a
+        // missing reason is not re-read as raw text.
+        if (!structured)
+        {
+            reason = snapshot.LastOrDefault(line => !string.IsNullOrWhiteSpace(line));
+        }
+        return new WorkerStartFailure(SafeExitCode(process), reason, probed, remedy, DateTimeOffset.UtcNow);
+    }
+
+    private async Task<KompasContractException> BuildStartFailureAsync(Process process)
+    {
+        var failure = await ReadStartFailureAsync(process).ConfigureAwait(false);
+        LastStartFailure = failure;
+        _log.Write("warn", "worker start failed", new
+        {
+            exit_code = failure.ExitCode,
+            reason = failure.Reason,
+            probed = failure.Probed,
+        });
+        MarkBroken();
+        return StartFailure(failure);
+    }
+
+    private static KompasContractException StartFailure(WorkerStartFailure failure)
+    {
+        var reason = failure.Reason is { Length: > 0 } text ? text : "причина не названа Worker";
+        var code = failure.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "неизвестен";
+        var details = new Dictionary<string, object?>
+        {
+            ["exit_code"] = failure.ExitCode,
+            ["reason"] = failure.Reason,
+            ["probed"] = failure.Probed,
+            ["remedy"] = failure.Remedy
+                ?? "Устраните причину, названную в details.reason, и повторите; если причина не названа, "
+                   + "прочитайте журнал Worker (worker_log_path в конфигурации).",
+        };
+
+        return new KompasContractException(
+            ErrorCodes.WorkerStartFailed,
+            $"Worker завершился до подключения к каналу (код выхода {code}): {reason}",
+            RetryPolicy.Never,
+            partialEffects: false,
+            details: details);
+    }
+
+    /// <summary>What the Host retained from one early Worker exit.</summary>
+    public sealed record WorkerStartFailure(
+        int? ExitCode,
+        string? Reason,
+        IReadOnlyList<string>? Probed,
+        string? Remedy,
+        DateTimeOffset ObservedAtUtc)
+    {
+        public JsonObject ToJson() => new()
+        {
+            ["exit_code"] = ExitCode,
+            ["reason"] = Reason,
+            ["probed"] = Probed is null
+                ? null
+                : new JsonArray(Probed.Select(item => (JsonNode?)JsonValue.Create(item)).ToArray()),
+            ["remedy"] = Remedy,
+            ["at_utc"] = ObservedAtUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
         };
     }
 

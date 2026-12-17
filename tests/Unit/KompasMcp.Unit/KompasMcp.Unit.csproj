@@ -20,7 +20,17 @@
     <ProjectReference Include="..\..\..\src\KompasMcp.Domain\KompasMcp.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\KompasMcp.Contracts\KompasMcp.Contracts.csproj" />
     <ProjectReference Include="..\..\..\src\KompasMcp.Host\KompasMcp.Host.csproj" />
+    <ProjectReference Include="..\..\Helpers\StartFailureProbe\StartFailureProbe.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <!-- TEST: the Host starts a real child process; the helper is copied beside the tests as an exe. -->
+  <Target Name="CopyStartFailureProbe" AfterTargets="Build">
+    <ItemGroup>
+      <StartFailureProbeFiles Include="$(MSBuildThisFileDirectory)..\..\Helpers\StartFailureProbe\bin\x64\$(Configuration)\$(TargetFramework)\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(StartFailureProbeFiles)" DestinationFolder="$(OutDir)helpers" SkipUnchangedFiles="true" />
+  </Target>
 
   <!-- The document-event subscription rules (release once, failed subscription) are checked here without
        COM: the seam they are checked through is internal to the adapter. -->

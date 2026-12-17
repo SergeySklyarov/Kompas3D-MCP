@@ -520,11 +520,10 @@ def task_problems(task_id, task, tasks_root=None):
     for key in ("max_calls", "max_seconds"):
         if not isinstance(limits.get(key), int) or limits[key] <= 0:
             problems.append("limits.%s must be a positive integer" % key)
-    # INVARIANT: the dollar cap of a paid run is checked here, not at the first request: a task that
-    # declares an unusable cap must fail its schema, not the budget.
-    if "max_usd" in limits and (not isinstance(limits["max_usd"], (int, float))
-                                or limits["max_usd"] <= 0):
-        problems.append("limits.max_usd must be a positive number")
+    # INVARIANT: a run has no dollar cap; the customer funds the OpenRouter balance and nothing else
+    # limits the spend. History: docs/decisions/bench.md#no-dollar-cap
+    if "max_usd" in limits:
+        problems.append("limits.max_usd is not allowed: a run has no dollar cap")
     export = task["export"]
     if os.path.isabs(export) or ".." in export.replace("\\", "/").split("/"):
         problems.append("export must be a relative path inside the run directory")
@@ -2101,8 +2100,8 @@ def http_json(url, payload=None, headers=None, timeout=120):
 def openrouter_pricing(base, model_id):
     """USD per token of the model, read from the published catalogue; None when it is absent.
 
-    INVARIANT: a tariff is never hard-coded (bench.md#methodology-v1 п.7); a missing entry refuses
-    the run, because a budget that cannot be counted cannot be honoured.
+    INVARIANT: a tariff is never hard-coded (bench.md#methodology-v1 п.7); a missing entry only
+    leaves the run's cost unavailable, since a run has no dollar cap (bench.md#no-dollar-cap).
     """
     status, body = http_json(base.rstrip("/") + "/models", None, timeout=60)
     if status != 200:
@@ -2420,10 +2419,6 @@ class OpenRouter:
             return {"usd": None, "status": "unavailable", "reason": "no_published_tariff"}
         return {"usd": estimate, "status": "estimate", "source": "catalogue_tariff"}
 
-    def spent(self):
-        cost = self.cost()
-        return cost["usd"] if isinstance(cost["usd"], (int, float)) else None
-
 
 def server_version(client):
     """`serverInfo.version` of the server this client talks to; the run records what answered."""
@@ -2452,14 +2447,7 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
                "usage": api.usage, "cost": {"usd": None, "status": "unavailable"},
                "generations": 0, "api_requests": 0, "model_resolved": None,
                "provider_resolved": None}
-    if api.pricing is None:
-        outcome["reason"] = "no_published_tariff"
-        return outcome
     max_calls = int(limits["max_calls"])
-    max_usd = float(limits.get("max_usd") or 0)
-    if max_usd <= 0:
-        raise SystemExit("bench: task %s declares no limits.max_usd; a paid run needs its cap"
-                         % task["id"])
     deadline = started + float(limits["max_seconds"])
     own = client is None
     if own:
@@ -2481,11 +2469,6 @@ def run_openrouter(task, run_dir, journal, host, config, model, base, transport=
                     break
                 if len(rows) >= max_calls:
                     outcome["status"], outcome["reason"] = "limit", "max_calls"
-                    break
-                spent = api.spent()
-                if spent is None or spent >= max_usd:
-                    outcome["status"] = "limit"
-                    outcome["reason"] = "max_usd" if spent is not None else "no_published_tariff"
                     break
                 if showcase and not outcome["turns"]:
                     reserve_showcase(showcase["result_dir"])
@@ -2615,8 +2598,8 @@ def openrouter_probe(model_id=None, lines=400):
     api = OpenRouter(config, model, openrouter_key())
     api.pricing = openrouter_pricing(api.base, model["id"])
     if api.pricing is None:
-        say("PROBE REFUSED no published tariff for %s" % model["id"])
-        return 2
+        say("PROBE NOTE no published tariff for %s; the run records its cost as unavailable"
+            % model["id"])
     text = "\n".join("Строка проверки кэша benchmark KompasMCP, номер %d. Отвечать на неё не нужно."
                      % index for index in range(1, lines + 1))
     messages = [{"role": "user", "content": [
@@ -2689,8 +2672,6 @@ def execute(task_id, repeat, base, occt, again=False, runner=RUNNER_DSH, model_i
     slot, demo = repeat, None
     if runner == RUNNER_OPENROUTER:
         _config, model = model_record(model_id)
-        if not isinstance((task.get("limits") or {}).get("max_usd"), (int, float)):
-            raise SystemExit("bench: task %s declares no limits.max_usd" % task_id)
         # INVARIANT: the sole scored attempt remains final. A release showcase is excluded from scoring.
         if showcase:
             release = product_version()
@@ -3976,7 +3957,7 @@ def self_test():
     def stub_run(replies, client=None, limits=None, actual=None, image=None):
         """One loop over a copy of a real task in a temporary run directory."""
         task = json.loads(json.dumps(load_task("loop-pocket")))
-        task["limits"].update(limits or {"max_calls": 8, "max_seconds": 60, "max_usd": 3})
+        task["limits"].update(limits or {"max_calls": 8, "max_seconds": 60})
         work = tempfile.mkdtemp(prefix="bench-openrouter-")
         run_dir = os.path.join(work, "run")
         os.makedirs(run_dir)
@@ -4061,20 +4042,13 @@ def self_test():
     _task, _run, _transport, many = stub_run(
         [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"}),
                            stub_call("kompas_create_document", {"kind": "b"})]),
-         stub_reply(text='{"findings": []}')], limits={"max_calls": 1, "max_seconds": 60,
-                                                       "max_usd": 3})
+         stub_reply(text='{"findings": []}')], limits={"max_calls": 1, "max_seconds": 60})
     check(many["status"] == "limit" and many["reason"] == "max_calls",
           "openrouter: the call limit stops the run: %r" % (many["reason"],))
     _task, _run, _transport, long = stub_run([stub_reply(text=".")],
-                                             limits={"max_calls": 8, "max_seconds": 0,
-                                                     "max_usd": 3})
+                                             limits={"max_calls": 8, "max_seconds": 0})
     check(long["status"] == "timeout" and long["reason"] == "limit_seconds",
           "openrouter: the time limit stops the run before the first request")
-    _task, _run, _transport, dear = stub_run(
-        [stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"})]),
-         stub_reply(text=".")], limits={"max_calls": 8, "max_seconds": 60, "max_usd": 0.000001})
-    check(dear["status"] == "limit" and dear["reason"] == "max_usd",
-          "openrouter: the dollar limit stops the run: %r" % (dear["reason"],))
     _task, _run, _transport, uncached = stub_run([
         stub_reply(calls=[stub_call("kompas_create_document", {"kind": "a"})], cached=0),
         stub_reply(calls=[stub_call("kompas_create_document", {"kind": "b"})], cached=0),

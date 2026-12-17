@@ -28,7 +28,7 @@
   },
   "verify": {"kind": "geom", "tol_mm": 0.5, "align": "none", "samples": 600},
   "export": "out/model.step",
-  "limits": {"max_calls": 250, "max_seconds": 3600, "max_usd": 8.57},
+  "limits": {"max_calls": 250, "max_seconds": 3600},
   "publish": {
     "order": 5,
     "source": "Model Mania December 2026: деталь и размеры - по конкурсному заданию; лист перечерчен ИИ-агентом GPT-6.3 Astra по ЕСКД (исходный лист правообладателя не публикуется); эталон - STEP Astra, совпавший с официальной массой",

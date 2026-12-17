@@ -7,7 +7,7 @@
   </a>
 </h1>
 
-**MCP-сервер для КОМПАС-3D v24 и v25: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
+**MCP-сервер для КОМПАС-3D v24, v25 и Учебной редакции v24: ИИ-агент строит и проверяет настоящие детали и сборки, а сервер
 отвечает тем, что измерил на модели, а не тем, что вызов «прошёл».**
 
 [![Telegram: @kompas3d_mcp](https://img.shields.io/badge/Telegram-%40kompas3d__mcp-26A5E4?logo=telegram&logoColor=white)](https://t.me/kompas3d_mcp)
@@ -28,8 +28,9 @@
 > **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
 > попросите своего ИИ-агента «обнови KompasMCP до последней версии».
 
-> *English summary.* An MCP server that lets an AI agent drive a real, licensed KOMPAS-3D v24 or v25 (x64):
-> parts, sketches, features, assemblies and mates (including component patterns and nested components),
+> *English summary.* KompasMCP 0.21.1 is an MCP server that lets an AI agent drive a real, licensed
+> KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features, assemblies and
+> mates (including component patterns and nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
 > (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
 > rows together with extra columns such as format, note and mass), drawings, sheet metal, direct face
@@ -50,7 +51,10 @@
 > dimensions and drawing symbols, and a mirror pattern plane can be a base plane, a reference
 > plane or flat face, or a point and normal. On KOMPAS-3D v25 it also reads
 > thread designation and standard, thread limit points, an arbitrary dimension text and the stamp
-> table gabarits. Every tool publishes an `outputSchema`. Each mutating call reports a measured
+> table gabarits. The Study edition of v24 is found through the registered COM server: the process
+> name is read from `LocalServer32` (`kStudy.exe`), so attach, launch and attach by PID work, and
+> diagnostics name the process searched for and its source; the journal directory is created before
+> the first write. Every tool publishes an `outputSchema`. Each mutating call reports a measured
 > verification level, is journaled for safe retries and is confined to configured disk roots. No
 > arbitrary code execution. Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release
 > announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp). A benchmark site
@@ -96,6 +100,10 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   обратно: деталь и чертёж - файлом, сборка - вместе с файлами компонентов. Точки перечисляются,
   лимит и цена записи названы в ответе; несохранённый документ не копируется молча, путь вне
   разрешённого корня отвергается, а испорченная точка не восстанавливается наполовину.
+- **Учебная редакция v24.** Имя процесса КОМПАС берётся из `LocalServer32` зарегистрированного
+  COM-сервера, а не из литерала, поэтому attach, launch и attach по PID работают с `kStudy.exe`;
+  диагностика называет искомое имя процесса и его источник. Каталог журнала создаётся до первой
+  записи, так что `JOURNAL_UNAVAILABLE` на первом запуске не возникает.
 - **Адресация по смыслу.** Ссылку на грань или ребро можно получить без адреса тела: резолвер берёт
   единственное тело документа и документ из самой ссылки, а если подходящего нет - честно отвечает
   `NO_MATCH` с составом тела вместо пустого списка.

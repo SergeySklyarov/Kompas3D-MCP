@@ -18,7 +18,7 @@
       "parallelToolCalls": false,
       "reasoningEffort": "high",
       "implicitCaching": false,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "google/gemini-4-argon",

@@ -1,0 +1,365 @@
+{
+  "generated_utc": "2026-12-17T22:16:11Z",
+  "calls": 40,
+  "candidates": 9,
+  "checks_candidates": 1,
+  "table_findings": 8,
+  "checks": [
+    {
+      "id": "1",
+      "title": "answer against its published outputSchema",
+      "status": "clean",
+      "facts": {
+        "checked": 40,
+        "missing": {}
+      },
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "2",
+      "title": "internal error, exception, broken answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "3",
+      "title": "success without a change of the revision",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "4",
+      "title": "a change the last mutation did not name",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "5",
+      "title": "the answer contradicts itself",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "6",
+      "title": "a refusal on a valid input",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "7",
+      "title": "escaped characters or a very long answer",
+      "status": "clean",
+      "facts": {},
+      "note": null,
+      "candidates": []
+    },
+    {
+      "id": "8",
+      "title": "a warning, then a failed call",
+      "status": "candidates",
+      "facts": {},
+      "note": null,
+      "candidates": [
+        {
+          "seq": 11,
+          "tool": "kompas_extrude",
+          "next_seq": 12,
+          "next_tool": "kompas_run",
+          "warning": "Заявленное ожидание не подтверждено: заявлено 129454.8, измерено 129454.776502, разность -0.023498; модель могла отстать на одну операцию - перечитайте объём перед выводом.",
+          "class": "description_defect"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "tool": "kompas_describe_operation",
+      "calls": 7,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_sketch",
+      "calls": 6,
+      "refused": {
+        "INVALID_ARGUMENT": 1
+      },
+      "schema_refusals": 1,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 12,
+          "why": "refusal INVALID_ARGUMENT"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_read_topology",
+      "calls": 6,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 2,
+      "classes": {
+        "description_defect": 2
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        },
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_edit_sketch",
+      "calls": 5,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_extrude",
+      "calls": 5,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_fillet",
+      "calls": 4,
+      "refused": {
+        "GEOMETRY_FAILED": 1,
+        "STALE_REFERENCE": 1
+      },
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 2,
+      "classes": {
+        "description_defect": 3
+      },
+      "findings": [
+        {
+          "kind": "refusal",
+          "class": "description_defect",
+          "seq": 30,
+          "why": "refusal STALE_REFERENCE"
+        },
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        },
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_capabilities",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_connect",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_create_document",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_export_step",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_get_context",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 0,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_health",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 0,
+      "classes": {},
+      "findings": [],
+      "reported_by_check": 0
+    },
+    {
+      "tool": "kompas_pattern_circular",
+      "calls": 1,
+      "refused": {},
+      "schema_refusals": 0,
+      "repeats": 0,
+      "warnings": 1,
+      "false_success": 0,
+      "review": 1,
+      "classes": {
+        "description_defect": 1
+      },
+      "findings": [
+        {
+          "kind": "review",
+          "class": "description_defect",
+          "seq": null,
+          "why": "the model's own report"
+        }
+      ],
+      "reported_by_check": 0
+    }
+  ],
+  "review": {
+    "file": "<bench-base>/runs/20261217-225746-opora-3d/1/out/mcp_review.json",
+    "read": true,
+    "error": null,
+    "findings": [
+      {
+        "tool": "kompas_read_topology",
+        "expected": "Одно и то же ребро неизменённого тела имеет одну постоянную ссылку между двумя чтениями (как эскиз, у которого, по описанию kompas_create_sketch, одна живая ссылка).",
+        "got": "Ребро-линия (27.5, 64.951905, 6)→(27.5, 76.444424, 6) в первом чтении пришло как edge:15dfc57b…, а в следующем чтении того же тела без мутаций — как edge:3c5d85f0…. Сверять рёбра между вызовами по ссылке нельзя, только по геометрии."
+      },
+      {
+        "tool": "kompas_read_topology",
+        "expected": "Фильтр radius_range_mm отбирает дуги по радиусу: в области z = 6 лежат 5 дуг окружности r = 48.5 (переход втулки в основание).",
+        "got": "Запрос radius_range_mm=[47, 50] вернул 0 рёбер с пометкой «радиус не прочитан и потому не проверен: рёбер 29». Радиус у дуг не читается вовсе (в строках дуг нет поля radius_mm, оно есть только у полных окружностей), поэтому отобрать дуги по радиусу невозможно."
+      },
+      {
+        "tool": "kompas_fillet",
+        "expected": "После успешного скругления ссылки на рёбра, которых это скругление не касалось (дуги r = 48.5 на z = 6), остаются годными.",
+        "got": "Любая ссылка из предыдущего чтения отвергается STALE_REFERENCE («не найдена в реестре»), даже если ребро не менялось; перед каждым следующим скруглением топологию приходится перечитывать целиком."
+      },
+      {
+        "tool": "kompas_fillet",
+        "expected": "Отказ называет рёбра, на которых радиус не строится: я передал 28 линий примыкания рёбер к основанию, из них 12 — короткие (3 и 6 мм) упёртые в стенку втулки.",
+        "got": "GEOMETRY_FAILED «Entity.Create() скругления вернул false» с текстом ядра «Слишком большой радиус скругления» — ни одного ребра в details, какие именно из 28 не прошли, не сказано; пришлось угадывать, исключая группы."
+      },
+      {
+        "tool": "kompas_extrude",
+        "expected": "Допуск сравнения с expected_volume_delta_mm3 соразмерен величине или назван числом в описании («в допуске проекта»).",
+        "got": "Допуск 0.001 мм³ абсолютный: заявленное 129454.8 против измеренного 129454.776502 (разность 0.023 на 129 тысяч) даёт предупреждение «заявленное ожидание не подтверждено, модель могла отстать на одну операцию» — аналитическое ожидание, посчитанное руками, в такой допуск не попадает."
+      },
+      {
+        "tool": "kompas_pattern_circular",
+        "expected": "Ответ различает «экземпляров всего» и «новых положений»: count2 = 6 при исходном ребре — это 6 положений, одно из которых совпадает с исходным.",
+        "got": "Объём вырос ровно на 6 объёмов ребра (исходный признак остался в дереве и даёт свою геометрию, экземпляр на 0° накладывается на него), то есть в модели 7 рёбер, из них 6 различных положений. В ответе только exemplar_counts «1×6» и initial_object_count 1, без указания, что исходный признак продолжает давать материал."
+      }
+    ]
+  },
+  "classes": {
+    "description_defect": 8
+  },
+  "source": "<bench-base>\\runs\\20261217-225746-opora-3d\\1\\calls.jsonl"
+}

@@ -1,0 +1,38 @@
+{
+  "generated_utc": "2026-12-17T22:16:11Z",
+  "runs": 1,
+  "tasks": {
+    "opora-3d": {
+      "runs": 1,
+      "pass": 0,
+      "fail": 1,
+      "partial": 0,
+      "error": 0,
+      "timeout": 0,
+      "limit": 0,
+      "calls": 40,
+      "tokens": 3817862,
+      "seconds": 1047.52,
+      "iou": {
+        "measured": 1,
+        "na": 0,
+        "mean": 99.4854,
+        "na_codes": []
+      }
+    }
+  },
+  "agents": [
+    {
+      "provider": "deepinfra",
+      "model": "DeepSeek V4.1 Flash 1214",
+      "runs": 1
+    }
+  ],
+  "pass_rate": 0.0,
+  "total_tokens": 3817862,
+  "total_seconds": 1047.5,
+  "audit": {
+    "runs": 1,
+    "candidates": 9
+  }
+}

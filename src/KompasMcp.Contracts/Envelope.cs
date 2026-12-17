@@ -87,6 +87,9 @@ public static class KompJson
 }
 
 /// <summary>One named verification performed by the server (spec 2.2).</summary>
+/// <remarks>INVARIANT: a failed check names what was expected; a failed check with null Expected would
+/// read as an unmet expectation the answer never stated.
+/// History: docs/decisions/contracts.md#read-check-expectation</remarks>
 public sealed record NamedCheck(
     string Name,
     bool Passed,

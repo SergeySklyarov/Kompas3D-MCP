@@ -1274,7 +1274,9 @@ public sealed partial class CommandDispatcher
         // that did not answer is already named in `unverified_aspects` and withholds the level. The block is
         // published HERE and not in the shared builder, so a context embedded in another answer does not
         // carry a second verification next to that answer's own.
+        // INVARIANT: the completeness check names its expectation and observation, passed or not.
         // History: docs/decisions/contracts.md#read-verification
+        // History: docs/decisions/contracts.md#read-check-expectation
         var read = context.BodyCount is not null && context.FeatureCount is not null
             && (context.Kind != DocumentKind.Assembly || context.ComponentCount is not null);
         return context with
@@ -1284,7 +1286,8 @@ public sealed partial class CommandDispatcher
                 read,
                 $"признаков {Number(context.FeatureCount)}, тел {Number(context.BodyCount)}, "
                 + $"компонентов {Number(context.ComponentCount)}",
-                context.UnverifiedAspects),
+                context.UnverifiedAspects,
+                "признаки и тела прочитаны; для сборки - и компоненты"),
         };
     }
 

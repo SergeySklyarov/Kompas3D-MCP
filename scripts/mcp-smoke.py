@@ -57618,6 +57618,39 @@ def finish(rep, client):
             "PASS" if checked >= 20 and not troubles else "FAIL",
             f"читающих ответов проверено={checked} нарушений={len(troubles)}"
             + ("; " + " | ".join(troubles[:5]) if troubles else ""))
+
+    # Правило проверок полноты чтения: ожидание названо и у пройденной, и у проваленной проверки;
+    # непрочитанное при этом остаётся названным в `unverified_aspects` и понижает уровень.
+    read_names = ("drawing_view_rows_read", "view_contours_read", "document_counters_read")
+    expectation_counts = {}
+    expectation_troubles = []
+    for call_record in CALL_FULL:
+        envelope = (call_record.get("result") or {}).get("structuredContent") or {}
+        if envelope.get("status") != "succeeded":
+            continue
+        payload = envelope.get("result")
+        verification = payload.get("verification") if isinstance(payload, dict) else None
+        if not isinstance(verification, dict):
+            continue
+        for named_check in verification.get("checks") or []:
+            name = named_check.get("name")
+            if name not in read_names:
+                continue
+            expectation_counts[name] = expectation_counts.get(name, 0) + 1
+            expected = named_check.get("expected")
+            observed = named_check.get("observed")
+            if not isinstance(expected, str) or not expected.strip():
+                expectation_troubles.append(f"{call_record.get('tool')}: {name} без expected")
+            elif not isinstance(observed, str) or not observed.strip():
+                expectation_troubles.append(f"{call_record.get('tool')}: {name} без observed")
+    expectation_seen = sum(expectation_counts.values())
+    rep.add("ALL.read_checks_expected",
+            "у проверок полноты чтения названы expected и observed - и у пройденной проверки, и у "
+            "проваленной; непрочитанное при этом остаётся названным в unverified_aspects",
+            "FAIL" if expectation_troubles else ("PASS" if expectation_seen else "NAMED"),
+            f"проверок={expectation_seen} по_именам={dict(sorted(expectation_counts.items()))} "
+            f"нарушений={len(expectation_troubles)}"
+            + ("; " + " | ".join(expectation_troubles[:5]) if expectation_troubles else ""))
     counts = rep.save()
     if argument("--dump-calls"):
         dump_calls_journal(argument("--dump-calls"))

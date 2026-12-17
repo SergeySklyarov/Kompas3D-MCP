@@ -24,6 +24,7 @@ public sealed class ReadVerificationTests
         Assert.Equal("bom_rows_read", check.Name);
         Assert.True(check.Passed);
         Assert.Equal("строк 4, экземпляров 6", check.Observed);
+        Assert.Equal(ReadVerification.ReadExpected, check.Expected);
         Assert.Empty(block.UnverifiedAspects);
     }
 
@@ -36,8 +37,40 @@ public sealed class ReadVerificationTests
             "gap_measured", false, "min_distance_mm не прочитан", new[] { "min_distance_unread" });
 
         Assert.Equal(VerificationLevel.CallReturned, block.Level);
-        Assert.False(Assert.Single(block.Checks).Passed);
+        var check = Assert.Single(block.Checks);
+        Assert.False(check.Passed);
+        Assert.Equal(ReadVerification.ReadExpected, check.Expected);
         Assert.Equal(new[] { "min_distance_unread" }, block.UnverifiedAspects);
+    }
+
+    /// <summary>INVARIANT: a read completeness check names the expectation it was measured against,
+    /// whether the read was complete or left a named gap that lowered the level.</summary>
+    [Theory]
+    [InlineData("drawing_view_rows_read", "строки всех видов чертежа прочитаны", "видов 3")]
+    [InlineData("view_contours_read", "контуры всех видов чертежа прочитаны", "контуров 2 из 3")]
+    [InlineData("document_counters_read",
+        "признаки и тела прочитаны; для сборки - и компоненты",
+        "признаков 4, тел 2, компонентов 0")]
+    public void EachReadCompletenessCheck_NamesExpectedAndObserved_WhenCompleteAndWhenGap(
+        string name, string expected, string observed)
+    {
+        var complete = ReadVerification.Build(name, true, observed, expected: expected);
+        var full = Assert.Single(complete.Checks);
+        Assert.Equal(VerificationLevel.StructureChecked, complete.Level);
+        Assert.True(full.Passed);
+        Assert.Equal(expected, full.Expected);
+        Assert.Equal(observed, full.Observed);
+        Assert.Empty(complete.UnverifiedAspects);
+
+        var unread = name + "_unread";
+        var partial = ReadVerification.Build(name, false, observed, new[] { unread }, expected);
+        var failed = Assert.Single(partial.Checks);
+        Assert.Equal(VerificationLevel.CallReturned, partial.Level);
+        Assert.False(failed.Passed);
+        Assert.Equal(expected, failed.Expected);
+        Assert.Equal(observed, failed.Observed);
+        Assert.Contains(unread, partial.UnverifiedAspects);
+        Assert.DoesNotContain(partial.Checks, check => !check.Passed && check.Expected is null);
     }
 
     /// <summary>A short read that names nothing would read as "everything came back": the rule supplies the

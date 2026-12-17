@@ -16,14 +16,27 @@ public static class ReadVerification
     /// list of aspects would read as "everything was read".</summary>
     public const string IncompletePrefix = "read_incomplete";
 
+    /// <summary>Default expectation of a read completeness check: the requested property was read.</summary>
+    public const string ReadExpected = "прочитано";
+
+    /// <summary>Named check for what a reading answer set out to confirm.</summary>
+    /// <remarks>INVARIANT: Expected is always named. A failed check without one reads as an unmet
+    /// expectation the answer never stated; the unread part is also named in UnverifiedAspects.
+    /// History: docs/decisions/contracts.md#read-check-expectation</remarks>
+    public static NamedCheck Check(
+        string check, bool read, string? observed, string? expected = null) =>
+        new(check, read, Observed: observed, Expected: expected ?? ReadExpected);
+
     /// <summary>Block of one reading answer.</summary>
     /// <param name="check">Name of the property read, identical in every tool that reads it, so a client
     /// matches on the name and not on the tool.</param>
     /// <param name="read">True only when the answer carries what it was asked to read.</param>
     /// <param name="observed">What came back, as one short measurement.</param>
     /// <param name="unread">Every part the level does not cover, named by the tool that knows it.</param>
+    /// <param name="expected">What the read set out to confirm; the default names the read itself.</param>
     public static VerificationDto Build(
-        string check, bool read, string? observed, IReadOnlyList<string>? unread = null)
+        string check, bool read, string? observed, IReadOnlyList<string>? unread = null,
+        string? expected = null)
     {
         var aspects = unread is null ? new List<string>() : new List<string>(unread);
         if (!read && aspects.Count == 0)
@@ -34,7 +47,7 @@ public static class ReadVerification
 
         return new VerificationDto(
             read ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
-            new[] { new NamedCheck(check, read, Observed: observed) },
+            new[] { Check(check, read, observed, expected) },
             aspects);
     }
 }

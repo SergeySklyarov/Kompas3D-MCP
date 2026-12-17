@@ -781,14 +781,20 @@ public sealed partial class Api5Session
                 || note.StartsWith("view_contour_view_not_read", StringComparison.Ordinal))
             .ToList();
 
+        // INVARIANT: a completeness check names its expectation and observation, passed or not.
+        // History: docs/decisions/contracts.md#read-check-expectation
         var checks = new List<NamedCheck>
         {
-            new("drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}"),
-            new("view_contours_read",
+            ReadVerification.Check(
+                "drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}",
+                "строки всех видов чертежа прочитаны"),
+            ReadVerification.Check(
+                "view_contours_read",
                 !unread.Any(note => note.StartsWith("view_contour", StringComparison.Ordinal)
                     || note.StartsWith("view_geometry", StringComparison.Ordinal)),
                 string.Format(CultureInfo.InvariantCulture, "контуров {0} из {1}",
-                    rows.Count(row => row.ContourMin is not null), rows.Count)),
+                    rows.Count(row => row.ContourMin is not null), rows.Count),
+                "контуры всех видов чертежа прочитаны"),
         };
         if (placement.Check is { } sheetCheck)
         {

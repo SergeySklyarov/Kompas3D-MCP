@@ -1,0 +1,38 @@
+{
+  "id": "opora-3d",
+  "kind": "3d",
+  "direction": "drawing_to_3d",
+  "level": "advanced",
+  "task_version": 1,
+  "title": "Опора (Model Mania, декабрь 2026): модель по чертежу",
+  "title_en": "Support (Model Mania, December 2026): model from the drawing",
+  "prompt": "task.md",
+  "inputs": [
+    "inputs/opora_drawing.png",
+    "inputs/opora_fragment_1_razrez_A-A.png",
+    "inputs/opora_fragment_2_element_B.png",
+    "inputs/opora_fragment_3_TT_i_nadpis.png"
+  ],
+  "reference": {
+    "kind": "step",
+    "path": "../../../task-drawings/opora/model.step",
+    "units": "mm",
+    "reexport": false,
+    "why_units": "STEP записан OCCT (CadQuery) и объявляет миллиметр: LENGTH_UNIT - SI_UNIT(.MILLI.,.METRE.).",
+    "why_reference": "Эталон - STEP, построенный GPT-6.3 Astra вместе с листом (решение заказчика 17.12.2026: публикуется лист Astra). Скрипта сборки через MCP в репозитории нет, поэтому reference_script не задан, как у tsilindr-3d. Модель сверена с официальными массовыми характеристиками Model Mania (снимок Mass Properties модели MM20261216, передан заказчиком 17.12.2026): объём 294 527,80 против 294 539,92 мм³ (-0,004 %), центр масс на оси на высоте 34,607 против 34,61, главные моменты 5 319 786 / 6 622 856 против 5 319 952 / 6 623 107 г·мм² (замер OCCT техлида).",
+    "volume_mm3": 294527.8,
+    "official_volume_mm3": 294539.92,
+    "mass_kg": 2.15005,
+    "official_mass_kg": 2.15014,
+    "mass_density_kg_m3": 7300
+  },
+  "verify": {"kind": "geom", "tol_mm": 0.5, "align": "none", "samples": 600},
+  "export": "out/model.step",
+  "limits": {"max_calls": 250, "max_seconds": 3600, "max_usd": 8.57},
+  "publish": {
+    "order": 5,
+    "source": "Model Mania December 2026: деталь и размеры - по конкурсному заданию; лист перечерчен ИИ-агентом GPT-6.3 Astra по ЕСКД (исходный лист правообладателя не публикуется); эталон - STEP Astra, совпавший с официальной массой",
+    "license": "лист и эталон - результат работы агента по поручению заказчика; публикация на сайте benchmark решена заказчиком 17.12.2026"
+  },
+  "notes": "Выравнивание none: деталь осесимметрична с шестью выступами, два главных момента инерции равны (5 319 786 и 5 319 786 г·мм²), и выравнивание principal не определяет поворот вокруг оси - поэтому система координат задана в task.md обязательной (ось Z, основание z = 0...6, первый выступ по +Y), как у эталона. Допуск 0,5 мм: пропущенное скругление R2 даёт расхождение поверхностей до 2·(sqrt(2)-1) = 0,83 мм и отвергается, а разница стыков нескольких скруглений R2 между ядрами КОМПАС и OCCT - доли допуска. Подсказки task.md дают полную геометрию: задача проверяет работу MCP на детали с массивами, рёбрами и группой скруглений, а не чтение листа. Предел 8,57 USD - весь баланс OpenRouter по решению заказчика 17.12.2026."
+}

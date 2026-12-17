@@ -692,6 +692,23 @@ interop-каталога клиент видит `WORKER_UNRESPONSIVE` чере�
 **89 284 байт** (порог переноса 100 КБ). Открытые обязательства не удалялись; вопросы заказчика -
 закреплённый пост Telegram (0.16.0) и включение Claude/GPT.
 
+**После наряда `CAPABILITIES_COLD_ANSWER_0_22`** (17.12.2026, коммит `__CLOSURE_COMMIT__`) строка **146
+ЗАКРЫТА**: выбран вариант (а) - Хост собирает без COM/Worker `host_runtime`, `host_process_bitness`,
+`machine_bitness`, `os`, `local_server`, `kompas_process_name`/`_source` и `running_instances` (общий
+`KompasServerRegistration.SnapshotProcessIds`); поля только Worker (`worker_runtime`, `process_bitness`,
+`interop_directory`, `install_root`, `interop_probed`, `interop_loaded`, `rot_kompas_entries`) - `null` с
+причиной в `environment_unavailable`/`rot_kompas_entries_unavailable`, ключи присутствуют; набор ключей
+холодного и тёплого ответов одинаков (31) и объявлен в `outputSchema`; `worker_runtime` не подменяется
+версией Хоста. Описание `kompas_capabilities` приведено к контракту, решение -
+`docs/decisions/host.md#capabilities-cold`. Проверки: модульные тесты холодного и тёплого ответа
+(2553 PASS / 0 FAIL), `mcp-smoke.py --self-test` - 136/0, `contract-diff.py` - 0 ломок, `--emit-schemas` -
+291 файл и 0 расхождений, `update-tool-listing.py` - без изменений, стражи - 0; строка приёмки
+`DG.capabilities.cold`. `--all` на Release чистого `03e96bae`: v24 (`24.0.7.0`) - PASS 2506 / NAMED 9 /
+UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-140144-all-03e96bae`), v25 (`25.0.5.0`) - PASS 2506 /
+NAMED 10 / UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-125300-all-03e96bae`). По таблице реестра:
+строк **153**, закрыто **145**, открыто **8** - 97 и 147-153; бюджет цикла 0.22 держится, этапы снимают
+оставшиеся семь. Отчёт - `CAPABILITIES_COLD_ANSWER_0_22_REPORT_20261217.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.21.1)
 
 Цикл открывает запись о публикации выпуска `v0.21.1` (17.12.2026). Записи цикла выпуска 0.21.0

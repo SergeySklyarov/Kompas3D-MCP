@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "docs/API_COMPLIANCE.json",
   "audit": "соответствие MCP официальной документации КОМПАС",
-  "date": "2026-12-18T19:22:35+01:00, часы машины +01:00",
+  "date": "2026-12-19T00:43:18+01:00, часы машины +01:00",
   "target": {
    "product": "КОМПАС-3D v24",
    "build": "24.0.7.2919",
@@ -19,7 +19,7 @@
    "url": "https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/",
    "version": "24",
    "version_note": "раздел справки KOMPAS_SDK/24, а не версия установленного продукта; версия продукта - в `meta.target`",
-   "retrieved": "2026-12-18",
+   "retrieved": "2026-12-19",
    "pages_read": 190,
    "routes_checked": 920,
    "note": "страницы читались по проводу; подтверждающей считается только страница СВОЕГО интерфейса и СВОЕГО члена, страница предка (цепочка читается с Automation- и ksAPI-страницы одного интерфейса), групповая страница или страница с опечаткой в заголовке; у каждого маршрута назван способ подтверждения (`how`), и 5 подтверждены поимённым перечнем (`named_name_mismatch`), а не правилом",
@@ -59,17 +59,17 @@
    "kind": "release_build",
    "dir": "src/KompasMcp.Host/bin/x64/Release/net10.0-windows",
    "host_path": "src/KompasMcp.Host/bin/x64/Release/net10.0-windows/KompasMcp.Host.exe",
-   "host_sha256": "db4012cf230dc86aa2c2536e58361d435f7af59b9d986c9571f7ed914b89433c",
-   "host_dll_sha256": "8c561420de126ed561a3f1265d9dfdfa29c0de5945db5981841f30fe087a5cb5",
+   "host_sha256": "e6e2214573f6e1e0c9bb8773427bb5476f8ebaf9b3c625f4e3cc7ea3114ae385",
+   "host_dll_sha256": "a48b7becaa0e0bd5d25fd3c109d757dacf1b82b904ad9bf9667ad76b745ed292",
    "worker_path": "src/KompasMcp.Worker/bin/x64/Release/net10.0-windows/KompasMcp.Worker.exe",
-   "worker_sha256": "a57996a24a4e85000605b543ba356e9a1615d6c5cf0b184fde65aa42f31065de",
-   "worker_dll_sha256": "357c2a23a47b1854ceaf0b7c3523d017546de5bbf63c1a18b7c11c11a3ea88b8",
-   "adapter_sha256": "32bbf392dd4c4cf29c33a00ea70a1b7803a720f5abc91d87afbd9cf5cb982598",
-   "source_commit": "c840e3c",
+   "worker_sha256": "d8857e3b0555ff45762e20756819c3d3d13e1dd3f2b5747bddc2d4db15158cfb",
+   "worker_dll_sha256": "88576069a03686290228a35f466d5c39b7e7e047d643c5fdeadeb77f03d96ee6",
+   "adapter_sha256": "826a3f75050dcf59b6f8d64ffe4c18a5f92cbb6b9387a6450adf19f9a9404107",
+   "source_commit": "7b6830d",
    "source_tree_dirty": false,
-   "identity_source": "сборка дерева, коммит c840e3c, дерево чистое",
+   "identity_source": "сборка дерева, коммит 7b6830d, дерево чистое",
    "tools_count": 14,
-   "rows_complete_run": 2523,
+   "rows_complete_run": 2524,
    "failed": null
   },
   "verdict_vocabulary": {
@@ -159,9 +159,9 @@
    "rows_action_without_dedicated_row": 44,
    "rows_actions_without_required_calls": 51,
    "rows_status_lowered_by_unsupported_actions": 51,
-   "acceptance_rows": 2523,
-   "acceptance_calls_journal": 21715,
-   "acceptance_rows_with_call_window": 2523,
+   "acceptance_rows": 2524,
+   "acceptance_calls_journal": 21728,
+   "acceptance_rows_with_call_window": 2524,
    "required_of_mismatches_matrix_vs_profile": 18,
    "dependency_verdict_control_proved": null
   }
@@ -60874,23 +60874,23 @@
   }
  ],
  "com_snapshot_check": {
-  "source": "docs/acceptance/evidence/20261218-api-audit-c840e3cc/routes.json",
+  "source": "docs/acceptance/evidence/20261219-api-audit-7b6830dd/routes.json",
   "scanner": "tools/KompasMcp.InteropScan/bin/x64/Release/net10.0-windows/KompasMcp.InteropScan.exe",
   "adapter_sources": "src/KompasMcp.Api5Adapter",
   "fresh": true,
-  "lag_seconds": 9158.3,
-  "newest_input": "src/KompasMcp.Api5Adapter/bin/x64/Release/net10.0-windows/win-x64/KompasMcp.Api5Adapter.deps.json",
+  "lag_seconds": 13030.3,
+  "newest_input": "src/KompasMcp.Api5Adapter/bin/x64/Release/net10.0-windows/KompasMcp.Api5Adapter.deps.json",
   "reason": "свеж"
  },
  "inventory_check": {
-  "source": "docs/acceptance/evidence/20261218-api-audit-c840e3cc/wire.json",
+  "source": "docs/acceptance/evidence/20261219-api-audit-7b6830dd/wire.json",
   "inputs": [
    "coverage/solid-v24/matrix.json",
    "coverage/solid-v24/catalog.json",
    "schemas/"
   ],
   "fresh": true,
-  "lag_seconds": 27748.0,
+  "lag_seconds": 46999.9,
   "newest_input": "coverage/solid-v24/catalog.json",
   "reason": "свеж"
  },
@@ -62965,7 +62965,7 @@
   "note": "пустой список - матрица и профили называют одних и тех же потребителей; null - профиль не прочитан, то есть проверки НЕ БЫЛО, а не «всё сходится»"
  },
  "claimed_actions_check": {
-  "source": "docs/acceptance/evidence/delivery-v0.22.0-c840e3cc/all-v24.json",
+  "source": "docs/acceptance/evidence/delivery-v0.22.0-7b6830dd/all-v24.json",
   "rows_claiming_verified": 248,
   "rows_without_any_linked_row": [],
   "rows_contradicted_by_fail": [],
@@ -63192,7 +63192,7 @@
    "statement": "51 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position",
    "fix": "маршрут строки, посвящённая строка приёмки или понижение заявки",
    "evidence": [
-    "docs/acceptance/evidence/delivery-v0.22.0-c840e3cc/all-v24.json"
+    "docs/acceptance/evidence/delivery-v0.22.0-7b6830dd/all-v24.json"
    ]
   },
   {
@@ -63202,7 +63202,7 @@
    "statement": "44 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text",
    "fix": "назвать действие в имени строки или объявить маршрут строки",
    "evidence": [
-    "docs/acceptance/evidence/delivery-v0.22.0-c840e3cc/all-v24.json"
+    "docs/acceptance/evidence/delivery-v0.22.0-7b6830dd/all-v24.json"
    ]
   },
   {

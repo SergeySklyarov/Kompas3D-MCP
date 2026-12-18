@@ -821,6 +821,22 @@ NAMED 9 / UNKNOWN 3 / FAIL 0 (44 мин,
 `STALE_REFERENCE`, `kompas_run_scenario`). Новых строк техдолга нет. Отчёт -
 `ARG_HINTS_HOST_REPORT_20261218.md`.
 
+**После наряда `ARG_HINTS_ADAPTER`** (18.12.2026, база `7c1f2463`, коммит `68bc83b5`) подсказка
+ближайшего имени распространена на Domain, Worker, адаптер, имена объектов и сценарий: `D1`,
+`W2`/`W3` (опасный `checkpoint.action` - без подсказки), адаптерные наборы `A2`-`A16`,
+`A18`-`A23` (у `A16`/`A18`-`A22` только `allowed`; `A1`/`A17` сохраняют прежние машинные
+списки), `I1`/`I2` (`available_names` не длиннее 20 и `did_you_mean`), `I5` (`STALE_REFERENCE`
+называет вид ссылки, ревизию выдачи и текущую), `I7` (`expected_form`), `H7` (`nearest_ids`
+общим путём с `kompas_run`). Второй реализации меры нет - используется `ArgumentSuggestion`.
+Записано в `docs/decisions/contracts.md#did-you-mean` и `docs/02_TOOL_CONTRACTS.md`.
+Проверки: Debug build - 0; `dotnet test` Debug - PASS 2593/2593 (добавлено 11 тестов);
+`--self-test` - 143/0; `contract-diff.py` - структурных ломок 0, `outputSchema` не менялся;
+`--all` Release чистого `68bc83b5` на v24 (`24.0.7.0`) - PASS 2511 / NAMED 9 / UNKNOWN 3 /
+FAIL 0 (44 мин, `scratch/mcp-smoke/runs/20261218-133039-all-68bc83b5`); стражи
+(`long-comment-blocks.py` по изменённым `.cs`/`.py`, `lint-dashes.py`, `check-evidence-links.py`,
+`check-history-anchors.py`) - 0. Новых строк техдолга нет. Отчёт -
+`ARG_HINTS_ADAPTER_REPORT_20261218.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.21.1)
 
 Цикл открывает запись о публикации выпуска `v0.21.1` (17.12.2026). Записи цикла выпуска 0.21.0

@@ -187,6 +187,61 @@ public class ArgumentHintLayersTests
     }
 
     [Fact]
+    public void StaleReference_RevokedByRebuild_StillNamesTheKindAndRevisions()
+    {
+        const string document = "0123456789abcdef0123456789abcdef";
+        var registry = new ReferenceRegistry();
+        var id = registry.Register("face", document, 5, payload: new object()).Id;
+        registry.RevisionForward(document, 6, invalidateAll: true);
+
+        var failure = Assert.Throws<KompasContractException>(() =>
+            registry.Require(id, document, 6));
+
+        Assert.Equal(ErrorCodes.StaleReference, failure.Code);
+        Assert.Equal("face", failure.Details!["reference_kind"]);
+        Assert.Equal(5L, Convert.ToInt64(failure.Details!["reference_revision"]));
+        Assert.Equal(6L, Convert.ToInt64(failure.Details!["current_revision"]));
+    }
+
+    [Fact]
+    public void StaleReference_NeverIssued_NamesKindOnlyWhenThePrefixIsKnown()
+    {
+        const string document = "0123456789abcdef0123456789abcdef";
+        var registry = new ReferenceRegistry();
+
+        var known = Assert.Throws<KompasContractException>(() =>
+            registry.Require("face:00000000000000000000000000000000", document, 3));
+        Assert.Equal("face", known.Details!["reference_kind"]);
+        Assert.False(known.Details.ContainsKey("reference_revision"));
+
+        var unknown = Assert.Throws<KompasContractException>(() =>
+            registry.Require("bogus:00000000000000000000000000000000", document, 3));
+        Assert.False(unknown.Details!.ContainsKey("reference_kind"));
+    }
+
+    [Fact]
+    public void RevokedReferences_AreBounded_OldestFallsBackToThePrefixKind()
+    {
+        var registry = new ReferenceRegistry();
+        var ids = new string[ReferenceRegistry.RevokedLimit + 1];
+        for (var index = 0; index < ids.Length; index++)
+        {
+            var document = "0123456789abcdef0123456789abcde" + index.ToString("x3");
+            ids[index] = registry.Register("face", document, 7, payload: index).Id;
+            registry.InvalidateDocument(document);
+        }
+
+        var evicted = Assert.Throws<KompasContractException>(() =>
+            registry.Require(ids[0], "0123456789abcdef0123456789abcdef", 8));
+        Assert.Equal("face", evicted.Details!["reference_kind"]);
+        Assert.False(evicted.Details.ContainsKey("reference_revision"));
+
+        var kept = Assert.Throws<KompasContractException>(() =>
+            registry.Require(ids[^1], "0123456789abcdef0123456789abcdef", 8));
+        Assert.Equal(7L, Convert.ToInt64(kept.Details!["reference_revision"]));
+    }
+
+    [Fact]
     public async Task ScenarioUnknownStepTool_UsesTheSameNearestIdsAsKompasRun()
     {
         const string parent = "35fc1d4a-58a4-441c-91dc-108426c0ce5a";

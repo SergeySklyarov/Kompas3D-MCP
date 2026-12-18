@@ -29,11 +29,30 @@ public sealed record StoredReference(
 /// face after a rebuild. Geometric re-search exists only as an explicit operation returning candidates.</remarks>
 public sealed class ReferenceRegistry
 {
+    /// <summary>How many revoked references are remembered for STALE_REFERENCE details.</summary>
+    public const int RevokedLimit = 1024;
+
+    /// <summary>A reference removed from the live map, kept to name the refusal after a rebuild.</summary>
+    private sealed record RevokedReference(string Kind, string DocumentId, long Revision);
+
+    // INVARIANT: a prefix-derived reference_kind is named only for a kind this server can issue.
+    private static readonly HashSet<string> KnownKinds = new(StringComparer.Ordinal)
+    {
+        "axis", "body", "body_unresolved", "component", "cutline", "dimension", "drawing_symbol",
+        "edge", "face", "feature", "input", "loop", "mate", "plane", "point", "sheet_metal_bend",
+        "sheet_metal_body", "sheet_metal_cut", "sheet_metal_hole", "sketch", "solid_boolean",
+        "solid_cut", "solid_reposition", "solid_split", "vertex", "view",
+    };
+
     private readonly ConcurrentDictionary<string, StoredReference> _byId = new(StringComparer.Ordinal);
 
     /// <summary>Insertion order, so re-stamping walks references in mint order (a ConcurrentDictionary
     /// enumerates arbitrarily).</summary>
     private readonly ConcurrentDictionary<string, StoredReference> _byOrder = new(StringComparer.Ordinal);
+
+    private readonly object _revokedGate = new();
+    private readonly Dictionary<string, RevokedReference> _revoked = new(StringComparer.Ordinal);
+    private readonly Queue<string> _revokedOrder = new();
 
     public int Count => _byId.Count;
 
@@ -145,11 +164,33 @@ public sealed class ReferenceRegistry
     {
         if (!_byId.TryGetValue(id, out var stored) || stored is null)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["reference_id"] = id,
+                ["current_revision"] = currentRevision,
+            };
+            // MEASURED: the main STALE_REFERENCE case is a reference revoked by a rebuild; its kind and
+            // issue revision are remembered so the refusal names them instead of just its id.
+            if (FindRevoked(id) is { } revoked)
+            {
+                details["reference_kind"] = revoked.Kind;
+                details["reference_revision"] = revoked.Revision;
+                if (!string.Equals(revoked.DocumentId, documentId, StringComparison.Ordinal))
+                {
+                    details["reference_document_id"] = revoked.DocumentId;
+                    details["requested_document_id"] = documentId;
+                }
+            }
+            else if (KindFromId(id) is { } kind)
+            {
+                details["reference_kind"] = kind;
+            }
+
             throw new Contracts.KompasContractException(
                 Contracts.ErrorCodes.StaleReference,
                 $"Ссылка '{id}' не найдена в реестре: она либо выпущена для другой сессии, либо уже отозвана.",
                 Contracts.RetryPolicy.ReacquireContext,
-                details: new Dictionary<string, object?> { ["reference_id"] = id, ["current_revision"] = currentRevision });
+                details: details);
         }
 
         if (!string.Equals(stored.DocumentId, documentId, StringComparison.Ordinal))
@@ -185,15 +226,53 @@ public sealed class ReferenceRegistry
         return stored;
     }
 
+    private RevokedReference? FindRevoked(string id)
+    {
+        lock (_revokedGate)
+        {
+            return _revoked.TryGetValue(id, out var revoked) ? revoked : null;
+        }
+    }
+
+    private static string? KindFromId(string id)
+    {
+        var separator = id.IndexOf(':');
+        if (separator <= 0)
+        {
+            return null;
+        }
+
+        var prefix = id[..separator];
+        return KnownKinds.Contains(prefix) ? prefix : null;
+    }
+
+    private void RememberRevoked(StoredReference stored)
+    {
+        lock (_revokedGate)
+        {
+            if (!_revoked.ContainsKey(stored.Id))
+            {
+                _revokedOrder.Enqueue(stored.Id);
+            }
+
+            _revoked[stored.Id] = new RevokedReference(stored.Kind, stored.DocumentId, stored.Revision);
+            while (_revokedOrder.Count > RevokedLimit)
+            {
+                _revoked.Remove(_revokedOrder.Dequeue());
+            }
+        }
+    }
+
     /// <summary>Drop every reference of a document: called on close and after a reload.</summary>
     public int InvalidateDocument(string documentId)
     {
         var dropped = 0;
         foreach (var key in _byId.Keys.Where(k => string.Equals(_byId[k]?.DocumentId, documentId, StringComparison.Ordinal)).ToArray())
         {
-            if (_byId.TryRemove(key, out _))
+            if (_byId.TryRemove(key, out var removed))
             {
                 dropped++;
+                RememberRevoked(removed);
             }
 
             _byOrder.TryRemove(key, out _);
@@ -232,9 +311,10 @@ public sealed class ReferenceRegistry
         {
             if (IsTopologyHandle(stored.Kind))
             {
-                if (_byId.TryRemove(stored.Id, out _))
+                if (_byId.TryRemove(stored.Id, out var removed))
                 {
                     dropped++;
+                    RememberRevoked(removed);
                 }
 
                 continue;

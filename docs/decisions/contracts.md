@@ -618,7 +618,9 @@ Worker (режим `external_parts`, поле чужого действия ко
 `STALE_REFERENCE`) и неизвестное имя параметра признака публикуют `available_names` - имена
 документа/признака, не больше 20; при большем числе список не публикуется, остаётся только
 `did_you_mean`. `STALE_REFERENCE` реестра ссылок называет `reference_kind`, `reference_revision` и
-`current_revision` из уже хранящихся полей, без чтения через COM. Ключ ячейки штампа не число
+`current_revision` из уже хранящихся полей, без чтения через COM; отозванная в сеансе ссылка
+хранится в ограниченной памяти, а у никогда не выданной вид берётся из известного префикса
+(`docs/decisions/contracts.md#stale-reference-revoked`). Ключ ячейки штампа не число
 называет ожидаемую форму в тексте и в `details.expected_form`. Идентификаторы (`document_id`,
 `checkpoint_id`, `operation_id`/`request_id`) не подсказываются. Неизвестный инструмент шага
 `kompas_run_scenario` публикует `nearest_ids` через `CompactCatalog.NearestIds`, а не копией.
@@ -2729,3 +2731,24 @@ part, assembly, drawing`: перечисление схемы обещало к�
 `body_refs` из одной ссылки, и та же ссылка была принята следующей операцией без перечитывания списка.
 `contract-diff.py` - 0 ломок, `tools/list` не вырос (0 символов). Уровень версии - MINOR: поле
 необязательное и новое.
+
+## <a id="stale-reference-revoked"></a>STALE_REFERENCE называет вид и обе ревизии отозванной ссылки (18.12.2026, `RELEASE_0_22_0`, попытка 2)
+
+**Что было.** Клиентская приёмка 0.22.0 (`R1.stale_reference`) взяла ссылку на грань на ревизии 5,
+перестроила признак (`kompas_update_feature`, ревизия 6) и передала старую ссылку в
+`kompas_create_aux_geometry`. Отказ `STALE_REFERENCE` был честным, но `details` несли только
+`reference_id` и `current_revision`: ветка «не найдена / уже отозвана» в `ReferenceRegistry.Require`
+не помнила отозванных ссылок, хотя заметки 0.22.0 обещали `reference_kind` и `reference_revision`
+без оговорки.
+
+**Решение.** Реестр помнит отозванные в этом сеансе ссылки (вид, документ, ревизия выдачи) - без
+COM, в ограниченном объёме (`ReferenceRegistry.RevokedLimit` = 1024 записи, старейшие вытесняются).
+Удаление ссылки в `InvalidateDocument` и снятие топологического вида в `RevisionForward` кладут её
+в память отозванных. Для отозванной ссылки отказ называет `reference_kind`, `reference_revision` и
+`current_revision`; при обращении с другим документом - ещё `reference_document_id` и
+`requested_document_id`. Никогда не выданная или вытесненная ссылка получает только `reference_id` и
+`current_revision`; `reference_kind` добавляется по префиксу идентификатора, только если префикс -
+известный вид (`face`, `edge`, `plane`, ...), а `reference_revision` не появляется.
+
+**Чем подтверждено.** Модульные тесты `ArgumentHintLayersTests` (отзыв перестроением, известный и
+неизвестный префикс, ограниченный объём) и строка `SEM.06` прибора приёмки.

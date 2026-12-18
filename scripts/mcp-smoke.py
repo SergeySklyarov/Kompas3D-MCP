@@ -74067,6 +74067,71 @@ def semantic_reference_checks(client, rep, app_id, workdir):
             f"проблема={sem_problem} msg={emsg(sem_none_env)}")
     close(sem_asm)
 
+    # ── SEM.06: STALE_REFERENCE after a rebuild names the kind and both revisions ─────────────────
+    # The client acceptance row R1.stale_reference revoked a face reference by updating its
+    # extrusion feature; the refusal must name reference_kind, reference_revision and
+    # current_revision, not only reference_id.
+    # History: docs/decisions/contracts.md#stale-reference-revoked
+    stale_doc, stale_part_code = new_part("sem-stale-ref")
+    stale_problem = None
+    stale_face = stale_face_rev = stale_feature = None
+    if not stale_doc:
+        stale_problem = f"деталь не создана: {stale_part_code}"
+    else:
+        stale_sketch, stale_problem = box_sketch(
+            stale_doc, "sem-stale-plate", 0.0, 0.0, 60.0, 40.0)
+        if not stale_problem:
+            env, code = call("kompas_extrude", {
+                "sketch_ref": stale_sketch, "expected_revision": rev_of(stale_doc),
+                "operation": "base", "depth_mm": 10.0, "direction": "positive"})
+            stale_feature = result(env).get("feature_ref")
+            if isinstance(stale_feature, dict):
+                stale_feature = stale_feature.get("id")
+            if code or not stale_feature:
+                stale_problem = f"выдавливание: {code} {emsg(env)}"
+    if not stale_problem:
+        stale_rows, stale_resolve_code, stale_resolve_env = resolve({
+            "document_id": stale_doc, "element": "face",
+            "predicate": {"surface_type": "plane", "normal_direction": [0, 0, 1]},
+            "require_unique": True, "limit": 100})
+        stale_face = stale_rows[0].get("id") if stale_rows else None
+        stale_face_rev = stale_rows[0].get("revision") if stale_rows else None
+        if stale_resolve_code or not stale_face:
+            stale_problem = f"грань не выбрана: {stale_resolve_code} {emsg(stale_resolve_env)}"
+    if not stale_problem:
+        env, code = call("kompas_update_feature", {
+            "feature_ref": stale_feature, "expected_revision": rev_of(stale_doc),
+            "depth_mm": 12.0, "expected_volume_mm3": 28800.0})
+        if code:
+            stale_problem = f"правка признака: {code} {emsg(env)}"
+    stale_rev = rev_of(stale_doc) if stale_doc else None
+    stale_env = None
+    stale_code = stale_details = None
+    stale_ok = False
+    if not stale_problem and stale_face:
+        stale_env, stale_code = call("kompas_create_aux_geometry", {
+            "document_id": stale_doc, "expected_revision": stale_rev,
+            "kind": "plane", "mode": "offset", "base_face_ref": stale_face,
+            "offset_mm": 5.0, "name": "sem-stale-plane"})
+        stale_details = error_details(stale_env)
+        stale_ok = (
+            stale_code == "STALE_REFERENCE"
+            and stale_details.get("reference_kind") == "face"
+            and isinstance(stale_details.get("reference_revision"), int)
+            and isinstance(stale_details.get("current_revision"), int)
+            and stale_details["reference_revision"] == stale_face_rev
+            and stale_details["current_revision"] == stale_rev
+            and stale_details["current_revision"] > stale_details["reference_revision"])
+    rep.add("SEM.06",
+            "ссылка на грань, отозванная перестроением после kompas_update_feature, отвергается "
+            "STALE_REFERENCE с reference_kind, reference_revision и current_revision (текущая "
+            "больше ревизии выдачи)",
+            "PASS" if stale_ok else "FAIL",
+            f"код={stale_code} details={stale_details} грань={stale_face} "
+            f"ревизия_выдачи={stale_face_rev} текущая={stale_rev} "
+            f"проблема={stale_problem} msg={emsg(stale_env)}")
+    close(stale_doc)
+
     close(empty_doc)
     close(doc)
 

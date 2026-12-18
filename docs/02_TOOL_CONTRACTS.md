@@ -173,10 +173,10 @@ CONFIG_INVALID.
 | `kompas_open_document` | application_id, path, access read_only/edit | Если уже открыт - возвращает тот же id; проверка типа |
 | `kompas_save_document` | document_id, optional target_path, overwrite=false | Файл и хеш, обновлённый контекст; явная семантика SaveAs |
 | `kompas_close_document` | document_id, dirty_policy refuse/save/discard | refuse по умолчанию; discard должен быть явно задан |
-| `kompas_checkpoint` | document_id, destination, dependencies copy/read_only | Manifest файлов и ссылки, хеши, исходная ревизия |
-| `kompas_restore_checkpoint` | checkpoint_id, document_id, dirty_policy | Проверенный restore, новая ревизия; перечень затронутых файлов |
+| `kompas_checkpoint` | action create/restore/drop; document_id (create обязателен, restore необязателен, drop отвергается); checkpoint_id (restore/drop обязателен, create отвергает); label, save_first=false, external_parts copy/read_only (только сборка), reopen=true (только restore) | Копия файла или графа сборки в служебном каталоге; create требует файл и при изменённом документе - save_first; restore возвращает файлы и переоткрывает документ (новый document_id, прежние ссылки мертвы); drop удаляет точку; неатомарность записи сборки и `partial_effects` названы |
+| `kompas_list_checkpoints` | ровно одно из document_id и path | Чтение точек документа: каталог, предел 8, `checkpoints[]` с checkpoint_id, created_at, label, revision, kind, saved, dirty_before, files, files_count, bytes_total; нечитаемые манифесты - в `unreadable` с причиной |
 
-`kompas_connect` и restore - мутации сеанса, тоже журналируются. Documents API должен различать чтение неизменённого файла и редактирование уже открытого пользователем документа. Не открывать второй экземпляр того же файла молча.
+`kompas_connect` и `kompas_checkpoint action=restore` - мутации сеанса, тоже журналируются. Documents API должен различать чтение неизменённого файла и редактирование уже открытого пользователем документа. Не открывать второй экземпляр того же файла молча.
 
 **Пакет диагностики `kompas_diagnostic_package`** (новый инструмент, наряд `DIAG_PACKAGE`,
 31.10.2026; спец. 1.4 п.10 и 1.12). Контракт только расширяется: прежние инструменты не меняются.

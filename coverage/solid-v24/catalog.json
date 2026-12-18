@@ -3229,7 +3229,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "перемещение тел без родного признака ломает историю; docs/05 SM-17 требует опоры и связь с историей",
-     "mcp_support": "none",
+     "mcp_support": "kompas_reposition: translate (перенос тела на вектор) и rotate (поворот вокруг оси); остальные режимы SM-17.reposition не подтверждены",
      "next_step": "OQ-A19"
     }
    ],

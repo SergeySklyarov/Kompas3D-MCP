@@ -28,7 +28,7 @@
 > **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
 > попросите своего ИИ-агента «обнови KompasMCP до последней версии».
 
-> *English summary.* KompasMCP 0.21.1 is an MCP server that lets an AI agent drive a real, licensed
+> *English summary.* KompasMCP 0.22.0 is an MCP server that lets an AI agent drive a real, licensed
 > KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features, assemblies and
 > mates (including component patterns and nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
@@ -54,12 +54,17 @@
 > table gabarits. The Study edition of v24 is found through the registered COM server: the process
 > name is read from `LocalServer32` (`kStudy.exe`), so attach, launch and attach by PID work, and
 > diagnostics name the process searched for and its source; the journal directory is created before
-> the first write. Every tool publishes an `outputSchema`. Each mutating call reports a measured
+> the first write. Every tool publishes an `outputSchema`; output schemas declare live result
+> fields. Invalid arguments suggest the nearest allowed names without substituting them, stale
+> references report their kind and revisions, a cold capabilities call answers without a Worker, a
+> Worker start failure names its cause, and read-completeness checks always state what was expected.
+> Each mutating call reports a measured
 > verification level, is journaled for safe retries and is confined to configured disk roots. No
 > arbitrary code execution. Dual-licensed MIT / Apache-2.0. Documentation is in Russian. Release
 > announcements: [Telegram @kompas3d_mcp](https://t.me/kompas3d_mcp). A benchmark site
 > ([sergeysklyarov.github.io/Kompas3D-MCP](https://sergeysklyarov.github.io/Kompas3D-MCP/)) shows
-> each AI model’s best work on real CAD tasks, including the drawing-to-3D Tsilindr task. Inspect
+> each AI model’s best work on real CAD tasks, including the drawing-to-3D Tsilindr and Opora tasks.
+> Inspect
 > the part or sheet next to the input, see which dimensions or surfaces differ, and download the
 > drawings and models.
 
@@ -96,6 +101,15 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 
 ## Что умеет
 
+- **Отказ подсказывает допустимое имя.** Опечатка в имени поля, режима, переменной, параметра или
+  инструмента шага сценария получает `did_you_mean` (1-3 ближайших допустимых) и машинный список
+  `allowed`/`allowed_fields`; сервер ничего не подставляет. Для 11 опасных перечислений подсказки
+  значения нет - только список. Устаревшая ссылка называет вид и обе ревизии, неизвестное имя
+  переменной - `available_names`.
+- **Среда и ответы честные.** Без запущенного Worker `kompas_capabilities` отвечает по тому же
+  контракту; ранний выход Worker даёт `WORKER_START_FAILED` с причиной, а `kompas_health` -
+  `worker_start_failure`. Проверки полноты чтения всегда называют `expected`, а схемы ответа
+  объявляют живые поля `result` (70 операций).
 - **Контрольные точки.** Копия файла модели снимается перед рискованной правкой и возвращается
   обратно: деталь и чертёж - файлом, сборка - вместе с файлами компонентов. Точки перечисляются,
   лимит и цена записи названы в ответе; несохранённый документ не копируется молча, путь вне
@@ -167,8 +181,9 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 ## Benchmark
 
 На [сайте benchmark](https://sergeysklyarov.github.io/Kompas3D-MCP/) можно посмотреть, как ИИ с
-KompasMCP строит корпус по чертежу, воспроизводит лист по образцу, оформляет чертёж по 3D-модели и
-строит модель «Цилиндра» по чертежу. Выберите задачу и модель ИИ. Рядом с заданием откроется её
+KompasMCP строит корпус по чертежу, воспроизводит лист по образцу, оформляет чертёж по 3D-модели,
+строит модель «Цилиндра» по чертежу и опору Model Mania December 2026. Выберите задачу и модель ИИ.
+Рядом с заданием откроется её
 лучшая работа. Деталь можно повернуть, чертёж увеличить, а в разборе увидеть расхождения и допуски.
 Чертежи доступны в PDF и JPEG, детали в форматах КОМПАС и STEP.
 

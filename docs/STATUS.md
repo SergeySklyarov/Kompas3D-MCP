@@ -740,7 +740,7 @@ NAMED 9 / UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-192733-all-c21f69
 пункт при бюджете 1. Стенд возвращён на v24 (`kompas_switch.py v24`). Отчёт -
 `READ_CHECK_PASSED_0_22_REPORT_20261217.md`.
 
-**После наряда `OUTPUT_SCHEMA_LIVE_0_22`** (18.12.2026, коммит `__CLOSURE_COMMIT__`, реализация
+**После наряда `OUTPUT_SCHEMA_LIVE_0_22`** (18.12.2026, коммит `d01d12fa`, реализация
 `f2b5d8e2`, `2742fac4`) строка **148 ЗАКРЫТА**: прибор `mcp-smoke.py` собирает ключи верхнего
 уровня `result` каждого успешного ответа каждой операции и сверяет их с `properties` нагрузки её
 `outputSchema`; итог - строка приёмки `ALL.output_schema_live_fields` (незаявленный живой ключ -

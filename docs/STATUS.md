@@ -740,6 +740,24 @@ NAMED 9 / UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261217-192733-all-c21f69
 пункт при бюджете 1. Стенд возвращён на v24 (`kompas_switch.py v24`). Отчёт -
 `READ_CHECK_PASSED_0_22_REPORT_20261217.md`.
 
+**После наряда `OUTPUT_SCHEMA_LIVE_0_22`** (18.12.2026, коммит `__CLOSURE_COMMIT__`, реализация
+`f2b5d8e2`, `2742fac4`) строка **148 ЗАКРЫТА**: прибор `mcp-smoke.py` собирает ключи верхнего
+уровня `result` каждого успешного ответа каждой операции и сверяет их с `properties` нагрузки её
+`outputSchema`; итог - строка приёмки `ALL.output_schema_live_fields` (незаявленный живой ключ -
+FAIL с перечнем «операция: ключи», объявленный, но не пришедший, - сведение в `declared_not_seen`).
+Первый прогон на приборе показал незаявленные ключи у 70 операций (394 ключа), в том числе
+`body_refs` у `kompas_finish_sketch` и `document_id`/`revision` у `kompas_check_text_overlap`;
+`OutputResultFields.cs` дополнен 394 необязательными полями по живому измерению, нагрузка осталась
+открытой, `required` не появился. Решение - `docs/decisions/contracts.md#output-schema-live-fields`.
+Проверки: модульные Release 2559 PASS / 0 FAIL, `--self-test` - 143/0, `contract-diff.py` - 0
+ломок, стражи - 0; `--all` Release чистого `2742fac4` на v24 (`24.0.7.0`) - PASS 2509 / NAMED 9 /
+UNKNOWN 3 / FAIL 0 (43 мин, `scratch/mcp-smoke/runs/20261217-233941-all-2742fac4`), на v25
+(`25.0.5.0`) - PASS 2509 / NAMED 10 / UNKNOWN 3 / FAIL 0 (59 мин,
+`scratch/mcp-smoke/runs/20261218-040206-all-2742fac4`); строка приёмки PASS в обоих. По таблице
+реестра: строк **153**, закрыто **148**, открыто **5** - 97 и 150-153; к предусловиям наряда
+выпуска 0.22 остаётся **97** - один пункт при бюджете 1. Стенд возвращён на v24
+(`kompas_switch.py v24`). Отчёт - `OUTPUT_SCHEMA_LIVE_0_22_REPORT_20261218.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.21.1)
 
 Цикл открывает запись о публикации выпуска `v0.21.1` (17.12.2026). Записи цикла выпуска 0.21.0

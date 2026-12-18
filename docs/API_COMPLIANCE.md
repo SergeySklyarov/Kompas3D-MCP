@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-17T02:02:36+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-18T19:22:35+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 190, маршрутов 920.
-- Измеряемая сборка: `release_build`; сборка дерева, коммит dd87502, дерево грязное; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `c4ec038ffec82dd26abba040089557c664776cbabd5f99e7d60e866683be67be`.
+- Измеряемая сборка: `release_build`; сборка дерева, коммит c840e3c, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `8c561420de126ed561a3f1265d9dfdfa29c0de5945db5981841f30fe087a5cb5`.
 
 ## 2. Сверка полноты
 
@@ -37,9 +37,9 @@
 | rows_action_without_dedicated_row | 44 |
 | rows_actions_without_required_calls | 51 |
 | rows_status_lowered_by_unsupported_actions | 51 |
-| acceptance_rows | 2517 |
-| acceptance_calls_journal | 21698 |
-| acceptance_rows_with_call_window | 2517 |
+| acceptance_rows | 2523 |
+| acceptance_calls_journal | 21715 |
+| acceptance_rows_with_call_window | 2523 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
@@ -2041,8 +2041,8 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 | `ksMassInertiaParam.r` | api5 | property | `prop Double r` | 1 | Подтверждено | перечень интерфейса |
 | `ksPart.SetMaterial` | api5 | method | `Boolean SetMaterial(String material, Double density)` | 1 | Подтверждено | перечень интерфейса |
 | `ksPart.VariableCollection` | api5 | method | `Object VariableCollection()` | 1 | Подтверждено | перечень интерфейса |
+| `ksVariable.name` | api5 | property | `prop String name` | 2 | Подтверждено | перечень интерфейса |
 | `ksVariableCollection.GetByName` | api5 | method | `Object GetByName(String name, Boolean testFullName, Boolean testIgnore` | 1 | Подтверждено | перечень интерфейса |
-| `ksVariable.name` | api5 | property | `prop String name` | 1 | Подтверждено | перечень интерфейса |
 | `ksVariable.value` | api5 | property | `prop Double value` | 2 | Подтверждено | перечень интерфейса |
 | `ksVariable.Expression` | api5 | property | `prop String Expression` | 2 | Подтверждено | перечень интерфейса |
 | `ksVariable.displayName` | api5 | property | `prop String displayName` | 1 | Подтверждено | перечень интерфейса |

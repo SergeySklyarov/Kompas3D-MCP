@@ -5,6 +5,7 @@ using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -362,7 +363,7 @@ public partial class Api5Session
     /// <remarks>INVARIANT: the allowed names are this family's own; <c>angle_deg</c>, <c>direction</c>
     /// and <c>face_refs</c> are shared with the chamfer and shell families, and the FEATURE decides which
     /// family they belong to here — the same rule by which those families are selected.</remarks>
-    private static void RejectForeignDraftEditFields(UpdateFeatureCommand command)
+    internal static void RejectForeignDraftEditFields(UpdateFeatureCommand command)
     {
         var foreign = NonB5EditFields
             .Concat(B5EditFields)
@@ -377,17 +378,20 @@ public partial class Api5Session
             return;
         }
 
+        var details = new Dictionary<string, object?>
+        {
+            ["family"] = DraftFamily,
+            ["foreign_fields"] = foreign,
+            ["allowed_fields"] = DraftEditFields,
+        };
+        ArgumentSuggestion.AddHints(details, foreign, DraftEditFields);
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
             "Признак — уклон: к нему применяются только angle_deg, direction, face_refs, base_face_ref "
             + "и base_plane. Переданные поля других семейств не игнорируются, а отвергаются: "
             + "принятое и проигнорированное число доживает до приёмки, выглядя как выполненная правка.",
             RetryPolicy.Never,
-            details: new Dictionary<string, object?>
-            {
-                ["family"] = DraftFamily,
-                ["foreign_fields"] = foreign,
-            });
+            details: details);
     }
 
     /// <summary>Draft parameters read from the API7 feature (DR-05 of the order).</summary>

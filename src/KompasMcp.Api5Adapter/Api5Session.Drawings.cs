@@ -1938,7 +1938,11 @@ public sealed partial class Api5Session
                     + "десятичный номер без кавычек и без имени графы; перечень годных номеров даёт "
                     + "kompas_get_title_block с пустым cell_ids.",
                     RetryPolicy.Never,
-                    details: new Dictionary<string, object?> { ["cell_id"] = cellIdText });
+                    details: new Dictionary<string, object?>
+                    {
+                        ["cell_id"] = cellIdText,
+                        ["expected_form"] = "десятичный номер Int32 без кавычек и имени графы",
+                    });
             }
 
             ids[cellIdText] = parsed;
@@ -2534,7 +2538,11 @@ public sealed partial class Api5Session
                     + "десятичный номер без кавычек и без имени графы; перечень годных номеров даёт пустой "
                     + "cell_ids этого же инструмента.",
                     RetryPolicy.Never,
-                    details: new Dictionary<string, object?> { ["cell_id"] = cellIdText });
+                    details: new Dictionary<string, object?>
+                    {
+                        ["cell_id"] = cellIdText,
+                        ["expected_form"] = "десятичный номер Int32 без кавычек и имени графы",
+                    });
             }
 
             requested.Add(cellId);

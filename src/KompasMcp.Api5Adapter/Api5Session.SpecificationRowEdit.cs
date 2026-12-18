@@ -530,6 +530,7 @@ public partial class Api5Session
                         ["unique_number"] = command.RowRef.UniqueNumber,
                         ["unwritten_column"] = key,
                         ["column_type"] = column.Type,
+                        ["allowed"] = SpecificationColumnKeys.EditableExtraKeys(model),
                         ["writable_keys"] = SpecificationColumnKeys.DescribeEditableExtra(model),
                         ["failure_snapshot"] = new Dictionary<string, object?>
                         {

@@ -4,6 +4,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
@@ -84,18 +85,26 @@ public sealed partial class Api5Session
 
         if (dimensionFields.Count > 0 && type != ksConstraintTypeEnum.ksCDimWithVariable)
         {
+            var allowed = new[]
+            {
+                "sketch_ref", "expected_revision", "constraint_type", "object_ref", "point_index",
+                "partner_ref", "partner_refs", "partner_point_index", "axis_ref",
+            };
+            var details = new Dictionary<string, object?>
+            {
+                ["constraint_type"] = command.ConstraintType,
+                ["foreign_fields"] = dimensionFields.ToArray(),
+                ["allowed_fields"] = allowed,
+                ["allowed_for"] = "ksCDimWithVariable",
+            };
+            ArgumentSuggestion.AddHints(details, dimensionFields, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"Поля {string.Join(", ", dimensionFields)} принадлежат типу ksCDimWithVariable и не " +
                 $"принадлежат '{command.ConstraintType}': по справке SDK 24 Value, Expression и Variable " +
                 "применимы только к «Размеру с переменной». Принятое и проигнорированное поле доживает " +
                 "до приёмки, выглядя как выполненный размер.",
-                details: new Dictionary<string, object?>
-                {
-                    ["constraint_type"] = command.ConstraintType,
-                    ["foreign_fields"] = dimensionFields.ToArray(),
-                    ["allowed_for"] = "ksCDimWithVariable",
-                });
+                details: details);
         }
 
         if (command.PartnerRef is { Length: > 0 } && command.PartnerRefs is { Count: > 0 })
@@ -444,16 +453,19 @@ public sealed partial class Api5Session
 
         if (deleteAll && command.ConstraintIndex is not null)
         {
+            var allowed = new[] { "sketch_ref", "expected_revision", "object_ref", "all" };
+            var details = new Dictionary<string, object?>
+            {
+                ["foreign_fields"] = new[] { "constraint_index" },
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, new[] { "constraint_index" }, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 "Поле constraint_index принадлежит удалению одного ограничения и не принадлежит all = " +
                 "true: принятое и проигнорированное поле доживает до приёмки, выглядя как выполненное " +
                 "удаление по позиции.",
-                details: new Dictionary<string, object?>
-                {
-                    ["foreign_fields"] = new[] { "constraint_index" },
-                    ["allowed_fields"] = new[] { "sketch_ref", "expected_revision", "object_ref", "all" },
-                });
+                details: details);
         }
 
         if (transferOrThrow(bridge, target.Sketch) is not { } sketch7)
@@ -608,6 +620,7 @@ public sealed partial class Api5Session
             return;
         }
 
+        var allowedIndices = circle ? new[] { 0 } : Array.Empty<int>();
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
             $"{field}={index.Value} не документирован для объекта '{kind}': "
@@ -625,7 +638,8 @@ public sealed partial class Api5Session
                 [field] = index,
                 ["object_ref"] = objectRef,
                 ["kind"] = kind,
-                ["allowed_indices"] = circle ? new[] { 0 } : Array.Empty<int>(),
+                ["allowed"] = allowedIndices,
+                ["allowed_indices"] = allowedIndices,
             });
     }
 

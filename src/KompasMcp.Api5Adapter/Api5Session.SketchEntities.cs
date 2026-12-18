@@ -3,6 +3,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasAPI7;
+using KompasMcp.Domain.Schema;
 using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
@@ -180,15 +181,18 @@ public sealed partial class Api5Session
 
         if (command.Action == "delete" && command.LayerNumber is not null)
         {
+            var allowed = new[] { "sketch_ref", "expected_revision", "address", "action" };
+            var details = new Dictionary<string, object?>
+            {
+                ["foreign_fields"] = new[] { "layer_number" },
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, new[] { "layer_number" }, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 "Поле layer_number принадлежит действию set_layer и не принадлежит delete: " +
                 "принятое и проигнорированное поле доживает до приёмки, выглядя как выполненная правка.",
-                details: new Dictionary<string, object?>
-                {
-                    ["foreign_fields"] = new[] { "layer_number" },
-                    ["allowed_fields"] = new[] { "sketch_ref", "expected_revision", "address", "action" },
-                });
+                details: details);
         }
 
         // Enumeration BEFORE the edit: the entity count is needed as a measured quantity, not an estimate.

@@ -36,17 +36,18 @@
        COM: the seam they are checked through is internal to the adapter. -->
   <ItemGroup Condition="'$(KompasInteropAvailable)' == 'true'">
     <ProjectReference Include="..\..\..\src\KompasMcp.Api5Adapter\KompasMcp.Api5Adapter.csproj" />
+    <ProjectReference Include="..\..\..\src\KompasMcp.Worker\KompasMcp.Worker.csproj" />
   </ItemGroup>
 
   <!--
-    INVARIANT: a machine without the vendor interop cannot build the adapter, and these six files need
-    it: five use its types, the sixth loads its built assembly (the rest of the suite reaches the
-    adapter only through source text, which a checkout has). The names are read back by
-    scripts/ci-check.py, which prints what the cloud does not run.
+    INVARIANT: a machine without the vendor interop cannot build the adapter or the Worker, and these
+    files need them (the rest of the suite reaches the adapter only through source text, which a
+    checkout has). The names are read back by scripts/ci-check.py, which prints what the cloud does not
+    run.
     History: docs/decisions/releases.md#ci-cloud
   -->
   <ItemGroup Condition="'$(KompasInteropAvailable)' != 'true'">
-    <Compile Remove="Api7TwinLayoutTests.cs;ComponentPatternValidationTests.cs;DocumentEventSubscriptionTests.cs;PatternPathValidationTests.cs;MateExtValidationTests.cs;PatternMirrorPlaneContractTests.cs" />
+    <Compile Remove="Api7TwinLayoutTests.cs;ComponentPatternValidationTests.cs;DocumentEventSubscriptionTests.cs;PatternPathValidationTests.cs;MateExtValidationTests.cs;PatternMirrorPlaneContractTests.cs;ArgumentHintLayersTests.cs" />
   </ItemGroup>
 
   <!-- The client contour of card GAP-012 (CP04a): 21 arcs and 4 lines, embedded so the area test is

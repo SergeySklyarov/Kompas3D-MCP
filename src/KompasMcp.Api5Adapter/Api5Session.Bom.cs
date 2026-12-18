@@ -95,7 +95,11 @@ public partial class Api5Session
                 $"Расширение файла выгрузки BOM не поддерживается: {Path.GetExtension(command.OutputPath)}. "
                 + "Допустимы .csv и .json.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?> { ["output_path"] = command.OutputPath });
+                details: new Dictionary<string, object?>
+                {
+                    ["output_path"] = command.OutputPath,
+                    ["allowed"] = new[] { ".csv", ".json" },
+                });
 
         AtomicPublish.RequireWritableTarget(command.OutputPath, command.Overwrite);
 

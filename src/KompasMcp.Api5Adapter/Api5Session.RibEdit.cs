@@ -27,8 +27,8 @@ public partial class Api5Session
         int featuresBefore,
         FeatureState stateBefore)
     {
-        RejectForeignB5EditFields(command, RibFamily, "draft_angle_deg, thickness_mm, symmetric",
-            "thickness_mm");
+        RejectForeignB5EditFields(command, RibFamily,
+            new[] { "draft_angle_deg", "thickness_mm", "symmetric" }, "thickness_mm");
 
         RefuseUnconfirmedRibEdit(command);
 

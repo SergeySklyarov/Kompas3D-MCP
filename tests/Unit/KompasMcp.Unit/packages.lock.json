@@ -400,6 +400,13 @@
           "ModelContextProtocol": "[2.2.0, )"
         }
       },
+      "kompasmcp.worker": {
+        "type": "Project",
+        "dependencies": {
+          "KompasMcp.Api5Adapter": "[0.21.1, )",
+          "KompasMcp.Domain": "[0.21.1, )"
+        }
+      },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",
         "requested": "[10.0.12, )",

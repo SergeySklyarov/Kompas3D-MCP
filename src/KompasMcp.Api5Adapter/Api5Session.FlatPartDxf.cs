@@ -66,7 +66,11 @@ public partial class Api5Session
                 $"Расширение файла «{Path.GetExtension(command.OutputPath)}» не поддерживается: маршрут "
                 + "выгружает чертёж в DXF, поэтому требуется путь с расширением .dxf.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?> { ["field"] = "output_path" });
+                details: new Dictionary<string, object?>
+                {
+                    ["field"] = "output_path",
+                    ["allowed"] = new[] { ".dxf" },
+                });
         }
 
         AtomicPublish.RequireWritableTarget(command.OutputPath, command.Overwrite);

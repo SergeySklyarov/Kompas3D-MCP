@@ -5,6 +5,7 @@ using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Files;
 using KompasMcp.Domain.Paths;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Worker;
 
@@ -34,17 +35,22 @@ public sealed partial class CommandDispatcher
             "create" => CheckpointCreate(command),
             "restore" => CheckpointRestore(command),
             "drop" => CheckpointDrop(command),
-            _ => throw new KompasContractException(
-                ErrorCodes.InvalidArgument,
-                $"Неизвестное действие контрольной точки: {command.Action}. Допустимо: create, restore, drop.",
-                RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["field"] = "action",
-                    ["allowed"] = new[] { "create", "restore", "drop" },
-                }),
+            _ => throw UnknownCheckpointAction(command.Action),
         };
     }
+
+    /// <summary>Refusal for an unknown checkpoint action; the action names a destructive operation.</summary>
+    /// <remarks>INVARIANT: this is one of the eleven dangerous dictionaries, so no value hint is published.
+    /// History: docs/decisions/contracts.md#did-you-mean</remarks>
+    internal static KompasContractException UnknownCheckpointAction(string? action) => new(
+        ErrorCodes.InvalidArgument,
+        $"Неизвестное действие контрольной точки: {action}. Допустимо: create, restore, drop.",
+        RetryPolicy.Never,
+        details: new Dictionary<string, object?>
+        {
+            ["field"] = "action",
+            ["allowed"] = new[] { "create", "restore", "drop" },
+        });
 
     // ---------------------------------------------------------------------------------------------
     // create
@@ -655,7 +661,7 @@ public sealed partial class CommandDispatcher
     /// mode there would be accepted and IGNORED, and an accepted field that changes nothing looks like work.
     /// INVARIANT: the default PROTECTS the components; a point of the top file alone must be asked for.
     /// History: docs/decisions/files.md#checkpoint-assembly</remarks>
-    private static string CheckpointExternalParts(CheckpointCommand command, DocumentKind kind)
+    internal static string CheckpointExternalParts(CheckpointCommand command, DocumentKind kind)
     {
         var requested = command.ExternalParts;
         if (requested is null)
@@ -681,16 +687,18 @@ public sealed partial class CommandDispatcher
 
         if (!allowed.Contains(requested, StringComparer.Ordinal))
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["field"] = "external_parts",
+                ["allowed"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, new[] { requested }, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"Неизвестный режим external_parts: '{requested}'. Допустимо: copy (компоненты копируются) "
                 + "или read_only (точка защищает только файл верхней сборки).",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["field"] = "external_parts",
-                    ["allowed"] = allowed,
-                });
+                details: details);
         }
 
         return requested;
@@ -824,7 +832,7 @@ public sealed partial class CommandDispatcher
     /// <remarks>INVARIANT: the published schema declares the union of the three actions' fields, so only
     /// this check keeps "label on drop" from being accepted and ignored.
     /// History: docs/decisions/files.md#checkpoint-tool</remarks>
-    private static void RejectForeign(CheckpointCommand command, string action)
+    internal static void RejectForeign(CheckpointCommand command, string action)
     {
         var fields = new (string Name, bool Used)[]
         {
@@ -862,11 +870,25 @@ public sealed partial class CommandDispatcher
                 _ => "checkpoint_id",
             }) + ".",
             RetryPolicy.Never,
-            details: new Dictionary<string, object?>
-            {
-                ["field"] = field,
-                ["action"] = action,
-            });
+            details: ForeignFieldDetails(action, field));
+
+    private static Dictionary<string, object?> ForeignFieldDetails(string action, string field)
+    {
+        var allowed = action switch
+        {
+            "create" => new[] { "document_id", "label", "save_first", "external_parts" },
+            "restore" => new[] { "checkpoint_id", "document_id", "reopen" },
+            _ => new[] { "checkpoint_id" },
+        };
+        var details = new Dictionary<string, object?>
+        {
+            ["field"] = field,
+            ["action"] = action,
+            ["allowed_fields"] = allowed,
+        };
+        ArgumentSuggestion.AddHints(details, new[] { field }, allowed);
+        return details;
+    }
 
     private static string RequireField(string? value, string field) =>
         value is { Length: > 0 } ? value : throw new KompasContractException(

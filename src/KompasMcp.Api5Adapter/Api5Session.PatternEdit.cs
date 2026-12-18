@@ -5,6 +5,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -42,13 +43,20 @@ public partial class Api5Session
         var foreign = ForeignFamilyFields(command);
         if (foreign.Count > 0)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["family"] = PatternFamily,
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = new[] { "pattern" },
+            };
+            ArgumentSuggestion.AddHints(details, foreign, new[] { "pattern" });
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 "Поле pattern не сочетается с полями других семейств: в вызове заданы " +
                 string.Join(", ", foreign) + ". Массив правится только через pattern, и признак не " +
                 "изменён.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?> { ["family"] = PatternFamily, ["foreign_fields"] = foreign });
+                details: details);
         }
 
         ValidatePatternEdit(edit);

@@ -3,6 +3,7 @@ using Kompas6API5;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -267,6 +268,13 @@ public partial class Api5Session
             return;
         }
 
+        var details = new Dictionary<string, object?>
+        {
+            ["family"] = ThreadFamily,
+            ["foreign_fields"] = foreign,
+            ["allowed_fields"] = ThreadEditFields,
+        };
+        ArgumentSuggestion.AddHints(details, foreign, ThreadEditFields);
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
             "Признак — обозначение резьбы: к нему применяются только nominal_diameter_mm, pitch_mm, "
@@ -274,10 +282,6 @@ public partial class Api5Session
             + "игнорируются, а отвергаются: принятое и проигнорированное число доживает до приёмки, "
             + "выглядя как выполненная правка.",
             RetryPolicy.Never,
-            details: new Dictionary<string, object?>
-            {
-                ["family"] = ThreadFamily,
-                ["foreign_fields"] = foreign,
-            });
+            details: details);
     }
 }

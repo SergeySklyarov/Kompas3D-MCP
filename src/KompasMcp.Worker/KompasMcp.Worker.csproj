@@ -18,4 +18,9 @@
     <ProjectReference Include="..\KompasMcp.Domain\KompasMcp.Domain.csproj" />
   </ItemGroup>
 
+  <!-- The hint tests exercise the pre-COM refusals without starting the Worker process. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="KompasMcp.Unit" />
+  </ItemGroup>
+
 </Project>

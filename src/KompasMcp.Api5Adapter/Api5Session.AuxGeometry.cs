@@ -5,6 +5,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 using KompasAPI7;
 using KompasMcp.Domain.Verification;
 
@@ -518,18 +519,20 @@ public sealed partial class Api5Session
         var foreign = sent.Where(f => !allowed.Contains(f, StringComparer.Ordinal)).ToArray();
         if (foreign.Length > 0)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = allowed,
+                ["plane_mode"] = before.Mode,
+                ["sub_kind"] = before.SubKind,
+            };
+            ArgumentSuggestion.AddHints(details, foreign, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"Поля {string.Join(", ", foreign)} не принадлежат способу построения плоскости " +
                 $"«{before.Mode}» (измерен по ModelObjectType={before.SubKind}). Его поля: " +
                 $"{string.Join(", ", allowed)}.",
-                details: new Dictionary<string, object?>
-                {
-                    ["foreign_fields"] = foreign,
-                    ["allowed_fields"] = allowed,
-                    ["plane_mode"] = before.Mode,
-                    ["sub_kind"] = before.SubKind,
-                });
+                details: details);
         }
 
         if (sent.Count == 0)
@@ -967,7 +970,7 @@ public sealed partial class Api5Session
     }
 
     /// <summary>Refusal for a field of a foreign mode. Lists both what was sent and what is allowed.</summary>
-    private static void RejectForeignFields(CreateAuxGeometryCommand command, string[] allowed)
+    internal static void RejectForeignFields(CreateAuxGeometryCommand command, string[] allowed)
     {
         var sent = new List<string>();
         if (command.OffsetMm is not null) sent.Add("offset_mm");
@@ -990,16 +993,18 @@ public sealed partial class Api5Session
             return;
         }
 
+        var details = new Dictionary<string, object?>
+        {
+            ["foreign_fields"] = foreign,
+            ["allowed_fields"] = allowed,
+        };
+        ArgumentSuggestion.AddHints(details, foreign, allowed);
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
             $"Поля {string.Join(", ", foreign)} не принадлежат способу '{command.Kind}/{command.Mode}'. " +
             $"Его поля: {string.Join(", ", allowed)}. Принятое и проигнорированное поле доживает до " +
             "приёмки, выглядя как выполненная правка, поэтому оно отвергается, а не игнорируется.",
-            details: new Dictionary<string, object?>
-            {
-                ["foreign_fields"] = foreign,
-                ["allowed_fields"] = allowed,
-            });
+            details: details);
     }
 
     private static KompasContractException Missing(string field, string key) => new(

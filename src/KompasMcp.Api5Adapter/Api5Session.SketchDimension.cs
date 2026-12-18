@@ -5,6 +5,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -49,16 +50,20 @@ public sealed partial class Api5Session
             command.OffsetMm is not null);
         if (foreign.Count > 0)
         {
+            var allowed = SketchDimensionRule.AllowedFields(kind);
+            var details = new Dictionary<string, object?>
+            {
+                ["kind"] = SketchDimensionRule.Name(kind),
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, foreign, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"Для вида '{SketchDimensionRule.Name(kind)}' поля {string.Join(", ", foreign)} не "
                 + "принимаются. Поле чужого вида отвергается, а не игнорируется: иначе клиент считал бы "
                 + "заданным то, чего сервер не задавал.",
-                details: new Dictionary<string, object?>
-                {
-                    ["kind"] = SketchDimensionRule.Name(kind),
-                    ["foreign_fields"] = foreign,
-                });
+                details: details);
         }
 
         // The value route and the variable route are two ways to say what the dimension must be; a call

@@ -128,6 +128,33 @@ public static class SketchDimensionRule
         _ => "value_mm задаёт ДЛИНУ отрезка",
     };
 
+    /// <summary>The fields a kind takes, including the fields shared by every kind.</summary>
+    /// <remarks>INVARIANT: the published allowed list and <see cref="ForeignFields"/> are two views of
+    /// the same per-kind vocabulary. History: docs/decisions/contracts.md#did-you-mean</remarks>
+    public static IReadOnlyList<string> AllowedFields(SketchDimensionKind kind)
+    {
+        var fields = new List<string>
+        {
+            "sketch_ref", "expected_revision", "kind", "object_ref", "variable_name", "expression",
+        };
+        if (kind == SketchDimensionKind.Angular)
+        {
+            fields.Add("second_object_ref");
+            fields.Add("value_deg");
+        }
+        else
+        {
+            fields.Add("value_mm");
+        }
+
+        if (kind == SketchDimensionKind.Linear)
+        {
+            fields.Add("offset_mm");
+        }
+
+        return fields;
+    }
+
     /// <summary>The fields a kind does NOT take, each named. Empty means every supplied field belongs to
     /// the kind.</summary>
     /// <remarks>The fields are passed as "was it supplied" flags, not as values, because the decision is

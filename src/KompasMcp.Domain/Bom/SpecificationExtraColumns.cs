@@ -126,9 +126,14 @@ public static class SpecificationColumnKeys
         Editable.Contains(type) && !(model && NotWrittenInModel.Contains(type));
 
     /// <summary>The keys <c>extra_columns</c> accepts and the route writes, for the refusal that lists them.</summary>
+    public static IReadOnlyList<string> EditableExtraKeys(bool model) =>
+        All.Where(pair => IsEditable(pair.Type, model) && !RowFields.Contains(pair.Key))
+            .Select(pair => pair.Key)
+            .ToArray();
+
+    /// <summary>The same keys as one display list, for the refusal text.</summary>
     public static string DescribeEditableExtra(bool model) =>
-        string.Join(", ", All.Where(pair => IsEditable(pair.Type, model) && !RowFields.Contains(pair.Key))
-            .Select(pair => pair.Key));
+        string.Join(", ", EditableExtraKeys(model));
 }
 
 /// <summary>One column of a row that is not one of its four fields, resolved to its documented type.</summary>

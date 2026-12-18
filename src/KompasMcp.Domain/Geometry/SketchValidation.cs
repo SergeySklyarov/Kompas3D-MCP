@@ -1,4 +1,5 @@
 using KompasMcp.Contracts;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Domain.Geometry;
 
@@ -184,16 +185,18 @@ public static class SketchValidation
         var foreign = sent.Where(f => !allowed.Contains(f, StringComparer.Ordinal)).ToArray();
         if (foreign.Length > 0)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = allowed,
+                ["kind"] = KindName(entity.Kind),
+            };
+            ArgumentSuggestion.AddHints(details, foreign, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"Поля {string.Join(", ", foreign)} не принадлежат виду {KindName(entity.Kind)}: "
                 + "принятое и проигнорированное поле выглядело бы как выполненная правка. КОМПАС не вызывался.",
-                details: new Dictionary<string, object?>
-                {
-                    ["foreign_fields"] = foreign,
-                    ["allowed_fields"] = allowed,
-                    ["kind"] = KindName(entity.Kind),
-                });
+                details: details);
         }
     }
 

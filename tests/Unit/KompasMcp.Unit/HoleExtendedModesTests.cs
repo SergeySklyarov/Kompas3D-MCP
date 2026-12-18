@@ -166,7 +166,7 @@ public sealed class HoleExtendedModesTests
 
         // The edit side refuses the foreign fields of the neighbouring modes, and names its own.
         Assert.Contains("\"through_counterdrill\" =>", hole, StringComparison.Ordinal);
-        Assert.Contains("counterbore_diameter_mm, counterbore_depth_mm, countersink_angle_deg",
+        Assert.Contains("\"counterbore_diameter_mm\", \"counterbore_depth_mm\", \"countersink_angle_deg\"",
             hole, StringComparison.Ordinal);
     }
 

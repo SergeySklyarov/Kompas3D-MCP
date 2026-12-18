@@ -160,6 +160,9 @@ public sealed class ReferenceRegistry
                 Contracts.RetryPolicy.ReacquireContext,
                 details: new Dictionary<string, object?>
                 {
+                    ["reference_kind"] = stored.Kind,
+                    ["reference_revision"] = stored.Revision,
+                    ["current_revision"] = currentRevision,
                     ["reference_document_id"] = stored.DocumentId,
                     ["requested_document_id"] = documentId,
                 });
@@ -173,6 +176,7 @@ public sealed class ReferenceRegistry
                 Contracts.RetryPolicy.ReacquireContext,
                 details: new Dictionary<string, object?>
                 {
+                    ["reference_kind"] = stored.Kind,
                     ["reference_revision"] = stored.Revision,
                     ["current_revision"] = currentRevision,
                 });

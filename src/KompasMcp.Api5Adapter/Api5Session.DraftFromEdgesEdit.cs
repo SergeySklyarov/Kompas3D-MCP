@@ -5,6 +5,7 @@ using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -289,6 +290,14 @@ public partial class Api5Session
             return;
         }
 
+        var allowed = new[] { "angle_deg", "reverse" };
+        var details = new Dictionary<string, object?>
+        {
+            ["family"] = DraftFromEdgesFamily,
+            ["foreign_fields"] = foreign,
+            ["allowed_fields"] = allowed,
+        };
+        ArgumentSuggestion.AddHints(details, foreign, allowed);
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
             "Признак — уклон от базовой линии: правятся только angle_deg и reverse. Базовая линия, "
@@ -296,11 +305,7 @@ public partial class Api5Session
             + "игнорируются: принятое и проигнорированное число доживает до приёмки, выглядя как "
             + "выполненная правка.",
             RetryPolicy.Never,
-            details: new Dictionary<string, object?>
-            {
-                ["family"] = DraftFromEdgesFamily,
-                ["foreign_fields"] = foreign,
-            });
+            details: details);
     }
 
     /// <summary>Angle and <c>Reverse</c> written together: they are one mode of this family.</summary>

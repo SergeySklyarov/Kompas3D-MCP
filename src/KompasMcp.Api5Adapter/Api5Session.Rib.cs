@@ -639,7 +639,12 @@ public partial class Api5Session
                 + "измеренно не строят ни на одной из двух геометрий, где 0 left и 1 right строят. "
                 + "Задайте 0 или 1: положение отсчитывается от направления цепочки.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?> { ["field"] = "side", ["side"] = command.Side });
+                details: new Dictionary<string, object?>
+                {
+                    ["field"] = "side",
+                    ["side"] = command.Side,
+                    ["allowed"] = new[] { 0, 1 },
+                });
         }
 
         if (!double.IsFinite(command.ThicknessMm) || command.ThicknessMm <= 0d)

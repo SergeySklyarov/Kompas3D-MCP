@@ -10,6 +10,7 @@ using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Bom;
 using KompasMcp.Domain.Com;
 using KompasMcp.Domain.Documents;
+using KompasMcp.Domain.Schema;
 using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
@@ -52,16 +53,21 @@ public partial class Api5Session
     {
         if (command.Name is not null || command.Marking is not null)
         {
+            var allowed = new[] { "application_id", "kind" };
+            var foreign = new[] { "name", "marking" };
+            var details = new Dictionary<string, object?>
+            {
+                ["kind"] = command.Kind.ToString(),
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, foreign, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 "У документа-спецификации нет имени объекта и обозначения детали: поля name и marking "
                 + "применимы к детали и сборке. Уберите их.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["kind"] = command.Kind.ToString(),
-                    ["foreign_fields"] = new[] { "name", "marking" },
-                });
+                details: details);
         }
 
         var bridge = BridgeForApplication(application);

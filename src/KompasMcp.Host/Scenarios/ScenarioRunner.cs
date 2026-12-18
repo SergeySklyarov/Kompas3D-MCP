@@ -120,10 +120,13 @@ internal sealed class ScenarioRunner
                 "scenario_version", "version_unsupported");
         }
 
-        var plan = ReadPlan(arguments["steps"], out var planError, out var errorField);
+        var plan = ReadPlan(arguments["steps"], out var planError, out var errorField, out var nearestIds);
         if (plan is null)
         {
-            return Refuse(planError!, errorField, "plan_refused");
+            var planDetails = nearestIds is null
+                ? null
+                : new JsonObject { ["nearest_ids"] = nearestIds };
+            return Refuse(planError!, errorField, "plan_refused", planDetails);
         }
 
         // ---- Everything above changes nothing; the first effect happens below. ----
@@ -341,10 +344,12 @@ internal sealed class ScenarioRunner
 
     private sealed record StepPlan(string StepId, ToolDefinition Tool, JsonObject Arguments);
 
-    private static List<StepPlan>? ReadPlan(JsonNode? node, out string? error, out string field)
+    private static List<StepPlan>? ReadPlan(
+        JsonNode? node, out string? error, out string field, out JsonArray? nearestIds)
     {
         error = null;
         field = "steps";
+        nearestIds = null;
         if (node is not JsonArray array || array.Count == 0)
         {
             error = "steps обязателен и непуст: сценарий без шагов ничего не делает.";
@@ -396,6 +401,8 @@ internal sealed class ScenarioRunner
             {
                 error = $"Шаг '{stepId}' называет незарегистрированный инструмент '{toolName}'.";
                 field = $"steps[{i}].tool";
+                nearestIds = new JsonArray(
+                    CompactCatalog.NearestIds(toolName).Select(id => (JsonNode)JsonValue.Create(id)).ToArray());
                 return null;
             }
 
@@ -935,17 +942,31 @@ internal sealed class ScenarioRunner
             ["details"] = envelope.Error.Details?.DeepClone(),
         };
 
-    private static ResultEnvelope<JsonNode?> Refuse(string message, string field, string reason) => new()
+    private static ResultEnvelope<JsonNode?> Refuse(
+        string message, string field, string reason, JsonObject? extraDetails = null)
     {
-        Status = OperationStatus.Failed,
-        Verification = new VerificationDto(
-            VerificationLevel.ArgumentValidated, new[] { new NamedCheck("scenario_plan", false) }, Array.Empty<string>()),
-        Error = new ErrorDto(
-            ErrorCodes.InvalidArgument,
-            message,
-            RetryPolicy.Never,
-            null,
-            false,
-            new JsonObject { ["field"] = field, ["reason"] = reason }),
-    };
+        var details = new JsonObject { ["field"] = field, ["reason"] = reason };
+        if (extraDetails is not null)
+        {
+            foreach (var pair in extraDetails)
+            {
+                details[pair.Key] = pair.Value?.DeepClone();
+            }
+        }
+
+        return new ResultEnvelope<JsonNode?>
+        {
+            Status = OperationStatus.Failed,
+            Verification = new VerificationDto(
+                VerificationLevel.ArgumentValidated, new[] { new NamedCheck("scenario_plan", false) },
+                Array.Empty<string>()),
+            Error = new ErrorDto(
+                ErrorCodes.InvalidArgument,
+                message,
+                RetryPolicy.Never,
+                null,
+                false,
+                details),
+        };
+    }
 }

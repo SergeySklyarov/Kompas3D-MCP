@@ -603,6 +603,28 @@ ValidateArray, and under an object the loop below was reached for the first time
 `ArgumentHintRefusalTests`, строка `CT.11` прибора приёмки. Решение и измерение -
 `docs/decisions/host.md#arg-hints`.
 
+**Слои Domain, Worker и адаптер (18.12.2026, наряд `ARG_HINTS_ADAPTER`).** Тот же
+`ArgumentSuggestion` теперь даёт подсказку в Domain (`SketchValidation` - поле чужого вида эскиза),
+Worker (режим `external_parts`, поле чужого действия контрольной точки) и адаптере (набор полей
+режима/семейства/вида). Если место не публиковало машинный список, добавлен `allowed` или
+`allowed_fields` при длине не больше 20; расширение файла, тип колонки, документированный индекс и
+`side` получили только машинный список, без подсказки значения. Поле чужого режима, совпавшее с
+полем схемы, получает подсказку только при близком поле ТЕКУЩЕГО режима; там, где единственный
+ответ - «это поле другого режима», подсказки нет. Опасные словари
+`ArgumentSuggestion.DangerousEnums` не получают подсказку значения и в Worker: `checkpoint.action`
+остаётся с `allowed` и текстом. Число и индекс подсказку значения не получают.
+
+**Имена объектов и ссылки.** Неизвестное имя переменной `kompas_set_variable` (код остаётся
+`STALE_REFERENCE`) и неизвестное имя параметра признака публикуют `available_names` - имена
+документа/признака, не больше 20; при большем числе список не публикуется, остаётся только
+`did_you_mean`. `STALE_REFERENCE` реестра ссылок называет `reference_kind`, `reference_revision` и
+`current_revision` из уже хранящихся полей, без чтения через COM. Ключ ячейки штампа не число
+называет ожидаемую форму в тексте и в `details.expected_form`. Идентификаторы (`document_id`,
+`checkpoint_id`, `operation_id`/`request_id`) не подсказываются. Неизвестный инструмент шага
+`kompas_run_scenario` публикует `nearest_ids` через `CompactCatalog.NearestIds`, а не копией.
+Проверки: `ArgumentHintLayersTests` и новые строки `mcp-smoke.py` (`SC.06.refusals`,
+`VM-01.set_variable.unknown_name_hint`, `DEP.DPL` negative case).
+
 ## <a id="pattern-edit-members"></a>PatternEditDto: члены трёх интерфейсов (queue B4)
 
 Exactly those members that the property pages

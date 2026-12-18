@@ -7,6 +7,7 @@ using KompasMcp.Api5Adapter.Com;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -1609,8 +1610,11 @@ public sealed partial class Api5Session
         RejectForeignSolidFields(
             command,
             RepositionFamily,
-            "reposition_kind, reposition_vector_mm и поля оси поворота (reposition_axis_point_mm, "
-            + "reposition_axis_direction_mm / reposition_axis_point2_mm, reposition_angle_deg)");
+            new[]
+            {
+                "reposition_kind", "reposition_vector_mm", "reposition_axis_point_mm",
+                "reposition_axis_direction_mm", "reposition_axis_point2_mm", "reposition_angle_deg",
+            });
 
         if (command.RepositionKind is not RepositionKind kind)
         {
@@ -1976,7 +1980,7 @@ public sealed partial class Api5Session
     private static void RejectForeignSolidFields(
         UpdateFeatureCommand command,
         string family,
-        string allowed,
+        string[] allowed,
         IReadOnlyCollection<string>? ownFields = null)
     {
         bool Owned(string name) => ownFields is not null
@@ -1991,16 +1995,19 @@ public sealed partial class Api5Session
 
         if (foreign.Count > 0)
         {
+            var details = new Dictionary<string, object?>
+            {
+                ["family"] = family,
+                ["foreign_fields"] = foreign,
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, foreign, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
-                $"Признак — {family}: к нему применяются только {allowed}. Переданы поля других "
-                + $"семейств: {string.Join(", ", foreign)}.",
+                $"Признак — {family}: к нему применяются только {string.Join(", ", allowed)}. Переданы поля "
+                + $"других семейств: {string.Join(", ", foreign)}.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["family"] = family,
-                    ["foreign_fields"] = foreign,
-                });
+                details: details);
         }
 
         if ((command.DepthMm is not null && !Owned("depth_mm"))
@@ -2125,7 +2132,7 @@ public sealed partial class Api5Session
         RejectForeignSolidFields(
             command,
             SplitFamily,
-            "plane (новая опора) и expected_part_volumes_mm3 (ожидаемые объёмы частей)");
+            new[] { "plane", "expected_part_volumes_mm3" });
 
         if (command.ExpectedVolumeMm3 is not null)
         {
@@ -2385,8 +2392,10 @@ public sealed partial class Api5Session
         RejectForeignSolidFields(
             command,
             CutByPlaneFamily,
-            "plane (опора), keep_side (оставляемая сторона), target_body_ref (область применения), "
-            + "expected_volume_mm3 и expected_bbox_mm");
+            new[]
+            {
+                "plane", "keep_side", "target_body_ref", "expected_volume_mm3", "expected_bbox_mm",
+            });
 
         if (command.ExpectedPartVolumesMm3 is not null)
         {
@@ -2764,7 +2773,7 @@ public sealed partial class Api5Session
         RejectForeignSolidFields(
             command,
             BooleanFamily,
-            "operation (новый вид операции), expected_volume_mm3 и expected_bbox_mm");
+            new[] { "operation", "expected_volume_mm3", "expected_bbox_mm" });
 
         if (command.Operation is not BooleanOperation operation)
         {

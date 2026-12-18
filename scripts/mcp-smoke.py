@@ -15518,6 +15518,20 @@ def variables_material_checks(client, rep, app_id, workdir, reference_path=None)
             f"dependent=({dependent_value!r}, {dependent_expression!r}) error={lcode} "
             f"diagnostics={listing.get('diagnostics')}")
 
+    # ── VM-01.hint: an unknown variable name lists the known names and the nearest one ──────────
+    env_typo, code_typo = call("kompas_set_variable", {
+        "document_id": ref_doc, "expected_revision": current_rev(ref_doc),
+        "name": "dept", "value": 1.0})
+    typo_details = ((env_typo or {}).get("error") or {}).get("details") or {}
+    typo_ok = (code_typo == "STALE_REFERENCE"
+               and ref["depth_name"] in (typo_details.get("available_names") or [])
+               and typo_details.get("did_you_mean") == [ref["depth_name"]])
+    rep.add("VM-01.set_variable.unknown_name_hint",
+            "опечатка имени переменной (`dept` вместо `depth`) даёт STALE_REFERENCE, available_names "
+            "и did_you_mean=[depth]; имя не подставляется",
+            "PASS" if typo_ok else "FAIL",
+            f"code={code_typo} details={json.dumps(typo_details, ensure_ascii=False)}")
+
     if depth is None or dependent is None:
         for cid, desc in reference_rows[1:]:
             rep.add(cid, desc, "FAIL", "эталон не несёт ожидаемых переменных описания")
@@ -20630,19 +20644,27 @@ def scenario_checks(client, rep, app_id, workdir):
         too_long = [{"step_id": f"s{i}", "tool": "kompas_rebuild",
                      "arguments": {"expected_revision": 1}} for i in range(101)]
         env_long, code_long = run(refusal_doc, too_long)
+        typo = [{"step_id": "s1", "tool": "kompas_creat_sketch", "arguments": {}}]
+        env_typo, code_typo = run(refusal_doc, typo)
+        typo_details = err_details(env_typo)
+        typo_ok = (code_typo == "INVALID_ARGUMENT"
+                   and "kompas_create_sketch" in (typo_details.get("nearest_ids") or []))
         revision_after = current_rev(refusal_doc)
         refusals_ok = (
             code_forward == "INVALID_ARGUMENT"
             and err_details(env_forward).get("field") == "steps[0].arguments.sketch_ref.from_step"
             and code_nested == "INVALID_ARGUMENT"
             and code_long == "INVALID_ARGUMENT"
+            and typo_ok
             and revision_after == revision_before
         )
         rep.add("SC.06.refusals",
-                "отказ до выполнения: ссылка вперёд (поле названо), вложенный сценарий, 101 шаг — "
-                "ревизия документа не изменилась",
+                "отказ до выполнения: ссылка вперёд (поле названо), вложенный сценарий, 101 шаг, "
+                "опечатка инструмента шага (`nearest_ids` содержит `kompas_create_sketch`) — ревизия "
+                "документа не изменилась",
                 "PASS" if refusals_ok else "FAIL",
-                f"forward={code_forward} nested={code_nested} long={code_long} "
+                f"forward={code_forward} nested={code_nested} long={code_long} typo={code_typo} "
+                f"nearest={typo_details.get('nearest_ids')} "
                 f"revision {revision_before}->{revision_after} "
                 f"field={err_details(env_forward).get('field')}")
         close(refusal_doc)
@@ -55901,27 +55923,43 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
         env_unknown, code_unknown = call("kompas_create_aux_geometry", {
             "document_id": target, "expected_revision": ctx(target),
             "kind": "plane", "mode": "oblique", "offset_mm": 1.0})
+        # A schema-valid field of ANOTHER mode reaches the adapter: it must name the mode's own
+        # vocabulary and must not invent a hint for a field that is not a typo.
+        env_foreign, code_foreign = call("kompas_create_aux_geometry", {
+            "document_id": target, "expected_revision": ctx(target),
+            "kind": "plane", "mode": "offset", "base_plane": "xy", "offset_mm": 1.0,
+            "angle_deg": 10.0})
+        foreign_details = ((env_foreign or {}).get("error") or {}).get("details") or {}
+        foreign_ok = (code_foreign == "INVALID_ARGUMENT"
+                      and "angle_deg" in (foreign_details.get("foreign_fields") or [])
+                      and "offset_mm" in (foreign_details.get("allowed_fields") or [])
+                      and "did_you_mean" not in foreign_details)
         ok_neg = (code_base == "INVALID_ARGUMENT" and code_off == "INVALID_ARGUMENT"
-                  and code_both == "INVALID_ARGUMENT" and code_unknown == "INVALID_ARGUMENT")
+                  and code_both == "INVALID_ARGUMENT" and code_unknown == "INVALID_ARGUMENT"
+                  and foreign_ok)
         # ГДЕ ИМЕННО ОТКАЗАНО — ЧАСТЬ ИЗМЕРЕНИЯ, А НЕ ОФОРМЛЕНИЕ. Три из четырёх входов объявлены
         # в опубликованной схеме (перечисление `base`, предел `offset_mm`, перечисление `mode`),
         # поэтому их отвергает СХЕМА до COM; продукт отвечает только на одновременные опоры.
         # Называть все четыре «отказом продукта» значило бы выдавать свойство схемы за свойство
         # КОМПАСа.
         layers = {"bad_base": refusal_layer(env_base), "bad_offset": refusal_layer(env_off),
-                  "both_supports": refusal_layer(env_both), "unknown_mode": refusal_layer(env_unknown)}
+                  "both_supports": refusal_layer(env_both), "unknown_mode": refusal_layer(env_unknown),
+                  "foreign_mode_field": refusal_layer(env_foreign)}
         emit("negative_tests", "PASS" if ok_neg else "FAIL",
              "несуществующая базовая плоскость отвергнута кодом %s (отказал: %s); смещение вне "
              "границ схемы отвергнуто кодом %s (отказал: %s); ОБЕ опоры сразу (base_plane и "
              "base_face_ref) отвергнуты кодом %s (отказал: %s) — «и то и то» не имеет определённого "
-             "смысла; необъявленный способ построения отвергнут кодом %s (отказал: %s). Ожидание "
-             "INVALID_ARGUMENT во всех четырёх случаях; слой отказа измерен отдельно: перечень "
-             "значений и предел объявлены в СХЕМЕ, поэтому три входа до COM не доходят, и отказом "
-             "продукта здесь является только одновременная опора"
+             "смысла; необъявленный способ построения отвергнут кодом %s (отказал: %s); поле чужого "
+             "режима angle_deg при offset отвергнуто кодом %s (отказал: %s): allowed_fields называет "
+             "offset_mm, did_you_mean отсутствует. Ожидание INVALID_ARGUMENT во всех пяти случаях; "
+             "слой отказа измерен отдельно: перечень значений и предел объявлены в СХЕМЕ, поэтому три "
+             "входа до COM не доходят; одновременная опора и поле чужого режима — отказ ПРОДУКТА"
              % (code_base, layers["bad_base"], code_off, layers["bad_offset"],
-                code_both, layers["both_supports"], code_unknown, layers["unknown_mode"]),
+                code_both, layers["both_supports"], code_unknown, layers["unknown_mode"],
+                code_foreign, layers["foreign_mode_field"]),
              {"bad_base": code_base, "bad_offset": code_off, "both_supports": code_both,
-              "unknown_mode": code_unknown, "refusal_layer": layers})
+              "unknown_mode": code_unknown, "foreign_mode_field": code_foreign,
+              "foreign_mode_details": foreign_details, "refusal_layer": layers})
         for d in docs:
             close(d)
 

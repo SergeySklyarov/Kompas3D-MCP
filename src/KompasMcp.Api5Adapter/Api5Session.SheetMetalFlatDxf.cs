@@ -64,7 +64,11 @@ public partial class Api5Session
                 $"Расширение файла «{Path.GetExtension(command.OutputPath)}» не поддерживается: маршрут "
                 + "выгружает чертёж в DXF, поэтому требуется путь с расширением .dxf.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?> { ["field"] = "output_path" });
+                details: new Dictionary<string, object?>
+                {
+                    ["field"] = "output_path",
+                    ["allowed"] = new[] { ".dxf" },
+                });
         }
 
         // INVARIANT: the overwrite rule is one call, not a copy — a second edition drifts in the

@@ -63,6 +63,19 @@
 `foreign_fields`/`allowed_fields`. Сервер ничего не подставляет: отказ остаётся отказом.
 Правило и таблица - `docs/decisions/contracts.md#did-you-mean`; отличие от `nearest_ids` - там же.
 
+**Подсказка в остальных слоях (18.12.2026, `ARG_HINTS_ADAPTER`).** Domain (поле чужого вида
+эскиза), Worker (режим `external_parts` и поле чужого действия контрольной точки) и адаптер (набор
+полей режима/семейства/вида, форма плоскости зеркала, расширение файла, тип колонки) публикуют
+`did_you_mean` в `error.details` или в строке `details.violations[]`; отсутствующий машинный список
+получает `allowed` или `allowed_fields`, если он не длиннее 20. Поле чужого режима, совпавшее с
+полем схемы, обычно не получает подсказку: это не опечатка. Опасные перечисления, включая
+`checkpoint.action`, подсказки значения не получают и в этих слоях. Неизвестное имя переменной или
+параметра признака добавляет `available_names` (не больше 20; при большем числе только подсказку)
+и `did_you_mean`. `STALE_REFERENCE` реестра ссылок добавляет `reference_kind`,
+`reference_revision` и `current_revision`, если реестр их хранит; ключ ячейки штампа не является
+числом - отказ называет ожидаемую форму в тексте и в `details.expected_form`. Неизвестный инструмент
+шага сценария несёт `nearest_ids` тем же путём, что `kompas_run`.
+
 **`revision_after` у ОТКАЗА мутации (уточнено 09.10.2026, наряды `ENTITY_CREATE_FALSE` и `ENTITY_CREATE_FALSE_FOLLOWUP`).** Успешный вызов несёт ревизию в `result`; у отказа `result` нет вовсе, поэтому ревизия едет в `error.details.revision_after`, и конверт читает её оттуда (`EnvelopeRevisions.After`: сначала `result`, затем `error.details`). Правило: если отказ оставил изменения (`partial_effects = true` — признак остался в дереве), ответ несёт ФАКТИЧЕСКУЮ ревизию после операции; если откат прошёл, ответ несёт ревизию после отката (модель в памяти КОМПАСа не откатывается, поэтому это текущая ревизия документа). `null` остаётся только там, где ревизия не названа вовсе — отказ до COM или обрыв связи. Причина правила измерена: `kompas_extrude`, отказавший `NO_GEOMETRY_CHANGE`, отвечал `revision_after = null`, и следующий вызов клиента с прежней ревизией получал `REVISION_CONFLICT` («ожидалась 6, фактически 7»), хотя ответил не он. Проверяется строками `EC9.16`/`EC9.17`.
 
 Минимальный каталог ошибок: INVALID_ARGUMENT, CAPABILITY_UNAVAILABLE, KOMPAS_NOT_INSTALLED, COM_REGISTRATION_ERROR, BITNESS_MISMATCH, LICENSE_UNAVAILABLE, AMBIGUOUS_APPLICATION, APPLICATION_DISCONNECTED, WRONG_DOCUMENT_KIND, DOCUMENT_NOT_FOUND, DOCUMENT_DIRTY, REVISION_CONFLICT, STALE_REFERENCE, AMBIGUOUS_SELECTION, NO_BODY, GEOMETRY_FAILED, NO_GEOMETRY_CHANGE, INTERSECTION_UNKNOWN, COM_BUSY, WORKER_UNRESPONSIVE, WORKER_START_FAILED, OUTCOME_UNKNOWN, QUEUE_FULL, OPERATION_ID_CONFLICT, PATH_NOT_ALLOWED, FILE_EXISTS, SAVE_FAILED, EXTERNAL_REFERENCES, EXPORT_FAILED, IMPORT_FAILED, UNITS_UNVERIFIED, NOT_CONSTANT_THICKNESS, AMBIGUOUS_FLAT_PATTERN, VERIFICATION_FAILED, CANCEL_NOT_CONFIRMED, SESSION_OWNER_ACTIVE, JOURNAL_UNAVAILABLE,

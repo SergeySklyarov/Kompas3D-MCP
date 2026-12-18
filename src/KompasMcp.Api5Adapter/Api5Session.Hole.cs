@@ -6,6 +6,7 @@ using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -702,6 +703,15 @@ public partial class Api5Session
                 RequireConeAngle(command.CountersinkAngleDeg, "through_counterdrill");
                 if (command.CountersinkDiameterMm is not null)
                 {
+                    var allowed = HoleOwnFieldsList("through_counterdrill");
+                    var details = new Dictionary<string, object?>
+                    {
+                        ["family"] = HoleFamily,
+                        ["hole_mode"] = "through_counterdrill",
+                        ["foreign_fields"] = new[] { "countersink_diameter_mm" },
+                        ["allowed_fields"] = allowed,
+                    };
+                    ArgumentSuggestion.AddHints(details, new[] { "countersink_diameter_mm" }, allowed);
                     throw new KompasContractException(
                         ErrorCodes.InvalidArgument,
                         "При mode=through_counterdrill countersink_diameter_mm не принимается: у этого " +
@@ -709,12 +719,7 @@ public partial class Api5Session
                         "Принять второе число значило бы выдать за применённый параметр, которого " +
                         "ядро не читает.",
                         RetryPolicy.Never,
-                        details: new Dictionary<string, object?>
-                        {
-                            ["family"] = HoleFamily,
-                            ["hole_mode"] = "through_counterdrill",
-                            ["foreign_fields"] = new[] { "countersink_diameter_mm" },
-                        });
+                        details: details);
                 }
 
                 break;
@@ -797,11 +802,22 @@ public partial class Api5Session
     {
         if (value is not null)
         {
+            var allowed = HoleOwnFieldsList(mode);
+            var details = new Dictionary<string, object?>
+            {
+                ["family"] = HoleFamily,
+                ["hole_mode"] = mode,
+                ["foreign_fields"] = new[] { field },
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, new[] { field }, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"При mode={mode} поле {field} запрещено: оно принадлежит другому режиму, и принять " +
-                "его значило бы выдать за применённый параметр, которого этот режим не читает.",
-                RetryPolicy.Never);
+                "его значило бы выдать за применённый параметр, которого этот режим не читает. Свои поля: "
+                + HoleOwnFields(mode) + ".",
+                RetryPolicy.Never,
+                details: details);
         }
     }
 
@@ -1021,10 +1037,12 @@ public partial class Api5Session
         RejectForeignSolidFields(
             command,
             HoleFamily,
-            "diameter_mm, depth_mm (только режимы blind_flat и blind_sphere), counterbore_diameter_mm и " +
-            "counterbore_depth_mm (только through_counterbore), countersink_diameter_mm и " +
-            "countersink_angle_deg (только through_countersink), conic_angle_deg (только through_conic), " +
-            "expected_volume_delta_mm3",
+            new[]
+            {
+                "diameter_mm", "depth_mm", "counterbore_diameter_mm", "counterbore_depth_mm",
+                "countersink_diameter_mm", "countersink_angle_deg", "conic_angle_deg",
+                "expected_volume_delta_mm3",
+            },
             // depth_mm is this family's OWN field, although the role table gives it to extrusion: a
             // blind hole's depth is set by it. Whether it is foreign FOR THE MODE (for counterbore and
             // countersink the depth is derived or set by the recess) is decided by ValidateHoleEdit from
@@ -1517,13 +1535,22 @@ public partial class Api5Session
         }
     }
 
-    private static void RejectForeignHoleEditField(
+    internal static void RejectForeignHoleEditField(
         string mode,
         string field,
         double? value)
     {
         if (value is not null)
         {
+            var allowed = HoleOwnFieldsList(mode);
+            var details = new Dictionary<string, object?>
+            {
+                ["family"] = HoleFamily,
+                ["hole_mode"] = mode,
+                ["foreign_fields"] = new[] { field },
+                ["allowed_fields"] = allowed,
+            };
+            ArgumentSuggestion.AddHints(details, new[] { field }, allowed);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 $"Признак — отверстие режима {mode}: поле {field} принадлежит ДРУГОМУ режиму, и " +
@@ -1531,26 +1558,25 @@ public partial class Api5Session
                 "читает. Свои поля: " + HoleOwnFields(mode) + ". Смена режима существующего " +
                 "отверстия правкой не выполняется: этот маршрут не измерялся.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["family"] = HoleFamily,
-                    ["hole_mode"] = mode,
-                    ["foreign_fields"] = new[] { field },
-                });
+                details: details);
         }
     }
 
-    private static string HoleOwnFields(string mode) => mode switch
+    private static string[] HoleOwnFieldsList(string mode) => mode switch
     {
-        "blind_flat" => "diameter_mm, depth_mm",
-        "blind_sphere" => "diameter_mm, depth_mm",
-        "through_counterbore" => "diameter_mm, counterbore_diameter_mm, counterbore_depth_mm",
-        "through_countersink" => "diameter_mm, countersink_diameter_mm, countersink_angle_deg",
-        "through_conic" => "diameter_mm, conic_angle_deg",
-        "through_counterdrill" =>
-            "diameter_mm, counterbore_diameter_mm, counterbore_depth_mm, countersink_angle_deg",
-        _ => "нет",
+        "blind_flat" or "blind_sphere" => new[] { "diameter_mm", "depth_mm" },
+        "through_counterbore" => new[] { "diameter_mm", "counterbore_diameter_mm", "counterbore_depth_mm" },
+        "through_countersink" => new[] { "diameter_mm", "countersink_diameter_mm", "countersink_angle_deg" },
+        "through_conic" => new[] { "diameter_mm", "conic_angle_deg" },
+        "through_counterdrill" => new[]
+        {
+            "diameter_mm", "counterbore_diameter_mm", "counterbore_depth_mm", "countersink_angle_deg",
+        },
+        _ => Array.Empty<string>(),
     };
+
+    private static string HoleOwnFields(string mode) =>
+        HoleOwnFieldsList(mode) is { Length: > 0 } fields ? string.Join(", ", fields) : "нет";
 
     private static void PositiveHoleEditValue(string field, double? value, string mode)
     {

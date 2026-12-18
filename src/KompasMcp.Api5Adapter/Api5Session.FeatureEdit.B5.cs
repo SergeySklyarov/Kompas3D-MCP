@@ -8,6 +8,7 @@ using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
 using KompasMcp.Domain.References;
+using KompasMcp.Domain.Schema;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -103,7 +104,8 @@ public partial class Api5Session
     /// one — <c>thickness_mm</c> is the shell's and the rib's at once, and one field cannot sit in two
     /// rows of the table.</param>
     private static void RejectForeignB5EditFields(
-        UpdateFeatureCommand command, string family, string allowed, params string[] alsoAllowed)
+        UpdateFeatureCommand command, string family, string[] allowed,
+        params string[] alsoAllowed)
     {
         var foreign = NonB5EditFields
             .Where(f => f.Read(command) is not null)
@@ -120,17 +122,20 @@ public partial class Api5Session
             return;
         }
 
+        var details = new Dictionary<string, object?>
+        {
+            ["family"] = family,
+            ["foreign_fields"] = foreign,
+            ["allowed_fields"] = allowed,
+        };
+        ArgumentSuggestion.AddHints(details, foreign, allowed);
         throw new KompasContractException(
             ErrorCodes.InvalidArgument,
-            $"Признак — {family}: к нему применяются только {allowed}. Переданные поля других "
-            + "семейств не игнорируются, а отвергаются: принятое и проигнорированное число доживает "
-            + "до приёмки, выглядя как выполненная правка.",
+            $"Признак — {family}: к нему применяются только {string.Join(", ", allowed)}. Переданные поля "
+            + "других семейств не игнорируются, а отвергаются: принятое и проигнорированное число "
+            + "доживает до приёмки, выглядя как выполненная правка.",
             RetryPolicy.Never,
-            details: new Dictionary<string, object?>
-            {
-                ["family"] = family,
-                ["foreign_fields"] = foreign,
-            });
+            details: details);
     }
 
     // ══════════════════════════════════════════════════════════ sweep ══
@@ -151,7 +156,7 @@ public partial class Api5Session
         int featuresBefore,
         FeatureState stateBefore)
     {
-        RejectForeignB5EditFields(command, EvolutionFamily, "shift_mode (режим движения сечения)");
+        RejectForeignB5EditFields(command, EvolutionFamily, new[] { "shift_mode" });
 
         if (command.ShiftMode is not SweepShiftMode mode)
         {
@@ -362,8 +367,7 @@ public partial class Api5Session
         int featuresBefore,
         FeatureState stateBefore)
     {
-        RejectForeignB5EditFields(command, LoftFamily,
-            "section_refs (набор сечений в порядке соединения), couplings (цепочки соответствия)");
+        RejectForeignB5EditFields(command, LoftFamily, new[] { "section_refs", "couplings" });
 
         if (command.SectionRefs is not { Count: > 0 } requested)
         {
@@ -1089,7 +1093,8 @@ public partial class Api5Session
         int featuresBefore,
         FeatureState stateBefore)
     {
-        RejectForeignB5EditFields(command, ShellFamily, "thickness_mm, thin_inward, face_refs");
+        RejectForeignB5EditFields(command, ShellFamily,
+            new[] { "thickness_mm", "thin_inward", "face_refs" });
 
         if (DefinitionOf(entity) is not ksShellDefinition definition)
         {

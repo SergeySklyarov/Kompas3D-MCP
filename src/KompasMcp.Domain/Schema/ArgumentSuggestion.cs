@@ -86,6 +86,46 @@ public static class ArgumentSuggestion
         return Damerau(left, right);
     }
 
+    /// <summary>Hints for several rejected names against one vocabulary, in name order and bounded.</summary>
+    /// <remarks>INVARIANT: each rejected name uses <see cref="Suggest"/>; a hint never crosses the
+    /// vocabulary of another mode or layer. History: docs/decisions/contracts.md#did-you-mean</remarks>
+    public static IReadOnlyList<string> SuggestAll(
+        IEnumerable<string> given, IEnumerable<string> candidates)
+    {
+        return given
+            .SelectMany(name => Suggest(name, candidates))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Take(MaxSuggestions)
+            .ToArray();
+    }
+
+    /// <summary>Publish <c>did_you_mean</c> only when at least one candidate is inside the threshold.</summary>
+    /// <remarks>INVARIANT: an empty hint list is absent from the answer, not an empty array.
+    /// History: docs/decisions/contracts.md#did-you-mean</remarks>
+    public static void AddHints(
+        IDictionary<string, object?> details, IEnumerable<string> given, IEnumerable<string> candidates)
+    {
+        var hints = SuggestAll(given, candidates);
+        if (hints.Count > 0)
+        {
+            details["did_you_mean"] = hints;
+        }
+    }
+
+    /// <summary>Publish <c>available_names</c> only when the whole vocabulary fits the list limit.</summary>
+    /// <remarks>INVARIANT: a longer vocabulary is represented by hints alone, never by a truncated list.
+    /// History: docs/decisions/contracts.md#did-you-mean</remarks>
+    public static void AddAvailableNames(
+        IDictionary<string, object?> details, IEnumerable<string> names)
+    {
+        var list = names.ToArray();
+        if (list.Length <= AllowedListLimit)
+        {
+            details["available_names"] = list;
+        }
+    }
+
     /// <summary>All equal-best candidates within the threshold, in name order and at most three.</summary>
     /// <remarks>INVARIANT: no candidate is returned when the best distance is above the threshold, and
     /// an empty result means the caller publishes no <c>did_you_mean</c> field at all.

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Kompas6API5;
 using KompasMcp.Contracts;
+using KompasMcp.Domain.Schema;
 using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
@@ -184,17 +185,14 @@ public sealed partial class Api5Session
         var before = FindVariable(collection, command.Name);
         if (before is null)
         {
+            var available = VariableNames(collection, notes);
+            var details = VariableNameDetails(command.Name, document.Id, available);
             throw new KompasContractException(
                 ErrorCodes.StaleReference,
                 $"Переменная с именем «{command.Name}» не найдена во внешних переменных верхнего компонента. " +
                 "Имя сравнивается ПОЛНОСТЬЮ и с учётом регистра; поиск подстрокой не выполняется.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["name"] = command.Name,
-                    ["document_id"] = document.Id,
-                    ["match"] = "full_name_case_sensitive",
-                });
+                details: details);
         }
 
         var (expressionBeforeState, expressionBefore) = ReadExpressionField(before, notes);
@@ -701,6 +699,43 @@ public sealed partial class Api5Session
 
         notes.Add("variable_collection_failed — " + failure);
         return null;
+    }
+
+    /// <summary>Details of an unknown variable name: the stored name, its rule and the available names.</summary>
+    /// <remarks>INVARIANT: the list is published only up to <see cref="ArgumentSuggestion.AllowedListLimit"/>.
+    /// History: docs/decisions/contracts.md#did-you-mean</remarks>
+    internal static Dictionary<string, object?> VariableNameDetails(
+        string name, string documentId, IReadOnlyList<string> available)
+    {
+        var details = new Dictionary<string, object?>
+        {
+            ["name"] = name,
+            ["document_id"] = documentId,
+            ["match"] = "full_name_case_sensitive",
+        };
+        ArgumentSuggestion.AddAvailableNames(details, available);
+        ArgumentSuggestion.AddHints(details, new[] { name }, available);
+        return details;
+    }
+
+    /// <summary>Names of the document's variables, in collection order, for an address refusal.</summary>
+    /// <remarks>LIMIT: unread names are omitted; the caller publishes the list only when it is short.
+    /// History: docs/decisions/contracts.md#did-you-mean</remarks>
+    private static IReadOnlyList<string> VariableNames(
+        ksVariableCollection collection, List<string> notes)
+    {
+        var variables = EnumerateVariables(collection, notes) ?? new List<ksVariable?>();
+        var names = new List<string>();
+        for (var i = 0; i < variables.Count; i++)
+        {
+            if (variables[i] is { } variable
+                && SafeString(() => variable.name, notes, $"name[{i}]") is { Length: > 0 } name)
+            {
+                names.Add(name);
+            }
+        }
+
+        return names;
     }
 
     /// <summary>Find a variable by FULL name, case-sensitively — the documented exact-address mode.</summary>

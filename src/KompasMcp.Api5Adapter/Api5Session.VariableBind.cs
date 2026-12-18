@@ -3,6 +3,7 @@ using Kompas6API5;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Domain.Geometry;
+using KompasMcp.Domain.Schema;
 using KompasMcp.Domain.Verification;
 
 namespace KompasMcp.Api5Adapter;
@@ -479,25 +480,28 @@ public sealed partial class Api5Session
         var address = VariableBindRules.SelectParameter(names, command.ParameterName);
         if (address.Verdict != ParameterAddressVerdict.Found)
         {
-            var available = names.Where(n => n is not null).ToList();
+            var available = names.Where(n => n is not null).Select(n => n!).ToList();
+            var namesText = available.Count <= ArgumentSuggestion.AllowedListLimit
+                ? " Доступные имена: " + string.Join(", ", available) + "."
+                : " Доступных имён больше " + ArgumentSuggestion.AllowedListLimit + ".";
+            var details = new Dictionary<string, object?>
+            {
+                ["parameter_name"] = command.ParameterName,
+                ["feature_ref"] = command.FeatureRef,
+                ["match_verdict"] = address.Verdict.ToString(),
+                ["partial_effects"] = "none",
+            };
+            ArgumentSuggestion.AddAvailableNames(details, available);
+            ArgumentSuggestion.AddHints(details, new[] { command.ParameterName }, available);
             throw new KompasContractException(
                 ErrorCodes.InvalidArgument,
                 address.Verdict == ParameterAddressVerdict.NotFound
                     ? $"Параметр с точным именем «{command.ParameterName}» не найден у признака "
-                      + $"«{command.FeatureRef}». Доступные имена: {string.Join(", ", available)}. Запись НЕ "
-                      + "выполнялась."
+                      + $"«{command.FeatureRef}».{namesText} Запись НЕ выполнялась."
                     : $"Точное имя «{command.ParameterName}» встретилось более одного раза у признака "
-                      + $"«{command.FeatureRef}» — адрес неоднозначен. Доступные имена: "
-                      + $"{string.Join(", ", available)}. Запись НЕ выполнялась.",
+                      + $"«{command.FeatureRef}» — адрес неоднозначен.{namesText} Запись НЕ выполнялась.",
                 RetryPolicy.Never,
-                details: new Dictionary<string, object?>
-                {
-                    ["parameter_name"] = command.ParameterName,
-                    ["feature_ref"] = command.FeatureRef,
-                    ["available_names"] = available,
-                    ["match_verdict"] = address.Verdict.ToString(),
-                    ["partial_effects"] = "none",
-                });
+                details: details);
         }
 
         var target = parameters[address.Index]!;

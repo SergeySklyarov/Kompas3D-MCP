@@ -60141,6 +60141,77 @@ def catalog_checks(host, config, workdir, rep):
                 "PASS" if succeeded and both["direct"] == both["run"] else "FAIL",
                 f"direct={both['direct']} run={both['run']}",
                 details=both)
+
+        # CT.11: one shape of the nearest-name hint on both paths. A typo in a field name and a bad
+        # enum value carry did_you_mean; a dangerous dictionary keeps only allowed. The calls are
+        # refused by the schema, so nothing reaches COM.
+        def refusal_details(env):
+            return ((env or {}).get("error") or {}).get("details") or {}
+
+        typo_args = {
+            "application_id": _uuid.uuid4().hex, "kind": "part",
+            "knd": "part", "operation_id": str(_uuid.uuid4()),
+        }
+        enum_args = {
+            "application_id": _uuid.uuid4().hex, "kind": "prt",
+            "operation_id": str(_uuid.uuid4()),
+        }
+        dangerous_args = {
+            "document_id": _uuid.uuid4().hex, "dirty_policy": "discrd",
+            "operation_id": str(_uuid.uuid4()),
+        }
+
+        def rows(env):
+            details = refusal_details(env)
+            return details, [r for r in (details.get("violations") or []) if isinstance(r, dict)]
+
+        direct_typo, _c_direct_typo = call(probe, "kompas_create_document", typo_args)
+        run_typo, _c_run_typo = run(probe, "kompas_create_document", typo_args)
+        direct_typo_details, direct_typo_rows = rows(direct_typo)
+        run_typo_details, run_typo_rows = rows(run_typo)
+        typo_row = next((r for r in direct_typo_rows
+                         if r.get("keyword") == "additionalProperties"), {})
+        typo_ok = (error_code(direct_typo) == "INVALID_ARGUMENT"
+                   and error_code(run_typo) == "INVALID_ARGUMENT"
+                   and direct_typo_rows == run_typo_rows
+                   and typo_row.get("did_you_mean") == ["kind"]
+                   and "kind" in (typo_row.get("allowed") or [])
+                   and "knd" in str(typo_row.get("message") or ""))
+
+        direct_enum, _c_direct_enum = call(probe, "kompas_create_document", enum_args)
+        run_enum, _c_run_enum = run(probe, "kompas_create_document", enum_args)
+        direct_enum_details, direct_enum_rows = rows(direct_enum)
+        run_enum_details, run_enum_rows = rows(run_enum)
+        enum_row = next((r for r in direct_enum_rows if r.get("keyword") == "enum"), {})
+        enum_ok = (error_code(direct_enum) == "INVALID_ARGUMENT"
+                   and error_code(run_enum) == "INVALID_ARGUMENT"
+                   and direct_enum_rows == run_enum_rows
+                   and enum_row.get("did_you_mean") == ["part"]
+                   and "part" in (enum_row.get("allowed") or []))
+
+        direct_danger, _c_direct_danger = call(probe, "kompas_close_document", dangerous_args)
+        run_danger, _c_run_danger = run(probe, "kompas_close_document", dangerous_args)
+        direct_danger_details, direct_danger_rows = rows(direct_danger)
+        run_danger_details, run_danger_rows = rows(run_danger)
+        danger_row = next((r for r in direct_danger_rows if r.get("keyword") == "enum"), {})
+        danger_ok = (error_code(direct_danger) == "INVALID_ARGUMENT"
+                     and error_code(run_danger) == "INVALID_ARGUMENT"
+                     and direct_danger_rows == run_danger_rows
+                     and "did_you_mean" not in danger_row
+                     and danger_row.get("allowed") == ["refuse", "save", "discard"])
+
+        rep.add("CT.11",
+                "did_you_mean одинаков на прямом пути и kompas_run: опечатка поля -> kind, негодное "
+                "enum -> part, опасное dirty_policy -> только allowed без подсказки",
+                "PASS" if typo_ok and enum_ok and danger_ok else "FAIL",
+                f"typo={typo_row.get('did_you_mean')} allowed_has_kind={'kind' in (typo_row.get('allowed') or [])} "
+                f"enum={enum_row.get('did_you_mean')} allowed={enum_row.get('allowed')} "
+                f"danger={danger_row.get('did_you_mean')} allowed={danger_row.get('allowed')}",
+                details={
+                    "typo": {"direct": direct_typo_details, "run": run_typo_details},
+                    "enum": {"direct": direct_enum_details, "run": run_enum_details},
+                    "dangerous": {"direct": direct_danger_details, "run": run_danger_details},
+                })
     finally:
         stop(probe)
 

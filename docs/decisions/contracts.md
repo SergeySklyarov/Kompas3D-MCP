@@ -575,6 +575,34 @@ violations=[$/expected_bbox_mm/min_mm additionalProperties, …/max_mm additiona
 It showed only on an OBJECT value under a pure anyOf: under an array the parse goes to
 ValidateArray, and under an object the loop below was reached for the first time here.
 
+## <a id="did-you-mean"></a>Подсказка ближайшего имени в отказе INVALID_ARGUMENT (18.12.2026, наряд `ARG_HINTS_HOST`)
+
+**Форма (MINOR).** В строке `error.details.violations[]` появилось необязательное `did_you_mean`
+(массив строк, 1-3). Для неизвестного поля рядом с ним идёт `allowed` - поля охватывающего объекта,
+только если их не больше 20; сообщение становится «Неизвестное поле '<имя>'. Возможно:
+<кандидаты>.», а без кандидатов остаётся прежним. Для негодного `enum` прежний `allowed` остаётся,
+`did_you_mean` добавляется по тем же правилам. Словарь выбора `element` публикует `did_you_mean`
+рядом с `allowed_fields`/`foreign_fields`; прямое имя инструмента и `kompas_run` считают подсказку
+в одном месте (`ToolInvoker.ArgumentViolations`/`RefusalDetails`), поэтому строки совпадают.
+Сервер ничего не подставляет и не исполняет: отказ остаётся отказом.
+
+**Правило.** Регистр и `-`/пробел/`_` нормализуются; Дамерау-Левенштейн (adjacent transposition)
+с порогом 1; отдельно сводятся к нулю суффикс единицы (`_mm`/`_deg`/`_mm2`/`_mm3`) и простое
+единственное/множественное число. Возвращаются все равно близкие лидеры, не больше трёх; без
+лидера в пределах порога - пустой результат, и поле не публикуется. Для 11 опасных перечислений
+(`dirty_policy`, `checkpoint.action`, `edit_sketch.mode`, `edit_sketch_entity.action`,
+`operation` у `extrude`/`rotated`/`boolean`/`update_feature`, `delete_faces.mode`, `keep_side` у
+`cut_by_plane`/`update_feature`) подсказка значений запрещена: только `allowed` и текст. Таблица
+живёт данными в `ArgumentSuggestion`, тест сверяет каждую строку с `schemas/*.json`; имя поля
+подсказывать можно.
+
+**Отличие от `nearest_ids`.** `nearest_ids` остаётся прежним механизмом для неизвестного id
+инструмента/операции (до пяти, без порога) и новым `did_you_mean` не заменяется: это разные
+словари и разные адресаты. Подсказка не заменяет `allowed` и не превращает отказ в успех.
+Проверки: модульные тесты `ArgumentSuggestionTests`, `JsonSchemaValidatorTests`,
+`ArgumentHintRefusalTests`, строка `CT.11` прибора приёмки. Решение и измерение -
+`docs/decisions/host.md#arg-hints`.
+
 ## <a id="pattern-edit-members"></a>PatternEditDto: члены трёх интерфейсов (queue B4)
 
 Exactly those members that the property pages

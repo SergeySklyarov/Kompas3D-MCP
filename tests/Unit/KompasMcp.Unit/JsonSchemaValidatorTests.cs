@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using KompasMcp.Contracts.Schema;
 using KompasMcp.Domain.Schema;
+using KompasMcp.Host.Catalog;
 using Xunit;
 
 namespace KompasMcp.Unit;
@@ -200,5 +201,140 @@ public class JsonSchemaValidatorTests
         var violations = JsonSchemaValidator.Validate(NumberSchema, payload);
 
         Assert.Equal(2, violations.Count);
+    }
+
+    private static JsonObject ShortObject() =>
+        Sch.Obj("args", Array.Empty<string>(), Sch.Props(("depth_mm", Sch.Num())));
+
+    [Fact]
+    public void UnknownField_ShortObjectGetsAllowedAndClosestName()
+    {
+        var violations = JsonSchemaValidator.Validate(
+            ShortObject(), JsonNode.Parse("""{"depht_mm":5}""")!.AsObject());
+
+        var violation = Assert.Single(violations);
+        Assert.Equal("$/depht_mm", violation.Path);
+        Assert.Equal(new[] { "depth_mm" },
+            violation.Allowed!.Select(node => node!.GetValue<string>()).ToArray());
+        Assert.Equal(new[] { "depth_mm" }, violation.DidYouMean);
+        Assert.Equal("Неизвестное поле 'depht_mm'. Возможно: depth_mm.", violation.Message);
+    }
+
+    [Fact]
+    public void UnknownField_WithoutCandidateKeepsTheOldMessage()
+    {
+        var violation = Assert.Single(JsonSchemaValidator.Validate(
+            ShortObject(), JsonNode.Parse("""{"surprise":5}""")!.AsObject()));
+
+        Assert.Null(violation.DidYouMean);
+        Assert.Equal("Неизвестное поле запрещено контрактом.", violation.Message);
+        Assert.Equal(new[] { "depth_mm" },
+            violation.Allowed!.Select(node => node!.GetValue<string>()).ToArray());
+    }
+
+    [Fact]
+    public void UnknownField_LongObjectOmitsAllowedButKeepsSuggestion()
+    {
+        var properties = Sch.Props(Enumerable.Range(0, 21)
+            .Select(index => ("field_" + index, Sch.Str()))
+            .ToArray());
+        var schema = Sch.Obj("args", Array.Empty<string>(), properties);
+
+        var violation = Assert.Single(JsonSchemaValidator.Validate(
+            schema, JsonNode.Parse("""{"fild_2":"x"}""")!.AsObject()));
+
+        Assert.Null(violation.Allowed);
+        Assert.Equal(new[] { "field_2" }, violation.DidYouMean);
+    }
+
+    [Fact]
+    public void UnknownField_DangerousFieldNameStillGetsASuggestion()
+    {
+        var tool = ToolCatalog.All.Single(candidate => candidate.Name == "kompas_close_document");
+
+        var violation = JsonSchemaValidator.Validate(
+                tool.InputSchema,
+                JsonNode.Parse("""{"document_id":"x","dirty_polcy":"save"}""")!.AsObject(),
+                tool.Name)
+            .Single(item => item.Keyword == "additionalProperties");
+
+        Assert.Equal(new[] { "dirty_policy" }, violation.DidYouMean);
+    }
+
+    [Fact]
+    public void UnknownField_InNestedObjectGetsItsOwnVocabulary()
+    {
+        var schema = Sch.Obj("args", Array.Empty<string>(), Sch.Props(
+            ("outer", Sch.Obj("outer", Array.Empty<string>(), Sch.Props(("depth_mm", Sch.Num()))))));
+
+        var violation = Assert.Single(JsonSchemaValidator.Validate(
+            schema, JsonNode.Parse("""{"outer":{"depht_mm":1}}""")!.AsObject()));
+
+        Assert.Equal("$/outer/depht_mm", violation.Path);
+        Assert.Equal(new[] { "depth_mm" }, violation.DidYouMean);
+        Assert.Equal(new[] { "depth_mm" },
+            violation.Allowed!.Select(node => node!.GetValue<string>()).ToArray());
+    }
+
+    [Fact]
+    public void UnknownField_ResolvedThroughRefGetsTheTargetVocabulary()
+    {
+        var schema = Sch.WithReferencedDefs(
+            Sch.Obj("args", Array.Empty<string>(), Sch.Props(("inner", Sch.Ref("#/$defs/inner")))),
+            Sch.Props(("inner", Sch.Obj("inner", Array.Empty<string>(), Sch.Props(("depth_mm", Sch.Num()))))));
+
+        var violation = Assert.Single(JsonSchemaValidator.Validate(
+            schema, JsonNode.Parse("""{"inner":{"depht_mm":1}}""")!.AsObject()));
+
+        Assert.Equal("$/inner/depht_mm", violation.Path);
+        Assert.Equal(new[] { "depth_mm" }, violation.DidYouMean);
+    }
+
+    [Fact]
+    public void Enum_UnknownValueGetsAllowedAndClosestName()
+    {
+        var schema = Sch.Obj("args", Array.Empty<string>(),
+            Sch.Props(("mode", Sch.Enum("режим", "append", "replace"))));
+
+        var violation = Assert.Single(JsonSchemaValidator.Validate(
+            schema, JsonNode.Parse("""{"mode":"replac"}""")!.AsObject()));
+
+        Assert.Equal("enum", violation.Keyword);
+        Assert.Equal(new[] { "append", "replace" },
+            violation.Allowed!.Select(node => node!.GetValue<string>()).ToArray());
+        Assert.Equal(new[] { "replace" }, violation.DidYouMean);
+    }
+
+    [Fact]
+    public void Enum_DangerousDictionaryGetsAllowedButNoSuggestion()
+    {
+        var tool = ToolCatalog.All.Single(candidate => candidate.Name == "kompas_extrude");
+
+        var violation = JsonSchemaValidator.Validate(
+                tool.InputSchema, JsonNode.Parse("""{"operation":"ct"}""")!.AsObject(), tool.Name)
+            .Single(item => item.Keyword == "enum");
+
+        Assert.Equal(new[] { "base", "boss", "cut" },
+            violation.Allowed!.Select(node => node!.GetValue<string>()).ToArray());
+        Assert.Null(violation.DidYouMean);
+    }
+
+    [Fact]
+    public void Enum_NonDangerousDictionaryStillSuggests()
+    {
+        var tool = ToolCatalog.All.Single(candidate => candidate.Name == "kompas_extrude");
+
+        var violation = JsonSchemaValidator.Validate(
+                tool.InputSchema, JsonNode.Parse("""{"direction":"postive"}""")!.AsObject(), tool.Name)
+            .Single(item => item.Keyword == "enum");
+
+        Assert.Contains("positive", violation.DidYouMean!);
+    }
+
+    [Fact]
+    public void CorrectedCallHasNoHint()
+    {
+        Assert.Empty(JsonSchemaValidator.Validate(
+            ShortObject(), JsonNode.Parse("""{"depth_mm":5}""")!.AsObject()));
     }
 }

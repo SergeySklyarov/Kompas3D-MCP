@@ -556,7 +556,7 @@ public sealed class ToolInvoker : IAsyncDisposable
         var reported = vocabulary.Select(violation => WithoutRoot(violation.Path))
             .ToHashSet(StringComparer.Ordinal);
         var violations = new List<SchemaViolation>(vocabulary);
-        violations.AddRange(JsonSchemaValidator.Validate(tool.InputSchema, arguments)
+        violations.AddRange(JsonSchemaValidator.Validate(tool.InputSchema, arguments, tool.Name)
             .Where(violation => !(violation.Keyword == "additionalProperties"
                 && reported.Contains(WithoutRoot(violation.Path)))));
         return violations;
@@ -600,13 +600,25 @@ public sealed class ToolInvoker : IAsyncDisposable
 
         // INVARIANT: the Host refusal carries the adapter's fields too, so the path that refuses first does
         // not lose the vocabulary the caller can act on.
-        // History: docs/decisions/adapter-core.md#selection-refusal-details
+        // History: docs/decisions/adapter-core.md#selection-refusal-details;
+        // docs/decisions/contracts.md#did-you-mean
         var details = new JsonObject
         {
             ["element"] = SemanticSelection.Name(element.Value),
             ["foreign_fields"] = new JsonArray(foreign.Select(field => (JsonNode)JsonValue.Create(field)).ToArray()),
             ["allowed_fields"] = new JsonArray(allowed.Select(field => (JsonNode)JsonValue.Create(field)).ToArray()),
         };
+        var suggestions = foreign
+            .SelectMany(field => ArgumentSuggestion.Suggest(field, allowed))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Take(ArgumentSuggestion.MaxSuggestions)
+            .ToArray();
+        if (suggestions.Length > 0)
+        {
+            details["did_you_mean"] = new JsonArray(
+                suggestions.Select(name => (JsonNode)JsonValue.Create(name)).ToArray());
+        }
         foreach (var field in foreign)
         {
             yield return new SchemaViolation(
@@ -620,10 +632,11 @@ public sealed class ToolInvoker : IAsyncDisposable
 
     /// <summary>Builds the <c>details</c> of an argument refusal for both the direct and the
     /// <c>kompas_run</c> call paths.</summary>
-    /// <remarks>INVARIANT: one shape on both paths. An <c>enum</c> violation carries the schema's
+    /// <remarks>INVARIANT: one shape on both paths. An <c>enum</c> or unknown-field violation carries its
     /// <c>allowed</c> values, and a resolver vocabulary refusal carries <c>foreign_fields</c> and
     /// <c>allowed_fields</c> beside <c>violations</c>.
-    /// History: docs/decisions/adapter-core.md#selection-refusal-details</remarks>
+    /// History: docs/decisions/adapter-core.md#selection-refusal-details;
+    /// docs/decisions/contracts.md#did-you-mean</remarks>
     internal static JsonObject RefusalDetails(IEnumerable<SchemaViolation> violations, JsonObject? details = null)
     {
         var target = details ?? new JsonObject();
@@ -639,6 +652,12 @@ public sealed class ToolInvoker : IAsyncDisposable
             if (violation.Allowed is { } allowed)
             {
                 row["allowed"] = allowed.DeepClone();
+            }
+
+            if (violation.DidYouMean is { Count: > 0 } didYouMean)
+            {
+                row["did_you_mean"] = new JsonArray(
+                    didYouMean.Select(name => (JsonNode)JsonValue.Create(name)).ToArray());
             }
 
             rows.Add(row);

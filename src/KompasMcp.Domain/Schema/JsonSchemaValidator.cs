@@ -6,11 +6,14 @@ using KompasMcp.Contracts;
 namespace KompasMcp.Domain.Schema;
 
 /// <summary>One validation violation, addressed by JSON pointer so a client can fix the right field.</summary>
-/// <param name="Allowed">Allowed values of a failed <c>enum</c> when the schema declares them.</param>
+/// <param name="Allowed">Enum values of a failed <c>enum</c>, or the unknown field's enclosing object fields.</param>
 /// <param name="Details">Additional refusal fields the Host publishes beside <c>violations</c>.</param>
-/// <remarks>History: docs/decisions/adapter-core.md#selection-refusal-details</remarks>
+/// <param name="DidYouMean">Equal-best closest names, when the refusal has a safe suggestion.</param>
+/// <remarks>History: docs/decisions/adapter-core.md#selection-refusal-details;
+/// docs/decisions/contracts.md#did-you-mean</remarks>
 public sealed record SchemaViolation(
-    string Path, string Keyword, string Message, JsonArray? Allowed = null, JsonObject? Details = null);
+    string Path, string Keyword, string Message, JsonArray? Allowed = null, JsonObject? Details = null,
+    IReadOnlyList<string>? DidYouMean = null);
 
 /// <summary>Validator for the JSON Schema subset this project publishes (spec 2.1): <c>type</c>, <c>properties</c>,
 /// <c>required</c>, <c>additionalProperties:false</c>, <c>enum</c>, numeric bounds, <c>items</c>/<c>minItems</c>/
@@ -116,15 +119,19 @@ public static class JsonSchemaValidator
 
     /// <summary>Validate <paramref name="instance"/> against <paramref name="schema"/>, reporting every
     /// violation found so one round-trip is enough to fix a payload.</summary>
-    public static IReadOnlyList<SchemaViolation> Validate(JsonNode schema, JsonNode? instance)
+    /// <param name="toolName">The published tool name, needed to suppress dangerous enum suggestions.</param>
+    public static IReadOnlyList<SchemaViolation> Validate(
+        JsonNode schema, JsonNode? instance, string? toolName = null)
     {
         var violations = new List<SchemaViolation>();
         var root = schema as JsonObject ?? throw new InvalidOperationException("Корень схемы должен быть объектом.");
-        ValidateNode(root, "$", instance, root, violations);
+        ValidateNode(root, "$", instance, root, violations, toolName);
         return violations;
     }
 
-    private static void ValidateNode(JsonObject nodeSchema, string path, JsonNode? value, JsonObject root, List<SchemaViolation> errors)
+    private static void ValidateNode(
+        JsonObject nodeSchema, string path, JsonNode? value, JsonObject root,
+        List<SchemaViolation> errors, string? toolName)
     {
         if (nodeSchema["$ref"] is JsonNode refNode)
         {
@@ -135,7 +142,7 @@ public static class JsonSchemaValidator
                 return;
             }
 
-            ValidateNode(resolvedSchema, path, value, root, errors);
+            ValidateNode(resolvedSchema, path, value, root, errors, toolName);
             return;
         }
 
@@ -149,15 +156,20 @@ public static class JsonSchemaValidator
             var allowed = allowedValues.Select(e => e?.ToJsonString() ?? "null").ToList();
             if (!allowed.Contains(rendered, StringComparer.Ordinal))
             {
+                var vocabulary = enumValues.Select(EnumText).ToArray();
+                var didYouMean = ArgumentSuggestion.IsDangerousEnum(toolName, FieldName(path))
+                    ? Array.Empty<string>()
+                    : ArgumentSuggestion.Suggest(EnumText(value), vocabulary);
                 errors.Add(new SchemaViolation(path, "enum",
                     $"Значение {rendered} не входит в [{string.Join(", ", allowed)}].",
-                    new JsonArray(allowedValues)));
+                    new JsonArray(allowedValues),
+                    DidYouMean: didYouMean.Count == 0 ? null : didYouMean));
             }
         }
 
         if (nodeSchema["oneOf"] is JsonArray oneOf)
         {
-            var matches = oneOf.Count(v => v is JsonObject sub && CountErrors(sub, value, root) == 0);
+            var matches = oneOf.Count(v => v is JsonObject sub && CountErrors(sub, value, root, toolName) == 0);
             if (matches != 1)
             {
                 errors.Add(new SchemaViolation(path, "oneOf", $"Подходит {matches} ветвей вместо одной."));
@@ -166,7 +178,7 @@ public static class JsonSchemaValidator
 
         if (nodeSchema["anyOf"] is JsonArray anyOf)
         {
-            if (!anyOf.Any(v => v is JsonObject sub && CountErrors(sub, value, root) == 0))
+            if (!anyOf.Any(v => v is JsonObject sub && CountErrors(sub, value, root, toolName) == 0))
             {
                 errors.Add(new SchemaViolation(path, "anyOf", "Не подходит ни одна допустимая ветвь."));
             }
@@ -189,10 +201,10 @@ public static class JsonSchemaValidator
         switch (value?.GetValueKind())
         {
             case JsonValueKind.Object:
-                ValidateObject(nodeSchema, path, value.AsObject(), root, errors);
+                ValidateObject(nodeSchema, path, value.AsObject(), root, errors, toolName);
                 break;
             case JsonValueKind.Array:
-                ValidateArray(nodeSchema, path, value.AsArray(), root, errors);
+                ValidateArray(nodeSchema, path, value.AsArray(), root, errors, toolName);
                 break;
             case JsonValueKind.String:
                 ValidateString(nodeSchema, path, value.GetValue<string>(), errors);
@@ -203,14 +215,16 @@ public static class JsonSchemaValidator
         }
     }
 
-    private static int CountErrors(JsonObject sub, JsonNode? value, JsonObject root)
+    private static int CountErrors(JsonObject sub, JsonNode? value, JsonObject root, string? toolName)
     {
         var local = new List<SchemaViolation>();
-        ValidateNode(sub, "$", value, root, local);
+        ValidateNode(sub, "$", value, root, local, toolName);
         return local.Count;
     }
 
-    private static void ValidateObject(JsonObject nodeSchema, string path, JsonObject value, JsonObject root, List<SchemaViolation> errors)
+    private static void ValidateObject(
+        JsonObject nodeSchema, string path, JsonObject value, JsonObject root,
+        List<SchemaViolation> errors, string? toolName)
     {
         if (nodeSchema["required"] is JsonArray required)
         {
@@ -244,7 +258,7 @@ public static class JsonSchemaValidator
         {
             if (properties is not null && properties[member.Key] is JsonObject declared)
             {
-                ValidateNode(declared, $"{path}/{member.Key}", member.Value, root, errors);
+                ValidateNode(declared, $"{path}/{member.Key}", member.Value, root, errors, toolName);
                 continue;
             }
 
@@ -252,20 +266,54 @@ public static class JsonSchemaValidator
             // declared is a violation rather than something to be quietly dropped.
             if (additional is null)
             {
-                errors.Add(new SchemaViolation($"{path}/{member.Key}", "additionalProperties", "Неизвестное поле запрещено контрактом."));
+                errors.Add(UnknownField(path, member.Key, properties));
             }
             else if (additional is JsonObject additionalSchema)
             {
-                ValidateNode(additionalSchema, $"{path}/{member.Key}", member.Value, root, errors);
+                ValidateNode(additionalSchema, $"{path}/{member.Key}", member.Value, root, errors, toolName);
             }
             else if (ReadBool(additional, out var allowsExtra) && !allowsExtra)
             {
-                errors.Add(new SchemaViolation($"{path}/{member.Key}", "additionalProperties", "Неизвестное поле запрещено контрактом."));
+                errors.Add(UnknownField(path, member.Key, properties));
             }
         }
     }
 
-    private static void ValidateArray(JsonObject nodeSchema, string path, JsonArray value, JsonObject root, List<SchemaViolation> errors)
+    /// <summary>Name the nearest declared fields without changing the refusal or substituting one.</summary>
+    /// <remarks>INVARIANT: the enclosing object's field list accompanies the refusal only when it has at
+    /// most <see cref="ArgumentSuggestion.AllowedListLimit"/> fields; suggestions remain bounded to three.
+    /// History: docs/decisions/contracts.md#did-you-mean</remarks>
+    private static SchemaViolation UnknownField(string path, string field, JsonObject? properties)
+    {
+        var names = properties?.Select(pair => pair.Key).ToArray() ?? Array.Empty<string>();
+        var suggestions = ArgumentSuggestion.Suggest(field, names);
+        var message = suggestions.Count == 0
+            ? "Неизвестное поле запрещено контрактом."
+            : $"Неизвестное поле '{field}'. Возможно: {string.Join(", ", suggestions)}.";
+        var allowed = names.Length > 0 && names.Length <= ArgumentSuggestion.AllowedListLimit
+            ? new JsonArray(names.Select(name => (JsonNode)JsonValue.Create(name)).ToArray())
+            : null;
+        return new SchemaViolation(
+            $"{path}/{field}",
+            "additionalProperties",
+            message,
+            allowed,
+            DidYouMean: suggestions.Count == 0 ? null : suggestions);
+    }
+
+    private static string EnumText(JsonNode? node) =>
+        JsonScalars.ReadString(node) ?? node?.ToJsonString() ?? "null";
+
+    private static string FieldName(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        var leaf = slash >= 0 ? path[(slash + 1)..] : path;
+        return leaf.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal);
+    }
+
+    private static void ValidateArray(
+        JsonObject nodeSchema, string path, JsonArray value, JsonObject root,
+        List<SchemaViolation> errors, string? toolName)
     {
         if (nodeSchema["minItems"] is JsonNode minItems && ReadInt(minItems, out var min) && value.Count < min)
         {
@@ -290,7 +338,7 @@ public static class JsonSchemaValidator
         {
             for (var i = 0; i < value.Count; i++)
             {
-                ValidateNode(itemSchema, $"{path}/{i}", value[i], root, errors);
+                ValidateNode(itemSchema, $"{path}/{i}", value[i], root, errors, toolName);
             }
         }
     }

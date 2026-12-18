@@ -52,6 +52,17 @@
 
 `retry_policy`: never / same_operation_id / reacquire_context / after_reconciliation. Не использовать один флаг retriable для всех случаев.
 
+**Форма `details.violations[]` и необязательная подсказка (18.12.2026, MINOR).** Отказ
+`INVALID_ARGUMENT` по схеме несёт в `error.details.violations[]` строки с прежними `path`,
+`keyword`, `message` (и `allowed` у `enum`). Необязательное `did_you_mean` - массив 1-3 имён,
+равно близких к неверному; при пустом результате поля нет. У неизвестного поля дополнительно
+приходит `allowed` - поля охватывающего объекта, только если их не больше 20, а сообщение при
+наличии кандидатов называет их после «Возможно:». У `enum` `allowed` остаётся полным, но для
+опасных перечислений (потеря изменений, удаление, `drop`/`restore`, `cut`, `difference`,
+`intersect`) подсказка не выдаётся. Словарь выбора `element` публикует `did_you_mean` рядом с
+`foreign_fields`/`allowed_fields`. Сервер ничего не подставляет: отказ остаётся отказом.
+Правило и таблица - `docs/decisions/contracts.md#did-you-mean`; отличие от `nearest_ids` - там же.
+
 **`revision_after` у ОТКАЗА мутации (уточнено 09.10.2026, наряды `ENTITY_CREATE_FALSE` и `ENTITY_CREATE_FALSE_FOLLOWUP`).** Успешный вызов несёт ревизию в `result`; у отказа `result` нет вовсе, поэтому ревизия едет в `error.details.revision_after`, и конверт читает её оттуда (`EnvelopeRevisions.After`: сначала `result`, затем `error.details`). Правило: если отказ оставил изменения (`partial_effects = true` — признак остался в дереве), ответ несёт ФАКТИЧЕСКУЮ ревизию после операции; если откат прошёл, ответ несёт ревизию после отката (модель в памяти КОМПАСа не откатывается, поэтому это текущая ревизия документа). `null` остаётся только там, где ревизия не названа вовсе — отказ до COM или обрыв связи. Причина правила измерена: `kompas_extrude`, отказавший `NO_GEOMETRY_CHANGE`, отвечал `revision_after = null`, и следующий вызов клиента с прежней ревизией получал `REVISION_CONFLICT` («ожидалась 6, фактически 7»), хотя ответил не он. Проверяется строками `EC9.16`/`EC9.17`.
 
 Минимальный каталог ошибок: INVALID_ARGUMENT, CAPABILITY_UNAVAILABLE, KOMPAS_NOT_INSTALLED, COM_REGISTRATION_ERROR, BITNESS_MISMATCH, LICENSE_UNAVAILABLE, AMBIGUOUS_APPLICATION, APPLICATION_DISCONNECTED, WRONG_DOCUMENT_KIND, DOCUMENT_NOT_FOUND, DOCUMENT_DIRTY, REVISION_CONFLICT, STALE_REFERENCE, AMBIGUOUS_SELECTION, NO_BODY, GEOMETRY_FAILED, NO_GEOMETRY_CHANGE, INTERSECTION_UNKNOWN, COM_BUSY, WORKER_UNRESPONSIVE, WORKER_START_FAILED, OUTCOME_UNKNOWN, QUEUE_FULL, OPERATION_ID_CONFLICT, PATH_NOT_ALLOWED, FILE_EXISTS, SAVE_FAILED, EXTERNAL_REFERENCES, EXPORT_FAILED, IMPORT_FAILED, UNITS_UNVERIFIED, NOT_CONSTANT_THICKNESS, AMBIGUOUS_FLAT_PATTERN, VERIFICATION_FAILED, CANCEL_NOT_CONFIRMED, SESSION_OWNER_ACTIVE, JOURNAL_UNAVAILABLE,

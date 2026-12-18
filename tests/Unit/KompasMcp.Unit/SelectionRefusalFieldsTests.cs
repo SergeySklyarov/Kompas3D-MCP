@@ -61,6 +61,21 @@ public class SelectionRefusalFieldsTests
     }
 
     [Fact]
+    public void HostRefusal_ForeignFieldTypo_CarriesSuggestionBesideAllowedFields()
+    {
+        var details = HostDetails(new JsonObject
+        {
+            ["element"] = "edge",
+            ["curve_type"] = new JsonArray("line"),
+        });
+
+        Assert.Equal(new[] { "curve_type" },
+            details["foreign_fields"]!.AsArray().Select(node => node!.GetValue<string>()).ToArray());
+        Assert.Equal(new[] { "curve_types" },
+            details["did_you_mean"]!.AsArray().Select(node => node!.GetValue<string>()).ToArray());
+    }
+
+    [Fact]
     public void HostRefusal_EnumValue_CarriesTheSchemaAllowedValues()
     {
         var details = HostDetails(Request("vertex"));

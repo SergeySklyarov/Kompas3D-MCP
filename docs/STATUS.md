@@ -796,6 +796,31 @@ UNKNOWN 3 / FAIL 0 (43 мин, `scratch/mcp-smoke/runs/20261217-233941-all-2742f
 `ARG_HINTS_RESEARCH_REPORT_20261218.md`; доказательства -
 `docs/acceptance/evidence/20261218-arghints-59c0532/`.
 
+**После наряда `ARG_HINTS_HOST`** (18.12.2026, база `f8de2a56`, коммит `2d6d89a9`) подсказка
+ближайшего имени в схемных отказах Host. `ArgumentSuggestion` (Domain) нормализует регистр и
+`-`/пробел/`_`, считает Дамерау-Левенштейна с порогом 1, отдельно сводит суффиксы
+`_mm`/`_deg`/`_mm2`/`_mm3` и простое число, возвращает не больше 3 равно близких; опасные значения
+11 перечислений (`dirty_policy`, `checkpoint.action`, `edit_sketch.mode`,
+`edit_sketch_entity.action`, `operation` у `extrude`/`rotated`/`boolean`/`update_feature`,
+`delete_faces.mode`, `keep_side` у `cut_by_plane`/`update_feature`) не подсказываются - только
+`allowed`, таблица проверяется тестом против `schemas/`. `JsonSchemaValidator` добавляет
+`did_you_mean` и `allowed` (поля объекта не длиннее 20) у `additionalProperties`, `did_you_mean` у
+`enum`; сообщение при кандидатах - «Неизвестное поле '<имя>'. Возможно: ...», без них прежнее.
+Прямой путь и `kompas_run` считают отказ в `ToolInvoker.ArgumentViolations`/`RefusalDetails`;
+словарь `element` публикует `did_you_mean` рядом с `allowed_fields`/`foreign_fields`;
+`path`, `keyword`, `error.code` не менялись. Записано в
+`docs/decisions/contracts.md#did-you-mean` и `docs/02_TOOL_CONTRACTS.md`; строки `History:` - там
+же. Проверки: Debug build - 0; `dotnet test` Debug - PASS 2582/2582 (добавлено 23 теста);
+`--self-test` - 143/0; `--all` Release чистого `2d6d89a9` на v24 (`24.0.7.0`) - PASS 2510 /
+NAMED 9 / UNKNOWN 3 / FAIL 0 (44 мин,
+`scratch/mcp-smoke/runs/20261218-115827-all-2d6d89a9`); `contract-diff.py` - только добавленные
+необязательные поля (ломок 0); стражи (`long-comment-blocks.py` по изменённым `.cs`/`.py`,
+`lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py`) - 0. `outputSchema` не
+менялся: `error.details` публикуется открытой картой и форму `violations[]` схемой не описывает.
+Остальное - `ARG_HINTS_ADAPTER` (адаптерные наборы, имена объектов, `SetVariable`,
+`STALE_REFERENCE`, `kompas_run_scenario`). Новых строк техдолга нет. Отчёт -
+`ARG_HINTS_HOST_REPORT_20261218.md`.
+
 ## Журнал текущего цикла выпуска (с публикации 0.21.1)
 
 Цикл открывает запись о публикации выпуска `v0.21.1` (17.12.2026). Записи цикла выпуска 0.21.0

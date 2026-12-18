@@ -758,7 +758,7 @@ UNKNOWN 3 / FAIL 0 (43 мин, `scratch/mcp-smoke/runs/20261217-233941-all-2742f
 выпуска 0.22 остаётся **97** - один пункт при бюджете 1. Стенд возвращён на v24
 (`kompas_switch.py v24`). Отчёт - `OUTPUT_SCHEMA_LIVE_0_22_REPORT_20261218.md`.
 
-**После наряда `DEBT_DOCS_SYNC_0_22`** (18.12.2026, коммит `12a3a1ee`) строки **150-153 ЗАКРЫТЫ**:
+**После наряда `DEBT_DOCS_SYNC_0_22`** (18.12.2026, коммит `651487ed`, реализация `12a3a1ee`) строки **150-153 ЗАКРЫТЫ**:
 `catalog.json` у `SM-17.reposition` называет фактический инструмент `kompas_reposition` (`translate` и
 `rotate`, остальные режимы не подтверждены); `sync-matrix-rows.py` и `emit-coverage-matrix.py` поле
 `mcp_support` не читают, поэтому оно исправлено в каталоге, а `matrix.md` после перегенерации не

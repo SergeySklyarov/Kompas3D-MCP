@@ -1,6 +1,6 @@
 # Статус реализации
 
-Дата: 17.12.2026. Ветка/сборка: working tree в `<репозиторий>`,
+Дата: 18.12.2026. Ветка/сборка: working tree в `<репозиторий>`,
 конфигурация Debug/Release net10.0-windows x64.
 
 Это честная карта: что действительно работает и проверено на реальном КОМПАС-3D v24, что
@@ -757,6 +757,22 @@ UNKNOWN 3 / FAIL 0 (43 мин, `scratch/mcp-smoke/runs/20261217-233941-all-2742f
 реестра: строк **153**, закрыто **148**, открыто **5** - 97 и 150-153; к предусловиям наряда
 выпуска 0.22 остаётся **97** - один пункт при бюджете 1. Стенд возвращён на v24
 (`kompas_switch.py v24`). Отчёт - `OUTPUT_SCHEMA_LIVE_0_22_REPORT_20261218.md`.
+
+**После наряда `DEBT_DOCS_SYNC_0_22`** (18.12.2026, коммит `12a3a1ee`) строки **150-153 ЗАКРЫТЫ**:
+`catalog.json` у `SM-17.reposition` называет фактический инструмент `kompas_reposition` (`translate` и
+`rotate`, остальные режимы не подтверждены); `sync-matrix-rows.py` и `emit-coverage-matrix.py` поле
+`mcp_support` не читают, поэтому оно исправлено в каталоге, а `matrix.md` после перегенерации не
+изменился. `docs/project-status.md:157` говорит «24 профиля и 151 режим». Строки
+`docs/02_TOOL_CONTRACTS.md` о контрольных точках переписаны по `ToolCatalog.cs` и `schemas/`: у
+`kompas_checkpoint` - `action` create/restore/drop и поля по действию, добавлен `kompas_list_checkpoints`,
+`kompas_restore_checkpoint` и поля `destination`/`dependencies` убраны; другие строки таблицы сеанса
+сверены с `docs/TOOLS.md`. В «Чем подтверждено» `docs/decisions/files.md#checkpoint-assembly` добавлены
+`CPA.04`/`CPA.05`, в `adapter-core.md#semantic-selection` - `SEM.05` с содержанием строк. Проверки:
+`sync-matrix-rows.py --dry-run` - 0, `acceptance-levels.py` - `COMPLETE` 151/151 и 82/82,
+`emit-coverage-matrix.py` - целостность OK, `lint-dashes.py`/`check-evidence-links.py`/
+`check-history-anchors.py` - 0; `--all` не нужен (только записи). По таблице реестра: строк **153**,
+закрыто **152**, открыто **1** - 97; бюджет цикла 0.22 (не больше 1) соблюдён. Отчёт -
+`DEBT_DOCS_SYNC_0_22_REPORT_20261218.md`.
 
 ## Журнал текущего цикла выпуска (с публикации 0.21.1)
 

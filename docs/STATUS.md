@@ -947,6 +947,29 @@ UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261219-170138-all-347334cc`); COM 
 возвращён на v24 (`kompas_switch.py status` - `active: v24`). Открыто **10** (97, 156 и 158-166);
 к предусловиям выпуска остаётся **97**. Коммит - `347334c` (код, тесты, приёмка, решение).
 
+**19.12.2026 - радиус дугового ребра читается и отбирается `radius_range_mm`** (`ARC_RADIUS_0_23`).
+
+Строка долга **156** закрыта. `CircleEdgeParams` по документированному `IsArc()` -> `GetCurveParam()` ->
+`ksArc3dParam` читает `ksArc3DRadius` (`kscurve3d_isarc.html`, `kscurve3d_getcurveparam.html`,
+`ksarc3dparameterenum.html`); окружность читается как прежде; при отказе вызова радиус остаётся
+непрочитанным, и `radius_range_mm` по-прежнему пишет «радиус не прочитан и потому не проверен». Центр
+дуги не читается: страницы называют `ksArc3DCenter`, но документированного доступа к нему не дают
+(`LIMIT`). На одном входе (две дуги R5, выдавленные на 10 мм): до Release `4f5ba2fc` - 4 ребра,
+`matched=0` в обоих диапазонах с пометкой «не прочитан»; после Release `cf5a50ba` - `radius_mm=5`
+у 4 рёбер, `matched=4` для [4.9;5.1] и `matched=0` для [5.9;6.1] с пометкой «прочитан и вне
+диапазона: рёбер 4» (`scratch/arc-radius-before-after.json`). Решение -
+`docs/decisions/adapter-core.md#circle-edge-params`. Тесты - `SemanticSelectionTests` (дуга с радиусом,
+дуга без радиуса, окружность как прежде), Release PASS 2609 / FAIL 0, `--self-test` 143/0, стражи - 0;
+строка приёмки `TN.14.arc_radius` PASS на v24 и v25. `--all` Release чистого `cf5a50ba`: v24
+(`24.0.7.0`) - PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261219-185427-all-cf5a50ba`); v25 (`25.0.5.0`) - PASS 2519 / NAMED 10 /
+UNKNOWN 3 / FAIL 1 (`scratch/mcp-smoke/runs/20261219-195701-all-cf5a50ba`), FAIL - `CH30`:
+`GEOMETRY_FAILED` с `details.code=chamfer_on_other_edge` (снимок с `requested_edges`, `new_faces`,
+`feature_ref`; признак назван оставшимся, объём 67980 против ожидаемых 68020, вход - ребро (10,10)),
+класс «отказ ядра» по `AGENTS.md`; на v24 `CH30` PASS. COM после прогонов возвращён на v24
+(`kompas_switch.py status` - `active: v24`). Открыто **9** (97, 158-166); к предусловиям выпуска
+остаётся **97**. Коммит - `cf5a50ba` (код, тест, приёмка, решение).
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

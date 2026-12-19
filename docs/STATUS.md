@@ -31,7 +31,9 @@
   `KOMPAS.exe` завершились, спасательные копии трёх несохранённых деталей есть); находки F1.1 и
   F2.1 - наблюдения, кандидаты в `DEBT_REVIEW_0_22_0`. `verify-client-entry.py` - PASS 15/0;
   паспорт `docs/acceptance/delivery-v0.22.0-7b6830dd/delivery-passport.json` -
-  `acceptance.verdict = PASS`, `fully_ready = true`. Бюджет долга - одна открытая строка (97).
+  `acceptance.verdict = PASS`, `fully_ready = true`; пробная сборка выпуска -
+  `artifacts\release-try-v0.22.0` (352 файла, ZIP `da7c274f…`, `.mcpb` `d22dba6a…`, SBOM 42
+  компонента; тег и релиз не ставились). Бюджет долга - одна открытая строка (97).
   Сдача - `blocked` со стоп-докладом перед публикацией: разрешения заказчика нет, `git push`, тег
   и релиз не выполнялись.
 - **Выпуск 0.21.1 опубликован на GitHub 17.12.2026** (наряд `RELEASE_0_21_1`, попытка 4): паспорт -

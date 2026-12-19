@@ -970,6 +970,32 @@ UNKNOWN 3 / FAIL 1 (`scratch/mcp-smoke/runs/20261219-195701-all-cf5a50ba`), FAIL
 (`kompas_switch.py status` - `active: v24`). Открыто **9** (97, 158-166); к предусловиям выпуска
 остаётся **97**. Коммит - `cf5a50ba` (код, тест, приёмка, решение).
 
+**19.12.2026 - описание массивов и сверка `mcp_support` с поддержкой** (`DEBT_DOCS_0_23`).
+
+Строки долга **158** и **160** закрыты. В описания `kompas_pattern_circular` и `kompas_pattern_grid`
+добавлено правило по коду `Api5Session.Pattern.cs:497-508` и прогону `opora-3d`: исходные объекты
+остаются в модели и дают свою геометрию, число позиций `count1*count2` (у кругового при `count1=1` -
+`count2`) включает экземпляр на 0°, совпадающий с исходным, поэтому новых копий `count1*count2-1`;
+ожидаемый объём документа = объём до вызова + `(count1*count2-1)` × объём исходной операции с её
+знаком; при `bodies` и `components` добавляется `count1*count2-1` тел/компонентов, при `operations`
+новых тел нет. Инструмента `kompas_pattern_linear` в каталоге нет: линейный массив по коду -
+`kompas_pattern_grid`, правило применено к нему. Поведение и поля ответа не менялись.
+
+`mcp_support` в `coverage/solid-v24/catalog.json` исправлен в 57 строках, где уровень режима или
+строка матрицы уже подтверждали MCP-инструмент; `SM-11.chamfer` теперь называет `kompas_chamfer`,
+`SM-16.split` - `kompas_split` (приёмка: строки `F08.25.*`/`CH*` и `B3.*`/`B3M.*` профиля
+`mechanical-core-v1`; перечень всех 57 строк - в отчёте). `MATE-07.mate.create_transmission.rotation_rotation`
+добавлен в `matrix.json` строкой `profile_mode` без `profile` (тот же набор `MM.*`), `matrix.md`
+перегенерирован. `scripts/emit-coverage-matrix.py` теперь сверяет `mcp_support` с уровнем режима и
+строкой матрицы (код 1 при расхождении), проверяет опубликованность названного инструмента и имеет
+`--self-test` (5 проверок, 0 FAIL). Проверки: `sync-matrix-rows.py --dry-run` - 0;
+`emit-coverage-matrix.py` - 0 (целостность OK); `acceptance-levels.py` - `COMPLETE` 151/151 и
+82/82; `contract-diff.py` до/после - 0; `dotnet build -c Release` и `dotnet test -c Release
+--no-build` - 2609 PASS / 0 FAIL; `--emit-schemas` и `update-tool-listing.py` - без изменений;
+`mcp-smoke.py --self-test` - 143/0; стражи `lint-dashes.py`, `check-evidence-links.py`,
+`long-comment-blocks.py`, `check-history-anchors.py` - 0. Открыто **7** (97, 159, 161, 162, 164-166);
+к предусловиям выпуска остаётся **97**. Коммит - `af8b35ef` (код, каталог, матрица, прибор).
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

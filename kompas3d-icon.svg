@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" width="144" height="144" role="img" aria-label="Kompas3D MCP"><g transform="translate(8 0)"><g transform="translate(10 19) skewY(12)">
+<path fill="#1446AE" d="M0 0L18 -15H44V17L56 0L74 -15H108L73 34L108 85L90 100H57L44 85L26 100H0Z"/>
+<path fill="#28CBDB" d="M0 0L18 -15H44L26 0ZM56 0L74 -15H108L90 0Z"/>
+<path fill="#1543A2" d="M90 0L108 -15L73 34L55 49ZM26 0L44 -15V85L26 100Z"/>
+<path fill="#219DDC" d="M55 49L73 34L108 85L90 100Z"/>
+<path fill="#2168EF" fill-rule="evenodd" d="M0 0H26V36L56 0H90L55 49L90 100H57L26 62V100H0Z"/>
+<circle cx="20" cy="49" r="9" fill="#1446AE"/><path fill="white" d="M12.5 54A9 9 0 0 1 25 41.5A9 9 0 0 1 12.5 54Z"/></g></g></svg>

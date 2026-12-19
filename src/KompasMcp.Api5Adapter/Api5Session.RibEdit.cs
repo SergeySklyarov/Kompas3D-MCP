@@ -122,13 +122,13 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("update_accepted", updated, "ksEntity.Update() вернул true"),
+            new("update_accepted", updated, "ksEntity.Update() вернул true", Expected: "ksEntity.Update() вернул true"),
             new("feature_identity_preserved", sameFeature,
                 Observed: stateAfter.Name + ", признаков " + featuresAfter,
                 Expected: stateBefore.Name + ", признаков " + featuresBefore),
             new("thin_param_accepted", thinAccepted,
                 "SetThinParam(" + thinType + ", " + Num(targetThickness) + ", " + Num(reverse)
-                + ") вернул true"),
+                + ") вернул true", Expected: "SetThinParam вернул true"),
             new("angle_read_back",
                 readBack?.AngleDeg is double readAngle && Math.Abs(readAngle - targetAngle) <= 1e-6,
                 Observed: Num(readBack?.AngleDeg) + "°", Expected: Num(targetAngle) + "°"),

@@ -328,7 +328,7 @@ public partial class Api5Session
             // the volume. History: docs/decisions/direct-faces.md#tangent
             var groupChecks = new List<NamedCheck>
             {
-                new("operation_updated", updated == true, "Update() вернул true"),
+                new("operation_updated", updated == true, "Update() вернул true", Expected: "Update() вернул true"),
                 new("volume_changed", FaceMoveEffect.VolumeChanged(volumeBefore, volumeAfter),
                     Observed: Num(volumeBefore) + " → " + Num(volumeAfter) + " мм³",
                     Expected: "объём изменился — иначе перемещения нет"),
@@ -434,7 +434,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_updated", updated == true, "Update() вернул true"),
+            new("operation_updated", updated == true, "Update() вернул true", Expected: "Update() вернул true"),
             new("body_count_unchanged", bodiesAfter.Count == bodyCountBefore,
                 Observed: bodyCountBefore + " → " + bodiesAfter.Count,
                 Expected: "перемещение грани не добавляет тел"),

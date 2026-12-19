@@ -263,9 +263,9 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_created", updated == true, "ILoft.Update() вернул true"),
+            new("operation_created", updated == true, "ILoft.Update() вернул true", Expected: "ILoft.Update() вернул true"),
             new("sections_transferred", transferred.Count == sections.Count,
-                "перенесено сечений: " + transferred.Count + " из " + sections.Count),
+                "перенесено сечений: " + transferred.Count + " из " + sections.Count, Expected: "перенесены все сечения"),
             // MEASURED (MCP-03): this route glues to an existing body, so an unchanged count is normal; a
             // fusion lowers the count and is named by the rule, not reported as a failure.
             new("body_set_outcome", BodySetRule.Confirmed(bodySet),

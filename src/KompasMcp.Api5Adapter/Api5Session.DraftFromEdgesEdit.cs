@@ -227,7 +227,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("update_returned", updated == true, "Update() вернул true"),
+            new("update_returned", updated == true, "Update() вернул true", Expected: "Update() вернул true"),
             new("feature_identity_preserved",
                 string.Equals(stateBefore.Name, stateAfter.Name, StringComparison.Ordinal)
                 && featuresBefore == featuresAfter,

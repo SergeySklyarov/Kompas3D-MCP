@@ -110,10 +110,10 @@ public partial class Api5Session
 
             var checks = new List<NamedCheck>
             {
-            new("object_accepted", returned, returned.ToString()),
-            new("update_returned", updated, updated.ToString()),
+            new("object_accepted", returned, returned.ToString(), Expected: "операция принята в коллекцию"),
+            new("update_returned", updated, updated.ToString(), Expected: "Update() вернул true"),
             new("operation_in_collection", inTree, copies.ToString(), ">= 1"),
-            new("suitable_before_add", suitable, suitable.ToString()),                new("geometry_read", geometry, $"{bodiesBefore} -> {bodiesAfter} тел",
+            new("suitable_before_add", suitable, suitable.ToString(), Expected: "объект подходил для добавления"),                new("geometry_read", geometry, $"{bodiesBefore} -> {bodiesAfter} тел",
                     kind == "body" ? "тел больше" : "операция в коллекции"),
             };
             var unverified = new List<string>();
@@ -294,13 +294,13 @@ public partial class Api5Session
         BumpRevision(document, "master.synchronise_copy");
         var checks = new List<NamedCheck>
         {
-            new("source_readable", true, sourcePath),
-            new("synhronise_returned", returned, returned.ToString()),
+            new("source_readable", true, sourcePath, Expected: "исходный файл читается"),
+            new("synhronise_returned", returned, returned.ToString(), Expected: "Synhronise() вернул true"),
             new("volume_read", volumeAfter is not null,
                 volumeBefore is null || volumeAfter is null
                     ? "не прочитан"
-                    : $"{volumeBefore:0.###} -> {volumeAfter:0.###} мм³"),
-            new("bodies_read", bodiesAfter >= 0, $"{bodiesBefore} -> {bodiesAfter}"),
+                    : $"{volumeBefore:0.###} -> {volumeAfter:0.###} мм³", Expected: "объём прочитан"),
+            new("bodies_read", bodiesAfter >= 0, $"{bodiesBefore} -> {bodiesAfter}", Expected: "тела прочитаны"),
         };
         return new SynchroniseCopyResult(
             command.CopyIndex,

@@ -730,8 +730,8 @@ public partial class Api5Session
                 Expected: $"прямых компонентов {beforeOrdinals + 1}; вложенные не считаются, " +
                           "их называет result.component_count"),
             new("inserted_component_read_back", true,
-                Observed: $"«{inserted.Name ?? "?"}», источник «{inserted.SourcePath ?? "?"}»"),
-            new("inserted_address_confirmed", true, Observed: addressNote),
+                Observed: $"«{inserted.Name ?? "?"}», источник «{inserted.SourcePath ?? "?"}»", Expected: "вставленный компонент найден повторным чтением"),
+            new("inserted_address_confirmed", true, Observed: addressNote, Expected: "адрес компонента подтверждён различительным контролем"),
             new("placement_applied", placementApplied,
                 Observed: command.Transform is null ? "размещение не задавалось (Transform=null)"
                     : Describe(placementAfter),
@@ -1409,7 +1409,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("delete_object_returned", deleted, Observed: deleted ? "true" : "false"),
+            new("delete_object_returned", deleted, Observed: deleted ? "true" : "false", Expected: "DeleteObject() вернул true"),
             new("component_count_decreased", countFell,
                 Observed: $"{before.Count} → {after.Count}", Expected: $"{before.Count - 1}"),
             new("addressed_component_removed", removedIsAddressed,
@@ -1725,8 +1725,8 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("links_enumerated", links.Count > 0, Observed: links.Count.ToString(CultureInfo.InvariantCulture)),
-            new("broken_named", true, Observed: broken.ToString(CultureInfo.InvariantCulture)),
+            new("links_enumerated", links.Count > 0, Observed: links.Count.ToString(CultureInfo.InvariantCulture), Expected: "связи компонентов перечислены"),
+            new("broken_named", true, Observed: broken.ToString(CultureInfo.InvariantCulture), Expected: "битые ссылки названы"),
         };
 
         return new CheckComponentLinksResult(

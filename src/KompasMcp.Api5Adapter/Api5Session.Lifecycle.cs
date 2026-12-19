@@ -105,7 +105,7 @@ public partial class Api5Session
             new("feature_survives", survived,
                 Observed: $"имя «{stateAfter.Name}», IsCreated={SafeIsCreated(entity)}, " +
                           $"определение API5={(definitionReadable ? "читается" : "отсутствует (штатно для этого семейства)")}, " +
-                          $"признаков в коллекции 110: {countBefore}→{countAfter}"),
+                          $"признаков в коллекции 110: {countBefore}→{countAfter}", Expected: "признак остался в модели"),
         };
 
         var unverified = new List<string>
@@ -146,7 +146,7 @@ public partial class Api5Session
         checks.Add(new NamedCheck(
             command.Suppressed ? "volume_changed_on_suppress" : "volume_changed_on_restore",
             effectObserved,
-            Observed: $"{volumeBefore?.ToString("0.####") ?? "нет"} → {volumeAfter?.ToString("0.####") ?? "нет"}"));
+            Observed: $"{volumeBefore?.ToString("0.####") ?? "нет"} → {volumeAfter?.ToString("0.####") ?? "нет"}", Expected: command.Suppressed ? "объём изменился после подавления" : "объём изменился после восстановления"));
 
         // WHAT THE RESTORE IS CHECKED AGAINST. The state before the suppression was captured by THIS
         // session; the restore is compared with it, and a model that did not come back is a refusal.
@@ -474,23 +474,23 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("delete_object_returned", deleted, Observed: deleted ? "true" : "false"),
+            new("delete_object_returned", deleted, Observed: deleted ? "true" : "false", Expected: "DeleteObject() вернул true"),
             new("feature_removed", featureRemoved,
                 Observed: $"«{name}» " +
                           (stillPresent ? "остался в дереве" : "в дереве отсутствует")
-                          + $", позиция определена по «{positionSource}»"),
+                          + $", позиция определена по «{positionSource}»", Expected: "признак удалён из дерева"),
             new("cascade_within_candidates", cascadeWithinCandidates,
                 Observed: vanished.Count == 0
                     ? "ни один объект не ушёл из дерева"
                     : $"ушли [{string.Join("; ", vanished)}], вне объявленных кандидатов "
-                      + $"[{string.Join("; ", outsideCandidates)}]; признаков {countBefore}→{treeAfter.Count}"),
+                      + $"[{string.Join("; ", outsideCandidates)}]; признаков {countBefore}→{treeAfter.Count}", Expected: "каскад затронул только объявленных кандидатов"),
             new("independent_objects_preserved", independentPreserved,
                 Observed: independent.Count == 0
                     ? positionSource == "unknown"
                         ? "объекты до цели не проверялись: позиция не определена"
                         : "объектов до цели в дереве не было"
                     : $"до цели стояли [{string.Join("; ", independent)}] — все на месте: "
-                      + independentPreserved),
+                      + independentPreserved, Expected: "независимые объекты до цели сохранились"),
         };
 
         var unverified = new List<string>
@@ -685,18 +685,18 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("delete_object_returned", deleted, Observed: deleted ? "true" : "false"),
+            new("delete_object_returned", deleted, Observed: deleted ? "true" : "false", Expected: "DeleteObject() вернул true"),
             new("object_removed", removed,
                 Observed: $"«{name}» " + (stillPresent ? "остался в модели" : "в модели отсутствует")
                           + $" (счётчики коллекций до {DescribeAuxCounts(countsBefore)}, "
-                          + $"после {DescribeAuxCounts(countsAfter)})"),
+                          + $"после {DescribeAuxCounts(countsAfter)})", Expected: "объект удалён из модели"),
             new("cascade_within_candidates", cascadeWithin,
                 Observed: vanished.Count == 0
                     ? "ни один признак не ушёл из дерева"
                     : $"ушли [{string.Join("; ", vanished)}], вне объявленных кандидатов "
-                      + $"[{string.Join("; ", outside)}]; признаков {treeBefore.Count}->{treeAfter.Count}"),
+                      + $"[{string.Join("; ", outside)}]; признаков {treeBefore.Count}->{treeAfter.Count}", Expected: "каскад затронул только объявленных кандидатов"),
             new("deletion_target_transfer", stored.Kind == "sketch" || transferred is not null,
-                Observed: transferNote),
+                Observed: transferNote, Expected: "цель удаления перенесена (кроме эскиза)"),
         };
 
         var unverified = new List<string>

@@ -11793,6 +11793,27 @@ def drawing_checks(client, rep, app_id, workdir):
             else "FAIL",
             f"gabarit_min={[v.get('gabarit_min') for v in views_after]}")
 
+    # Проверка строк вида судит СТРОКИ, а не любое непрочитанное поле: угол системного вида 0 не
+    # читается (view_contour_view_not_read), но все строки прочитаны. Непрочитанное поле остаётся
+    # названным и проваливает свою проверку контуров, а drawing_view_rows_read должен быть passed=true.
+    rows_check = next((check for check in checks_of(env_list)
+                       if check.get("name") == "drawing_view_rows_read"), {})
+    contours_check = next((check for check in checks_of(env_list)
+                           if check.get("name") == "view_contours_read"), {})
+    unread_view_fields = [note for note in unverified_of(env_list)
+                          if "view_contour_view_not_read" in note]
+    rep.add("DRW-02.views.list.read.rows_check",
+            "проверка строк видов судит СТРОКИ: непрочитанное поле вида названо в unverified_aspects и "
+            "проваливает свою проверку view_contours_read, а drawing_view_rows_read остаётся "
+            "passed=true, пока строки всех видов прочитаны",
+            "PASS" if (rows_check.get("passed") is True
+                       and rows_check.get("expected") == "строки всех видов чертежа прочитаны"
+                       and contours_check.get("passed") is False
+                       and unread_view_fields) else "FAIL",
+            "row_check={} contours_check={} непрочитанное_поле={} видов={}".format(
+                rows_check.get("passed"), contours_check.get("passed"),
+                unread_view_fields, len(discovered)))
+
     # ── DRW-01.edit: изменение СУЩЕСТВУЮЩЕГО вида через документированный маршрут IView.Scale ──────
     # Цель — АССОЦИАТИВНЫЙ вид: именно на нём маршрут измерен работающим (см. decisions#view-edit).
     # Положительное доказательство — тот же объект ДО и ПОСЛЕ: изменение масштаба, перечитанное

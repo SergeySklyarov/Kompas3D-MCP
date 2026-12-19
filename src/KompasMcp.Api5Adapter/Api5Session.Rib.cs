@@ -235,11 +235,11 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_created", created == true, "Create() вернул true"),
-            new("sketch_accepted", sketchAccepted == true, "SetSketch принял эскиз"),
+            new("operation_created", created == true, "Create() вернул true", Expected: "Create() вернул true"),
+            new("sketch_accepted", sketchAccepted == true, "SetSketch принял эскиз", Expected: "SetSketch принял эскиз"),
             new("thin_param_accepted", thinAccepted == true,
                 "SetThinParam(" + thinType + ", " + Num(command.ThicknessMm) + ", "
-                + Num(reverseThickness) + ") вернул true"),
+                + Num(reverseThickness) + ") вернул true", Expected: "SetThinParam вернул true"),
             // The body set is CLASSIFIED, not compared with a count: a rib may fuse the material into an
             // existing body, and then the count falls while the volume rises. MEASURED (MCP-03): the
             // same complaint card 13 raised against loft.

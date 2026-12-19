@@ -2678,6 +2678,16 @@ part, assembly, drawing`: перечисление схемы обещало к�
 полноты чтения значение теперь названо. Заметка следующего выпуска называет это изменение смысла
 `passed=false`.
 
+**Расширение (наряд `CHECK_EXPECTATIONS_0_23`, 19.12.2026).** Правило «у каждой `NamedCheck` есть
+`Expected`» распространено на все проверки ответа: 23 конструкции `new NamedCheck(...)` без ожидания
+и 76 конструкций целевого типа `new(...)` в инициализаторах `List<NamedCheck>` получили названное
+по-русски ожидание; смысл `passed` не менялся. Проверка `drawing_view_rows_read` теперь судит только
+строки (`rows == views`), а непрочитанное поле вида остаётся в `unverified_aspects` и судится своей
+проверкой (`view_contours_read`); непрочитанная строка по-прежнему даёт `passed=false`. Правило
+держат сторож `NamedCheckExpectationGuardTests` (обе формы конструктора и три проекта `src`), модульные
+тесты `DrawingViewReadChecksTests` и строка приёмки `DRW-02.views.list.read.rows_check` на живом
+КОМПАС. Строки долга 157 и 163 закрыты.
+
 ## <a id="capabilities-writable-roots"></a>`writable_roots` называет корни сохранения И экспорта (наряд `DEBT_ANSWER_TRUTH_0_19`, 07.12.2026)
 
 **Что было.** `kompas_capabilities.writable_roots` - объединение корней сохранения и экспорта

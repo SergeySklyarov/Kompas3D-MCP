@@ -161,7 +161,7 @@ public partial class Api5Session
         var created = bodiesAfter.Count - bodyCountBefore;
         var checks = new List<NamedCheck>
         {
-            new("operation_updated", updated == true, "Update() вернул true"),
+            new("operation_updated", updated == true, "Update() вернул true", Expected: "Update() вернул true"),
             // MEASURED: the restored surface is a separate object, so the document gains exactly one body.
             new("object_created", created == 1,
                 Observed: bodyCountBefore + " → " + bodiesAfter.Count + " тел",

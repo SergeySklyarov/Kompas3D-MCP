@@ -62,7 +62,7 @@ public partial class Api5Session
         var unverified = new List<string>();
 
         var before = Int(() => parameters.DismantleStepsCount);
-        checks.Add(new NamedCheck("steps_count_read_before", before is not null, before?.ToString()));
+        checks.Add(new NamedCheck("steps_count_read_before", before is not null, before?.ToString(), Expected: "число шагов до записи прочитано"));
 
         if (command.DeleteSteps is { Count: > 0 } doomed)
         {
@@ -71,7 +71,7 @@ public partial class Api5Session
             foreach (var index in doomed.Distinct().OrderByDescending(position => position))
             {
                 var deleted = Bool(() => parameters.DeleteDismantleStep(index));
-                checks.Add(new NamedCheck("step_deleted_" + index, deleted == true));
+                checks.Add(new NamedCheck("step_deleted_" + index, deleted == true, Expected: $"шаг {index} удалён"));
                 if (deleted != true)
                 {
                     unverified.Add($"step_not_deleted_{index} — DeleteDismantleStep({index}) не подтвердил " +
@@ -84,7 +84,7 @@ public partial class Api5Session
         {
             // DOC: idismantleparameters_cleardismantleparameters.html — removes every step at once.
             var cleared = Bool(() => parameters.ClearDismantleParameters());
-            checks.Add(new NamedCheck("clear_returned", cleared == true));
+            checks.Add(new NamedCheck("clear_returned", cleared == true, Expected: "ClearDismantleParameters() вернул true"));
             if (cleared != true)
             {
                 unverified.Add("clear_not_confirmed — ClearDismantleParameters() не подтвердил очистку");
@@ -137,7 +137,7 @@ public partial class Api5Session
             try
             {
                 assembly.DismantleMode = mode;
-                checks.Add(new NamedCheck("mode_written", Bool(() => assembly.DismantleMode) == mode));
+                checks.Add(new NamedCheck("mode_written", Bool(() => assembly.DismantleMode) == mode, Expected: "режим разнесения прочитан обратно равным записанному"));
             }
             catch (COMException ex)
             {

@@ -132,7 +132,7 @@ public sealed class ToolInvoker : IAsyncDisposable
             {
                 Status = OperationStatus.Failed,
                 OperationId = operationId,
-                Verification = new VerificationDto(VerificationLevel.ArgumentValidated, new[] { new NamedCheck("schema", false) }, Array.Empty<string>()),
+                Verification = new VerificationDto(VerificationLevel.ArgumentValidated, new[] { new NamedCheck("schema", false, Expected: "аргументы соответствуют схеме инструмента") }, Array.Empty<string>()),
                 Error = new ErrorDto(
                     ErrorCodes.InvalidArgument,
                     $"Аргументы не прошли контракт: {violations[0].Message}",
@@ -151,7 +151,7 @@ public sealed class ToolInvoker : IAsyncDisposable
                 Status = OperationStatus.Failed,
                 OperationId = operationId,
                 DocumentId = ReadString(arguments, "document_id"),
-                Verification = new VerificationDto(VerificationLevel.ArgumentValidated, new[] { new NamedCheck("path_policy", false) }, Array.Empty<string>()),
+                Verification = new VerificationDto(VerificationLevel.ArgumentValidated, new[] { new NamedCheck("path_policy", false, Expected: "путь разрешён политикой") }, Array.Empty<string>()),
                 Error = pathFailure,
             };
         }

@@ -148,12 +148,12 @@ public partial class Api5Session
                     : $"Angle={readBack.AngleDeg:0.####} Distance1={readBack.Distance1Mm:0.####} Direction={readBack.Direction} способ={readBack.BuildingType}",
                 Expected: $"Angle={angle:0.####} Distance1={command.Distance1Mm:0.####} Direction={command.Direction}"),
             new("visible_from_api5", api5Feature is not null,
-                Observed: api5Feature is null ? "элемент type=33 в дереве API5 не найден" : $"«{api5Feature.name}»"),
+                Observed: api5Feature is null ? "элемент type=33 в дереве API5 не найден" : $"«{api5Feature.name}»", Expected: "признак виден в дереве API5"),
             new("face_count_grew", FaceCountGrowth.Grew(facesBefore, facesAfter),
                 Observed: FaceCountGrowth.Observed(facesBefore, facesAfter),
                 Expected: FaceCountGrowth.Expected(facesBefore)),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture), Expected: "число тел не изменилось"),
         };
 
         // The SIGN of the change is NOT asserted here either: a chamfer REMOVES material on a convex edge

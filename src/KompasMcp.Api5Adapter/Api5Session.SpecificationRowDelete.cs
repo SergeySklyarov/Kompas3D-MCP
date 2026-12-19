@@ -204,8 +204,8 @@ public partial class Api5Session
             .Select(row => row.Unique)
             .ToArray();
 
-        checks.Add(new NamedCheck("row_absent_api7", after.AbsentApi7));
-        checks.Add(new NamedCheck("row_absent_api5", after.AbsentApi5));
+        checks.Add(new NamedCheck("row_absent_api7", after.AbsentApi7, Expected: "строка отсутствует через API7"));
+        checks.Add(new NamedCheck("row_absent_api5", after.AbsentApi5, Expected: "строка отсутствует через API5"));
         checks.Add(new NamedCheck(
             "rows_before_minus_one", after.Rows.Count == before.Count - 1,
             after.Rows.Count.ToString(CultureInfo.InvariantCulture),

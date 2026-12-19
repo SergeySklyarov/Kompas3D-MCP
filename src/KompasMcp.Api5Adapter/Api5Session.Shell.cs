@@ -170,11 +170,11 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_created", created == true, "Create() вернул true"),
+            new("operation_created", created == true, "Create() вернул true", Expected: "Create() вернул true"),
             new("faces_attached", attached == faces.Count,
-                "присоединено граней: " + attached + " из " + faces.Count),
+                "присоединено граней: " + attached + " из " + faces.Count, Expected: "присоединены все запрошенные грани"),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                "тел " + bodiesBefore + " → " + bodiesAfter),
+                "тел " + bodiesBefore + " → " + bodiesAfter, Expected: "число тел не изменилось"),
         };
 
         // Face count is a SECOND independent signal next to volume: the MEASURED empty-face-list

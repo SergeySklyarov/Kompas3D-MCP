@@ -204,11 +204,11 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_created", created == true, "Update() вернул true"),
+            new("operation_created", created == true, "Update() вернул true", Expected: "операция создана"),
             new("faces_attached", faces7.Length == faces.Count,
-                "присоединено граней: " + faces7.Length + " из " + faces.Count),
+                "присоединено граней: " + faces7.Length + " из " + faces.Count, Expected: "присоединены все запрошенные грани"),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                "тел " + bodiesBefore + " → " + bodiesAfter),
+                "тел " + bodiesBefore + " → " + bodiesAfter, Expected: "число тел не изменилось"),
             new("face_count_unchanged", facesAfter == facesBefore,
                 Observed: facesBefore + " → " + facesAfter,
                 Expected: "уклон наклоняет грань, а не добавляет новую"),
@@ -390,9 +390,9 @@ public partial class Api5Session
         var (angleReadBack, reverseReadBack) = ReadDraftFromEdgesParameters(draft);
         var checks = new List<NamedCheck>
         {
-            new("operation_created", updated == true, "Update() вернул true"),
+            new("operation_created", updated == true, "Update() вернул true", Expected: "операция создана"),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                "тел " + bodiesBefore + " → " + bodiesAfter),
+                "тел " + bodiesBefore + " → " + bodiesAfter, Expected: "число тел не изменилось"),
             new("face_count_unchanged", facesAfter == facesBefore,
                 Observed: facesBefore + " → " + facesAfter,
                 Expected: "уклон наклоняет грань, а не добавляет новую"),

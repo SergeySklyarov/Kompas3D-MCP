@@ -193,8 +193,8 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_created", created == true, "Update() вернул true"),
-            new("tree_object_present", true, "элемент дерева типа " + KompasObjectTypes.Thread),
+            new("operation_created", created == true, "Update() вернул true", Expected: "Update() вернул true"),
+            new("tree_object_present", true, "элемент дерева типа " + KompasObjectTypes.Thread, Expected: "элемент дерева резьбы присутствует"),
             new("volume_unchanged", Same(volumeBefore, volumeAfter),
                 Observed: Num(volumeAfter), Expected: Num(volumeBefore) + " (обозначение не меняет тело)"),
             new("face_count_unchanged", Same(facesBefore, facesAfter),

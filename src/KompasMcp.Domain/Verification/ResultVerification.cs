@@ -42,8 +42,8 @@ public static class ResultVerification
             level,
             new[]
             {
-                new NamedCheck("host_validation", true),
-                new NamedCheck("worker_reached_level", true, Observed: text),
+                new NamedCheck("host_validation", true, Expected: "аргументы приняты хостом"),
+                new NamedCheck("worker_reached_level", true, Observed: text, Expected: "ответ воркера достиг заявленного уровня"),
             },
             aspects.Count > 0 ? aspects : new[] { NoAspects });
     }
@@ -58,7 +58,7 @@ public static class ResultVerification
     public static VerificationDto Floor(OperationStatus status, bool readOnly, bool argumentsAccepted) =>
         new(
             status == OperationStatus.Succeeded ? VerificationLevel.CallReturned : VerificationLevel.None,
-            new[] { new NamedCheck("host_validation", argumentsAccepted) },
+            new[] { new NamedCheck("host_validation", argumentsAccepted, Expected: "аргументы приняты хостом") },
             new[]
             {
                 readOnly

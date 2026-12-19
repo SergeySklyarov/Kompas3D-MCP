@@ -272,7 +272,7 @@ public partial class Api5Session
         {
             new("file_created", bytes > 0,
                 Observed: bytes.ToString(CultureInfo.InvariantCulture) + " байт", Expected: "> 0 байт"),
-            new("dxf_parsed", contour is not null, Observed: contour is null ? "не разобран" : "разобран"),
+            new("dxf_parsed", contour is not null, Observed: contour is null ? "не разобран" : "разобран", Expected: "контур DXF разобран"),
             new("contour_matches_flat", verdict == FlatDxfVerdict.Match,
                 Observed: DescribeBox(contour?.Box),
                 Expected: flatBox is null ? "независимый габарит не прочитан" : DescribeBox(flatBox)),

@@ -180,7 +180,7 @@ public partial class Api5Session
                 Observed: $"{facesBefore}→{facesAfter}",
                 Expected: "цилиндрическая грань отверстия добавилась"),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture), Expected: "число тел не изменилось"),
         };
 
         var positionComparable = OffsetsCompareInPartFrame(face);

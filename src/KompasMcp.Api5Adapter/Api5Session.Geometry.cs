@@ -1532,8 +1532,8 @@ public sealed partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("feature_created", true),
-            new("body_present", bodyCount >= 1, Observed: bodyCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new("feature_created", true, Expected: "признак создан"),
+            new("body_present", bodyCount >= 1, Observed: bodyCount.ToString(System.Globalization.CultureInfo.InvariantCulture), Expected: "тело в модели присутствует"),
         };
 
         if (boundBasis is not null)
@@ -1541,7 +1541,7 @@ public sealed partial class Api5Session
             // Emitted ONLY when the analytic figure exists: a check with passed=false here said "the basis
             // is wrong" where the truth was "there is no basis to state". The basis names where the figure
             // comes from; in the equality case that figure IS the exact expectation.
-            checks.Add(new NamedCheck("expected_basis", boundBasis is not null, Observed: boundBasis));
+            checks.Add(new NamedCheck("expected_basis", boundBasis is not null, Observed: boundBasis, Expected: "основание ожидаемого объёма названо"));
         }
 
         // Reported always, gated only for a boss. A cut may divide one body into two (a through slot
@@ -1555,7 +1555,7 @@ public sealed partial class Api5Session
                 ExtrudeOperation.Boss => bodiesBefore.Count == bodyCount,
                 _ => bodyCount >= 1,
             },
-            Observed: $"{bodiesBefore.Count}→{bodyCount}"));
+            Observed: $"{bodiesBefore.Count}→{bodyCount}", Expected: command.Operation == ExtrudeOperation.Boss ? "число тел не изменилось" : "в модели есть хотя бы одно тело"));
 
         checks.AddRange(attribution);
 
@@ -3440,7 +3440,7 @@ public sealed partial class Api5Session
                 Observed: FaceCountGrowth.Observed(facesBefore, facesAfter),
                 Expected: FaceCountGrowth.Expected(facesBefore)),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture), Expected: "число тел не изменилось"),
         };
 
         // INVARIANT: a measured no-op is not a result, and this refusal comes BEFORE the declared-expectation
@@ -3770,7 +3770,7 @@ public sealed partial class Api5Session
                 Observed: FaceCountGrowth.Observed(facesBefore, facesAfter),
                 Expected: FaceCountGrowth.Expected(facesBefore)),
             new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Observed: bodiesAfter.ToString(System.Globalization.CultureInfo.InvariantCulture), Expected: "число тел не изменилось"),
         };
 
         // The SIGN of the change is NOT asserted here either: a chamfer REMOVES material on a convex edge

@@ -320,8 +320,8 @@ internal sealed class ScenarioRunner
                 VerificationLevel.CallReturned,
                 new[]
                 {
-                    new NamedCheck("steps_executed", failedStep is null),
-                    new NamedCheck("partial_effects_named", true),
+                    new NamedCheck("steps_executed", failedStep is null, Expected: "все шаги сценария выполнены"),
+                    new NamedCheck("partial_effects_named", true, Expected: "частичные эффекты названы"),
                 },
                 new[] { "scenario_is_not_a_transaction" }),
             Error = failedStep is null
@@ -958,7 +958,7 @@ internal sealed class ScenarioRunner
         {
             Status = OperationStatus.Failed,
             Verification = new VerificationDto(
-                VerificationLevel.ArgumentValidated, new[] { new NamedCheck("scenario_plan", false) },
+                VerificationLevel.ArgumentValidated, new[] { new NamedCheck("scenario_plan", false, Expected: "план сценария соответствует контракту") },
                 Array.Empty<string>()),
             Error = new ErrorDto(
                 ErrorCodes.InvalidArgument,

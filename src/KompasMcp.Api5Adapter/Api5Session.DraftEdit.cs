@@ -200,14 +200,14 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("update_returned", updated == true, "Update() вернул true"),
+            new("update_returned", updated == true, "Update() вернул true", Expected: "Update() вернул true"),
             new("feature_identity_preserved",
                 string.Equals(stateBefore.Name, stateAfter.Name, StringComparison.Ordinal)
                 && featuresBefore == featuresAfter,
                 Observed: stateAfter.Name + ", признаков " + featuresAfter,
                 Expected: stateBefore.Name + ", признаков " + featuresBefore),
             new("feature_count_unchanged", featuresAfter == featuresBefore,
-                "признаков " + featuresBefore + " → " + featuresAfter),
+                "признаков " + featuresBefore + " → " + featuresAfter, Expected: "число признаков не изменилось"),
             new("angle_read_back",
                 angleReadBack is double readAngle
                 && Math.Abs(readAngle - targetAngle) <= 1e-6,

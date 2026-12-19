@@ -240,7 +240,7 @@ public partial class Api5Session
         var solidAfter = FaceRemovalEffect.IsSolid(volumeAfter) == true;
         var checks = new List<NamedCheck>
         {
-            new("operation_updated", updated == true, "Update() вернул true"),
+            new("operation_updated", updated == true, "Update() вернул true", Expected: "Update() вернул true"),
             new("faces_removed", removed == faces.Count,
                 Observed: Num(facesBefore) + " → " + Num(facesAfter),
                 Expected: "граней стало меньше на " + faces.Count),

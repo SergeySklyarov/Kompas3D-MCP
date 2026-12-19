@@ -164,13 +164,13 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("operation_created", created == true, "Create() вернул true"),
-            new("path_attached", pathParts > 0, "элементов траектории: " + pathParts),
+            new("operation_created", created == true, "Create() вернул true", Expected: "Create() вернул true"),
+            new("path_attached", pathParts > 0, "элементов траектории: " + pathParts, Expected: "траектория присоединена (есть элементы)"),
             new("body_set_outcome", BodySetRule.Confirmed(sweepBodySet),
                 Observed: "тел " + bodiesBefore + " → " + bodiesAfter + ", объём " + Num(volumeBefore)
                           + " → " + Num(volumeAfter) + " мм³ — " + BodySetRule.Describe(sweepBodySet),
                 Expected: BodySetRule.Expected),
-            new("path_length_read", pathLength is not null, "длина траектории: " + Num(pathLength) + " мм"),
+            new("path_length_read", pathLength is not null, "длина траектории: " + Num(pathLength) + " мм", Expected: "длина траектории прочитана"),
         };
         if (reach is { Measured: true, Check: { } reachCheck })
         {

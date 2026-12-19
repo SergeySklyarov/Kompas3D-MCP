@@ -165,8 +165,8 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("definition_readable", definition is not null, Observed: definition?.GetType().Name ?? "null"),
-            new("family_recognised", family is not null, Observed: family ?? "не распознано"),
+            new("definition_readable", definition is not null, Observed: definition?.GetType().Name ?? "null", Expected: "определение признака прочитано"),
+            new("family_recognised", family is not null, Observed: family ?? "не распознано", Expected: "семейство признака распознано"),
             new(family switch
                 {
                     ChamferFamily => "chamfer_params_read",
@@ -221,7 +221,7 @@ public partial class Api5Session
                     _ => $"{sides.Count}",
                 }),
             new("feature_state_read", state.IsValid is not null,
-                Observed: $"updateStamp={state.UpdateStamp} IsValid={state.IsValid?.ToString() ?? "нет"}"),
+                Observed: $"updateStamp={state.UpdateStamp} IsValid={state.IsValid?.ToString() ?? "нет"}", Expected: "состояние признака прочитано"),
         };
 
         // A read is reported as structure_checked: the parameters came back out of the live model,
@@ -791,7 +791,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>(writes)
         {
-            new("entity_update", updated, Observed: updated ? "True" : "False"),
+            new("entity_update", updated, Observed: updated ? "True" : "False", Expected: "ksEntity.Update() вернул true"),
             new("value_read_back", valueStored,
                 Observed: readBack is null
                     ? "не читается"

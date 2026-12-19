@@ -65,7 +65,7 @@ public sealed partial class Api5Session
         var stepsWritten = new List<SectionStepWriteDto>();
 
         var before = Int(() => manager.DynamicCrossSectionsCount);
-        checks.Add(new NamedCheck("sections_count_read_before", before is not null, before?.ToString()));
+        checks.Add(new NamedCheck("sections_count_read_before", before is not null, before?.ToString(), Expected: "число сечений до записи прочитано"));
 
         IDynamicCrossSection? section;
         try
@@ -120,7 +120,7 @@ public sealed partial class Api5Session
         }
 
         var updated = Bool(() => section.Update());
-        checks.Add(new NamedCheck("section_update_returned", updated == true, updated?.ToString()));
+        checks.Add(new NamedCheck("section_update_returned", updated == true, updated?.ToString(), Expected: "Update() вернул true"));
         if (updated != true)
         {
             unverified.Add("section_update_unconfirmed — section.Update() не подтвердил запись: " +
@@ -132,7 +132,7 @@ public sealed partial class Api5Session
             try
             {
                 manager.DynamicCrossSectionModeOn = mode;
-                checks.Add(new NamedCheck("mode_written", Bool(() => manager.DynamicCrossSectionModeOn) == mode));
+                checks.Add(new NamedCheck("mode_written", Bool(() => manager.DynamicCrossSectionModeOn) == mode, Expected: "режим динамических сечений прочитан обратно равным записанному"));
             }
             catch (COMException ex)
             {
@@ -402,7 +402,7 @@ public sealed partial class Api5Session
         if (step.ReverseDirection == true)
         {
             reversed = Bool(() => byOffset.ReverseDirection());
-            checks.Add(new NamedCheck("reverse_direction_returned", reversed == true, reversed?.ToString()));
+            checks.Add(new NamedCheck("reverse_direction_returned", reversed == true, reversed?.ToString(), Expected: "ReverseDirection вернул true"));
             if (reversed != true)
             {
                 unverified.Add("reverse_direction_unconfirmed — ReverseDirection() не подтвердил " +

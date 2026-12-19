@@ -279,15 +279,15 @@ public sealed partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("file_created", true, Observed: facts.ByteLength.ToString(CultureInfo.InvariantCulture) + " байт"),
+            new("file_created", true, Observed: facts.ByteLength.ToString(CultureInfo.InvariantCulture) + " байт", Expected: "файл STL создан"),
             new("triangle_count_read_from_file", facts.TriangleCount > 0,
-                Observed: facts.TriangleCount.ToString(CultureInfo.InvariantCulture) + " (" + facts.CountSource + ")"),
-            new("file_kind_matches_request", kindMatches, Observed: facts.CountSource),
+                Observed: facts.TriangleCount.ToString(CultureInfo.InvariantCulture) + " (" + facts.CountSource + ")", Expected: "в файле есть треугольники"),
+            new("file_kind_matches_request", kindMatches, Observed: facts.CountSource, Expected: "вид файла совпадает с запрошенным"),
             new("triangle_box_matches_body", boxMatches,
                 Observed: deviation is null
                     ? "габариты не сверены"
                     : deviation.Value.ToString("0.####", CultureInfo.InvariantCulture) + " мм при допуске "
-                      + tolerance.ToString("0.####", CultureInfo.InvariantCulture) + " мм (шаг сетки из файла)"),
+                      + tolerance.ToString("0.####", CultureInfo.InvariantCulture) + " мм (шаг сетки из файла)", Expected: "габарит сетки совпадает с габаритом тела в допуске"),
         };
 
         return new ExportStlResultDto

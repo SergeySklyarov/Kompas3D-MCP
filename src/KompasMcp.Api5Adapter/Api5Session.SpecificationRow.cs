@@ -1015,7 +1015,7 @@ public partial class Api5Session
                 + $"{Fmt(unique)}, и этот номер — адрес строки (ksGetSpcObjectNumber подтверждает его)");
         }
 
-        checks.Add(new NamedCheck("row_listed_after_update", listed is not null));
+        checks.Add(new NamedCheck("row_listed_after_update", listed is not null, Expected: "строка найдена в спецификации после обновления"));
         if (listed is null)
         {
             throw RowReadRefusal(document, command, unique,
@@ -1075,7 +1075,7 @@ public partial class Api5Session
         }
 
         var read = ReadSpecificationLine(specification5, listed, readNotes);
-        checks.Add(new NamedCheck("row_fields_read_back", read is not null));
+        checks.Add(new NamedCheck("row_fields_read_back", read is not null, Expected: "поля строки прочитаны обратно"));
         if (read is null)
         {
             throw RowReadRefusal(document, command, unique,

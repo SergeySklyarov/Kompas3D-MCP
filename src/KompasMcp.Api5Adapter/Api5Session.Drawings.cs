@@ -773,29 +773,12 @@ public sealed partial class Api5Session
         // INVARIANT: only a note naming what was NOT read becomes an unverified aspect. "view_outside_sheet"
         // is an ANSWER about the model (the view really lies outside the frame), not a gap in the read.
         // History: docs/decisions/contracts.md#read-verification
-        var unread = notes
-            .Where(note => note.StartsWith("view_gabarit_not_read", StringComparison.Ordinal)
-                || note.StartsWith("views_within_sheet_not_measured", StringComparison.Ordinal)
-                || note.StartsWith("view_contour_not_read", StringComparison.Ordinal)
-                || note.StartsWith("view_geometry_not_read", StringComparison.Ordinal)
-                || note.StartsWith("view_contour_view_not_read", StringComparison.Ordinal))
-            .ToList();
+        var read = DrawingViewReadChecks.Evaluate(
+            views.Count, rows.Count, rows.Count(row => row.ContourMin is not null), notes);
 
         // INVARIANT: a completeness check names its expectation and observation, passed or not.
         // History: docs/decisions/contracts.md#read-check-expectation
-        var checks = new List<NamedCheck>
-        {
-            ReadVerification.Check(
-                "drawing_view_rows_read", unread.Count == 0, $"видов {rows.Count}",
-                "строки всех видов чертежа прочитаны"),
-            ReadVerification.Check(
-                "view_contours_read",
-                !unread.Any(note => note.StartsWith("view_contour", StringComparison.Ordinal)
-                    || note.StartsWith("view_geometry", StringComparison.Ordinal)),
-                string.Format(CultureInfo.InvariantCulture, "контуров {0} из {1}",
-                    rows.Count(row => row.ContourMin is not null), rows.Count),
-                "контуры всех видов чертежа прочитаны"),
-        };
+        var checks = new List<NamedCheck>(read.Checks);
         if (placement.Check is { } sheetCheck)
         {
             checks.Add(sheetCheck);
@@ -803,10 +786,7 @@ public sealed partial class Api5Session
 
         return new ListDrawingViewsResult(rows, "IKompasDocument2D.ViewsAndLayersManager.Views", notes)
         {
-            Verification = new VerificationDto(
-                unread.Count == 0 ? VerificationLevel.StructureChecked : VerificationLevel.CallReturned,
-                checks,
-                unread),
+            Verification = new VerificationDto(read.Level, checks, read.Unread),
         };
     }
 
@@ -3457,6 +3437,9 @@ public sealed partial class Api5Session
                 view = views.get_View(i);
                 if (view is null)
                 {
+                    // INVARIANT: a view the collection does not return is a named gap, not a shorter row list.
+                    notes?.Add(DrawingViewReadChecks.RowNotReadPrefix + "[" + i
+                        + "] — коллекция видов не отдала вид");
                     continue;
                 }
 

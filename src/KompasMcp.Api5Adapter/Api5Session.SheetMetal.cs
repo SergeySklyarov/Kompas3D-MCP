@@ -155,7 +155,7 @@ public partial class Api5Session
                 Observed: $"{bodiesBefore} → {bodiesAfter}", Expected: "было + 1"),
             new("values_read_back", mismatched.Count == 0,
                 Observed: DescribeBody(read), Expected: DescribeRequest(command)),
-            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано"),
+            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано", Expected: "Update() вернул true"),
             // MEASURED: for a flat body the extent along the sketch normal IS the thickness, so this is a
             // geometry check and not a re-read of the property just written.
             new("extent_by_normal", extentMatches,
@@ -412,7 +412,7 @@ public partial class Api5Session
             new("values_read_back", mismatched.Count == 0,
                 Observed: DescribeBody(after),
                 Expected: DescribeEdit(command, before)),
-            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано"),
+            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано", Expected: "Update() вернул true"),
             new("extent_follows_thickness", !extentApplies || extentFollows,
                 Observed: after?.ExtentByNormalMm?.ToString("0.####", CultureInfo.InvariantCulture)
                     ?? "габарит не прочитан",
@@ -603,7 +603,7 @@ public partial class Api5Session
                 Observed: $"{bendsBefore} → {bendsAfter}", Expected: "было + 1"),
             new("values_read_back", mismatched.Count == 0,
                 Observed: DescribeBend(read), Expected: DescribeBendRequest(command)),
-            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано"),
+            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано", Expected: "Update() вернул true"),
             new("bend_objects_is_requested_edge", read?.EdgeIsRequested == true,
                 Observed: read?.EdgeIsRequested?.ToString() ?? "BendObjects не прочитан",
                 Expected: "запрошенное ребро прочитано"),
@@ -775,7 +775,7 @@ public partial class Api5Session
                 Observed: $"{holesBefore} → {holesAfter}", Expected: "было + 1"),
             new("values_read_back", mismatched.Count == 0,
                 Observed: DescribeHole(read), Expected: DescribeHoleRequest(command)),
-            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано"),
+            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано", Expected: "Update() вернул true"),
             new("face_count_grew", !facesRead || FaceCountGrowth.Grew(facesBefore, facesAfter),
                 Observed: FaceCountGrowth.Observed(facesBefore, facesAfter),
                 Expected: facesRead ? FaceCountGrowth.Expected(facesBefore) : "число граней не прочитано"),
@@ -973,7 +973,7 @@ public partial class Api5Session
                 Observed: $"{cutsBefore} → {cutsAfter}", Expected: "было + 1"),
             new("values_read_back", mismatched.Count == 0,
                 Observed: DescribeCut(read), Expected: DescribeCutRequest(command)),
-            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано"),
+            new("update_returned_true", updated == true, Observed: updated?.ToString() ?? "не прочитано", Expected: "Update() вернул true"),
             // INVARIANT: an unread face count is not a grown one - silence is never confirmation.
             new("face_count_grew", facesGrew,
                 Observed: FaceCountGrowth.Observed(facesBefore, facesAfter),

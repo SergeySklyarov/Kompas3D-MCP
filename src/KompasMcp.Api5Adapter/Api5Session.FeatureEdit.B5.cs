@@ -240,7 +240,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("update_accepted", updated, "ksEntity.Update() вернул true"),
+            new("update_accepted", updated, "ksEntity.Update() вернул true", Expected: "ksEntity.Update() вернул true"),
             new("feature_identity_preserved", sameFeature,
                 Observed: stateAfter.Name + ", признаков " + featuresAfter,
                 Expected: stateBefore.Name + ", признаков " + featuresBefore),
@@ -708,7 +708,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("update_accepted", updated, "ksEntity.Update() вернул true"),
+            new("update_accepted", updated, "ksEntity.Update() вернул true", Expected: "ksEntity.Update() вернул true"),
             new("feature_identity_preserved", sameFeature,
                 Observed: stateAfter.Name + ", признаков " + featuresAfter,
                 Expected: stateBefore.Name + ", признаков " + featuresBefore),
@@ -1257,7 +1257,7 @@ public partial class Api5Session
 
         var checks = new List<NamedCheck>
         {
-            new("update_accepted", updated, "ksEntity.Update() вернул true"),
+            new("update_accepted", updated, "ksEntity.Update() вернул true", Expected: "ksEntity.Update() вернул true"),
             new("feature_identity_preserved", sameFeature,
                 Observed: stateAfter.Name + ", признаков " + featuresAfter,
                 Expected: stateBefore.Name + ", признаков " + featuresBefore),

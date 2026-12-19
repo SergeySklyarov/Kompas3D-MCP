@@ -639,8 +639,8 @@ public sealed partial class Api5Session
         {
             new("expression_read_back", expressionMatched,
                 Observed: expressionAfter, Expected: command.Expression),
-            new("value_computed", valueAfter is not null, Observed: Num(valueAfter)),
-            new("rebuild_succeeded", rebuildSucceeded, Observed: rebuildResult?.ToString()),
+            new("value_computed", valueAfter is not null, Observed: Num(valueAfter), Expected: "значение вычислено"),
+            new("rebuild_succeeded", rebuildSucceeded, Observed: rebuildResult?.ToString(), Expected: "перестроение выполнено"),
         };
         DeclaredExpectation.AddIfDeclared(checks, "volume_after_bind", declared);
 

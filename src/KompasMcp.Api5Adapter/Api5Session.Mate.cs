@@ -430,7 +430,7 @@ public sealed partial class Api5Session
         {
             new("mate_created", after > before, Observed: $"{before} → {after}",
                 Expected: $"{before + 1}"),
-            new("mate_valid", valid == true, Observed: $"Valid={valid}"),
+            new("mate_valid", valid == true, Observed: $"Valid={valid}", Expected: "Valid=true"),
         };
 
         if (!isDependent)

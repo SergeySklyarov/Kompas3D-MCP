@@ -179,6 +179,30 @@ public class SemanticSelectionTests
     }
 
     [Fact]
+    public void RadiusFilter_UsesArcRadius_CountsAnUnreadArc_AndKeepsCircleBehaviour()
+    {
+        var rows = new[]
+        {
+            Edge("arc", 5.0, "edge:arc-read"),
+            Edge("arc", null, "edge:arc-unread"),
+            Edge("circle", 5.0, "edge:circle-read"),
+            Edge("circle", null, "edge:circle-unread"),
+        };
+        var filter = SemanticSelection.EdgeFilter(EdgeCommand(
+            curveTypes: new[] { "arc", "circle" }, radius: new[] { 4.0, 6.0 }));
+
+        var narrowed = SemanticSelection.NarrowEdges(rows, filter);
+
+        Assert.Equal(new[] { "edge:arc-read", "edge:circle-read" },
+            narrowed.Matched.Select(row => row.EdgeRef));
+        Assert.Equal(2, narrowed.Counts.EdgesWithoutRadius);
+        var notes = new List<string>();
+        TopologyNotes.Append(notes, filter, narrowed.Counts);
+        Assert.Contains(notes, note => note.Contains("радиус не прочитан", StringComparison.Ordinal)
+            && note.Contains("рёбер 2", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void NarrowEdges_KeepsWhatTheDictionaryKeeps_AndCountsEveryDropOnce()
     {
         var rows = new[]

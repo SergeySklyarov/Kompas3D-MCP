@@ -4898,30 +4898,39 @@ public sealed partial class Api5Session
         }
     }
 
-    /// <summary>Radius and centre of a circular edge, read as <c>ksCurve3D.GetCurveParam()</c> →
-    /// <c>ksCircle3dParam</c> (probe P2.6: <c>get_radius()</c>, the curve bbox and the length divided by 2π
-    /// agree to the last digit on R10).</summary>
-    /// <remarks>Deliberately never computed as L/2π: on a straight 100 mm edge that formula yields a
-    /// plausible-looking 15.915 mm. A non-circular curve therefore reports no radius at all.
-    /// History: docs/decisions/adapter-core.md#circle-edge-params</remarks>
+    /// <summary>Radius of a circle or arc edge, read from the documented <c>ksCurve3D.GetCurveParam()</c>.
+    /// DOC: <c>kscurve3d_isarc.html</c>, <c>kscurve3d_getcurveparam.html</c>,
+    /// <c>ksarc3dparameterenum.html</c> (ksArc3DRadius). LIMIT: those pages name ksArc3DCenter but no
+    /// documented accessor, so an arc centre is not read. Never L/2π: a straight 100 mm edge would report
+    /// a plausible 15.915 mm, so a non-circular curve has no radius.</summary>
+    /// <remarks>History: docs/decisions/adapter-core.md#circle-edge-params</remarks>
     private static (double? RadiusMm, double[]? CenterMm) CircleEdgeParams(ksEdgeDefinition edge)
     {
         try
         {
-            if (edge.GetCurve3D() is not ksCurve3D curve || !curve.IsCircle()
-                || curve.GetCurveParam() is not ksCircle3dParam circle)
+            if (edge.GetCurve3D() is not ksCurve3D curve)
             {
                 return (null, null);
             }
 
-            double[]? center = null;
-            if (circle.GetPlacement() is ksPlacement placement
-                && placement.GetOrigin(out double x, out double y, out double z))
+            if (curve.IsCircle() && curve.GetCurveParam() is ksCircle3dParam circle)
             {
-                center = new[] { x, y, z };
+                double[]? center = null;
+                if (circle.GetPlacement() is ksPlacement placement
+                    && placement.GetOrigin(out double x, out double y, out double z))
+                {
+                    center = new[] { x, y, z };
+                }
+
+                return (circle.radius, center);
             }
 
-            return (circle.radius, center);
+            if (curve.IsArc() && curve.GetCurveParam() is ksArc3dParam arc)
+            {
+                return (arc.radius, null);
+            }
+
+            return (null, null);
         }
         catch (COMException)
         {

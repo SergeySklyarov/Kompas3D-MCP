@@ -36142,6 +36142,53 @@ def topology_narrow_checks(client, rep, app_id, workdir):
                     f"notes={brief_acc.get('notes')} err={error_code(env_acc_brief)}")
         finally:
             close(doc_acc)
+
+        doc_arc, rev_arc = new_doc("TN_topology_arc_radius")
+        try:
+            if not doc_arc:
+                rep.add("TN.14.arc_radius", "radius_range_mm находит дуги по их радиусу", "FAIL",
+                        "create_document отказал")
+            else:
+                sk_arc, rev_arc = build_sketch(doc_arc, rev_arc, {"base": "xy"}, [
+                    {"kind": "line", "start_mm": [-15, -5], "end_mm": [15, -5]},
+                    {"kind": "arc", "center_mm": [15, 0], "radius_mm": 5,
+                     "start_deg": -90, "sweep_deg": 180},
+                    {"kind": "line", "start_mm": [15, 5], "end_mm": [-15, 5]},
+                    {"kind": "arc", "center_mm": [-15, 0], "radius_mm": 5,
+                     "start_deg": 90, "sweep_deg": 180},
+                ], "tn_slot")
+                env_arc_ex, ex_arc = call("kompas_extrude", {
+                    "sketch_ref": sk_arc, "expected_revision": rev_arc, "operation": "base",
+                    "depth_mm": 10, "material_toward": "+z",
+                    "operation_id": str(uuid.uuid4())})
+                body_arc = ((ex_arc or {}).get("body_refs") or [None])[0]
+                if body_arc:
+                    env_arc, arc = call("kompas_read_topology", {
+                        "document_id": doc_arc, "body_ref": body_arc, "include": "edges",
+                        "curve_types": ["arc"], "radius_range_mm": [4.9, 5.1]})
+                    env_arc_out, arc_out = call("kompas_read_topology", {
+                        "document_id": doc_arc, "body_ref": body_arc, "include": "edges",
+                        "curve_types": ["arc"], "radius_range_mm": [5.9, 6.1]})
+                else:
+                    env_arc = env_arc_out = {}
+                    arc = arc_out = {}
+                arc_rows = (arc or {}).get("edges") or []
+                out_rows = (arc_out or {}).get("edges") or []
+                rep.add("TN.14.arc_radius", "radius_range_mm находит дуги по их радиусу: "
+                        "radius_mm совпадает с заданным, вне диапазона дуг нет",
+                        "PASS" if body_arc and len(arc_rows) >= 2
+                        and (arc or {}).get("matched_edge_count") == len(arc_rows)
+                        and all(e.get("curve_type") == "arc"
+                                and e.get("radius_mm") is not None
+                                and abs(e["radius_mm"] - 5.0) <= 1e-6 for e in arc_rows)
+                        and (arc_out or {}).get("matched_edge_count") == 0
+                        and not out_rows else "FAIL",
+                        f"рёбер-дуг={len(arc_rows)} radius={[e.get('radius_mm') for e in arc_rows]} "
+                        f"matched={(arc or {}).get('matched_edge_count')} вне={len(out_rows)} "
+                        f"err_in={error_code(env_arc)} err_out={error_code(env_arc_out)} "
+                        f"extrude={error_code(env_arc_ex)} body={body_arc}")
+        finally:
+            close(doc_arc)
     finally:
         close(doc)
 

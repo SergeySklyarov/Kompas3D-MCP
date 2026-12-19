@@ -337,6 +337,14 @@ never computed as L/2π: on a straight 100 mm edge that formula yields a plausib
 is precisely the kind of number a caller would then believe. A non-circular curve therefore reports no
 radius at all.
 
+An arc edge uses the documented `ksCurve3D.IsArc()` route (`kscurve3d_isarc.html`) and the
+`GetCurveParam()` result (`kscurve3d_getcurveparam.html`) as `ksArc3dParam`, reading its radius through
+the parameter named `ksArc3DRadius` (`ksarc3dparameterenum.html`). A failed read leaves the radius
+unread, so the existing counter and note still say "radius not read and therefore not checked"; the
+filter never guesses from the curve length. LIMIT: the same page names `ksArc3DCenter` but the three
+consulted pages describe no accessor for it, so an arc's `center_mm` remains absent rather than taken
+from an undocumented placement convention. The circle's centre is unchanged.
+
 ## <a id="arc-endpoints-range"></a>Arc end-angle range (probe, 20.09.2026)
 
 MEASURED 20.09.2026 on the `publish-mania-20260920` delivery by probe `scratch/_arc_angle_range_probe.py`:

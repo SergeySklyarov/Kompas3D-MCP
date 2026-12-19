@@ -62,6 +62,9 @@ public sealed partial class Api5Session
     /// <summary>Create a plane, axis or point as a part object. Returns what was READ FROM THE MODEL,
     /// not a retelling of the request: the numbers are taken by the same read route the client will
     /// use.</summary>
+    /// <remarks>INVARIANT: the created object is registered through <see cref="ReferenceForObject"/>,
+    /// the same identity route the enumeration uses, so create and list give one live address.
+    /// History: docs/decisions/adapter-sketch.md#aux-enumeration-references</remarks>
     public AuxGeometryResult CreateAuxGeometry(CreateAuxGeometryCommand command)
     {
         var document = RequireDocument(command.DocumentId);
@@ -130,7 +133,7 @@ public sealed partial class Api5Session
                 }
 
                 var read = Api7AuxGeometry.ReadPlane(plane, -1);
-                referenceId = References.Register("plane", document.Id, document.Revision, plane).Id;
+                referenceId = ReferenceForObject("plane", document, plane).Id;
                 kind = read.Kind;
                 mode = read.Mode;
                 subKind = read.SubKind;
@@ -162,7 +165,7 @@ public sealed partial class Api5Session
                 }
 
                 var read = Api7AuxGeometry.ReadPlane(plane, -1);
-                referenceId = References.Register("plane", document.Id, document.Revision, plane).Id;
+                referenceId = ReferenceForObject("plane", document, plane).Id;
                 kind = read.Kind;
                 mode = read.Mode;
                 subKind = read.SubKind;
@@ -198,7 +201,7 @@ public sealed partial class Api5Session
                 }
 
                 var read = Api7AuxGeometry.ReadAxis(axis, -1);
-                referenceId = References.Register("axis", document.Id, document.Revision, axis).Id;
+                referenceId = ReferenceForObject("axis", document, axis).Id;
                 kind = read.Kind;
                 mode = read.Mode;
                 subKind = read.SubKind;
@@ -221,7 +224,7 @@ public sealed partial class Api5Session
                 }
 
                 var read = Api7AuxGeometry.ReadAxis(axis, -1);
-                referenceId = References.Register("axis", document.Id, document.Revision, axis).Id;
+                referenceId = ReferenceForObject("axis", document, axis).Id;
                 kind = read.Kind;
                 mode = read.Mode;
                 subKind = read.SubKind;
@@ -242,7 +245,7 @@ public sealed partial class Api5Session
                 }
 
                 var read = Api7AuxGeometry.ReadAxis(axis, -1);
-                referenceId = References.Register("axis", document.Id, document.Revision, axis).Id;
+                referenceId = ReferenceForObject("axis", document, axis).Id;
                 kind = read.Kind;
                 mode = read.Mode;
                 subKind = read.SubKind;
@@ -272,7 +275,7 @@ public sealed partial class Api5Session
 
                 var (readCoordinates, parameterType, association, notes) =
                     Api7AuxGeometry.ReadPoint(created);
-                referenceId = References.Register("point", document.Id, document.Revision, created).Id;
+                referenceId = ReferenceForObject("point", document, created).Id;
                 kind = "point";
                 subKind = parameterType;
                 mode = Api7AuxGeometry.ModeOfPoint(parameterType);
@@ -310,7 +313,7 @@ public sealed partial class Api5Session
 
                 var (readCoordinates, parameterType, association, notes) =
                     Api7AuxGeometry.ReadPoint(created);
-                referenceId = References.Register("point", document.Id, document.Revision, created).Id;
+                referenceId = ReferenceForObject("point", document, created).Id;
                 kind = "point";
                 subKind = parameterType;
                 mode = Api7AuxGeometry.ModeOfPoint(parameterType);

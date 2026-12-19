@@ -33524,11 +33524,13 @@ def release_040_checks(client, rep, app_id, workdir):
         "base_plane": "xy", "offset_mm": 40.0, "name": "r040-plane",
         "operation_id": str(uuid.uuid4())})
     rev2 = env.get("revision_after") or rev2
+    plane_created = ref_id(result(env).get("reference_id"))
     env = tool("kompas_create_aux_geometry", {
         "document_id": doc2, "expected_revision": rev2, "kind": "axis", "mode": "by_2_points",
         "point1_mm": [0.0, 0.0, 0.0], "point2_mm": [0.0, 20.0, 0.0], "name": "r040-axis",
         "operation_id": str(uuid.uuid4())})
     rev2 = env.get("revision_after") or rev2
+    axis_created = ref_id(result(env).get("reference_id"))
 
     rows, _ = aux_rows(doc2)
     plane_ref0 = aux_ref(rows, "plane", "r040-plane")
@@ -33537,6 +33539,11 @@ def release_040_checks(client, rep, app_id, workdir):
             "PASS" if (plane_ref0 or "").startswith("plane:") and (axis_ref0 or "").startswith("axis:")
             else "FAIL",
             "plane=%s axis=%s строк=%d" % (plane_ref0, axis_ref0, len(rows)))
+    rep.add("R40.10", "create_aux_geometry и list_aux_geometry в одной ревизии дают один id",
+            "PASS" if (plane_created and plane_created == plane_ref0
+                       and axis_created and axis_created == axis_ref0) else "FAIL",
+            "plane: create=%s list=%s; axis: create=%s list=%s"
+            % (plane_created, plane_ref0, axis_created, axis_ref0))
 
     path = os.path.join(workdir, "release040-aux.m3d")
     env = tool("kompas_save_document", {
@@ -35895,7 +35902,8 @@ def topology_narrow_checks(client, rep, app_id, workdir):
         env_cut, cut = call("kompas_extrude", {
             "sketch_ref": sk2, "expected_revision": rev, "operation": "cut", "depth_mm": 10,
             "material_toward": "-z", "target_body_ref": body, "operation_id": str(uuid.uuid4())})
-        # INVARIANT: между двумя операциями НЕ было kompas_list_bodies - ровно это и экономит вызовы.
+        rev = env_cut.get("revision_after") or rev
+        # INVARIANT: no kompas_list_bodies stood between the two operations - that is the call saving.
         rep.add("TN.02.body_ref_reused", "body_ref из ответа предыдущей операции принимается следующей "
                 "БЕЗ перечитывания списка тел",
                 "PASS" if error_code(env_cut) is None and (cut or {}).get("body_refs") else "FAIL",
@@ -35960,6 +35968,80 @@ def topology_narrow_checks(client, rep, app_id, workdir):
                 and brief_row_chars < full_row_chars else "FAIL",
                 f"строк={len(brief_rows)} detail={(brief or {}).get('detail')} "
                 f"символов строк full={full_row_chars} brief={brief_row_chars} err={error_code(env_brief)}")
+
+        _e, env_topo_a, _r = client.tool("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": "both"}, timeout=240)
+        _e, env_topo_b, _r = client.tool("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": "both"}, timeout=240)
+        topo_a = (env_topo_a or {}).get("result") or {}
+        topo_b = (env_topo_b or {}).get("result") or {}
+        faces_a = [f.get("face_ref") for f in (topo_a.get("faces") or [])]
+        faces_b = [f.get("face_ref") for f in (topo_b.get("faces") or [])]
+        edges_a = [e.get("edge_ref") for e in (topo_a.get("edges") or [])]
+        edges_b = [e.get("edge_ref") for e in (topo_b.get("edges") or [])]
+        rep.add("TN.10.reference_identity",
+                "два чтения неизменённого тела дают те же face:/edge: id",
+                "PASS" if (faces_a and faces_a == faces_b
+                           and edges_a and edges_a == edges_b) else "FAIL",
+                "граней %d/%d, рёбер %d/%d, совпали грани=%s рёбра=%s"
+                % (len(faces_a), len(faces_b), len(edges_a), len(edges_b),
+                   faces_a == faces_b, edges_a == edges_b))
+
+        top_face = next((f for f in (topo_a.get("faces") or [])
+                         if f.get("surface_type") == "plane"
+                         and (f.get("normal_at_center") or [0, 0, 0])[2] > 0.9), None)
+        _e, env_res_face, _r = client.tool("kompas_resolve_selection", {
+            "document_id": doc, "body_ref": body, "element": "face",
+            "predicate": {"surface_type": "plane", "normal_direction": [0, 0, 1]},
+            "require_unique": True, "limit": 10}, timeout=240)
+        res_face = ((env_res_face or {}).get("result") or [])
+        res_face_id = res_face[0].get("id") if isinstance(res_face, list) and res_face else None
+        rep.add("TN.12.resolve_face_identity",
+                "resolve_selection по грани возвращает face_id той же строки топологии",
+                "PASS" if (top_face and res_face_id == top_face.get("face_ref")) else "FAIL",
+                "topology face_ref=%s resolve id=%s"
+                % ((top_face or {}).get("face_ref"), res_face_id))
+
+        top_edge = next((e for e in (topo_a.get("edges") or [])
+                         if e.get("curve_type") == "circle"
+                         and all(abs(v[2] - 10.0) < 1e-6 for v in (e.get("vertices_mm") or []))),
+                        None)
+        _e, env_res_edge, _r = client.tool("kompas_resolve_selection", {
+            "document_id": doc, "body_ref": body, "element": "edge",
+            "curve_types": ["circle"], "radius_range_mm": [7.9, 8.1],
+            "region_mm": {"min_mm": [-31, -21, 9.5], "max_mm": [31, 21, 10.5]},
+            "require_unique": True, "limit": 10}, timeout=240)
+        res_edge = ((env_res_edge or {}).get("result") or [])
+        res_edge_id = res_edge[0].get("id") if isinstance(res_edge, list) and res_edge else None
+        rep.add("TN.13.resolve_edge_identity",
+                "resolve_selection по ребру возвращает edge_id той же строки топологии",
+                "PASS" if (top_edge and res_edge_id == top_edge.get("edge_ref")) else "FAIL",
+                "topology edge_ref=%s resolve id=%s"
+                % ((top_edge or {}).get("edge_ref"), res_edge_id))
+
+        _e, env_mut, _r = client.tool("kompas_create_aux_geometry", {
+            "document_id": doc, "expected_revision": rev, "kind": "plane", "mode": "offset",
+            "base_plane": "xy", "offset_mm": 5, "name": "tn-identity-mutation",
+            "operation_id": str(uuid.uuid4())}, timeout=240)
+        rev = (env_mut or {}).get("revision_after") or rev
+        face_old = faces_a[0] if faces_a else None
+        edge_old = edges_a[0] if edges_a else None
+        _e, env_stale_face, _r = client.tool("kompas_create_aux_geometry", {
+            "document_id": doc, "expected_revision": rev, "kind": "plane", "mode": "offset",
+            "base_face_ref": face_old, "offset_mm": 7, "name": "tn-stale-face",
+            "operation_id": str(uuid.uuid4())}, timeout=240)
+        _e, env_stale_edge, _r = client.tool("kompas_create_aux_geometry", {
+            "document_id": doc, "expected_revision": rev, "kind": "axis", "mode": "by_edge",
+            "edge_ref": edge_old, "name": "tn-stale-edge",
+            "operation_id": str(uuid.uuid4())}, timeout=240)
+        rep.add("TN.11.revoked_after_mutation",
+                "после обычной мутации прежние face:/edge: ссылки отвергаются STALE_REFERENCE",
+                "PASS" if (error_code(env_mut) is None
+                           and error_code(env_stale_face) == "STALE_REFERENCE"
+                           and error_code(env_stale_edge) == "STALE_REFERENCE") else "FAIL",
+                "мутация=%s face_ref=%s код_грани=%s edge_ref=%s код_ребра=%s"
+                % (error_code(env_mut), face_old, error_code(env_stale_face),
+                   edge_old, error_code(env_stale_edge)))
 
         # Отказ до COM: поле чужого вида не игнорируется. Запрос идёт МИМО схемы Host, чтобы строка
         # проверяла отказ продукта, а не отказ валидатора схемы.
@@ -56352,10 +56434,8 @@ def dep_acceptance_checks(client, rep, app_id, workdir):
              "кандидатов %d, код %s; выбор не «первая грань документа»" % (len(got), code),
              {"candidates": len(got), "error": code})
 
-        # ЧТЕНИЕ разрешённой ссылки: она несёт поля адреса и ГОДНА как опора — на ней строится
-        # отверстие. Повторное разрешение выдаёт НОВЫЙ адрес (ссылки привязаны к ревизии и
-        # выдаются заново), поэтому «тот же id» доказательством чтения не является и не
-        # применяется: применяется годность ссылки.
+        # In the SAME revision a repeated resolution returns the same live address; the proof of
+        # reading is still the fitness of the reference for a real operation, not equality of ids.
         ref = ref_id(got[0].get("id")) if got else None
         # ЧТЕНИЕ АДРЕСУЕМОГО ОБЪЕКТА ЧЕРЕЗ ОБЪЯВЛЕННЫЙ МАРШРУТ СТРОКИ. Строка матрицы объявляет
         # `read_route` — маршрут, которым действие `read` этой зависимости читает объект по адресу, —

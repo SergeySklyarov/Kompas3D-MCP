@@ -145,13 +145,13 @@ public sealed partial class Api5Session
         };
     }
 
-    /// <summary>The reference to hand out for a model object: the one ALREADY live for this same
-    /// object, or a newly minted one.</summary>
-    /// <remarks>INVARIANT: one live reference per object per revision — stated once, in
-    /// <see cref="ReferenceRegistry.RegisterLive"/>, so a component and a sketch cannot drift apart on it.
-    /// Identity is the COM object's own (<see cref="ComIdentity"/>); an object whose identity cannot be
-    /// stated gets a new reference, never a shared one.
-    /// History: docs/decisions/adapter-sketch.md#one-live-reference</remarks>
+    /// <summary>The live reference for a model object, or a newly minted one.</summary>
+    /// <remarks>INVARIANT: one live reference per object per revision — <see cref="ReferenceRegistry.RegisterLive"/>
+    /// is the one place that states it, so component, sketch and topology cannot drift apart.
+    /// MEASURED: a face or edge wrapper of an unchanged body keeps its IUnknown across reads; identity is
+    /// the COM object's own (<see cref="ComIdentity"/>), and an unstated identity gets a new reference.
+    /// History: docs/decisions/adapter-sketch.md#one-live-reference,
+    /// docs/decisions/adapter-sketch.md#topology-reference-identity</remarks>
     private StoredReference ReferenceForObject(string kind, DocumentEntry document, object payload) =>
         References.RegisterLive(kind, document.Id, document.Revision, payload, ComIdentity.Of(payload));
 
@@ -4686,14 +4686,15 @@ public sealed partial class Api5Session
     /// be mistaken for a measured one.</summary>
     /// <remarks>INVARIANT: a value the kernel did not give is <c>null</c> ("not read"), never NaN — NaN is
     /// not JSON, so a row carrying it would fail to serialize instead of naming the gap.
-    /// History: docs/decisions/adapter-core.md#topology-filter</remarks>
+    /// History: docs/decisions/adapter-core.md#topology-filter,
+    /// docs/decisions/adapter-sketch.md#topology-reference-identity</remarks>
     private FaceRowDto DescribeFace(DocumentEntry document, ksFaceDefinition face, string surfaceType, bool brief)
     {
         if (brief)
         {
             return new FaceRowDto
             {
-                FaceRef = References.Register("face", document.Id, document.Revision, face).Id,
+                FaceRef = ReferenceForObject("face", document, face).Id,
                 SurfaceType = surfaceType,
                 AreaMm2 = null,
                 NormalAmbiguous = null,
@@ -4724,7 +4725,7 @@ public sealed partial class Api5Session
 
         return new FaceRowDto
         {
-            FaceRef = References.Register("face", document.Id, document.Revision, face).Id,
+            FaceRef = ReferenceForObject("face", document, face).Id,
             SurfaceType = surfaceType,
             AreaMm2 = area,
             CenterMm = centerMm,
@@ -4865,13 +4866,15 @@ public sealed partial class Api5Session
 
     /// <summary>One edge row from the parts already read. <paramref name="brief"/> publishes ONLY the
     /// address and the curve kind — the length is not read at all.</summary>
+    /// <remarks>INVARIANT: the edge reference is the live one for this edge in this revision.
+    /// History: docs/decisions/adapter-sketch.md#topology-reference-identity</remarks>
     private EdgeRowDto DescribeEdge(
         DocumentEntry document, ksEdgeDefinition edge, string curveType,
         IReadOnlyList<IReadOnlyList<double>>? vertices, double? radius, double[]? center, bool brief)
     {
         return new EdgeRowDto
         {
-            EdgeRef = References.Register("edge", document.Id, document.Revision, edge).Id,
+            EdgeRef = ReferenceForObject("edge", document, edge).Id,
             CurveType = curveType,
             LengthMm = brief ? null : SafeDouble(() => edge.GetLength((uint)KompasUnits.LengthMm)),
             VerticesMm = brief ? null : vertices,
@@ -5232,7 +5235,8 @@ public sealed partial class Api5Session
     /// "not measured" is not a match, and it is not a quiet pass either. The normal at the middle is read for
     /// every face (the row publishes it for a plane only), so a predicate on a cylinder keeps the meaning it
     /// had before the selection learned to read edges.
-    /// History: docs/decisions/adapter-core.md#semantic-selection</remarks>
+    /// History: docs/decisions/adapter-core.md#semantic-selection,
+    /// docs/decisions/adapter-sketch.md#topology-reference-identity</remarks>
     private IReadOnlyList<ReferenceDto> ResolveFaces(
         ResolveSelectionCommand command,
         DocumentEntry document,
@@ -5272,7 +5276,7 @@ public sealed partial class Api5Session
             }
 
             matchedRows.Add(row);
-            var stored = References.Register("face", document.Id, document.Revision, face);
+            var stored = References.Require(row.FaceRef, document.Id, document.Revision);
             matched.Add(ToDto(stored, FaceHint(row)));
         }
 

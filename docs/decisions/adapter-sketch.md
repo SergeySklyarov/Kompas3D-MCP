@@ -351,6 +351,41 @@ MCP и не выразимый этим словарём (ось через то
 `R40.06` создаёт эскиз на плоскости по ссылке из перечня ПОСЛЕ переоткрытия, `R40.07` правит
 плоскость по такой ссылке, `R40.08` строит наклонную плоскость с `base_axis_ref` из перечня.
 
+**Что решено (19.12.2026, наряд `REF_IDENTITY_0_23`).** Создание вспомогательной геометрии
+(`CreateAuxGeometry`) регистрирует созданный объект через `ReferenceForObject` — тот же
+`RegisterLive` с `ComIdentity.Of`, которым пользуется перечень (`ToDto`), а не через
+`References.Register` без тождества. Это строки 133, 165, 201, 224, 245, 275, 313
+(`Api5Session.AuxGeometry.cs`). `create` и `list` в одной ревизии теперь возвращают один id;
+после мутации ревизия меняется и прежняя ссылка по-прежнему отвергается `STALE_REFERENCE`.
+
+## <a id="topology-reference-identity"></a>Ссылки на грани и рёбра переиспользуют живую ссылку (19.12.2026)
+
+**Что было.** `ReadTopology` (`DescribeFace`, `DescribeEdge`) и `ResolveSelection` выпускали новую
+ссылку на каждое чтение топологии: одно ребро неизменённого тела в двух чтениях получало разные
+`edge:` id (замечание модели `opora-3d`: `edge:15dfc57b…` и `edge:3c5d85f0…`).
+
+**Что измерено.** Проба `scripts/probes/topology-ref-identity/` на файле `rib.m3d` (11 граней,
+4 ребра на выбранной грани, 23 различных ребра по всем граням): у обёртки грани
+`IUnknown` совпал в двух чтениях 11 из 11, у ребра — 4 из 4; `GetEntity` (страницы
+`ksfacedefinition_getentity.html`, `ksedgedefinition_getentity.html`) совпал 11 из 11 и 4 из 4;
+обёртки и `GetEntity` различают элементы (11 и 11, 4 и 4 различных). Одно ребро, прочитанное из
+разных граней, несёт одну обёртку: 46 вхождений, 23 различных `IUnknown`, 23 группы повторов,
+разных обёрток внутри группы 0. После `RebuildDocument` без изменения геометрии совпали 11 из 11
+и 11 из 11. Источники маршрута: `ksbody_facecollection.html`, `ksfacecollection_getbyindex.html`,
+`ksfacedefinition_edgecollection.html`, `ksedgecollection_getbyindex.html`, `ksfacedefinition.html`,
+`ksedgedefinition.html`. Тождество — COM `IUnknown` обёртки (`ComIdentity.Of`), тот же признак,
+что применяет `ReferenceForObject`; нового маршрута не понадобилось.
+
+**Что решено.** `DescribeFace`, `DescribeEdge` и `ResolveFaces` регистрируют объект через
+`ReferenceForObject`; `ResolveFaces` берёт ссылку из уже построенной строки (`References.Require`).
+Два чтения неизменённого тела дают те же `face:`/`edge:` id, а обычная мутация по-прежнему
+отзывает топологические ссылки: `ReferenceRegistry.RevisionForward` снимает `face`/`edge` (kind
+`IsTopologyHandle`), и старая ссылка отвергается `STALE_REFERENCE`.
+
+**Чего это не делает.** Правило ревизий не ослаблено: `RebuildDocument` по-прежнему сносит все
+ссылки (`invalidateAll`), а обычная мутация отзывает `face`/`edge`, не перештамповывая их. Проба
+измеряла `IUnknown` обёрток и `GetEntity`, а не геометрическую тождественность после изменения тела.
+
 ## <a id="bulk-limits"></a>Пределы объёма эскизного вызова: измерены, а не округлены (08.10.2026)
 
 **Что было.** `kompas_edit_sketch.entities` — `maxItems: 2000`, `points_mm` полилинии — `maxItems: 512`.

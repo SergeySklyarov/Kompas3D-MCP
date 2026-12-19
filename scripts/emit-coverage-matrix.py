@@ -132,6 +132,133 @@ def catalog_rows(catalog):
     return rows
 
 
+TOOL_TOKEN = re.compile(r"kompas_[a-z0-9_]+")
+
+
+def support_level(value):
+    """The declared level of a catalog `mcp_support` value; the dict form is read by `level` only."""
+    if isinstance(value, dict):
+        value = value.get("level")
+    return value if isinstance(value, str) else ""
+
+
+def support_tool_names(value):
+    """Tool names a catalog `mcp_support` value names; notes are not tool declarations."""
+    return set(TOOL_TOKEN.findall(support_level(value)))
+
+
+def support_is_none(value):
+    level = support_level(value).strip().lower()
+    return not level or level.startswith("none")
+
+
+def matrix_row_tools(row):
+    """Tools a matrix row declares by schema name or by a route field."""
+    names = set()
+
+    def walk(item):
+        if isinstance(item, dict):
+            tool = item.get("tool")
+            if isinstance(tool, str) and tool.startswith("kompas_"):
+                names.add(tool)
+            for inner in item.values():
+                walk(inner)
+        elif isinstance(item, list):
+            for inner in item:
+                walk(inner)
+
+    for key, value in row.items():
+        if key == "parameters_schema" or key.endswith("_schema") or key == "schemas":
+            for item in value if isinstance(value, list) else [value]:
+                if isinstance(item, str):
+                    base = os.path.splitext(os.path.basename(item))[0]
+                    if base.startswith("kompas_"):
+                        names.add(base)
+        if key.endswith("_route") or key == "adapter_route":
+            if isinstance(value, str):
+                names.update(TOOL_TOKEN.findall(value))
+            else:
+                walk(value)
+    return names
+
+
+def support_problems(catalog, matrix, schemas_dir):
+    """INVARIANT: `mcp_support` does not deny support proved by a mode level or a matrix row."""
+    published = {name[:-5] for name in os.listdir(schemas_dir)
+                 if name.startswith("kompas_") and name.endswith(".json")}
+    rows_by_id = {row.get("operation_id"): row for row in matrix.get("rows") or []}
+    problems = []
+    for family in catalog.get("families") or []:
+        for operation in family.get("operations") or []:
+            modes = []
+            for key in MODE_CONTAINERS:
+                modes += [mode for mode in (operation.get(key) or [])
+                          if isinstance(mode, dict) and mode.get("id")]
+            for node in modes or [operation]:
+                row_id = node.get("id")
+                value = node.get("mcp_support", operation.get("mcp_support"))
+                level = support_level(value)
+                for name in sorted(support_tool_names(value) - published):
+                    problems.append(f"{row_id}: mcp_support называет неопубликованный инструмент {name}")
+                if not support_is_none(value):
+                    continue
+                declared = str(node.get("level") or operation.get("level") or "")
+                row = rows_by_id.get(row_id)
+                tools = sorted(matrix_row_tools(row)) if row else []
+                matrix_supported = bool(row) and any(
+                    action == "verified" for action in (row.get("actions") or {}).values()) and bool(tools)
+                if declared in ("mcp_verified", "mcp_implemented") or matrix_supported:
+                    problems.append(
+                        f"{row_id}: mcp_support={level or 'пусто'!r}, но поддержка подтверждена "
+                        f"(уровень {declared or 'не назван'}"
+                        + (f", матрица: {', '.join(tools)}" if matrix_supported else "") + ")")
+    return problems
+
+
+def self_test():
+    """Checks the support guard on synthetic records; the repository data is not read."""
+    import tempfile
+    failures, checks = [], 0
+
+    def check(ok, message):
+        nonlocal checks
+        checks += 1
+        if not ok:
+            failures.append(message)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "kompas_known.json"), "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        catalog = {"families": [{"id": "F", "operations": [
+            {"id": "A", "level": "metadata_found", "mcp_support": "none", "modes": [
+                {"id": "A.v", "level": "mcp_verified"},
+                {"id": "A.r", "level": "metadata_found"}]},
+            {"id": "B", "level": "metadata_found", "mcp_support": "none",
+             "modes": [{"id": "B.v", "level": "metadata_found"}]},
+            {"id": "C", "level": "metadata_found", "mcp_support": "none"},
+            {"id": "D", "level": "mcp_verified", "mcp_support": "kompas_known"},
+            {"id": "E", "level": "mcp_verified", "mcp_support": "kompas_missing"},
+            {"id": "G", "level": "metadata_found",
+             "mcp_support": {"level": "none", "notes": "kompas_known отсутствует"}},
+        ]}]}
+        matrix = {"rows": [
+            {"operation_id": "B.v", "actions": {"create": "verified"},
+             "parameters_schema": "schemas/kompas_known.json"}]}
+        text = "\n".join(support_problems(catalog, matrix, tmp))
+        check("A.v:" in text, "режим mcp_verified при mcp_support=none не найден")
+        check("A.r:" not in text, "неподтверждённый режим ошибочно назван расхождением")
+        check("B.v:" in text, "подтверждённая строка матрицы при mcp_support=none не найдена")
+        check("C:" not in text and "D:" not in text and "G:" not in text,
+              "подтверждённые записи ошибочно названы расхождением")
+        check("E:" in text and "неопубликованный" in text,
+              "неопубликованный инструмент в mcp_support не пойман")
+
+    print(f"самопроверка: проверок {checks}, провалов {len(failures)}")
+    for item in failures:
+        print("  -", item)
+    return 1 if failures else 0
+
+
 def main():
     if "--fix-counters" in sys.argv:
         # Явный режим правки: число берётся из САМОГО документа, а не вписывается рукой.
@@ -148,6 +275,7 @@ def main():
     # расхождение с самим документом печатало бы устаревший знаменатель молча.
     problems += [f"счётчики каталога {item}" for item in counters_problems(catalog)]
     matrix = load("coverage", "solid-v24", "matrix.json")
+    problems += support_problems(catalog, matrix, os.path.join(ROOT, "schemas"))
     profiles = collections.OrderedDict()
     if os.path.isdir(PROFILE_DIR):
         for name in sorted(os.listdir(PROFILE_DIR)):
@@ -615,4 +743,4 @@ def write_markdown(matrix, profiles, full_catalog, rows_index, numbers, warnings
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(self_test() if "--self-test" in sys.argv else main())

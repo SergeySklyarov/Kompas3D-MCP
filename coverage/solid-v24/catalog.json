@@ -483,7 +483,7 @@
       }
      ],
      "next_step": "СТРОКИ B2 ЭТОГО СЕМЕЙСТВА ЗАКРЫТЫ ВСЕ ПЯТЬ, и закрыты приёмкой через реальный MCP (scripts/mcp-smoke.py --rotation-only, 104 строки, 0 FAIL): base — три режима, boss и cut — полный оборот 360°, причём у каждого вида полный оборот подтверждён СВОИМ прогоном, а не переносом. Что остаётся по семейству и почему: (1) у режима cut_rotated.partial_angle СТРОКИ МАТРИЦЫ НЕТ, поэтому его уровень не поднимается «за компанию» — закон угла на вырезании измерен пробой F.9 (90° → 12566.3706143592, 180° → 25132.7412287183, 360° → 50265.4824574366 на плите, содержащей тело целиком) и подтверждён приёмкой RO.18e на 180°, но собственного прогона у режима нет; (2) тонкая стенка не поддержана — маршрут измерен на СПЛОШНОМ теле (IThinParameters.Thin=false); (3) целевое тело нельзя НАЗНАЧИТЬ (селектора у IRotated/IRotated1 нет), можно только проверить после операции — это сделано (F.11, RO.9d).",
-     "mcp_support": "none (см. границу)"
+     "mcp_support": "kompas_rotated"
     }
    ],
    "level_reason": "ВСЕ ПЯТЬ СТРОК СЕМЕЙСТВА ПОДТВЕРЖДЕНЫ ПРИЁМКОЙ ЧЕРЕЗ MCP (base: полный оборот, частичный угол, явная ось; boss: полный оборот; cut: полный оборот), но СЕМЕЙСТВО ЗАКРЫТЫМ НЕ ОБЪЯВЛЯЕТСЯ, и причина названа. Уровень семейства отвечает за семейство ЦЕЛИКОМ, а не за наличие в нём подтверждённых режимов. У SM-03 остаются два пробела, и оба — ВНЕ состава B2: (1) режим cut_rotated.partial_angle не имеет строки матрицы, поэтому его уровень остаётся runtime_verified (закон угла на вырезании измерен пробой F.9 и подтверждён приёмкой RO.18e на 180°, но собственного прогона у режима нет); (2) тонкая стенка не поддержана — маршрут измерен на сплошном теле. Тот же принцип применён к SM-07, где уровень семейства остаётся runtime_verified при шести mcp_verified режимах."
@@ -859,7 +859,8 @@
        "field": "LeftThread"
       }
      ],
-     "rule": "условное обозначение не создаёт винтовой геометрии: объём тела и число граней не меняются, и это ожидаемый исход"
+     "rule": "условное обозначение не создаёт винтовой геометрии: объём тела и число граней не меняются, и это ожидаемый исход",
+     "mcp_support": "kompas_create_thread"
     }
    ]
   },
@@ -1020,7 +1021,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "boss/cut-выдавливание частично режет материал, но не является булевым признаком: нет базового/модифицирующего выбора, сохранения инструментов, результата «новое тело». Композиция помечается alternative_of",
-     "mcp_support": "none",
+     "mcp_support": "kompas_boolean",
      "next_step": "проба эталонов SOL-BOOLEAN"
     },
     {
@@ -1041,7 +1042,7 @@
       "enum_value": "ksOperationCut=2"
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_boolean",
      "next_step": "вместе с SM-15.union"
     },
     {
@@ -1062,7 +1063,7 @@
       "enum_value": "ksOperationIntersect=3"
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_boolean",
      "next_step": "вместе с SM-15.union; уточнить смысл ksOperationNewBody=1 (OQ-A15)"
     }
    ],
@@ -1433,7 +1434,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "sweep через выдавливание/массив не эквивалентен: теряются ориентация сечения по траектории, Laws-режим и тонкая стенка; семейство требует родного маршрута",
-     "mcp_support": "none",
+     "mcp_support": "kompas_sweep",
      "next_step": "OQ-A1 проба: Add(o3d_baseEvolution) в API7 против NewEntity(45) в API5"
     },
     {
@@ -1744,7 +1745,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "выдавливание/эволюция между двумя сечениями не даёт couplings/концевые условия/купол — родной маршрут обязателен",
-     "mcp_support": "none",
+     "mcp_support": "kompas_loft",
      "next_step": "проба эталонной усечённой пирамиды + сценарий с точечным крайним сечением"
     },
     {
@@ -2272,7 +2273,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "н/д",
-     "mcp_support": "none",
+     "mcp_support": "kompas_chamfer (mode=two_distances|distance_angle, direction; правка - kompas_update_feature, чтение - kompas_get_feature, удаление - kompas_delete_feature)",
      "next_step": "калибровка единиц Distance/Angle пробой"
     }
    ],
@@ -2563,7 +2564,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "вырезание внутреннего параллелепипеда — булева композиция, не оболочка: нет редактируемого признака оболочки и поведения на сложных сопряжениях (docs/05 SM-13)",
-     "mcp_support": "none",
+     "mcp_support": "kompas_shell",
      "next_step": "OQ-A12/A13"
     }
    ],
@@ -2685,7 +2686,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "выдавливание разомкнутого контура «на себя» не даёт уклон граней/симметричную толщину/достройку до грани",
-     "mcp_support": "none",
+     "mcp_support": "kompas_rib",
      "next_step": "проба Side×thinType матрицей"
     }
    ],
@@ -2825,7 +2826,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "вырезание полупространством через extrude-cut — не родное сечение: нет выбора сторон на сложной геометрии и поведенческой таблицы rezultat_oper…",
-     "mcp_support": "none",
+     "mcp_support": "kompas_cut_by_plane",
      "next_step": "OQ-A17"
     },
     {
@@ -2959,7 +2960,7 @@
       "verified_actions": []
      },
      "composition_vs_native": "разрез = булевых двух вычитаний не заменяет: части должны остаться редактируемыми телами в истории",
-     "mcp_support": "none",
+     "mcp_support": "kompas_split (опора-плоскость; правка - kompas_update_feature, чтение - kompas_get_feature, удаление - kompas_delete_feature)",
      "next_step": "OQ-A18 проба: как читать/задавать набор сохраняемых тел (через IModelObjects/Excluded свойства parts?)"
     }
    ],
@@ -3530,10 +3531,7 @@
       }
      },
      "native_or_composition": "родная операция; композиция (N независимых выдавливаний) не закрывает семейство: теряются редактируемость массива, пропуски экземпляров, ориентация, разрушение и связь с исходником",
-     "mcp_support": {
-      "level": "none",
-      "notes": "в src/KompasMcp.Host/Catalog/ToolCatalog.cs нет инструмента массивов; kompas_get_feature/kompas_update_feature поддерживают только семейство выдачиваний"
-     },
+     "mcp_support": "kompas_pattern_grid",
      "next_step": "проба (единственный следующий шаг): создать ILinearPattern.Add(o3d_meshCopy) на бруске 100×80×10 с одним вырезом, Count1=3/Step1=20, и сверить число тел и ΔV с аналитикой 3×250π; заодно измерить, в каких единицах Step1"
     },
     {
@@ -3799,9 +3797,7 @@
       "reference": "SOL-PATTERN"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
+     "mcp_support": "kompas_pattern_circular",
      "next_step": "проба: круговой массив отверстия (4×90°) на эталонной пластине 100×80×10; измерить ΔV = 4·250π и заодно определить единицы Step1 (градусы против радиан даст 5,7-кратное расхождение)"
     }
    ],
@@ -4240,9 +4236,7 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция; отличается от SM-23.mirror_array множеством копируемого (всё тело/все операции против выбранных объектов)",
-     "mcp_support": {
-      "level": "none"
-     },
+     "mcp_support": "kompas_pattern_mirror",
      "next_step": "проба: NewEntity(o3d_mirrorAllOperation) через API5 на многотельной детали; проверить, какие тела отражаются и как выбираются (ChooseBodies)",
      "modes": []
     },
@@ -4338,9 +4332,7 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
+     "mcp_support": "kompas_pattern_mirror",
      "next_step": "проба: зеркальный массив выдавленного элемента относительно XOZ; проверить V (2× исходного минус исходник), ориентацию и признак SaveInitialObjects после перечитывания"
     },
     {
@@ -4644,9 +4636,7 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
+     "mcp_support": "kompas_delete_faces",
      "next_step": "проба: удалить верхнюю грань бруска с SaveBody=true и с SaveBody=false; в обоих случаях зафиксировать V, число граней, Valid и текст ObjectError",
      "modes": []
     },
@@ -4738,10 +4728,7 @@
       "geometry_validation": "not_started (ожидается измеримый ΔV)"
      },
      "native_or_composition": "родная операция; композиция «вырезание+приклеивание» не даёт прямого редактирования без эскиза и не копирует режим касательных граней",
-     "mcp_support": {
-      "level": "none",
-      "notes": "компоненты чтения топологии есть (kompas_read_topology, kompas_resolve_selection) — они дают корректные ссылки на грани, но инструмента правки нет"
-     },
+     "mcp_support": "kompas_move_faces",
      "next_step": "проба: ISurfaceContainer.FaceMovers.Add(), Faces=[плоская верхняя грань бруска], Offset=5, Update(); ожидать V 80000→84000 и замкнутость; затем контрольный Offset, дающий незамкнутый результат, и записать код ObjectError",
      "modes": []
     },
@@ -4920,9 +4907,7 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
+     "mcp_support": "kompas_restore_faces",
      "next_step": "проба: после IFaceRemover(SaveBody=false) построить IRestoredSurface на грани-соседе и проверить, возвращается ли замкнутость (IsValid + V)",
      "modes": []
     },
@@ -6372,7 +6357,7 @@
       ]
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_insert_component",
      "next_step": "Выбор основного маршрута (OQ-C1-1): API5 CreatePartInAssembly требует плоскость приклейки; API7 ExecuteProcessOfInsertComponentFromFile «запускает процесс» и, возможно, интерактивен. Проба обеих постановок."
     },
     {
@@ -6405,7 +6390,7 @@
       ]
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_list_components",
      "next_step": "Проба: сборка с двумя экземплярами одной детали → InstanceCount = 2, уникальных деталей 1 (OQ-C1-3); PartsEx — дети узла или вся ветка (OQ-C1-4)."
     },
     {
@@ -6442,7 +6427,7 @@
       ]
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_set_component_placement",
      "next_step": "Калибровка: брусок 100×80×10, перенос на известный вектор, перечитанная матрица (GetSummMatrix) сверяется с заданной в допуске length_mm."
     },
     {
@@ -6465,7 +6450,7 @@
       ]
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_replace_component",
      "next_step": "Проба A06: размещение до и после совпадает; ссылка новая; кратность не меняется (OQ-C1-5)."
     },
     {
@@ -6485,7 +6470,7 @@
       ]
      },
      "modes": [],
-     "mcp_support": "none",
+     "mcp_support": "kompas_check_component_links",
      "next_step": "Проба: переместить/удалить деталь-источник, открыть сборку, прочитать LoadState/FileName — назвать, чем выглядит битая ссылка (OQ-C1-6)."
     },
     {
@@ -6715,7 +6700,8 @@
       "imateconstraints3d_add"
      ],
      "route": "IPart7.MateConstraints → IMateConstraints3D.Add(MateConstraintType) → BaseObject1/BaseObject2 → Update() (imateconstraints3d_add.html, imateconstraint3d_baseobject1/2.html)",
-     "modes": []
+     "modes": [],
+     "mcp_support": "kompas_create_mate"
     },
     {
      "id": "MATE-02.mate.read",
@@ -6725,7 +6711,8 @@
       "imateconstraints3d_add"
      ],
      "route": "ksDocument3D.MateConstraintCollection → GetCount/GetByIndex → ksMateConstraint.GetBaseObj(1|2), constraintType, ParamValue, Alignment (ksmateconstraintcollection_getcount.html, ksmateconstraint_getbaseobj.html)",
-     "modes": []
+     "modes": [],
+     "mcp_support": "kompas_list_mates"
     },
     {
      "id": "MATE-03.mate.param_edit",
@@ -6735,7 +6722,8 @@
       "imateconstraints3d_add"
      ],
      "route": "IMateConstraint3D.ParamValue = … → IMateConstraint3D.Update() (imateconstraint3d_paramvalue.html)",
-     "modes": []
+     "modes": [],
+     "mcp_support": "kompas_set_mate_parameter"
     },
     {
      "id": "MATE-04.mate.fixed",
@@ -6745,7 +6733,8 @@
       "imateconstraints3d_add"
      ],
      "route": "IMateConstraint3D.Fixed = ksMateFixedTypeEnum (ksmatefixedtypeenum.html)",
-     "modes": []
+     "modes": [],
+     "mcp_support": "kompas_set_mate_fixed"
     },
     {
      "id": "MATE-05.mate.delete",
@@ -6755,7 +6744,8 @@
       "imateconstraints3d_add"
      ],
      "route": "ksDocument3D.RemoveMateConstraint(constraintType, obj1, obj2) (ksdocument3d_removemateconstraint.html)",
-     "modes": []
+     "modes": [],
+     "mcp_support": "kompas_delete_mate"
     },
     {
      "id": "MATE-06.mate.placement_effect",
@@ -6765,7 +6755,8 @@
       "imateconstraints3d_add"
      ],
      "route": "ksPlacement.GetMatrix3D по компоненту после Update() сопряжения (маршрут чтения измерен в блоке C1)",
-     "modes": []
+     "modes": [],
+     "mcp_support": "kompas_list_components"
     },
     {
      "id": "MATE-07.mate.create_transmission",
@@ -6799,7 +6790,8 @@
         "MM-10"
        ]
       }
-     ]
+     ],
+     "mcp_support": "kompas_create_mate (constraint_type=transmission); правка - kompas_set_mate_parameter; чтение - kompas_list_mates; удаление - kompas_delete_mate"
     },
     {
      "id": "MATE-08.mate.create_symmetric",
@@ -8576,7 +8568,8 @@
        "name": "Синхронизация с изменённым источником (Synhronise)",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_copy_geometry, kompas_synchronise_copy"
     }
    ]
   },
@@ -8640,7 +8633,8 @@
        "name": "Разнесение по матрице компонента и возврат в собранное",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_set_dismantle, kompas_list_dismantle_steps"
     }
    ]
   },
@@ -8709,7 +8703,8 @@
        "name": "Режим сечения виден на снимке и выключается обратно",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_create_section, kompas_set_section_mode"
     }
    ]
   },
@@ -8738,7 +8733,8 @@
        "name": "Создать листовое тело",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_create_sheet_metal_body"
     },
     {
      "id": "SMB-02",
@@ -8752,7 +8748,8 @@
        "name": "Прочитать тело и счётчики коллекций",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_sheet_metal"
     },
     {
      "id": "SMB-03",
@@ -8766,7 +8763,8 @@
        "name": "Изменить толщину, радиус и способ развёртки",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_edit_sheet_metal_body"
     },
     {
      "id": "SMB-04",
@@ -8780,7 +8778,8 @@
        "name": "Создать сгиб по ребру тела",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_create_sheet_metal_bend"
     },
     {
      "id": "SMB-05",
@@ -8794,7 +8793,8 @@
        "name": "Создать отверстие на грани тела",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_create_sheet_metal_hole"
     },
     {
      "id": "SMB-06",
@@ -8808,7 +8808,8 @@
        "name": "Создать вырез по эскизу на плоской грани тела",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_create_sheet_metal_cut"
     },
     {
      "id": "SMB-07",
@@ -8822,7 +8823,8 @@
        "name": "Развернуть тело или согнуть обратно",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_set_sheet_metal_unfold"
     },
     {
      "id": "SMB-08",
@@ -8836,7 +8838,8 @@
        "name": "Прочитать состояние развёртки тела",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_sheet_metal_unfold"
     },
     {
      "id": "SMB-09",
@@ -8850,7 +8853,8 @@
        "name": "Выгрузить развёртку листовой детали в DXF",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_export_sheet_metal_flat_dxf"
     }
    ]
   },
@@ -8879,7 +8883,8 @@
        "name": "Прочитать сводку BOM: строки, итоги, фильтры, рекурсия",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_bom"
     },
     {
      "id": "BOM-02",
@@ -8893,7 +8898,8 @@
        "name": "Выгрузить BOM в CSV или JSON",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_export_bom"
     },
     {
      "id": "BOM-03",
@@ -8907,7 +8913,8 @@
        "name": "Прочитать свойства компонента по ссылке",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_component_properties"
     },
     {
      "id": "BOM-04",
@@ -8921,7 +8928,8 @@
        "name": "Прочитать объекты спецификации модели: раздел, позиция, обозначение, наименование, количество",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_specification"
     },
     {
      "id": "SPEC-01",
@@ -8935,7 +8943,8 @@
        "name": "Прочитать строки документа-спецификации .spw: раздел, позиция, обозначение, наименование, количество",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_specification_document"
     },
     {
      "id": "SPEC-02",
@@ -8949,7 +8958,8 @@
        "name": "Создать строку спецификации модели: раздел, обозначение, наименование, количество, позиция",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_add_row"
     },
     {
      "id": "SPEC-03",
@@ -8963,7 +8973,8 @@
        "name": "Править строку спецификации модели: обозначение, наименование, количество, позиция",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_edit_row"
     },
     {
      "id": "SPEC-04",
@@ -8977,7 +8988,8 @@
        "name": "Удалить строку спецификации модели по ссылке row_ref: значения до удаления, число строк до и после",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_delete_row"
     },
     {
      "id": "SPEC-05",
@@ -8991,7 +9003,8 @@
        "name": "Создать строку .spw: раздел, обозначение, наименование, количество, позиция и колонки сверх них",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_add_row"
     },
     {
      "id": "SPEC-06",
@@ -9005,7 +9018,8 @@
        "name": "Править строку .spw: обозначение, наименование, количество, позиция",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_edit_row"
     },
     {
      "id": "SPEC-07",
@@ -9019,7 +9033,8 @@
        "name": "Удалить строку .spw по ссылке row_ref: значения до удаления, число строк до и после",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_delete_row"
     },
     {
      "id": "SPEC-08",
@@ -9033,7 +9048,8 @@
        "name": "Прочитать колонки строки .spw: значения, типы значений и признак пишущихся",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_get_specification_document"
     },
     {
      "id": "SPEC-09",
@@ -9047,7 +9063,8 @@
        "name": "Править доп. колонки строки .spw тип за типом: сохранение, переоткрытие и отказы",
        "level": "mcp_verified"
       }
-     ]
+     ],
+     "mcp_support": "kompas_specification_edit_row"
     }
    ]
   },
@@ -9084,7 +9101,8 @@
      },
      "route": "Файл пишет документированный конвертер; сервер читает файл с диска и разбирает структуру IGES по открытому стандарту. Уровень - syntax_checked: структура верна, форма не сверяется (в IGES нет объёма, обратный импорт в наряд не входит).",
      "modes": [],
-     "variants": []
+     "variants": [],
+     "mcp_support": "kompas_export_iges"
     }
    ]
   }

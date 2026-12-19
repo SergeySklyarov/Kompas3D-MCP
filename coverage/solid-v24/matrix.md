@@ -306,16 +306,16 @@
 ### Метрика 2 — полный нормализованный каталог P6
 
 - **строк_каталога:** 412
-- **строк_полностью_закрыто:** 216
-- **строк_с_каким_либо_прогрессом:** 248
+- **строк_полностью_закрыто:** 217
+- **строк_с_каким_либо_прогрессом:** 249
 - **семейств_в_каталоге:** 49
 - **семейств_без_строк:** 10
 - **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3255
-- **действий_verified:** 1482
-- **покрытие_действий:** 45.5%
-- **распределение_статусов:** {'not_started': 1771, 'verified': 1482, 'not_applicable': 865, 'implemented': 2}
+- **применимых_действий:** 3252
+- **действий_verified:** 1489
+- **покрытие_действий:** 45.8%
+- **распределение_статусов:** {'not_started': 1761, 'verified': 1489, 'not_applicable': 868, 'implemented': 2}
 - **уровни_каталога_операций:** {'metadata_found': 49, 'mcp_verified': 103, 'runtime_verified': 6, 'documented': 10, 'mcp_implemented': 11}
 - **уровни_каталога_режимов:** {'mcp_verified': 95, 'documented': 18, 'runtime_verified': 3, 'metadata_found': 44, 'mcp_implemented': 1, 'не указан': 84}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
@@ -1054,7 +1054,7 @@
 | `MATE-04.mate.fixed` | MATE | practical_required | C2 | mcp_verified | OK | н/п | OK | OK | OK | OK | н/п | н/п | OK | н/п | MATE.02.discover, MATE.04.read, MATE.04.edit, MATE.04.rebuild, MATE.04.save_reopen, MATE.04.negative_tests |
 | `MATE-05.mate.delete` | MATE | practical_required | C2 | mcp_verified | OK | н/п | OK | н/п | OK | OK | н/п | OK | OK | н/п | MATE.02.discover, MATE.05.read, MATE.05.rebuild, MATE.05.save_reopen, MATE.05.delete, MATE.05.negative_tests, MATE.05.delete_dependencies |
 | `MATE-06.mate.placement_effect` | MATE | practical_required | C2 | mcp_verified | OK | н/п | OK | н/п | OK | OK | н/п | н/п | OK | OK | MATE.02.discover, MATE.06.read, MATE.06.rebuild, MATE.06.save_reopen, MATE.05.negative_tests, MATE.06.geometry_validation |
-| `MATE-07.mate.create_transmission.rotation_rotation` | MATE | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
+| `MATE-07.mate.create_transmission.rotation_rotation` | MATE | practical_required | G4 | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | н/п | OK | н/п | MM.01.discover, MM.02.transmission_1_2, MM.03.direction_and_ratio, MM.06.read, MM.07.reopen, MM.04.linear_refused, MM.05.cam_gear_refused, MM.08.delete, MM.08.delete_reopen, MM.09.idempotent, MM.11.edit_ratio, MM.11.edit_direction, MM.11.edit_reopen, MM.11.idempotent, MM.11.edit_foreign_fields, MM.11.edit_plain_mate, MM.10.ratio_refused, MM.10.foreign_fields, MM.10.non_axis_face, MM.10.cam_faces, MM.PREP.gear |
 | `MATE-08.mate.create_symmetric` | MATE | practical_required | ASM_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | OK | OK | OK | MATE.08.discover, MATE.08.create, MATE.08.geometry_validation, MATE.08.read, MATE.08.rebuild, MATE.08.save_reopen, MATE.08.negative_tests, MATE.08.delete_dependencies |
 | `MATE-09.mate.create_dependent` | MATE | practical_required | ASM_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | OK | OK | OK | MATE.09.discover, MATE.09.create, MATE.09.geometry_validation, MATE.09.read, MATE.09.rebuild, MATE.09.save_reopen, MATE.09.negative_tests, MATE.09.delete_dependencies |
 | `DRW-01.views.create_standard` | DRW | practical_required | C3 | mcp_verified | н/п | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | DRW-01.views.create_standard.create, DRW-01.views.create_standard.edit, DRW-01.views.create_standard.geometry_validation, DRW-01.views.create_standard.negative_tests, DRW-01.views.create_standard.negative_tests.kind, DRW-01.views.create_standard.negative_tests.path, DRW-01.views.create_standard.read, DRW-01.views.create_standard.rebuild, DRW-01.views.create_standard.save_reopen, DRW-02.views.list.read, DRW-02.views.list.read.fields, DRW-02.views.list.read.contour, DRW-02.views.list.read.contour_dimensions_excluded, DRW-09.projection.names, DRW-09.view.angle |
@@ -1711,6 +1711,13 @@
   - живой прогон 05.10.2026, группа MATE (scripts/mcp-smoke.py --mate-only): 32 строки, 0 отказов
   - Приёмка на бинарях поставки ВЫПОЛНЕНА: `publish-mates-20261005` — Host.dll `5ba127bb…`, Worker.dll `6fecb3fe…`, Api5Adapter.dll `157c9dbb…`; группа MATE снята ИМЕННО на них. `client_acceptance` — шаг заказчика и остаётся `not_run`: отсутствие проверки не PASS.
   - Ссылки на сопряжения живут в реестре сеанса и обесцениваются при подъёме ревизии: перечитывать перед каждой мутацией (проверено отрицательными контролями).
+- `MATE-07.mate.create_transmission.rotation_rotation` — закрыт целиком
+  - Живой прогон 19.10.2026: группа --mech-mates-only на Release-сборке 2a041e0 - 13 строк, PASS 38 / FAIL 0; зачётный --all на 7a0dc15 - группа mech_mates PASS 15 / FAIL 0, всего PASS 1708 / NAMED 6 / FAIL 0, дерево чистое.
+  - Кинематика НЕ заявляется: поворот ведущего маршрутом размещения ведомый не двигает (0 град / 0 мм), а маршрут IComponentPositioner7 отказал и на компоненте без сопряжений, в том числе в видимом документе.
+  - Объект сопряжения - ГРАНЬ: с конструктивными осями в BaseObject1/2 и RotationAxis1/2 то же сопряжение читается Valid=FALSE.
+  - Удаление передачи - вторая документированная дорога ksDocument3D.DeleteObject (наряд DEBT_MATE_DELETE_ROUTE_0_14, проба --mate-delete): RemoveMateConstraint на передачи отвечает FALSE и оставляет её в модели, DeleteObject того же объекта сопряжения удаляет её (счёт 2 -> 1, прочее сопряжение и компоненты целы, после сохранения и переоткрытия не возвращается). Строки MM.08.delete и MM.08.delete_reopen; техдолг 53 закрыт.
+  - Правка существующей передачи поддержана нарядом MATE_TRANSMISSION_EDIT: kompas_set_mate_parameter принимает scale1/scale2 (парой) и direction1/direction2, успех - сравнение перечитанных чисел, поля чужой группы отвергаются INVALID_ARGUMENT с именем поля (MM.11).
+  - Вторая передача на той же паре компонентов не создаётся: Update()=False, Valid=False, отказ VERIFICATION_FAILED.
 - `MATE-08.mate.create_symmetric` — закрыт целиком
   - Плоскость симметрии задаётся ссылкой plane: - её выдаёт kompas_create_aux_geometry (kind=plane) либо kompas_list_aux_geometry; стандартная плоскость сборки адреса не имеет.
   - Индексы граней 4 (x=20, нормаль +x) и 1 (x=0, нормаль -x) названы для бруска 20x10x5: они ИЗМЕРЕНЫ пробой на этой постановке, а не выводятся продуктом.
@@ -2247,12 +2254,6 @@
   - Границы измеренного: одно тело, брусок 40x30x20 с историей построения, плоская грань. Многотельный контекст отвергается до COM (все грани одного вызова обязаны принадлежать одному телу), тело без истории построения - отдельный наряд DIRECT_FACES_NO_HISTORY.
 - `dep.api7.surface_container` — не закрыт
   - MEASURED: контейнер достигается только мутацией (удаление, затем восстановление), поэтому строка E5.DEP.surface_container судит эффект операций, а не чтение коллекций FaceRemovers и RestoredSurfaces: удаление обнуляет объём и снимает ровно одну грань, восстановление добавляет ОТДЕЛЬНОЕ тело с прочитанной площадью, площадь оболочки не меняется
-
-## Расхождения каталога и матрицы (не блокирующие)
-
-Уровень доказательства в каталоге и статус строки матрицы — разные вещи: проба или написанный код не делают режим закрытым в матрице.
-
-- MATE-07.mate.create_transmission.rotation_rotation: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
 
 ## Семьи без строк матрицы (инвентаризация не завершена)
 

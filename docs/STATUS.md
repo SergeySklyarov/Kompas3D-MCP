@@ -904,6 +904,28 @@ success; по URL проверены главная, страница модел
 `OUTPUT_SCHEMA_DEPTH_0_23` -> `CYCLE_INSTRUMENTS_0_23` -> `RELEASE_HYGIENE_0_23` ->
 `PRUNE_RUN_DIRECTORIES_0_23` -> `STATUS_DEBT_HISTORY_0_23` -> следующий блок по решению техлида.
 
+**19.12.2026 - одна живая ссылка на объект у вспомогательной геометрии и топологии** (`REF_IDENTITY_0_23`).
+
+Строки долга **154** и **155** закрыты. `CreateAuxGeometry` регистрирует плоскость, ось и точку через
+`ReferenceForObject` (`RegisterLive` с `ComIdentity.Of`), тот же путь, что у перечня: `create` и `list`
+в одной ревизии дают один id (`R40.10` PASS на v24 и v25). Проба `scripts/probes/topology-ref-identity/`
+на `rib.m3d` (v24) измерила тождество: `IUnknown` обёртки и `GetEntity` грани/ребра совпали в двух
+чтениях 11/11 и 4/4, одно ребро из разных граней несёт одну обёртку (46 вхождений, 23 различных),
+`RebuildDocument` - 11/11; источники - `ksfacedefinition_getentity.html`,
+`ksedgedefinition_getentity.html` и страницы коллекций. `DescribeFace`, `DescribeEdge` и `ResolveFaces`
+теперь берут живую ссылку через `ReferenceForObject`/`References.Require`; `TN.10`-`TN.13` PASS на v24 и
+v25 (два чтения - те же id, `resolve_selection` - id строки топологии, после мутации -
+`STALE_REFERENCE`), прежние `edge:15dfc57b…` / `edge:3c5d85f0…` в двух чтениях больше не расходятся. На
+базовой сборке `dabc9530` два чтения дали разные id и `create`/`list` - разные id, на `7e51f285` -
+одинаковые. Решение - `docs/decisions/adapter-sketch.md#aux-enumeration-references` и
+`#topology-reference-identity`; тесты - `TopologyReferenceIdentityTests` (2604 PASS / 0 FAIL, Debug и
+Release), `--self-test` 143/0, `contract-diff.py` до/после - 0 структурных ломок (дампы одинаковы),
+стражи - 0. `--all` Release чистого `7e51f285`: v24 (`24.0.7.0`) - PASS 2517 / NAMED 9 / UNKNOWN 3 /
+FAIL 0 (`scratch/mcp-smoke/runs/20261219-131040-all-7e51f285`), v25 (`25.0.5.0`) - PASS 2517 / NAMED 10
+/ UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261219-140201-all-7e51f285`). Открыто **12** (97 и
+156-166); к предусловиям выпуска остаётся **97**. Коммит - `7e51f285` (код, проба, тесты, приёмка,
+решение).
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

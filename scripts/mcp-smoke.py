@@ -11793,9 +11793,9 @@ def drawing_checks(client, rep, app_id, workdir):
             else "FAIL",
             f"gabarit_min={[v.get('gabarit_min') for v in views_after]}")
 
-    # Проверка строк вида судит СТРОКИ, а не любое непрочитанное поле: угол системного вида 0 не
-    # читается (view_contour_view_not_read), но все строки прочитаны. Непрочитанное поле остаётся
-    # названным и проваливает свою проверку контуров, а drawing_view_rows_read должен быть passed=true.
+    # INVARIANT: the row check judges ROWS only; an unread field of a read view is named in the aspects
+    # and fails its own contour check, so drawing_view_rows_read stays passed=true while rows are read.
+    # TEST: DRW-02.views.list.read.rows_check holds this on a live drawing.
     rows_check = next((check for check in checks_of(env_list)
                        if check.get("name") == "drawing_view_rows_read"), {})
     contours_check = next((check for check in checks_of(env_list)

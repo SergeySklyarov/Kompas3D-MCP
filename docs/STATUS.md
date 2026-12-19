@@ -926,6 +926,27 @@ FAIL 0 (`scratch/mcp-smoke/runs/20261219-131040-all-7e51f285`), v25 (`25.0.5.0`)
 156-166); к предусловиям выпуска остаётся **97**. Коммит - `7e51f285` (код, проба, тесты, приёмка,
 решение).
 
+**19.12.2026 - проверки ответа называют ожидание, строки видов судятся по строкам** (`CHECK_EXPECTATIONS_0_23`).
+
+Строки долга **157** и **163** закрыты. `drawing_view_rows_read` теперь судит только строки
+(`rows == views`), вычисление вынесено в `DrawingViewReadChecks.Evaluate`
+(`src/KompasMcp.Domain/Drawings/DrawingViewReadChecks.cs`): на `korpus-readcheck.cdw` до правки
+`passed=false` при шести прочитанных строках и непрочитанном угле вида 0, после Release `347334c` -
+`passed=true`, `view_contours_read` по-прежнему `passed=false`, `unverified_aspects` называет
+`view_contour_view_not_read[view 0]`; непрочитанная строка коллекции названа `view_row_not_read[i]`
+и даёт `passed=false`, уровень при пробеле - `call_returned`. Все `NamedCheck` в `src` называют
+`Expected`: 23 конструкции `new NamedCheck(...)` и 76 `new(...)` в `List<NamedCheck>` получили
+ожидания по-русски, смысл `passed` не менялся; сторож `NamedCheckExpectationGuardTests` читает
+исходники трёх проектов и падает на новой форме без ожидания. Правило - в
+`docs/decisions/contracts.md#read-check-expectation`. Тесты - PASS 2608 / FAIL 0 (Debug и Release),
+`--self-test` 143/0, `contract-diff.py` до/после - 0 структурных ломок (дампы равны побайтно),
+стражи - 0. Строка приёмки `DRW-02.views.list.read.rows_check` PASS в группе чертежей; `--all`
+Release чистого `347334c`: v24 (`24.0.7.0`) - PASS 2518 / NAMED 9 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261219-160806-all-347334cc`), v25 (`25.0.5.0`) - PASS 2518 / NAMED 10 /
+UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261219-170138-all-347334cc`); COM после прогонов
+возвращён на v24 (`kompas_switch.py status` - `active: v24`). Открыто **10** (97, 156 и 158-166);
+к предусловиям выпуска остаётся **97**. Коммит - `347334c` (код, тесты, приёмка, решение).
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

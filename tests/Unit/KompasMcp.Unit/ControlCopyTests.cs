@@ -254,6 +254,29 @@ public class ControlCopyTests : IDisposable
         Assert.Null(copies.DeleteAfterSuccess(null));
     }
 
+    /// <summary>A copy that cannot be removed is named, not left as a silent growth of the directory.</summary>
+    /// <remarks>INVARIANT: the returned reason is what a successful mutation publishes as
+    /// <c>control_copy_cleanup_failure</c>; a normal call cannot make the delete fail, so an open handle
+    /// holds the branch here. History: docs/decisions/files.md#control-copies</remarks>
+    [Fact]
+    public void DeleteAfterSuccess_OnLockedCopy_ReturnsNamedReason()
+    {
+        var copies = Copies();
+        var document = DocumentFile("original");
+        var copy = copies.Before(document, "doc-1", 1);
+        Assert.True(copy.Made);
+
+        using (new FileStream(copy.Path!, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var failure = copies.DeleteAfterSuccess(copy.Path);
+
+            Assert.NotNull(failure);
+            Assert.Contains("не удалена после успешной мутации", failure, StringComparison.Ordinal);
+            Assert.Contains(copy.Path!, failure, StringComparison.Ordinal);
+            Assert.True(File.Exists(copy.Path));
+        }
+    }
+
     /// <summary>A document file held open by ANOTHER handle is still restored when the OS permits the
     /// overwrite: the old probe opened the file with <c>FileShare.None</c> and refused a perfectly writable
     /// path with "вне записываемого корня".</summary>

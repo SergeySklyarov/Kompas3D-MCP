@@ -127,9 +127,9 @@ OUTPUT_SCHEMA_VIOLATIONS = []
 OUTPUT_SCHEMA_COUNTS = {"checked": 0, "missing": {}}
 
 # LIVE PAYLOAD FIELDS AGAINST THE PUBLISHED SCHEMA (order OUTPUT_SCHEMA_LIVE_0_22).
-# INVARIANT: every top-level key of a successful answer's `result` is declared in the `properties`
-# of that operation's outputSchema; the payload is open, so the type validator accepts undeclared
-# keys and this acceptance row is the only place that names them.
+# INVARIANT: at every level whose outputSchema declares `properties` (or `items.properties`), each
+# live key of a successful answer's `result` is declared there; an open level (no declared
+# properties, additionalProperties allowed) is not a finding and is not descended into.
 # MEASURED: a declared key that the run never returned is not a failure - the run does not have to
 # take every branch; such keys are listed for information only.
 # History: docs/decisions/contracts.md#output-schema-live-fields
@@ -142,8 +142,58 @@ OUTPUT_LIVE_FIELDS = {
 }
 
 
+def _live_path(parent, key):
+    """Path of a nested key; all elements of an array share the `[]` segment."""
+    return f"{parent}.{key}"
+
+
+def _live_collect_declared(schema, path, declared):
+    """Add declared paths below `path`; an open level declares nothing and ends the descent."""
+    if not isinstance(schema, dict):
+        return
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        for key, child in properties.items():
+            child_path = _live_path(path, str(key))
+            declared.add(child_path)
+            _live_collect_declared(child, child_path, declared)
+    items = schema.get("items")
+    if isinstance(items, dict):
+        _live_collect_declared(items, path + "[]", declared)
+
+
+def _live_level_judged(schema):
+    """Whether the schema describes this object's keys; a closed object without them still judges."""
+    properties = schema.get("properties")
+    if isinstance(properties, dict) and properties:
+        return True
+    return schema.get("additionalProperties") is False
+
+
+def _live_collect_value(value, schema, path, seen, types):
+    """Record live key paths of one value where the schema describes the object's keys."""
+    if not isinstance(schema, dict):
+        return
+    if isinstance(value, dict):
+        if not _live_level_judged(schema):
+            return
+        properties = schema.get("properties")
+        properties = properties if isinstance(properties, dict) else {}
+        for key, child in value.items():
+            child_path = _live_path(path, str(key))
+            seen.add(child_path)
+            types.setdefault(child_path, set()).add(_json_type_of(child))
+            if key in properties:
+                _live_collect_value(child, properties[key], child_path, seen, types)
+    elif isinstance(value, list):
+        items = schema.get("items")
+        if isinstance(items, dict) and _live_level_judged(items):
+            for child in value:
+                _live_collect_value(child, items, path + "[]", seen, types)
+
+
 def count_live_fields(name, envelope, schema, live=None):
-    """Collect the live top-level keys of a successful answer's `result` for one operation."""
+    """Collect a successful answer's `result` keys at every depth the schema describes."""
     live = OUTPUT_LIVE_FIELDS if live is None else live
     if not isinstance(envelope, dict) or envelope.get("status") != "succeeded":
         return
@@ -157,12 +207,11 @@ def count_live_fields(name, envelope, schema, live=None):
         missing[name] = missing.get(name, 0) + 1
         return
     live["responses"] = live.get("responses", 0) + 1
-    live.setdefault("declared", {})[name] = set(str(key) for key in properties)
+    declared = live.setdefault("declared", {}).setdefault(name, set())
+    _live_collect_declared(result_schema, "result", declared)
     seen = live.setdefault("operations", {}).setdefault(name, set())
     types = live.setdefault("types", {}).setdefault(name, {})
-    for key, value in payload.items():
-        seen.add(str(key))
-        types.setdefault(str(key), set()).add(_json_type_of(value))
+    _live_collect_value(payload, result_schema, "result", seen, types)
 
 
 def live_field_operation(name, arguments):
@@ -2743,11 +2792,11 @@ def instrument_self_test():
                       live_schema, live)
     verdict, detail, live_details = live_field_row(live)
     check("живые поля: незаявленный ключ даёт FAIL и назван",
-          verdict == "FAIL" and live_details["undeclared"] == ["kompas_probe: stray"]
-          and "kompas_probe: stray" in detail,
+          verdict == "FAIL" and live_details["undeclared"] == ["kompas_probe: result.stray"]
+          and "kompas_probe: result.stray" in detail,
           f"{verdict} {detail}")
     check("живые поля: тип незаявленного ключа назван для правки",
-          live_details["undeclared_types"] == {"kompas_probe": {"stray": ["integer"]}},
+          live_details["undeclared_types"] == {"kompas_probe": {"result.stray": ["integer"]}},
           str(live_details["undeclared_types"]))
 
     live = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
@@ -2758,11 +2807,11 @@ def instrument_self_test():
     check("живые поля: объявленный ключ проходит",
           verdict == "PASS" and live_details["undeclared"] == [], f"{verdict} {detail}")
 
-    live["declared"]["kompas_probe"].add("never_returned")
+    live["declared"]["kompas_probe"].add("result.never_returned")
     verdict, detail, live_details = live_field_row(live)
     check("живые поля: объявленный, но не пришедший ключ не FAIL, а список для сведения",
           verdict == "PASS"
-          and live_details["declared_not_seen"] == ["kompas_probe: never_returned"],
+          and live_details["declared_not_seen"] == ["kompas_probe: result.never_returned"],
           f"{verdict} {live_details['declared_not_seen']}")
 
     live = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
@@ -2784,6 +2833,43 @@ def instrument_self_test():
           live_field_operation("kompas_run", {"id": "kompas_finish_sketch", "args": {}})
           == "kompas_finish_sketch"
           and live_field_operation("kompas_finish_sketch", {}) == "kompas_finish_sketch")
+
+    # TEST: the descent follows the schema, not the payload. A nested key is a finding only where the
+    # schema declares `properties` (or `items.properties`); an open level has nothing to be undeclared
+    # against and is not descended into. History: docs/decisions/contracts.md#output-schema-live-fields
+    nested_schema = {"properties": {"result": {
+        "additionalProperties": True,
+        "properties": {
+            "a": {"type": ["object", "null"], "additionalProperties": True,
+                  "properties": {"b": {
+                      "type": ["array", "null"],
+                      "items": {"type": "object", "properties": {"c": {"type": "string"}}}}}},
+            "open": {"type": ["object", "null"]},
+        },
+    }}}
+    nested = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
+    count_live_fields("kompas_probe", {"status": "succeeded", "result": {
+        "a": {"b": [{"c": "ok", "d": 1}], "e": 2},
+        "open": {"any": {"deep": 1}},
+    }}, nested_schema, nested)
+    verdict, detail, nested_details = live_field_row(nested)
+    check("живые поля: незаявленный ключ в объекте и в элементе массива назван путём",
+          verdict == "FAIL"
+          and nested_details["undeclared"] == ["kompas_probe: result.a.b[].d, result.a.e"],
+          f"{verdict} {nested_details['undeclared']}")
+    check("живые поля: открытый вложенный объект не даёт находок",
+          not any("open" in item or "deep" in item for item in nested_details["undeclared"]),
+          str(nested_details["undeclared"]))
+
+    nested = {"responses": 0, "operations": {}, "declared": {}, "types": {}, "schema_missing": {}}
+    count_live_fields("kompas_probe", {"status": "succeeded", "result": {
+        "a": {"b": [{"c": "ok"}]},
+        "open": {"any": 1},
+    }}, nested_schema, nested)
+    verdict, detail, nested_details = live_field_row(nested)
+    check("живые поля: объявленный вложенный ключ и открытая нагрузка проходят",
+          verdict == "PASS" and nested_details["undeclared"] == [],
+          f"{verdict} {nested_details['undeclared']}")
 
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" — {failures}" if failures else ""))

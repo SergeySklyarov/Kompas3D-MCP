@@ -4900,8 +4900,8 @@ public sealed partial class Api5Session
 
     /// <summary>Radius of a circle or arc edge, read from the documented <c>ksCurve3D.GetCurveParam()</c>.
     /// DOC: <c>kscurve3d_isarc.html</c>, <c>kscurve3d_getcurveparam.html</c>,
-    /// <c>ksarc3dparameterenum.html</c> (ksArc3DRadius). LIMIT: those pages name ksArc3DCenter but no
-    /// documented accessor, so an arc centre is not read. Never L/2π: a straight 100 mm edge would report
+    /// <c>ksarc3dparam_radius.html</c> (API5 ksArc3dParam.radius; page in the v25 mirror only). LIMIT: an arc
+    /// centre is not read. Never L/2π: a straight 100 mm edge would report
     /// a plausible 15.915 mm, so a non-circular curve has no radius.</summary>
     /// <remarks>History: docs/decisions/adapter-core.md#circle-edge-params</remarks>
     private static (double? RadiusMm, double[]? CenterMm) CircleEdgeParams(ksEdgeDefinition edge)

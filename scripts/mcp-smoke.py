@@ -2008,7 +2008,7 @@ def prune_run_directories(workdir, current=None, referenced=None, keep_recent=RU
         "skipped": None,
     }
     if referenced is None:
-        record["skipped"] = "перечень названных имён неизвестен — не удалено ничего"
+        record["skipped"] = "перечень названных имён неизвестен - не удалено ничего"
         return record
     if not os.path.isdir(runs):
         record["skipped"] = "каталога runs/ нет"
@@ -2045,7 +2045,7 @@ def prune_run_directories(workdir, current=None, referenced=None, keep_recent=RU
     return record
 
 
-# DOC: `clear_path` keeps a copy instead of deleting in the hot path; a deletion there broke a run.
+# MEASURED: `clear_path` keeps a copy instead of deleting in the hot path; a deletion there broke a run.
 # INVARIANT: only files named `<original>.prev-<digits>` are candidates; a copy inside `runs/` or
 # named by a tracked file stays, and an unknown reference list deletes nothing.
 # History: docs/decisions/probes.md#prev-copies-pruned
@@ -2106,7 +2106,7 @@ def prune_prev_copies(workdir, referenced=None, log=print):
         "skipped": None,
     }
     if referenced is None:
-        record["skipped"] = "перечень названных имён неизвестен — не удалено ничего"
+        record["skipped"] = "перечень названных имён неизвестен - не удалено ничего"
         return record
     if not os.path.isdir(workdir):
         record["skipped"] = "каталога прибора нет"

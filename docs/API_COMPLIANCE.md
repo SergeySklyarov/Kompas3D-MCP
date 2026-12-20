@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-19T00:43:18+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-20T14:01:38+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 190, маршрутов 920.
-- Измеряемая сборка: `release_build`; сборка дерева, коммит 7b6830d, дерево чистое; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `a48b7becaa0e0bd5d25fd3c109d757dacf1b82b904ad9bf9667ad76b745ed292`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 191, маршрутов 922.
+- Измеряемая сборка: `release_build`; сборка дерева, коммит 642e668, дерево грязное; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `74bc19e24c8d9e29107e8afc4df1591cc475542fc417aeca5f882b9d465bb14b`.
 
 ## 2. Сверка полноты
 
@@ -19,11 +19,11 @@
 | tools_with_schema | 11 |
 | schemas_matching_wire_by_property_names | 11 |
 | schemas_matching_wire_by_shape | 11 |
-| matrix_rows | 252 |
+| matrix_rows | 253 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 938 |
-| com_routes_confirmed_by_documentation | 920 |
-| com_routes_confirmed_over_wire | 920 |
+| com_routes | 940 |
+| com_routes_confirmed_by_documentation | 922 |
+| com_routes_confirmed_over_wire | 922 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
@@ -31,22 +31,22 @@
 | documentation_routes_unmeasured | 0 |
 | object_type_constants_checked | 12 |
 | object_type_constants_mismatched | 0 |
-| rows_claiming_verified | 248 |
+| rows_claiming_verified | 249 |
 | rows_verified_without_any_linked_row | 0 |
 | rows_verified_contradicted_by_fail | 0 |
 | rows_action_without_dedicated_row | 44 |
-| rows_actions_without_required_calls | 51 |
-| rows_status_lowered_by_unsupported_actions | 51 |
-| acceptance_rows | 2524 |
-| acceptance_calls_journal | 21728 |
-| acceptance_rows_with_call_window | 2524 |
+| rows_actions_without_required_calls | 52 |
+| rows_status_lowered_by_unsupported_actions | 52 |
+| acceptance_rows | 2531 |
+| acceptance_calls_journal | 21742 |
+| acceptance_rows_with_call_window | 2531 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-twins': 18}.
+COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-twins': 18}.
 
 ## 3. Инструменты
 
@@ -69,7 +69,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 
 ## 4. Режимы и варианты каталога
 
-Всего строк матрицы: 252.
+Всего строк матрицы: 253.
 
 | Операция | Семейство | Уровень каталога | Инструменты | Маршрут | Документация |
 |---|---|---|---|---|---|
@@ -172,6 +172,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 | `MATE-05.mate.delete` | MATE | mcp_verified | kompas_delete_mate, kompas_list_documents, kompas_list_mates | kompas_delete_mate: обычное сопряжение - ksDocument3D.Remove | Подтверждено |
 | `MATE-06.mate.placement_effect` | MATE | mcp_verified | kompas_list_components, kompas_list_documents, kompas_list_mates, kompas_measure, kompas_open_document, kompas_save_document | kompas_list_components: ksPlacement.GetMatrix3D по компонент | Подтверждено |
 | `MATE-07.mate.create_transmission` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_open_document, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=transmission: IPart7.Mat | Подтверждено |
+| `MATE-07.mate.create_transmission.rotation_rotation` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_open_document, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=transmission: IPart7.Mat | Подтверждено |
 | `dep.mate.object_address` | dep | mcp_verified | kompas_list_documents, kompas_list_mates | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
 | `dep.mate.component_insert` | dep | mcp_verified | kompas_insert_component, kompas_list_mates, kompas_measure | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
 | `dep.mate.revisions` | dep | mcp_verified | kompas_list_mates, kompas_set_mate_parameter | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
@@ -769,6 +770,13 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
   - Приёмка на бинарях поставки ВЫПОЛНЕНА: `publish-mates-20261005` — Host.dll `5ba127bb…`, Worker.dll `6fecb3fe…`, Api5Adapter.dll `157c9dbb…`; группа MATE снята ИМЕННО на них. `client_acceptance` — шаг заказчика и остаётся `not_run`: отсутствие проверки не PASS.
   - Ссылки на сопряжения живут в реестре сеанса и обесцениваются при подъёме ревизии: перечитывать перед каждой мутацией (проверено отрицательными контролями).
 - `MATE-07.mate.create_transmission`:
+  - Живой прогон 19.10.2026: группа --mech-mates-only на Release-сборке 2a041e0 - 13 строк, PASS 38 / FAIL 0; зачётный --all на 7a0dc15 - группа mech_mates PASS 15 / FAIL 0, всего PASS 1708 / NAMED 6 / FAIL 0, дерево чистое.
+  - Кинематика НЕ заявляется: поворот ведущего маршрутом размещения ведомый не двигает (0 град / 0 мм), а маршрут IComponentPositioner7 отказал и на компоненте без сопряжений, в том числе в видимом документе.
+  - Объект сопряжения - ГРАНЬ: с конструктивными осями в BaseObject1/2 и RotationAxis1/2 то же сопряжение читается Valid=FALSE.
+  - Удаление передачи - вторая документированная дорога ksDocument3D.DeleteObject (наряд DEBT_MATE_DELETE_ROUTE_0_14, проба --mate-delete): RemoveMateConstraint на передачи отвечает FALSE и оставляет её в модели, DeleteObject того же объекта сопряжения удаляет её (счёт 2 -> 1, прочее сопряжение и компоненты целы, после сохранения и переоткрытия не возвращается). Строки MM.08.delete и MM.08.delete_reopen; техдолг 53 закрыт.
+  - Правка существующей передачи поддержана нарядом MATE_TRANSMISSION_EDIT: kompas_set_mate_parameter принимает scale1/scale2 (парой) и direction1/direction2, успех - сравнение перечитанных чисел, поля чужой группы отвергаются INVALID_ARGUMENT с именем поля (MM.11).
+  - Вторая передача на той же паре компонентов не создаётся: Update()=False, Valid=False, отказ VERIFICATION_FAILED.
+- `MATE-07.mate.create_transmission.rotation_rotation`:
   - Живой прогон 19.10.2026: группа --mech-mates-only на Release-сборке 2a041e0 - 13 строк, PASS 38 / FAIL 0; зачётный --all на 7a0dc15 - группа mech_mates PASS 15 / FAIL 0, всего PASS 1708 / NAMED 6 / FAIL 0, дерево чистое.
   - Кинематика НЕ заявляется: поворот ведущего маршрутом размещения ведомый не двигает (0 град / 0 мм), а маршрут IComponentPositioner7 отказал и на компоненте без сопряжений, в том числе в видимом документе.
   - Объект сопряжения - ГРАНЬ: с конструктивными осями в BaseObject1/2 и RotationAxis1/2 то же сопряжение читается Valid=FALSE.
@@ -1487,7 +1495,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 | `IToleranceParam.PrefixSign` | api7 | property | `prop ksTolerancePrefixSignEnum PrefixSign` | 1 | Подтверждено | перечень интерфейса |
 | `IToleranceParam.SuffixSign` | api7 | property | `prop ksToleranceSuffixSignEnum SuffixSign` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasAPIObject.Reference` | api7 | property | `prop Int32 Reference` | 3 | Подтверждено | перечень интерфейса |
-| `IViews.Count` | api7 | property | `prop Int32 Count` | 14 | Подтверждено | перечень интерфейса |
+| `IViews.Count` | api7 | property | `prop Int32 Count` | 15 | Подтверждено | перечень интерфейса |
 | `IViews.get_View` | api7 | method | `IView get_View(Object Index)` | 10 | Подтверждено | перечень интерфейса |
 | `IView.Number` | api7 | property | `prop Int32 Number` | 12 | Подтверждено | перечень интерфейса |
 | `IView.X` | api7 | property | `prop Double X` | 9 | Подтверждено | перечень интерфейса |
@@ -1767,9 +1775,11 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 | `ksEdgeDefinition.IsArc` | api5 | method | `Boolean IsArc()` | 1 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.GetCurve3D` | api5 | method | `Object GetCurve3D()` | 1 | Подтверждено | перечень интерфейса |
 | `ksCurve3D.IsCircle` | api5 | method | `Boolean IsCircle()` | 1 | Подтверждено | перечень интерфейса |
-| `ksCurve3D.GetCurveParam` | api5 | method | `Object GetCurveParam()` | 1 | Подтверждено | перечень интерфейса |
+| `ksCurve3D.GetCurveParam` | api5 | method | `Object GetCurveParam()` | 2 | Подтверждено | перечень интерфейса |
 | `ksCircle3dParam.GetPlacement` | api5 | method | `Object GetPlacement()` | 1 | Подтверждено | перечень интерфейса |
 | `ksCircle3dParam.radius` | api5 | property | `prop Double radius` | 1 | Подтверждено | перечень интерфейса |
+| `ksCurve3D.IsArc` | api5 | method | `Boolean IsArc()` | 1 | Подтверждено | перечень интерфейса |
+| `ksArc3dParam.radius` | api5 | property | `prop Double radius` | 1 | Подтверждено | перечень интерфейса |
 | `ksBody.IsSolid` | api5 | method | `Boolean IsSolid()` | 1 | Подтверждено | перечень интерфейса |
 | `ksMassInertiaParam.xc` | api5 | property | `prop Double xc` | 1 | Подтверждено | групповая страница |
 | `ksMassInertiaParam.yc` | api5 | property | `prop Double yc` | 1 | Подтверждено | групповая страница |
@@ -2313,7 +2323,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 299, 'adapter-
 
 Серьёзность: средняя.
 
-51 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
+52 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
 
 Исправление: маршрут строки, посвящённая строка приёмки или понижение заявки
 

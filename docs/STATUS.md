@@ -996,6 +996,37 @@ UNKNOWN 3 / FAIL 1 (`scratch/mcp-smoke/runs/20261219-195701-all-cf5a50ba`), FAIL
 `long-comment-blocks.py`, `check-history-anchors.py` - 0. Открыто **7** (97, 159, 161, 162, 164-166);
 к предусловиям выпуска остаётся **97**. Коммит - `af8b35ef` (код, каталог, матрица, прибор).
 
+**20.12.2026 - живые поля `outputSchema` проверяются на вложенных ключах** (`OUTPUT_SCHEMA_DEPTH_0_23`).
+
+Строка долга **161** закрыта. Прибор `ALL.output_schema_live_fields` спускается в объекты с
+объявленными `properties` и в элементы массивов с `items.properties`; путь находки начинается с
+`result` (`result.a.b[].c`), у элементов массива общий сегмент `[]`; уровень без объявленных
+`properties` и не закрытый `additionalProperties: false` открыт и не судится. Вложенных расхождений
+не найдено: `OutputResultFields.cs` описывает только поля верхнего уровня `result`, у вложенных
+объектов и массивов - только тип, поэтому `src/` и схемы не менялись. Правило -
+`docs/decisions/contracts.md#output-schema-live-fields`; `--self-test` - 146 проверок, 0 FAIL
+(синтетический незаявленный ключ в объекте и элементе массива ловится, открытая нагрузка и
+объявленный ключ проходят). Ветвь `kompas_set_sheet_format: control_copy_cleanup_failure` держит
+модульный тест `ControlCopyTests.DeleteAfterSuccess_OnLockedCopy_ReturnsNamedReason`;
+`kompas_pattern_path: body_refs` структурно недостижим: массив по кривой строится только в сборке,
+а `body_refs` публикуется только для детали (`CommandDispatcher.PublishBodyRefs` /
+`TryReadBodyRefs`), `PatternResult` поля не несёт. Обе записи `declared_not_seen` сохранены и
+объяснены в отчёте. Проверки: `dotnet build KompasMcp.sln -c Release` - 0; `dotnet test
+KompasMcp.sln -c Release --no-build` - 2610 PASS / 0 FAIL; `contract-diff.py` до/после - 0
+структурных ломок (дампы равны, новые поля не добавлялись); `--emit-schemas` - без изменений;
+`update-tool-listing.py` - без изменений; стражи - 0. `--all` Release чистого `e6907b89`: v24
+(`24.0.7.0`) - PASS 2518 / NAMED 9 / UNKNOWN 3 / FAIL 1
+(`scratch/mcp-smoke/runs/20261220-010645-all-e6907b89`), FAIL `FL25` - класс «отказ ядра»:
+`GEOMETRY_FAILED`/`feature_error`, `object_error=54`, признак назван оставшимся в дереве, снимок
+`rebuild_settlement` `67980 -> 68000` и `feature_ref` в `details`, вход годный; более ранний v24 -
+PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 1 (`CH30`, `chamfer_on_other_edge`), класс; v25 (`25.0.5.0`) -
+PASS 2519 / NAMED 10 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261219-235526-all-e6907b89`). Строка `ALL.output_schema_live_fields` PASS
+в обоих: v24 - `операций=140 ответов=17292 нарушений=0`, v25 - `операций=140 ответов=17301
+нарушений=0`. COM возвращён на v24 (`kompas_switch.py status` - `active: v24`). Открыто **6** (97,
+159, 162, 164-166); к предусловиям выпуска остаётся **97**. Коммит реализации - `e6907b89` (прибор,
+тест, решение). Отчёт - `OUTPUT_SCHEMA_DEPTH_0_23_REPORT_20261220.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

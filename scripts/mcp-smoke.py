@@ -2871,6 +2871,19 @@ def instrument_self_test():
           verdict == "PASS" and nested_details["undeclared"] == [],
           f"{verdict} {nested_details['undeclared']}")
 
+    # TEST: ALL.verification_blocks follows the run composition; the full-run floor stays 20.
+    # History: docs/decisions/tests.md#verification-blocks-threshold
+    check("verification_blocks: --diag-only, 5 checked, no troubles - PASS",
+          verification_blocks_row(5, [], "diag")[0] == "PASS")
+    check("verification_blocks: a partial run with one trouble - FAIL",
+          verification_blocks_row(5, ["tool: нет блока verification"], "diag")[0] == "FAIL")
+    check("verification_blocks: --all and vertical, 5 checked - FAIL",
+          verification_blocks_row(5, [], "all")[0] == "FAIL"
+          and verification_blocks_row(5, [], "vertical")[0] == "FAIL")
+    check("verification_blocks: zero checked is not PASS",
+          verification_blocks_row(0, [], "diag")[0] == "NAMED"
+          and verification_blocks_row(0, [], "all")[0] == "NAMED")
+
     print(f"\nСамопроверка прибора: {checks} проверок, "
           f"{len(failures)} FAIL" + (f" — {failures}" if failures else ""))
     return 1 if failures else 0
@@ -57995,6 +58008,34 @@ def dump_calls_journal(path):
     return target
 
 
+# INVARIANT: the reading-answer floor names the run composition, not the newest measurement. The
+# full run (`--all`) and the vertical scenario see at least 20 reading answers, so fewer there is a
+# broken probe; a partial run such as `--diag-only` has fewer and passes on one checked answer with
+# no trouble. Zero checked is NAMED in every run: there was nothing to verify, which is not a pass.
+# TEST: instrument_self_test, "verification_blocks: ...".
+# History: docs/decisions/tests.md#verification-blocks-threshold
+FULL_READ_RUN_GROUPS = ("all", "vertical")
+VERIFICATION_BLOCKS_MIN = 20
+
+
+def verification_blocks_row(checked, troubles, run_group):
+    """(verdict, detail) of ALL.verification_blocks for the measured answers and run composition."""
+    full = run_group in FULL_READ_RUN_GROUPS
+    if troubles:
+        verdict = "FAIL"
+    elif checked == 0:
+        verdict = "NAMED"
+    elif full and checked < VERIFICATION_BLOCKS_MIN:
+        verdict = "FAIL"
+    else:
+        verdict = "PASS"
+    limit = (f"нужно не меньше {VERIFICATION_BLOCKS_MIN} в полном прогоне" if full
+             else "в частичном прогоне достаточно одного")
+    detail = (f"читающих ответов проверено={checked} нарушений={len(troubles)} ({limit})"
+              + ("; " + " | ".join(troubles[:5]) if troubles else ""))
+    return verdict, detail
+
+
 def finish(rep, client):
     # ПРАВИЛО УРОВНЯ ЧТЕНИЯ, проверенное НА ВСЁМ ПРОГОНЕ, а не на одной постановке
     # (`docs/decisions/contracts.md#read-verification`): КАЖДЫЙ читающий инструмент из класса публикует
@@ -58026,12 +58067,12 @@ def finish(rep, client):
         level_ok = (level == "structure_checked" or (level == "call_returned" and bool(aspects)))
         if not (level_ok and named):
             troubles.append(f"{tool}: level={level} checks={names} aspects={aspects[:2]}")
+    verification_verdict, verification_detail = verification_blocks_row(
+        checked, troubles, (rep.context or {}).get("run_group"))
     rep.add("ALL.verification_blocks",
             "каждый читающий инструмент публикует свой блок проверки: поимённая проверка свойства "
             "(не одна host_validation) и structure_checked либо call_returned с названным непрочитанным",
-            "PASS" if checked >= 20 and not troubles else "FAIL",
-            f"читающих ответов проверено={checked} нарушений={len(troubles)}"
-            + ("; " + " | ".join(troubles[:5]) if troubles else ""))
+            verification_verdict, verification_detail)
 
     # Правило проверок полноты чтения: ожидание названо и у пройденной, и у проваленной проверки;
     # непрочитанное при этом остаётся названным в `unverified_aspects` и понижает уровень.

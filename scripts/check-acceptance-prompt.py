@@ -7,11 +7,13 @@
 выгрузку каталога `docs/TOOLS.md`, опубликованные описания инструментов
 (`src/KompasMcp.Host/Catalog/ToolCatalog.cs`, `CompactCatalog.cs`) и конверт результата
 (`docs/02_TOOL_CONTRACTS.md` §2.2). Каждое имя в обратных кавычках относится к инструменту строки -
-к ближайшему упоминанию `kompas_*` слева, иначе к первому в строке; строка без упоминания
+к ближайшему упоминанию инструмента слева, иначе к первому в строке; строка без упоминания
 инструмента не сверяется (в ней говорит процедура приёмки, а не контракт продукта).
 
 Три вида находок:
-  ИНСТРУМЕНТ - имени `kompas_*` нет в каталоге.
+  ИНСТРУМЕНТ - имени `kompas_*` нет ни среди инструментов каталога, ни среди полей и значений
+               контракта. Имя `kompas_*`, которое есть в контракте как поле или значение, судится
+               именем, а не инструментом.
   АРГУМЕНТ   - имя стоит в перечне аргументов инструмента строки (сразу за его именем, через
                `,` `/` `и` `с`) и не является ни полем его входной схемы, ни значением `enum`.
                Если имя - поле ДРУГОГО инструмента или поле ОТВЕТА этого, находка его называет.
@@ -285,9 +287,17 @@ def load_contract(root, schemas_dir):
     return contract
 
 
-def token_kind(token):
-    """Classify one backticked token: tool, path, name, value or None (not a contract name)."""
+def token_kind(token, contract):
+    """Classify one backticked token: tool, path, name, value or None (not a contract name).
+
+    A `kompas_*` name is a tool only when the contract lists it as one; a name the contract states
+    as a field or value is judged as a name. An unknown `kompas_*` name stays a tool, so a typo of
+    a real tool is still a finding.
+    History: docs/decisions/releases.md#acceptance-prompt-text
+    """
     if TOOL_NAME.match(token):
+        if token not in contract.tools and token in contract.all_words:
+            return "name"
         return "tool"
     if PATH.match(token) and not FILE_SUFFIX.search(token):
         return "path"
@@ -308,13 +318,16 @@ def check(prompt_text, contract):
     found = []
     checked = 0
     for lineno, line in enumerate(prompt_text.splitlines(), 1):
-        mentions = [(m.start(), m.end(), m.group(0)) for m in TOOL_IN_TEXT.finditer(line)]
+        # INVARIANT: only a contract tool or an unknown `kompas_*` name binds tokens to a tool; a
+        # contract field named `kompas_*` is no tool mention. History: releases.md#acceptance-prompt-text
+        mentions = [(m.start(), m.end(), m.group(0)) for m in TOOL_IN_TEXT.finditer(line)
+                    if m.group(0) in contract.tools or m.group(0) not in contract.all_words]
         if not mentions:
             continue
         chain_tool, chain_end = None, 0
         for match in BACKTICK.finditer(line):
             token = match.group(1).strip()
-            kind = token_kind(token)
+            kind = token_kind(token, contract)
             if kind is None:
                 chain_tool = None
                 continue
@@ -503,10 +516,14 @@ def self_test():
     hole = contract.tool("kompas_hole")
     hole["paths"] |= {"document_id", "depth_mm", "expected_volume_delta_mm3"}
     hole["enums"] |= {"blind_flat"}
-    for entry in (grid, stl, hole):
-        entry["has_schema"] = True
-    grid["words"] |= {"kompas_pattern_grid", "readout", "count1", "exemplar_counts"}
+    grid["words"] |= {"kompas_pattern_grid", "readout", "count1", "exemplar_counts",
+                      "kompas_process_name"}
     stl["words"] |= {"kompas_export_stl", "mesh_step_mm"}
+    run = contract.tool("kompas_run_scenario")
+    run["paths"] |= {"scenario_version", "steps"}
+    run["words"] |= {"kompas_run_scenario", "nearest_ids"}
+    for entry in (grid, stl, hole, run):
+        entry["has_schema"] = True
     # The answer schema: the envelope plus the payload fields the tool was measured with. `checks` sits
     # in BOTH places, which is the row-102 case, and the payload stays open.
     grid["answer_paths"] |= {"status", "verification.level", "verification.checks", "result.family",
@@ -550,6 +567,19 @@ def self_test():
     add("имя без источника в контракте - отдельный список", "`kompas_export_stl` с `made_up_name`\n",
         [("АРГУМЕНТ", "made_up_name")])
     add("имена без упоминания инструмента не сверяются", "`все_поля` и `verification.checks`\n", [])
+    add("поле вида kompas_* рядом с инструментом - не инструмент",
+        "`kompas_pattern_grid` отдаёт `kompas_process_name`\n", [])
+    add("nearest_ids после инструмента не находка, когда поле объявлено",
+        "`kompas_run_scenario` при опечатке инструмента шага отвечает `nearest_ids`\n", [])
+    add("неизвестное имя kompas_* в роли вызова - находка",
+        "`kompas_foo_bar` с `length_mm`\n", [("ИНСТРУМЕНТ", "kompas_foo_bar")])
+    bare = Contract()
+    bare.tool("kompas_run_scenario")["has_schema"] = True
+    bare.finish()
+    undeclared = check(
+        "`kompas_run_scenario` при опечатке инструмента шага отвечает `nearest_ids`\n", bare)[0]
+    cases.append(([(k, t) for k, _l, t, _b, _d in undeclared] == [("НЕ НАЗВАНО", "nearest_ids")],
+                  "необъявленное nearest_ids после инструмента - находка", undeclared, "nearest_ids"))
     add("путь конверта принят", "`kompas_export_stl`, ответ в `verification.checks`\n", [])
     add("файл, путь, код и хеш - не имена контракта",
         "`C:\\publish\\KompasMcp.Host.exe`, `spec.spw`, `--all`, `PATH_NOT_ALLOWED`, `0123456789abcdef`\n",

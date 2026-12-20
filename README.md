@@ -28,7 +28,7 @@
 > **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
 > попросите своего ИИ-агента «обнови KompasMCP до последней версии».
 
-> *English summary.* KompasMCP 0.22.0 is an MCP server that lets an AI agent drive a real, licensed
+> *English summary.* KompasMCP 0.23.0 is an MCP server that lets an AI agent drive a real, licensed
 > KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features, assemblies and
 > mates (including component patterns and nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
@@ -54,8 +54,11 @@
 > table gabarits. The Study edition of v24 is found through the registered COM server: the process
 > name is read from `LocalServer32` (`kStudy.exe`), so attach, launch and attach by PID work, and
 > diagnostics name the process searched for and its source; the journal directory is created before
-> the first write. Every tool publishes an `outputSchema`; output schemas declare live result
-> fields. Invalid arguments suggest the nearest allowed names without substituting them, stale
+> the first write. A geometry reference is stable within a revision: repeated reads of auxiliary
+> geometry and of edges or faces return the same id, and a mutation revokes it as stale; an edge
+> arc reports its radius and `radius_range_mm` filters arcs by it. Every tool publishes an
+> `outputSchema`; output schemas declare live result fields. Invalid arguments suggest the nearest
+> allowed names without substituting them, stale
 > references report their kind and revisions, a cold capabilities call answers without a Worker, a
 > Worker start failure names its cause, and read-completeness checks always state what was expected.
 > Each mutating call reports a measured
@@ -108,8 +111,18 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   переменной - `available_names`.
 - **Среда и ответы честные.** Без запущенного Worker `kompas_capabilities` отвечает по тому же
   контракту; ранний выход Worker даёт `WORKER_START_FAILED` с причиной, а `kompas_health` -
-  `worker_start_failure`. Проверки полноты чтения всегда называют `expected`, а схемы ответа
-  объявляют живые поля `result` (70 операций).
+  `worker_start_failure`. Проверки полноты чтения всегда называют `expected`, а проверка строк
+  вида судит только строки: непрочитанное поле вида остаётся в `unverified_aspects` и проваливает
+  свою проверку. Схемы ответа объявляют живые поля `result` (70 операций).
+- **Ссылки на геометрию устойчивы.** Вспомогательная геометрия и рёбра/грани получают одну живую
+  ссылку на объект в ревизии: повторное чтение возвращает тот же идентификатор, а после мутации
+  прежняя ссылка отвергается `STALE_REFERENCE`.
+- **Ребро-дуга называет радиус.** `radius_mm` читается по документированному маршруту, а
+  `radius_range_mm` отбирает дуги по радиусу; если радиус не прочитан, ответ говорит об этом и не
+  пропускает дугу молча.
+- **Массивы говорят об исходном объекте.** Описания кругового и сетчатого массивов называют, что
+  исходный объект остаётся, экземпляр на 0° совпадает с ним и число позиций включает исходное
+  положение.
 - **Контрольные точки.** Копия файла модели снимается перед рискованной правкой и возвращается
   обратно: деталь и чертёж - файлом, сборка - вместе с файлами компонентов. Точки перечисляются,
   лимит и цена записи названы в ответе; несохранённый документ не копируется молча, путь вне

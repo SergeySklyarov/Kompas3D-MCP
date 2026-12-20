@@ -1072,6 +1072,25 @@ Release-поставке `artifacts/publish-v0.22.0-7b6830dd` (чистый ко
 выпуска остаётся **97**. Коммит - `5474b529` (упаковщик, решение). Отчёт -
 `RELEASE_HYGIENE_0_23_REPORT_20261220.md`.
 
+**20.12.2026 - копии `*.prev-*` чистятся вне горячих каталогов прогонов** (`PRUNE_RUN_DIRECTORIES_0_23`).
+
+Строка долга **165** закрыта. В начале `--all`, рядом с `prune_and_record`, `scripts/mcp-smoke.py`
+удаляет копии `*.prev-<цифры>` в `scratch/mcp-smoke` вне `runs/`; копии в сохранённых каталогах
+прогонов и копии, названные отслеживаемым файлом, остаются. Неизвестный перечень ссылок - не
+удаляется ничего; ошибка удаления названа в `failed` и чистку не обрывает. Итог -
+`context.copies_pruned`; горячий путь `clear_path` не менялся. Решение -
+`docs/decisions/probes.md#prev-copies-pruned`.
+
+Проверки: `mcp-smoke.py --self-test` - 158/0; `--all` Release чистого `10197cf2` на v24
+(`24.0.7.0`) - PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0 (44 мин,
+`scratch/mcp-smoke/runs/20261220-062636-all-10197cf2`) и на v25 (`25.0.5.0`) - PASS 2519 /
+NAMED 10 / UNKNOWN 3 / FAIL 0 (58 мин, `scratch/mcp-smoke/runs/20261220-071950-all-10197cf2`).
+v24 удалил 29 248 копий (1 617 974 299 байт), v25 - 71 (4 131 000 байт): это копии прогона v24,
+исходный backlog на втором прогоне не найден. COM возвращён на v24. Стражи `lint-dashes.py`,
+`check-evidence-links.py`, `long-comment-blocks.py`, `check-history-anchors.py` - 0. Открыто **2**
+(97, 166); к предусловиям выпуска остаётся **97**. Коммит - `10197cf2` (прибор, решение). Отчёт -
+`PRUNE_RUN_DIRECTORIES_0_23_REPORT_20261220.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

@@ -601,6 +601,7 @@ def self_test():
         (manifest_counts({"package": {"tools_count": "14"}}, ["op"])["tools_count"] is None,
          "число инструментов строкой отвергнуто"),
         self_test_profile_catalog(),
+        *self_test_delivery(),
         *self_test_not_included(),
         *self_test_bundle(),
         *self_test_sbom(),
@@ -614,6 +615,11 @@ def self_test():
 # INVARIANT: vendor binaries never ship; the interop comes from the user's KOMPAS installation.
 FORBIDDEN = re.compile(r"(^|/)(Interop\.Kompas|Kompas6|KAPITypes|.*\.local\.json$)", re.IGNORECASE)
 
+# INVARIANT: the acceptance run's apparatus is never shipped. The run needs EVProbe.* beside the
+# Host, so the packager skips and names those files instead of refusing the whole delivery directory.
+# History: docs/decisions/releases.md#delivery-apparatus
+APPARATUS = re.compile(r"(^|/)EVProbe\.[^/]*$", re.IGNORECASE)
+
 EXTRA_FILES = {
     "LICENSE.txt": "LICENSE",
     "LICENSE-MIT.txt": "LICENSE-MIT",
@@ -622,6 +628,81 @@ EXTRA_FILES = {
     "INSTALL.md": "docs/distribution/INSTALL.md",
     "Install-KompasMcp.ps1": "scripts/Install-KompasMcp.ps1",
 }
+
+
+def delivery_files(delivery):
+    """Files of the delivery that ship, and the apparatus files skipped by name.
+
+    INVARIANT: the archive and the bundle share this one filtered list, so a skipped file cannot reach
+    either asset. The skipped names are returned to the caller and named in its output.
+    """
+    files, skipped = [], []
+    for base, _, names in os.walk(delivery):
+        for name in names:
+            full = os.path.join(base, name)
+            rel = os.path.relpath(full, delivery).replace(os.sep, "/")
+            if FORBIDDEN.search(rel):
+                sys.exit(f"в поставке запрещённый файл: {rel}")
+            if APPARATUS.search(rel):
+                skipped.append(rel)
+                continue
+            files.append((rel, full))
+    return files, sorted(skipped)
+
+
+def write_delivery_zip(path, files):
+    """Write the delivery archive; fixed timestamps make the same inputs give the same ZIP."""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for rel, full in files:
+            info = zipfile.ZipInfo(rel, date_time=(2026, 10, 6, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            with open(full, "rb") as handle:
+                archive.writestr(info, handle.read())
+
+
+def self_test_delivery():
+    """The apparatus arm: EVProbe.* beside the Host is skipped, the server files still ship.
+
+    The run needs the probe next to the Host, so the delivery directory is accepted, the skipped
+    files are named, and the archive and the bundle carry only the filtered list.
+    """
+    server = {"KompasMcp.Host.exe": b"exe", "KompasMcp.Domain.dll": b"dll",
+              "config/kompas-mcp.example.json": b"{}"}
+    probes = {"EVProbe.exe": b"probe", "EVProbe.dll": b"probe", "EVProbe.pdb": b"probe",
+              "EVProbe.deps.json": b"{}", "EVProbe.runtimeconfig.json": b"{}"}
+    with tempfile.TemporaryDirectory(prefix="delivery-selftest-") as root:
+        delivery = os.path.join(root, "delivery")
+        for rel, data in dict(server, **probes).items():
+            full = os.path.join(delivery, *rel.split("/"))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "wb") as handle:
+                handle.write(data)
+        files, skipped = delivery_files(delivery)
+        zip_path = os.path.join(root, "delivery.zip")
+        write_delivery_zip(zip_path, files)
+        with zipfile.ZipFile(zip_path) as archive:
+            names = set(archive.namelist())
+            own = {name: hashlib.sha256(archive.read(name)).hexdigest()
+                   for name in ("KompasMcp.Host.exe", "KompasMcp.Domain.dll")}
+        payload = {}
+        for rel, full in files:
+            with open(full, "rb") as handle:
+                payload[rel] = handle.read()
+        bundle = write_bundle(os.path.join(root, "delivery.mcpb"), payload, '{"version": "0.4.1"}')
+        with zipfile.ZipFile(bundle) as archive:
+            bundled = set(archive.namelist())
+        expected = {rel: hashlib.sha256(data).hexdigest() for rel, data in server.items()}
+        own_expected = {name: expected[name] for name in own}
+        return [
+            (skipped == sorted(probes), f"файлы прибора пропущены и названы: {len(skipped)}"),
+            (names == set(server), f"в ZIP ровно файлы сервера: {len(names)}"),
+            (own == own_expected, "sha256 собственных сборок взят из архива"),
+            (not any("EVProbe" in name for name in bundled) and "manifest.json" in bundled,
+             "в .mcpb нет файлов пробы событий"),
+            (mcpb_payload_problems(bundle, expected) == [],
+             "server/ .mcpb равен отфильтрованной поставке"),
+        ]
 
 
 def sha256(path):
@@ -1008,14 +1089,7 @@ def main():
     zip_name = f"KompasMCP-{a.tag}-win-x64.zip"
     zip_path = os.path.join(out, zip_name)
 
-    files = []
-    for base, _, names in os.walk(delivery):
-        for n in names:
-            full = os.path.join(base, n)
-            rel = os.path.relpath(full, delivery).replace(os.sep, "/")
-            if FORBIDDEN.search(rel):
-                sys.exit(f"в поставке запрещённый файл: {rel}")
-            files.append((rel, full))
+    files, skipped = delivery_files(delivery)
     for rel in EXTRA_FILES:
         if any(r == rel for r, _ in files):
             sys.exit(f"добавляемый файл уже есть в поставке: {rel}")
@@ -1087,14 +1161,16 @@ def main():
         sys.exit("ОТКАЗ: выпуск не собран.\n  - " + "\n  - ".join(problems))
     sbom_sha = hashlib.sha256(sbom_text.encode("utf-8")).hexdigest()
 
-    # Fixed timestamps keep the archive reproducible from the same inputs.
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for rel, full in files:
-            info = zipfile.ZipInfo(rel, date_time=(2026, 10, 6, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            with open(full, "rb") as f:
-                z.writestr(info, f.read())
+    write_delivery_zip(zip_path, files)
+    # INVARIANT: the archive holds exactly the listed files and the manifest hashes them from its
+    # entries, so the composition the client receives is what the manifest describes.
+    with zipfile.ZipFile(zip_path) as packed:
+        packed_names = sorted(entry.filename for entry in packed.infolist())
+        if packed_names != sorted(rel for rel, _ in files) or not set(OWN_ASSEMBLIES) <= set(packed_names):
+            os.remove(zip_path)
+            sys.exit("ОТКАЗ: выпуск не собран.\n  - состав ZIP не равен перечню файлов поставки")
+        own_assemblies = {name: hashlib.sha256(packed.read(name)).hexdigest()
+                          for name in OWN_ASSEMBLIES}
 
     manifest = {
         "name": "KompasMCP",
@@ -1119,7 +1195,7 @@ def main():
         ],
         "build_source_commit": build_commit,
         "file_count": len(files),
-        "own_assemblies": {n: sha256(os.path.join(delivery, n)) for n in OWN_ASSEMBLIES},
+        "own_assemblies": own_assemblies,
         "sbom": {"file": sbom_name, "sha256": sbom_sha, "spec_version": SBOM_SPEC,
                  "components": len(sbom["components"])},
         "integrity_note": "SHA256SUMS.txt проверяет целостность скачанного файла, а не личность издателя: "
@@ -1170,7 +1246,7 @@ def main():
                       "mcpb": mcpb_name, "mcpb_sha256": mcpb_sha, "server_json": server_path,
                       "sbom": sbom_name, "sbom_sha256": sbom_sha,
                       "sbom_components": len(sbom["components"]),
-                      "files": len(files),
+                      "files": len(files), "skipped": skipped,
                       "tools": counts["tools_count"], "operations": counts["operations_count"],
                       "title": a.title, "notes": notes_rel,
                       "publish_command": f'gh release create {a.tag} --title "{a.title}" '

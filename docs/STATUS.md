@@ -1027,6 +1027,32 @@ PASS 2519 / NAMED 10 / UNKNOWN 3 / FAIL 0
 159, 162, 164-166); к предусловиям выпуска остаётся **97**. Коммит реализации - `e6907b89` (прибор,
 тест, решение). Отчёт - `OUTPUT_SCHEMA_DEPTH_0_23_REPORT_20261220.md`.
 
+**20.12.2026 - порог `ALL.verification_blocks` по составу прогона и имена `kompas_*` только из контракта** (`CYCLE_INSTRUMENTS_0_23`).
+
+Строки долга **162** и **164** закрыты. `ALL.verification_blocks` получает вердикт по составу прогона
+(`rep.context["run_group"]`): в полных прогонах (`all`, `vertical`) действует предел 20, в частичных
+(`diag` и прочие) достаточно одного проверенного ответа при 0 нарушениях, `checked == 0` - `NAMED`;
+выбор и порог - в `verification_blocks_row`, метка `INVARIANT:`, новый флаг не вводился. Решение -
+`docs/decisions/tests.md#verification-blocks-threshold`.
+
+`check-acceptance-prompt.py` считает имя `kompas_*` инструментом, только если оно есть в перечне
+инструментов контракта; объявленное поле/значение вида `kompas_*` (`kompas_process_name`, `nearest_ids`)
+судится как имя, неизвестное `kompas_*` по-прежнему даёт находку `ИНСТРУМЕНТ`; поле-`kompas_*` цепочку
+аргументов не открывает. Решение - `docs/decisions/releases.md#acceptance-prompt-text`.
+
+Проверки: `mcp-smoke.py --self-test` - 150/0 (4 новых плеча), `check-acceptance-prompt.py --self-test` -
+27 PASS / 0 FAIL (4 новых плеча); `--diag-only` на v24 Release `baf9ce75` - PASS 45 / FAIL 0, строка
+`ALL.verification_blocks` PASS (`проверено=5`, 0 нарушений), каталог
+`scratch/mcp-smoke/runs/20261220-025251-diag-baf9ce75`; `--all` Release чистого `baf9ce75`: v24
+(`24.0.7.0`) - PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261220-025337-all-baf9ce75`), v25 (`25.0.5.0`) - PASS 2519 / NAMED 10 /
+UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261220-034715-all-baf9ce75`), строка PASS в обоих
+(`7919`/`7922` проверено, 0 нарушений). COM после прогонов возвращён на v24
+(`kompas_switch.py status` - `active: v24`). Стражи `lint-dashes.py`, `check-evidence-links.py`,
+`long-comment-blocks.py` (изменённые файлы), `check-history-anchors.py` - 0. Открыто **4** (97, 159,
+165, 166); к предусловиям выпуска остаётся **97**. Коммит - `baf9ce75` (приборы, решения). Отчёт -
+`CYCLE_INSTRUMENTS_0_23_REPORT_20261220.md`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

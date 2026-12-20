@@ -2045,8 +2045,111 @@ def prune_run_directories(workdir, current=None, referenced=None, keep_recent=RU
     return record
 
 
+# DOC: `clear_path` keeps a copy instead of deleting in the hot path; a deletion there broke a run.
+# INVARIANT: only files named `<original>.prev-<digits>` are candidates; a copy inside `runs/` or
+# named by a tracked file stays, and an unknown reference list deletes nothing.
+# History: docs/decisions/probes.md#prev-copies-pruned
+PREV_COPY = re.compile(r"\.prev-\d+$")
+
+
+def is_prev_copy(name):
+    """True when `name` is one of the copies `clear_path` leaves instead of deleting."""
+    return bool(PREV_COPY.search(name))
+
+
+def referenced_prev_copies(root, git_runner=None):
+    """(copy names named by TRACKED files, note); None when the reference list is UNKNOWN.
+
+    A tracked file naming a copy keeps it, whether it writes the path or only the file name. A
+    false KEEP is harmless, a false DELETE would destroy evidence someone points at.
+    """
+    done = (git_runner or default_git_runner)(["grep", "-l", "-F", ".prev-"], root)
+    if done.returncode not in (0, 1):
+        reason = (done.stderr or "").strip().splitlines()
+        return None, reason[0] if reason else f"git grep вернул {done.returncode}"
+    if done.returncode == 1:
+        return set(), "ссылок на копии нет"
+    files = [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
+    found = set()
+    for rel in files:
+        try:
+            with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        for token in re.findall(r"\S*\.prev-\d+", text):
+            tail = re.split(r"[\"'`()\[\]{},;:=]", token)[-1]
+            name = os.path.basename(tail.replace("\\", "/"))
+            if is_prev_copy(name):
+                found.add(name)
+    return found, f"отслеживаемых файлов со ссылками: {len(files)}"
+
+
+def prune_prev_copies(workdir, referenced=None, log=print):
+    """Delete `clear_path` copies outside `runs/`; return the record for `context.copies_pruned`.
+
+    Copies under `runs/` stay with the run directories that `prune_run_directories` keeps; an old
+    run directory takes its copies with it. `referenced is None` means the list of names is
+    unknown, and then NOTHING is deleted.
+    """
+    record = {
+        "when": "start",
+        "workdir": workdir,
+        "found": 0,
+        "found_bytes": 0,
+        "deleted_count": 0,
+        "deleted_bytes": 0,
+        "deleted_dirs": [],
+        "kept_named": [],
+        "kept_in_runs": 0,
+        "failed": [],
+        "skipped": None,
+    }
+    if referenced is None:
+        record["skipped"] = "перечень названных имён неизвестен — не удалено ничего"
+        return record
+    if not os.path.isdir(workdir):
+        record["skipped"] = "каталога прибора нет"
+        return record
+    runs = os.path.join(workdir, "runs")
+    runs_prefix = os.path.normcase(os.path.abspath(runs)) + os.sep
+    per_dir = {}
+    for root, _dirs, files in os.walk(workdir):
+        for name in files:
+            if not is_prev_copy(name):
+                continue
+            path = os.path.join(root, name)
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = 0
+            record["found"] += 1
+            record["found_bytes"] += size
+            if os.path.normcase(os.path.abspath(path)).startswith(runs_prefix):
+                record["kept_in_runs"] += 1
+                continue
+            rel = os.path.relpath(path, workdir).replace(os.sep, "/")
+            if name in referenced:
+                record["kept_named"].append(rel)
+                continue
+            try:
+                os.remove(path)
+            except OSError as exc:
+                log(f"  Копия {rel} не удалена: {exc}")
+                record["failed"].append({"path": rel, "error": str(exc)})
+                continue
+            record["deleted_count"] += 1
+            record["deleted_bytes"] += size
+            folder = os.path.dirname(rel) or "."
+            stat = per_dir.setdefault(folder, {"dir": folder, "count": 0, "bytes": 0})
+            stat["count"] += 1
+            stat["bytes"] += size
+    record["deleted_dirs"] = sorted(per_dir.values(), key=lambda item: item["dir"])
+    return record
+
+
 def prune_and_record(rep, workdir, current_run_dir, log=print):
-    """Prune previous runs and record the outcome in `context.runs_pruned`, like `preflight_closed`."""
+    """Prune previous runs and copies; record both in `context`, like `preflight_closed`."""
     runs = os.path.join(workdir, "runs")
     names = []
     if os.path.isdir(runs):
@@ -2060,6 +2163,13 @@ def prune_and_record(rep, workdir, current_run_dir, log=print):
     if record["deleted_count"]:
         print(f"  Прежних прогонов удалено: {record['deleted_count']} "
               f"({record['deleted_bytes'] / (1024 * 1024):.1f} МиБ)")
+    copies_referenced, copies_note = referenced_prev_copies(ROOT)
+    copies = prune_prev_copies(workdir, referenced=copies_referenced, log=log)
+    copies["reference_lookup"] = copies_note
+    rep.context.setdefault("copies_pruned", []).append(copies)
+    if copies["deleted_count"]:
+        print(f"  Копий *.prev-* удалено: {copies['deleted_count']} "
+              f"({copies['deleted_bytes'] / (1024 * 1024):.1f} МиБ)")
     return record
 
 
@@ -2208,6 +2318,80 @@ def instrument_self_test():
                                        referenced=set(), log=lambda *_: None)
         check("текущий прогон защищён от уборки", record["kept_current"] == [current],
               str(record["kept_current"]))
+
+    # TEST: copies left by `clear_path` outside the hot path are pruned only when the reference list
+    # is known; a copy inside a run directory and a copy a tracked file names both survive.
+    with tempfile.TemporaryDirectory() as tmp:
+        old_dir = os.path.join(tmp, "mcp-smoke")
+        os.makedirs(old_dir)
+        old_copy = os.path.join(old_dir, "selftest-old.m3d.prev-1")
+        named_copy = os.path.join(old_dir, "selftest-keep.m3d.prev-2")
+        for path in (old_copy, named_copy):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("copy")
+        runs_root = os.path.join(tmp, "runs")
+        current_run = plant(runs_root, 0, day="20261003")
+        named_run = plant(runs_root, 0, day="20261002")
+        run_copies = [os.path.join(runs_root, name, "selftest-run.m3d.prev-1")
+                      for name in (current_run, named_run)]
+        for path in run_copies:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("copy")
+        record = prune_prev_copies(tmp, referenced={"selftest-keep.m3d.prev-2"},
+                                   log=lambda *_: None)
+        check("копия *.prev-* вне каталогов прогонов удалена", not os.path.exists(old_copy))
+        check("копии в текущем и названном каталогах прогонов остаются",
+              all(os.path.exists(path) for path in run_copies) and record["kept_in_runs"] == 2,
+              str(record["kept_in_runs"]))
+        check("копия, названная отслеживаемым файлом, остаётся",
+              os.path.exists(named_copy)
+              and record["kept_named"] == ["mcp-smoke/selftest-keep.m3d.prev-2"],
+              str(record["kept_named"]))
+        check("запись чистки копий называет найденное, удалённое и байты",
+              record["found"] == 4 and record["deleted_count"] == 1
+              and record["deleted_bytes"] > 0 and bool(record["deleted_dirs"]),
+              str({k: record[k] for k in ("found", "deleted_count", "deleted_bytes")}))
+        skipped = prune_prev_copies(tmp, referenced=None, log=lambda *_: None)
+        check("неизвестный перечень ссылок не удаляет копии",
+              skipped["deleted_count"] == 0 and os.path.exists(named_copy), str(skipped))
+        check("при неизвестном перечне ссылок причина названа", bool(skipped["skipped"]))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        runs_root = os.path.join(tmp, "runs")
+        old_name = plant(runs_root, 0, day="20260101")
+        plant(runs_root, 0, day="20260102")
+        old_copy = os.path.join(runs_root, old_name, "selftest-old.m3d.prev-1")
+        with open(old_copy, "w", encoding="utf-8") as fh:
+            fh.write("copy")
+        prune_run_directories(tmp, referenced=set(), keep_recent=1, log=lambda *_: None)
+        check("копия в старом каталоге прогона уходит вместе с каталогом",
+              not os.path.exists(old_copy))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        old_dir = os.path.join(tmp, "mcp-smoke")
+        os.makedirs(old_dir)
+        broken = os.path.join(old_dir, "selftest-broken.m3d.prev-1")
+        survivor = os.path.join(old_dir, "selftest-other.m3d.prev-1")
+        for path in (broken, survivor):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("copy")
+        saved_remove = os.remove
+
+        def refuse(path):
+            if os.path.basename(path) == "selftest-broken.m3d.prev-1":
+                raise PermissionError("отказано самопроверкой")
+            return saved_remove(path)
+
+        os.remove = refuse
+        try:
+            record = prune_prev_copies(tmp, referenced=set(), log=lambda *_: None)
+        finally:
+            os.remove = saved_remove
+        check("ошибка удаления копии названа и не обрывает чистку",
+              len(record["failed"]) == 1
+              and record["failed"][0]["path"].endswith("selftest-broken.m3d.prev-1")
+              and os.path.exists(broken) and not os.path.exists(survivor),
+              str(record["failed"]))
 
     # Дерево, о котором git не отвечает, - отказ, а не «чистое»: иначе прогон на грязном дереве
     # засчитывается. Каталог вне репозитория - живой git с ненулевым кодом; вторая половина правила

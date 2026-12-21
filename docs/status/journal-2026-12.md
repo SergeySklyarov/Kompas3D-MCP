@@ -2778,3 +2778,339 @@ FAIL 0 (44 мин, `scratch/mcp-smoke/runs/20261218-133039-all-68bc83b5`); ст�
 (`long-comment-blocks.py` по изменённым `.cs`/`.py`, `lint-dashes.py`, `check-evidence-links.py`,
 `check-history-anchors.py`) - 0. Новых строк техдолга нет. Отчёт -
 `ARG_HINTS_ADAPTER_REPORT_20261218.md`.
+
+## Журнал текущего цикла выпуска (с публикации 0.22.0)
+
+Цикл открывает запись о публикации выпуска `v0.22.0` (19.12.2026). Записи цикла выпуска 0.21.1
+(17.12.2026-19.12.2026) перенесены дословно в `docs/status/journal-2026-12.md` (19.12.2026);
+заголовки не менялись.
+
+**19.12.2026 - выпуск 0.22.0 опубликован на GitHub, каталог MCP 0.22.0, прежний релиз `v0.21.1`
+удалён, журнал цикла перенесён** (`RELEASE_0_22_0`).
+
+Отправлены `main` и тег `v0.22.0` на `92dc3b7c`; `ci` зелёный на `main` (`50424078019`), теге
+(`50424082069`). Поставка `artifacts/publish-v0.22.0-7b6830dd`: 341 файл, 13,0 МБ, штамп
+`0.22.0+7b6830dd…`; архив 352 файла, ZIP `da7c274f…`, `.mcpb` `bd7de41f…`, SBOM `d0bde7f5…`
+(42 компонента), 14 инструментов, 144 операции. Паспорт
+`docs/acceptance/delivery-v0.22.0-7b6830dd/delivery-passport.json` - `PASS`, `fully_ready=true`:
+функциональная приёмка 2524 строки (PASS 2512 / NAMED 9 / UNKNOWN 3 / FAIL 0 на v24; v25 - PASS 2512 /
+NAMED 10 / UNKNOWN 3 / FAIL 0), обязательный объём 151/151 и 82/82, клиентская приёмка `ACCEPTED`
+(10 строк: PASS 9, PASS_WITH_NOTE 1; `verdict_client` - `PASS_WITH_NOTES`), вход клиента PASS
+15/0. `lint-dashes.py --release v0.22.0` - 0.
+
+Каталог MCP 0.22.0 опубликовал техлид при заказчике 19.12.2026 (`login github` и `publish` одной
+цепочкой; запись - 0.22.0, `isLatest`, `active`, `fileSha256` `bd7de41f…` совпал со скачанным
+`.mcpb`). Релиз GitHub `v0.21.1` удалён 19.12.2026 после проверки записи каталога, `gh release list`
+- один релиз `v0.22.0`; git-тег `v0.21.1` остался.
+
+Установка `Install-KompasMcp.ps1 -Tag v0.22.0` - 0 (`current` -> `versions\v0.22.0`), запись клиента
+`dsh` не менялась (указывает на `current`); `verify-client-entry.py` - PASS 15/0 (паспорт
+`delivery-v0.22.0-7b6830dd`), `verify-mcp-approval.py` - PASS 3/0 (`A03` не применим). Сайт benchmark:
+15 страниц, ветка `gh-pages` `249a78a9` заменена целиком (84 файла + `.nojekyll`), Pages `50425672529`
+success; по URL проверены главная, страница моделей и страницы задач в обеих локалях, загруженные
+файлы равны сборке. Главная страница GitHub и About сверены: правок не требуют. Пост в Telegram -
+`message_id 10`, прочитан на <https://t.me/s/kompas3d_mcp>. Открытая строка долга на публикацию -
+одна (97), бюджет цикла 0.23.
+
+**19.12.2026 - разбор технического долга цикла 0.22** (`DEBT_REVIEW_0_22_0`).
+
+Реестр сверен на `HEAD` `c3929778`, дерево чистое; сверкой закрыто 0 пунктов. По таблице до правок
+строк **153**, закрыто **152**, открыта одна - **97** (предел метода, условие возврата прежнее:
+документированный маршрут сравнения сетки с аналитической поверхностью в новой версии КОМПАС или
+требование заказчика). Строки 146-153 сверены доказательствами: коммиты-предки, тесты, строки
+приёмки и решения на месте; отчёты пяти нарядов - в архиве. `--all` не запускался: наряд меняет
+только записи.
+
+Заведены строки **154-166** (класс, риск, цена и зависимости - в реестре): тождество ссылок
+вспомогательной геометрии (154) и топологии (155); смысл `drawing_view_rows_read` и прочие
+`NamedCheck` без ожидания (157, 163); радиус дуг в `radius_range_mm` (156); описание
+`kompas_pattern_circular` (158); каталог и матрица (160); проба `EVProbe.*` в поставке (159);
+вложенные ключи `outputSchema` и невстреченные ветви (161); ложный FAIL `ALL.verification_blocks`
+в `--diag-only` (162); ложные имена инструментов в `check-acceptance-prompt.py` (164); обещанная
+чистка `*.m3d.prev-*` (165); размер `docs/STATUS.md` (166). Этапы 1-4 (поправка плана 186) снимают
+все 13; к предусловиям наряда выпуска остаётся **97**.
+
+Бюджет цикла 0.23 - **не больше 1 открытого** (на публикацию `v0.22.0`: строки 153, закрыто 152,
+открыто 97); после разбора открыто 14, этапы снимают 13. **Итог цикла 0.22 против его бюджета
+(не больше 1):** на публикацию `v0.21.1` открыта одна строка (97), на публикацию `v0.22.0` - снова
+одна (97); строки 146-153 закрыты этапами цикла 0.22, бюджет выполнен. Вопросы заказчику прежние:
+закреплённый пост Telegram называет 0.16.0 (правит владелец канала); отдельно назван вопрос о коде
+`kompas_set_variable` (`STALE_REFERENCE` против `INVALID_ARGUMENT` у `kompas_bind_parameter`) - не решён.
+
+`docs/STATUS.md` после этой записи - **110353** байт (порог 100 КБ); основная масса - раздел
+«Технический долг» (80 846 байт), до записи было 106 322 байта. Наряд `STATUS_DEBT_HISTORY_0_23`
+переносит историю циклов 0.13-0.22 дословно в журналы месяцев, сохраняя заголовки. Проверки:
+`lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py`; `--all` не нужен.
+Очередь: `REF_IDENTITY_0_23` -> `CHECK_EXPECTATIONS_0_23` -> `ARC_RADIUS_0_23` -> `DEBT_DOCS_0_23` ->
+`OUTPUT_SCHEMA_DEPTH_0_23` -> `CYCLE_INSTRUMENTS_0_23` -> `RELEASE_HYGIENE_0_23` ->
+`PRUNE_RUN_DIRECTORIES_0_23` -> `STATUS_DEBT_HISTORY_0_23` -> следующий блок по решению техлида.
+
+**19.12.2026 - одна живая ссылка на объект у вспомогательной геометрии и топологии** (`REF_IDENTITY_0_23`).
+
+Строки долга **154** и **155** закрыты. `CreateAuxGeometry` регистрирует плоскость, ось и точку через
+`ReferenceForObject` (`RegisterLive` с `ComIdentity.Of`), тот же путь, что у перечня: `create` и `list`
+в одной ревизии дают один id (`R40.10` PASS на v24 и v25). Проба `scripts/probes/topology-ref-identity/`
+на `rib.m3d` (v24) измерила тождество: `IUnknown` обёртки и `GetEntity` грани/ребра совпали в двух
+чтениях 11/11 и 4/4, одно ребро из разных граней несёт одну обёртку (46 вхождений, 23 различных),
+`RebuildDocument` - 11/11; источники - `ksfacedefinition_getentity.html`,
+`ksedgedefinition_getentity.html` и страницы коллекций. `DescribeFace`, `DescribeEdge` и `ResolveFaces`
+теперь берут живую ссылку через `ReferenceForObject`/`References.Require`; `TN.10`-`TN.13` PASS на v24 и
+v25 (два чтения - те же id, `resolve_selection` - id строки топологии, после мутации -
+`STALE_REFERENCE`), прежние `edge:15dfc57b…` / `edge:3c5d85f0…` в двух чтениях больше не расходятся. На
+базовой сборке `dabc9530` два чтения дали разные id и `create`/`list` - разные id, на `7e51f285` -
+одинаковые. Решение - `docs/decisions/adapter-sketch.md#aux-enumeration-references` и
+`#topology-reference-identity`; тесты - `TopologyReferenceIdentityTests` (2604 PASS / 0 FAIL, Debug и
+Release), `--self-test` 143/0, `contract-diff.py` до/после - 0 структурных ломок (дампы одинаковы),
+стражи - 0. `--all` Release чистого `7e51f285`: v24 (`24.0.7.0`) - PASS 2517 / NAMED 9 / UNKNOWN 3 /
+FAIL 0 (`scratch/mcp-smoke/runs/20261219-131040-all-7e51f285`), v25 (`25.0.5.0`) - PASS 2517 / NAMED 10
+/ UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261219-140201-all-7e51f285`). Открыто **12** (97 и
+156-166); к предусловиям выпуска остаётся **97**. Коммит - `7e51f285` (код, проба, тесты, приёмка,
+решение).
+
+**19.12.2026 - проверки ответа называют ожидание, строки видов судятся по строкам** (`CHECK_EXPECTATIONS_0_23`).
+
+Строки долга **157** и **163** закрыты. `drawing_view_rows_read` теперь судит только строки
+(`rows == views`), вычисление вынесено в `DrawingViewReadChecks.Evaluate`
+(`src/KompasMcp.Domain/Drawings/DrawingViewReadChecks.cs`): на `korpus-readcheck.cdw` до правки
+`passed=false` при шести прочитанных строках и непрочитанном угле вида 0, после Release `347334c` -
+`passed=true`, `view_contours_read` по-прежнему `passed=false`, `unverified_aspects` называет
+`view_contour_view_not_read[view 0]`; непрочитанная строка коллекции названа `view_row_not_read[i]`
+и даёт `passed=false`, уровень при пробеле - `call_returned`. Все `NamedCheck` в `src` называют
+`Expected`: 23 конструкции `new NamedCheck(...)` и 76 `new(...)` в `List<NamedCheck>` получили
+ожидания по-русски, смысл `passed` не менялся; сторож `NamedCheckExpectationGuardTests` читает
+исходники трёх проектов и падает на новой форме без ожидания. Правило - в
+`docs/decisions/contracts.md#read-check-expectation`. Тесты - PASS 2608 / FAIL 0 (Debug и Release),
+`--self-test` 143/0, `contract-diff.py` до/после - 0 структурных ломок (дампы равны побайтно),
+стражи - 0. Строка приёмки `DRW-02.views.list.read.rows_check` PASS в группе чертежей; `--all`
+Release чистого `347334c`: v24 (`24.0.7.0`) - PASS 2518 / NAMED 9 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261219-160806-all-347334cc`), v25 (`25.0.5.0`) - PASS 2518 / NAMED 10 /
+UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261219-170138-all-347334cc`); COM после прогонов
+возвращён на v24 (`kompas_switch.py status` - `active: v24`). Открыто **10** (97, 156 и 158-166);
+к предусловиям выпуска остаётся **97**. Коммит - `347334c` (код, тесты, приёмка, решение).
+
+**19.12.2026 - радиус дугового ребра читается и отбирается `radius_range_mm`** (`ARC_RADIUS_0_23`).
+
+Строка долга **156** закрыта. `CircleEdgeParams` по документированному `IsArc()` -> `GetCurveParam()` ->
+`ksArc3dParam` читает `ksArc3DRadius` (`kscurve3d_isarc.html`, `kscurve3d_getcurveparam.html`,
+`ksarc3dparameterenum.html`); окружность читается как прежде; при отказе вызова радиус остаётся
+непрочитанным, и `radius_range_mm` по-прежнему пишет «радиус не прочитан и потому не проверен». Центр
+дуги не читается: страницы называют `ksArc3DCenter`, но документированного доступа к нему не дают
+(`LIMIT`). На одном входе (две дуги R5, выдавленные на 10 мм): до Release `4f5ba2fc` - 4 ребра,
+`matched=0` в обоих диапазонах с пометкой «не прочитан»; после Release `cf5a50ba` - `radius_mm=5`
+у 4 рёбер, `matched=4` для [4.9;5.1] и `matched=0` для [5.9;6.1] с пометкой «прочитан и вне
+диапазона: рёбер 4» (`scratch/arc-radius-before-after.json`). Решение -
+`docs/decisions/adapter-core.md#circle-edge-params`. Тесты - `SemanticSelectionTests` (дуга с радиусом,
+дуга без радиуса, окружность как прежде), Release PASS 2609 / FAIL 0, `--self-test` 143/0, стражи - 0;
+строка приёмки `TN.14.arc_radius` PASS на v24 и v25. `--all` Release чистого `cf5a50ba`: v24
+(`24.0.7.0`) - PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261219-185427-all-cf5a50ba`); v25 (`25.0.5.0`) - PASS 2519 / NAMED 10 /
+UNKNOWN 3 / FAIL 1 (`scratch/mcp-smoke/runs/20261219-195701-all-cf5a50ba`), FAIL - `CH30`:
+`GEOMETRY_FAILED` с `details.code=chamfer_on_other_edge` (снимок с `requested_edges`, `new_faces`,
+`feature_ref`; признак назван оставшимся, объём 67980 против ожидаемых 68020, вход - ребро (10,10)),
+класс «отказ ядра» по `AGENTS.md`; на v24 `CH30` PASS. COM после прогонов возвращён на v24
+(`kompas_switch.py status` - `active: v24`). Открыто **9** (97, 158-166); к предусловиям выпуска
+остаётся **97**. Коммит - `cf5a50ba` (код, тест, приёмка, решение).
+
+**19.12.2026 - описание массивов и сверка `mcp_support` с поддержкой** (`DEBT_DOCS_0_23`).
+
+Строки долга **158** и **160** закрыты. В описания `kompas_pattern_circular` и `kompas_pattern_grid`
+добавлено правило по коду `Api5Session.Pattern.cs:497-508` и прогону `opora-3d`: исходные объекты
+остаются в модели и дают свою геометрию, число позиций `count1*count2` (у кругового при `count1=1` -
+`count2`) включает экземпляр на 0°, совпадающий с исходным, поэтому новых копий `count1*count2-1`;
+ожидаемый объём документа = объём до вызова + `(count1*count2-1)` × объём исходной операции с её
+знаком; при `bodies` и `components` добавляется `count1*count2-1` тел/компонентов, при `operations`
+новых тел нет. Инструмента `kompas_pattern_linear` в каталоге нет: линейный массив по коду -
+`kompas_pattern_grid`, правило применено к нему. Поведение и поля ответа не менялись.
+
+`mcp_support` в `coverage/solid-v24/catalog.json` исправлен в 57 строках, где уровень режима или
+строка матрицы уже подтверждали MCP-инструмент; `SM-11.chamfer` теперь называет `kompas_chamfer`,
+`SM-16.split` - `kompas_split` (приёмка: строки `F08.25.*`/`CH*` и `B3.*`/`B3M.*` профиля
+`mechanical-core-v1`; перечень всех 57 строк - в отчёте). `MATE-07.mate.create_transmission.rotation_rotation`
+добавлен в `matrix.json` строкой `profile_mode` без `profile` (тот же набор `MM.*`), `matrix.md`
+перегенерирован. `scripts/emit-coverage-matrix.py` теперь сверяет `mcp_support` с уровнем режима и
+строкой матрицы (код 1 при расхождении), проверяет опубликованность названного инструмента и имеет
+`--self-test` (5 проверок, 0 FAIL). Проверки: `sync-matrix-rows.py --dry-run` - 0;
+`emit-coverage-matrix.py` - 0 (целостность OK); `acceptance-levels.py` - `COMPLETE` 151/151 и
+82/82; `contract-diff.py` до/после - 0; `dotnet build -c Release` и `dotnet test -c Release
+--no-build` - 2609 PASS / 0 FAIL; `--emit-schemas` и `update-tool-listing.py` - без изменений;
+`mcp-smoke.py --self-test` - 143/0; стражи `lint-dashes.py`, `check-evidence-links.py`,
+`long-comment-blocks.py`, `check-history-anchors.py` - 0. Открыто **7** (97, 159, 161, 162, 164-166);
+к предусловиям выпуска остаётся **97**. Коммит - `af8b35ef` (код, каталог, матрица, прибор).
+
+**20.12.2026 - живые поля `outputSchema` проверяются на вложенных ключах** (`OUTPUT_SCHEMA_DEPTH_0_23`).
+
+Строка долга **161** закрыта. Прибор `ALL.output_schema_live_fields` спускается в объекты с
+объявленными `properties` и в элементы массивов с `items.properties`; путь находки начинается с
+`result` (`result.a.b[].c`), у элементов массива общий сегмент `[]`; уровень без объявленных
+`properties` и не закрытый `additionalProperties: false` открыт и не судится. Вложенных расхождений
+не найдено: `OutputResultFields.cs` описывает только поля верхнего уровня `result`, у вложенных
+объектов и массивов - только тип, поэтому `src/` и схемы не менялись. Правило -
+`docs/decisions/contracts.md#output-schema-live-fields`; `--self-test` - 146 проверок, 0 FAIL
+(синтетический незаявленный ключ в объекте и элементе массива ловится, открытая нагрузка и
+объявленный ключ проходят). Ветвь `kompas_set_sheet_format: control_copy_cleanup_failure` держит
+модульный тест `ControlCopyTests.DeleteAfterSuccess_OnLockedCopy_ReturnsNamedReason`;
+`kompas_pattern_path: body_refs` структурно недостижим: массив по кривой строится только в сборке,
+а `body_refs` публикуется только для детали (`CommandDispatcher.PublishBodyRefs` /
+`TryReadBodyRefs`), `PatternResult` поля не несёт. Обе записи `declared_not_seen` сохранены и
+объяснены в отчёте. Проверки: `dotnet build KompasMcp.sln -c Release` - 0; `dotnet test
+KompasMcp.sln -c Release --no-build` - 2610 PASS / 0 FAIL; `contract-diff.py` до/после - 0
+структурных ломок (дампы равны, новые поля не добавлялись); `--emit-schemas` - без изменений;
+`update-tool-listing.py` - без изменений; стражи - 0. `--all` Release чистого `e6907b89`: v24
+(`24.0.7.0`) - PASS 2518 / NAMED 9 / UNKNOWN 3 / FAIL 1
+(`scratch/mcp-smoke/runs/20261220-010645-all-e6907b89`), FAIL `FL25` - класс «отказ ядра»:
+`GEOMETRY_FAILED`/`feature_error`, `object_error=54`, признак назван оставшимся в дереве, снимок
+`rebuild_settlement` `67980 -> 68000` и `feature_ref` в `details`, вход годный; более ранний v24 -
+PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 1 (`CH30`, `chamfer_on_other_edge`), класс; v25 (`25.0.5.0`) -
+PASS 2519 / NAMED 10 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261219-235526-all-e6907b89`). Строка `ALL.output_schema_live_fields` PASS
+в обоих: v24 - `операций=140 ответов=17292 нарушений=0`, v25 - `операций=140 ответов=17301
+нарушений=0`. COM возвращён на v24 (`kompas_switch.py status` - `active: v24`). Открыто **6** (97,
+159, 162, 164-166); к предусловиям выпуска остаётся **97**. Коммит реализации - `e6907b89` (прибор,
+тест, решение). Отчёт - `OUTPUT_SCHEMA_DEPTH_0_23_REPORT_20261220.md`.
+
+**20.12.2026 - порог `ALL.verification_blocks` по составу прогона и имена `kompas_*` только из контракта** (`CYCLE_INSTRUMENTS_0_23`).
+
+Строки долга **162** и **164** закрыты. `ALL.verification_blocks` получает вердикт по составу прогона
+(`rep.context["run_group"]`): в полных прогонах (`all`, `vertical`) действует предел 20, в частичных
+(`diag` и прочие) достаточно одного проверенного ответа при 0 нарушениях, `checked == 0` - `NAMED`;
+выбор и порог - в `verification_blocks_row`, метка `INVARIANT:`, новый флаг не вводился. Решение -
+`docs/decisions/tests.md#verification-blocks-threshold`.
+
+`check-acceptance-prompt.py` считает имя `kompas_*` инструментом, только если оно есть в перечне
+инструментов контракта; объявленное поле/значение вида `kompas_*` (`kompas_process_name`, `nearest_ids`)
+судится как имя, неизвестное `kompas_*` по-прежнему даёт находку `ИНСТРУМЕНТ`; поле-`kompas_*` цепочку
+аргументов не открывает. Решение - `docs/decisions/releases.md#acceptance-prompt-text`.
+
+Проверки: `mcp-smoke.py --self-test` - 150/0 (4 новых плеча), `check-acceptance-prompt.py --self-test` -
+27 PASS / 0 FAIL (4 новых плеча); `--diag-only` на v24 Release `baf9ce75` - PASS 45 / FAIL 0, строка
+`ALL.verification_blocks` PASS (`проверено=5`, 0 нарушений), каталог
+`scratch/mcp-smoke/runs/20261220-025251-diag-baf9ce75`; `--all` Release чистого `baf9ce75`: v24
+(`24.0.7.0`) - PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0
+(`scratch/mcp-smoke/runs/20261220-025337-all-baf9ce75`), v25 (`25.0.5.0`) - PASS 2519 / NAMED 10 /
+UNKNOWN 3 / FAIL 0 (`scratch/mcp-smoke/runs/20261220-034715-all-baf9ce75`), строка PASS в обоих
+(`7919`/`7922` проверено, 0 нарушений). COM после прогонов возвращён на v24
+(`kompas_switch.py status` - `active: v24`). Стражи `lint-dashes.py`, `check-evidence-links.py`,
+`long-comment-blocks.py` (изменённые файлы), `check-history-anchors.py` - 0. Открыто **4** (97, 159,
+165, 166); к предусловиям выпуска остаётся **97**. Коммит - `baf9ce75` (приборы, решения). Отчёт -
+`CYCLE_INSTRUMENTS_0_23_REPORT_20261220.md`.
+
+**20.12.2026 - файлы приёмочного прибора `EVProbe.*` не попадают в поставку** (`RELEASE_HYGIENE_0_23`).
+
+Строка долга **159** закрыта. `scripts/package-release.py` пропускает `EVProbe.*` в каталоге поставки по
+явному перечню `APPARATUS` и называет пропущенные имена в выводе (`skipped`); файлы не входят в ZIP,
+`.mcpb` и `release-manifest.json`. Состав ZIP сверяется с перечнем файлов (341 файл `publish.ps1` плюс
+6 собственных), `file_count` - 347, `own_assemblies` в манифесте читаются из готового архива. Решение -
+`docs/decisions/releases.md#delivery-apparatus`. Прогон не меняется: `mcp-smoke.py` по-прежнему требует
+пробу рядом с Хостом.
+
+Проверки: `package-release.py --self-test` - 0 (5 новых плеч: 5 файлов пробы пропущены и названы, в ZIP
+только файлы сервера, хеши из архива, `.mcpb` без пробы, `server/` равен поставке); пробная упаковка на
+Release-поставке `artifacts/publish-v0.22.0-7b6830dd` (чистый коммит `5474b529`) - 0: 347 файлов,
+`skipped` из 5 имён, ZIP и `.mcpb` без `EVProbe.*` (проверено распаковкой), `sha256` из манифеста равны
+фактическим файлам архива; стражи `lint-dashes.py`, `check-evidence-links.py`, `long-comment-blocks.py`
+(изменённые файлы), `check-history-anchors.py` - 0. `verify-publish-set.py` - 1: прежняя находка вне
+наряда (путь личного каталога в `docs/status/TECH_DEBT.md`). Открыто **3** (97, 165, 166); к предусловиям
+выпуска остаётся **97**. Коммит - `5474b529` (упаковщик, решение). Отчёт -
+`RELEASE_HYGIENE_0_23_REPORT_20261220.md`.
+
+**20.12.2026 - копии `*.prev-*` чистятся вне горячих каталогов прогонов** (`PRUNE_RUN_DIRECTORIES_0_23`).
+
+Строка долга **165** закрыта. В начале `--all`, рядом с `prune_and_record`, `scripts/mcp-smoke.py`
+удаляет копии `*.prev-<цифры>` в `scratch/mcp-smoke` вне `runs/`; копии в сохранённых каталогах
+прогонов и копии, названные отслеживаемым файлом, остаются. Неизвестный перечень ссылок - не
+удаляется ничего; ошибка удаления названа в `failed` и чистку не обрывает. Итог -
+`context.copies_pruned`; горячий путь `clear_path` не менялся. Решение -
+`docs/decisions/probes.md#prev-copies-pruned`.
+
+Проверки: `mcp-smoke.py --self-test` - 158/0; `--all` Release чистого `10197cf2` на v24
+(`24.0.7.0`) - PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0 (44 мин,
+`scratch/mcp-smoke/runs/20261220-062636-all-10197cf2`) и на v25 (`25.0.5.0`) - PASS 2519 /
+NAMED 10 / UNKNOWN 3 / FAIL 0 (58 мин, `scratch/mcp-smoke/runs/20261220-071950-all-10197cf2`).
+v24 удалил 29 248 копий (1 617 974 299 байт), v25 - 71 (4 131 000 байт): это копии прогона v24,
+исходный backlog на втором прогоне не найден. COM возвращён на v24. Стражи `lint-dashes.py`,
+`check-evidence-links.py`, `long-comment-blocks.py`, `check-history-anchors.py` - 0. Открыто **2**
+(97, 166); к предусловиям выпуска остаётся **97**. Коммит - `10197cf2` (прибор, решение). Отчёт -
+`PRUNE_RUN_DIRECTORIES_0_23_REPORT_20261220.md`.
+
+**20.12.2026 - история раздела «Технический долг» перенесена в журналы, `docs/STATUS.md` ниже 100 КБ**
+(`STATUS_DEBT_HISTORY_0_23`).
+
+Строка долга **166** закрыта. История раздела «Технический долг» (записи 07.11.2026-18.12.2026,
+80 810 байт) перенесена дословно в `docs/status/journal-2026-11.md` (07.11-28.11.2026, 13 062
+байта) и `docs/status/journal-2026-12.md` (02.12-18.12.2026, 67 746 байт); заголовки не менялись,
+порядок записей - исходный. Запись без даты - «Реестр - ...» - отнесена к 07.11.2026 по названной в
+ней дате. В `docs/STATUS.md` остались заголовок раздела и короткий указатель; записей текущего
+цикла 0.23 в разделе не было. Ссылок `docs/STATUS.md#<якорь>` к перенесённым заголовкам в
+отслеживаемых файлах нет.
+
+Размер `docs/STATUS.md` - **52710** байт (до правки 130 994, раздел «Технический долг» -
+80 846 байт, строки 165-840). Дословность сверена байт в байт: ноябрьский фрагмент 13 062 байта
+(sha256 `850a3234...`), декабрьский 67 746 байт (sha256 `79c6b3e0...`); отброшена только
+завершающая разделительная пустая строка фрагмента. Проверки: `lint-dashes.py`,
+`check-evidence-links.py`, `check-history-anchors.py` - 0; `--all` не нужен (наряд меняет только
+записи). Коммит - `fc1b51a5` (журналы, указатель). Отчёт -
+`STATUS_DEBT_HISTORY_0_23_REPORT_20261220.md`.
+
+## Текущее состояние на публикацию 0.23.0 (перенесено 21.12.2026)
+
+Записи раздела «Текущее состояние» `docs/STATUS.md` на момент публикации `v0.23.0` (тег `fc656b16`),
+перенесены дословно нарядом `RELEASE_0_23_0` 21.12.2026: ни одна строка не правилась, порядок -
+тот же, что в источнике. Действующее состояние - в `docs/STATUS.md`.
+
+- **Готовится выпуск 0.23.0** (наряд `RELEASE_0_23_0`, попытка 2): версия поднята коммитом
+  `35718af0`, исправление долга и замки - `55c67696`/`642e668a`; поставка
+  `artifacts/publish-v0.23.0-642e668a` собрана из чистого дерева `642e668a` (341 файл,
+  `verify-delivery.py` PASS; для прогона рядом положены 5 файлов `EVProbe.*` - всего 346; в ZIP и
+  `.mcpb` они не входят). Полные прогоны `--all` на файлах поставки: v24 (`24.0.7.0`) PASS 2519 /
+  NAMED 9 / UNKNOWN 3 / FAIL 0 (2531 строка, 43 минуты), v25 (`25.0.5.0`) PASS 2519 / NAMED 10 /
+  UNKNOWN 3 / FAIL 1 (`CH29`, класс «Отказ ядра»: `chamfer_on_other_edge`, снимок называет признак
+  и сдвиг объёма; 2533 строки, 61 минута); «подавить -> снять» 20 - PASS 51 / NAMED 1 / FAIL 0;
+  состав v24 равен зачётному `20261220-062636-all-10197cf2`. Аудит API пересобран на этом выпуске;
+  `ci-check.py` и `--no-kompas` - 0. Клиентская приёмка `dsh web` - `ACCEPTED` (10 строк, PASS 10 /
+  FAIL 0; `R3.session_end` - PASS техлида, четыре спасательные копии); паспорт поставки -
+  `fully_ready=true`, `verify-client-entry.py` - PASS 15/0. Пробная упаковка `package-release.py` -
+  0: `artifacts\release-try-v0.23.0` - 347 файлов, ZIP `b36063aa…`, `.mcpb` `6add7cf6…`, SBOM
+  42 компонента (`4fa72960…`); `EVProbe.*` в ZIP и `.mcpb` нет; тег и релиз не ставились.
+  Бюджет долга - одна открытая строка (97). Публикация не разрешена заказчиком
+  (стоп-доклад перед публикацией).
+- **Версия:** `<Version>0.23.0</Version>` в `Directory.Build.props`; номер нигде больше не пишется.
+- **Последний опубликованный выпуск:** `v0.22.0` -
+  <https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.22.0>, тег на `92dc3b7c` (коммит
+  документов; собственные сборки поставки несут штамп `0.22.0+7b6830dd`, `build_source_commit`
+  манифеста - `7b6830dd`; расхождение разрешено `docs/decisions/releases.md#build-passport-commits`,
+  `PRODUCT_SOURCES` совпадают), релиз не черновик и не `prerelease`, шесть файлов; поставка
+  `artifacts/publish-v0.22.0-7b6830dd`, паспорт `fully_ready=true`
+  (`docs/acceptance/delivery-v0.22.0-7b6830dd/delivery-passport.json`), примечания -
+  `docs/distribution/v0.22.0.md`, каталог MCP с 19.12.2026 называет 0.22.0 (`isLatest`, `active`;
+  SHA-256 `.mcpb` совпал со скачанным). Workflow `ci` на GitHub - **зелёный** на коммите выпуска
+  `92dc3b7c` (`main` `50424078019`, тег `v0.22.0` `50424082069`). Предыдущий релиз GitHub `v0.21.1`
+  удалён 19.12.2026 после проверки записи каталога (`#mcp-registry`), git-тег остался.
+- **Клиентская приёмка 0.23.0:** `ACCEPTED` (части 1 и 2, 10 строк, PASS 10 / FAIL 0; наблюдение
+  F2.1 - формулировка строки промпта, не дефект продукта; `R3.session_end` - PASS техлида: Host
+  12188, Worker 21348 и `KOMPAS.exe` 10380 завершены, четыре `rescue_copies` есть). Промпт -
+  `RELEASE_0_23_0_CLIENT_PROMPT.md`, две части 6 и 3 строки, `check-acceptance-prompt.py` - 0.
+- **Инструментов:** 14, операций **144** (каждая достижима опубликованным инструментом или через
+  `kompas_run`), схем **144** входных и **147** ответных, профилей **24** (**151/151** режимов,
+  **82/82** зависимостей, `problems []`).
+- **Полный прогон 0.23.0:** `--all` на файлах поставки `642e668a`, Release, дерево чистое:
+  **v24 (`24.0.7.0`): PASS 2519 / NAMED 9 / UNKNOWN 3 / FAIL 0** (43 минуты,
+  `scratch/mcp-smoke/runs/20261220-095520-all-642e668a`) и **v25 (`25.0.5.0`): PASS 2519 / NAMED 10 /
+  UNKNOWN 3 / FAIL 1** (61 минута, `scratch/mcp-smoke/runs/20261220-104657-all-642e668a`); «подавить
+  -> снять» 20 повторов - PASS 51 / NAMED 1 / FAIL 0. Отчёты -
+  `docs/acceptance/evidence/delivery-v0.23.0-642e668a/`; прежние выпуски и полные прогоны - в
+  журнале цикла.
+- **Аудит API 0.23.0** (на поставке, чистое дерево): противоречий 0; 14 инструментов, 253 режима,
+  940 COM-маршрутов, находок 3 - `docs/API_COMPLIANCE.json`; документация подтверждает 922 маршрута
+  на 191 интерфейсе; `--self-test` - 0 (5 приборов).
+- **Запись клиента:** `dsh web`, `~/.dsh/profiles/web/cordis.patch.yml`, запись `mcp-kompas` -
+  `%LOCALAPPDATA%\KompasMCP\current\KompasMcp.Host.exe` (установка 0.22.0; запись на релиз 0.23.0
+  будет переведена после публикации); `verify-client-entry.py` PASS 15 / FAIL 0 (паспорт 0.22.0),
+  `verify-mcp-approval.py` PASS 3 / FAIL 0 (у `dsh` подтверждений записи нет, шаг `A03` не применим).
+
+- **Прежние выпуски, полные прогоны и записи цикла** - в `docs/status/journal-2026-12.md`
+  (разделы «Текущее состояние на публикацию 0.20.0», «Текущее состояние на публикацию 0.21.0»,
+  «Текущее состояние на публикацию 0.21.1» и «Текущее состояние на публикацию 0.22.0»).
+
+- **Записи нарядов, принятых до публикации `v0.9.0`,** перенесены дословно в
+  `docs/status/journal-2026-10.md`, раздел «Текущее состояние на публикацию 0.9.0 (перенесено
+  18.10.2026)»; заголовки не менялись.

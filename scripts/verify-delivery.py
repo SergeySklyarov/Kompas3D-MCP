@@ -354,8 +354,9 @@ def self_test():
           derived.replace("\\", "/").endswith(
               "docs/acceptance/evidence/delivery-b4-20260920/package-check.json"),
           derived)
+    rel_derived = os.path.relpath(derived, ROOT).replace("\\", "/")
     check("отчёт проверки поставки не пишется в scratch/",
-          "scratch" not in derived.replace("\\", "/").split("/"), derived)
+          "scratch" not in rel_derived.split("/"), rel_derived)
 
     print("  проверок пройдено: %d из %d" % (len(checks) - len(failures), len(checks)))
     if failures:

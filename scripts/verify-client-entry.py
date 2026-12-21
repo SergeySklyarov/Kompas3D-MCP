@@ -480,8 +480,9 @@ def self_test():
     check("измерение поставки ищется в постоянном каталоге доказательств",
           measured.replace("\\", "/").endswith(
               "docs/acceptance/evidence/delivery-v0.10.0-f679843/package-check.json"), measured)
+    rel_measured = os.path.relpath(measured, ROOT).replace("\\", "/")
     check("измерение поставки не ищется в scratch/",
-          "scratch" not in measured.replace("\\", "/").split("/"), measured)
+          "scratch" not in rel_measured.split("/"), rel_measured)
 
     # The command to write is read from the newest measurement, not hardcoded: the stop before client
     # acceptance has to name a path that a measurement described. THE TREE IS BUILT HERE.

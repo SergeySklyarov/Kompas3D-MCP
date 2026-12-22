@@ -4128,14 +4128,14 @@
    "id": "SM-22",
    "title": "Массив по образцу (производный)",
    "classification": "solid",
-   "level": "metadata_found",
+   "level": "mcp_verified",
    "operations": [
     {
      "id": "SM-22.derived",
      "family": "SM-22",
      "engineering_name": "Массив по образцу (производный массив)",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!glava_56_massiv_po_obrazcu.html",
       "KOMPAS_ru-RU.zip!2710_593_massiv_proizv_obj.html",
@@ -4178,15 +4178,27 @@
      "modes": [
       {
        "api": "OrientBySample",
-       "id": "SM-22.derived.orient_by_sample"
+       "id": "SM-22.derived.orient_by_sample",
+       "level": "mcp_verified",
+       "tests": [
+        "PD.01",
+        "PD.02",
+        "PD.03",
+        "PD.05"
+       ],
+       "note": "OrientBySample false и true измерены на круговом мастере с доворотом; с умолчательным образцом дают одинаковое размещение, свойство читается обратно true/false."
       },
       {
        "api": "AllowNesting",
-       "id": "SM-22.derived.nesting_allowed"
+       "id": "SM-22.derived.nesting_allowed",
+       "level": "metadata_found",
+       "note": "AllowNesting только читается; справка не описывает, что он разрешает, запись не входит."
       },
       {
        "api": "AllowDeleted",
-       "id": "SM-22.derived.deleted_inherited"
+       "id": "SM-22.derived.deleted_inherited",
+       "level": "metadata_found",
+       "note": "AllowDeleted только читается; справка не описывает, что он разрешает, запись не входит."
       }
      ],
      "actions": {
@@ -4201,10 +4213,8 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
-     "next_step": "проба: создать компонентный сеточный массив, затем IDerivedPattern c MasterPattern=он; отредактировать шаг мастера и проверить, обновятся ли копии (этот же шаг закрывает docs/05 §5 «связь с исходным массивом и перестроение при его редактировании»)"
+     "mcp_support": "kompas_pattern_derived (только сборка; мастер - сетка компонентов 39, круговой 38 или вдоль кривой 40; исходник остаётся, копии повторяют относительные трансформации небазовых экземпляров мастера; SampleExemplar не входит; AllowNesting/AllowDeleted только читаются)",
+     "next_step": "Подтверждён строкой матрицы SM-22.derived.orient_by_sample: kompas_pattern_derived создаёт массив компонентов по образцу, OrientBySample false/true измерены, правка мастера и перестроение, сохранение-переоткрытие и отказы до мутации проверены (PD.00-PD.08). Не входят: деталь, массивы операций/тел как мастер, другой производный массив как мастер (Update=false), SampleExemplar (на v24 запись не применилась, на v25 размещение не изменилось), запись AllowNesting/AllowDeleted, правка производного."
     }
    ],
    "inventory_sources": [

@@ -245,6 +245,19 @@ public sealed class WorkerSupervisor : IAsyncDisposable
             startInfo.ArgumentList.Add("--write-roots");
             startInfo.ArgumentList.Add(string.Join(Path.PathSeparator, writableRoots));
         }
+
+        // Read-only roots go to the Worker too: a path stored in the MODEL (a table file) is read by
+        // the Worker, and the same root policy must guard it before any existence check or read.
+        // History: docs/decisions/part-ops.md#table-implemented
+        var readOnlyRoots = _options.ReadOnlyRoots
+            .Where(root => !string.IsNullOrWhiteSpace(root))
+            .ToArray();
+        if (readOnlyRoots.Length > 0)
+        {
+            startInfo.ArgumentList.Add("--read-roots");
+            startInfo.ArgumentList.Add(string.Join(Path.PathSeparator, readOnlyRoots));
+        }
+
         if (_options.WorkerLogPath is { Length: > 0 } logPath)
         {
             startInfo.ArgumentList.Add("--log");

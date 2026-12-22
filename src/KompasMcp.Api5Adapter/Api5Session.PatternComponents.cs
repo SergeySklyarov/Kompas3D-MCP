@@ -254,7 +254,7 @@ public partial class Api5Session
         RebuildApi7AndSettle(outcome.Container, document);
         BumpRevision(document, "pattern.components." + outcome.Family);
 
-        var readout = Api7Pattern.ReadPattern(outcome.Pattern);
+        var readout = Api7Pattern.ReadPattern(outcome.Pattern, PatternFilePolicy);
         // THE COUNTS ARE READ BACK AFTER THE REBUILD: before it the feature is a representation, and a count
         // read from an unbuilt pattern would answer "not read" on a correct array.
         var exemplars = Api7Pattern.ExemplarCounts(outcome.Pattern);

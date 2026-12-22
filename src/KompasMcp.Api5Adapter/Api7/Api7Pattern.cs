@@ -3,6 +3,7 @@ using Kompas6Constants3D;
 using KompasAPI7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Paths;
 
 namespace KompasMcp.Api5Adapter.Api7;
 
@@ -53,7 +54,8 @@ internal static class Api7Pattern
                     or (int)ksObj3dTypeEnum.o3d_BodiesPointDrivenPattern => "bodies",
                 (int)ksObj3dTypeEnum.o3d_meshPartArray or (int)ksObj3dTypeEnum.o3d_circPartArray
                     or (int)ksObj3dTypeEnum.o3d_curvePartArray
-                    or (int)ksObj3dTypeEnum.o3d_PartsPointDrivenPattern => "components",
+                    or (int)ksObj3dTypeEnum.o3d_PartsPointDrivenPattern
+                    or (int)ksObj3dTypeEnum.o3d_derivPartArray => "components",
                 (int)ksObj3dTypeEnum.o3d_AuxPointDrivenPattern => "auxiliary",
                 _ => null,
             };
@@ -84,6 +86,20 @@ internal static class Api7Pattern
     /// <remarks>MEASURED: every data row is an instance; the source operation remains in the model.
     /// History: docs/decisions/part-ops.md#table-implemented</remarks>
     public static ksObj3dTypeEnum TableType => ksObj3dTypeEnum.o3d_TablePattern;
+
+    /// <summary>Array of assembly components by sample (SM-22).</summary>
+    /// <remarks>MEASURED: the source component stays and every other master exemplar yields a copy;
+    /// the master is one of the measured component patterns. History:
+    /// docs/decisions/part-ops.md#derived-implemented</remarks>
+    public static ksObj3dTypeEnum DerivedType => ksObj3dTypeEnum.o3d_derivPartArray;
+
+    /// <summary>Measured component-pattern types usable as a derived array's master.</summary>
+    /// <remarks>MEASURED: grid (39), circular (38) and path (40) masters accepted; another derived
+    /// pattern (41) answered Update=false and was not accepted as a master.
+    /// History: docs/decisions/part-ops.md#derived-implemented</remarks>
+    public static bool IsMeasuredDerivedMaster(ksObj3dTypeEnum type) =>
+        type is ksObj3dTypeEnum.o3d_meshPartArray or ksObj3dTypeEnum.o3d_circPartArray
+            or ksObj3dTypeEnum.o3d_curvePartArray;
 
     /// <summary>Upper bound on control points in one call, before any point is created.</summary>
     /// <remarks>LIMIT: each point is a separate COM call; larger sets were not measured, so the
@@ -241,6 +257,67 @@ internal static class Api7Pattern
         }
     }
 
+    /// <summary>Create the component array by sample, bind the master and sources, then call
+    /// <c>Update()</c>.</summary>
+    /// <remarks>INVARIANT: the master is a measured component pattern and every source is a top-level
+    /// component already checked by the caller; the created object is returned even on failure so the
+    /// caller can name the feature that remained. History:
+    /// docs/decisions/part-ops.md#derived-implemented</remarks>
+    public static (IDerivedPattern? Pattern, string? Failure) TryCreateDerived(
+        IModelContainer container, IModelObject master, object[] sources7, bool? orientBySample)
+    {
+        IDerivedPattern? pattern = null;
+        try
+        {
+            if (container.FeaturePatterns is not { } patterns)
+            {
+                return (null, "IModelContainer.FeaturePatterns → null: фабрика недостижима");
+            }
+
+            if (patterns.Add(DerivedType) is not IDerivedPattern derived)
+            {
+                return (null, "FeaturePatterns.Add не отдал объект, отвечающий на QI(IDerivedPattern)");
+            }
+
+            pattern = derived;
+            derived.MasterPattern = master;
+            if (orientBySample is bool orient)
+            {
+                derived.OrientBySample = orient;
+            }
+
+            foreach (var source in sources7)
+            {
+                if (source is not IModelObject model)
+                {
+                    return (derived, $"исходный объект не приводится к IModelObject ({source.GetType().Name})");
+                }
+
+                if (!derived.IsSuitableObject(model))
+                {
+                    return (derived,
+                        $"IsSuitableObject(компонент «{NameOf(model) ?? "?"}») вернул false: копировать " +
+                        "этот компонент массивом по образцу нельзя");
+                }
+
+                if (!derived.AddInitialObjects(model))
+                {
+                    return (derived,
+                        $"AddInitialObjects(компонент «{NameOf(model) ?? "?"}») вернул false: исходный " +
+                        "объект не принят");
+                }
+            }
+
+            return derived.Update()
+                ? (derived, null)
+                : (derived, "IDerivedPattern.Update() вернул false — признак создан, но не построен");
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (pattern, Describe(ex));
+        }
+    }
+
     /// <summary>Read the control objects of a point pattern: model points or one sketch's points.</summary>
     private static (string? Source, int? ObjectCount, int? PointCount, IReadOnlyList<IReadOnlyList<double>>? Points,
         string? Failure) ReadDrivenPoints(IPointDrivenPattern pattern)
@@ -322,34 +399,19 @@ internal static class Api7Pattern
 
     private static (string? FileName, string? PointsType, string? Orientation, bool? SaveInitialOrientation,
         bool? FileExists, IReadOnlyList<IReadOnlyList<double>>? FilePoints, string? ReadFailure) ReadTable(
-        ITablePattern table)
+        ITablePattern table, PathPolicy? filePolicy)
     {
         try
         {
             var fileName = SafeString(() => table.FileName);
-            var exists = string.IsNullOrEmpty(fileName) ? false : File.Exists(fileName);
-            IReadOnlyList<IReadOnlyList<double>>? filePoints = null;
-            string? readFailure = null;
-            if (!string.IsNullOrEmpty(fileName) && exists)
-            {
-                var parsed = PatternTableFileReader.TryRead(fileName, out var problem);
-                if (parsed is null)
-                {
-                    readFailure = problem?.Message;
-                }
-                else
-                {
-                    filePoints = parsed.Points;
-                }
-            }
-
+            var access = PatternTableFileAccessReader.Read(fileName, filePolicy);
             return (fileName,
                 SafeString(() => table.PointsType.ToString()),
                 OrientationName(SafeString(() => table.OrientationType.ToString())),
                 SafeBool(() => table.SaveInitialOrientation),
-                exists,
-                filePoints,
-                readFailure);
+                access.Exists,
+                access.File?.Points,
+                access.Failure);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
@@ -987,7 +1049,7 @@ internal static class Api7Pattern
     /// <summary>Read a pattern's parameters by collection index. The kind is determined by the QI
     /// answer, not by the recorded type: "what the object answers" is a fact, "what it was created as"
     /// is the caller's memory.</summary>
-    public static PatternReadout? Read(IModelContainer container, int index)
+    public static PatternReadout? Read(IModelContainer container, int index, PathPolicy? filePolicy = null)
     {
         try
         {
@@ -1002,7 +1064,7 @@ internal static class Api7Pattern
                 return null;
             }
 
-            return ReadPattern(pattern);
+            return ReadPattern(pattern, filePolicy);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
@@ -1015,7 +1077,7 @@ internal static class Api7Pattern
     /// carries its own members (<c>Count</c>/<c>Step</c>/<c>ByStep</c>/<c>Curves</c>) that a linear or circular
     /// read would misreport as a direction of a grid.
     /// History: docs/decisions/assembly-ext.md#path-pattern</remarks>
-    public static PatternReadout ReadPattern(IFeaturePattern pattern)
+    public static PatternReadout ReadPattern(IFeaturePattern pattern, PathPolicy? filePolicy = null)
     {
         var (count1, count2) = ExemplarCounts(pattern);
 
@@ -1093,7 +1155,7 @@ internal static class Api7Pattern
 
         if (pattern is ITablePattern table)
         {
-            var tableRead = ReadTable(table);
+            var tableRead = ReadTable(table, filePolicy);
             return new PatternReadout(
                 Family: "table",
                 CopyKind: CopyKindOf(pattern),
@@ -1127,6 +1189,41 @@ internal static class Api7Pattern
                 TableFileExists: tableRead.FileExists,
                 TableFilePointsMm: tableRead.FilePoints,
                 TableFileReadFailure: tableRead.ReadFailure);
+        }
+
+        if (pattern is IDerivedPattern derived)
+        {
+            return new PatternReadout(
+                Family: "derived",
+                CopyKind: CopyKindOf(pattern),
+                TypeName: SafeString(() => derived.ModelObjectType.ToString()),
+                Count1: count1,
+                Count2: count2,
+                Step1: null,
+                Step2: null,
+                Angle1Deg: null,
+                Angle2Deg: null,
+                Direction1: null,
+                Direction2: null,
+                Boundary1: null,
+                Boundary2: null,
+                BuildingType: null,
+                StepByAxis: null,
+                ReverseDirection: null,
+                SaveInitialOrientation: null,
+                GeometryPattern: SafeBool(() => derived.GeometryPattern),
+                AxisPresent: null,
+                Axis2Present: null,
+                PlanePresent: null,
+                SaveInitialObjects: null,
+                InitialObjectCount: InitialObjectCount(pattern),
+                DeletedInstanceCount: DeletedInstanceCount(pattern),
+                OwnerName: SafeString(() => pattern.Owner?.Name),
+                UpdateStamp: SafeInt(() => pattern.Owner?.UpdateStamp),
+                DerivedMasterName: SafeString(() => derived.MasterPattern?.Name),
+                OrientBySample: SafeBool(() => derived.OrientBySample),
+                AllowNesting: SafeBool(() => derived.AllowNesting),
+                AllowDeleted: SafeBool(() => derived.AllowDeleted));
         }
 
         if (pattern is ILinearPattern linear)
@@ -1420,4 +1517,9 @@ public sealed record PatternReadout(
     string? PointsType = null,
     bool? TableFileExists = null,
     IReadOnlyList<IReadOnlyList<double>>? TableFilePointsMm = null,
-    string? TableFileReadFailure = null);
+    string? TableFileReadFailure = null,
+    string? DerivedMasterName = null,
+    string? DerivedMasterFeatureRef = null,
+    bool? OrientBySample = null,
+    bool? AllowNesting = null,
+    bool? AllowDeleted = null);

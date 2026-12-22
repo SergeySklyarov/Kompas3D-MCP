@@ -286,7 +286,7 @@ public partial class Api5Session
         {
             for (var i = 0; i < n; i++)
             {
-                var candidate = Api7Pattern.Read(container, i);
+                var candidate = Api7Pattern.Read(container, i, PatternFilePolicy);
                 if (candidate is null)
                 {
                     continue;
@@ -307,8 +307,9 @@ public partial class Api5Session
         // component references — the only shape that can be fed back into the tool.
         // History: docs/decisions/assembly-ext.md#component-arrays
         var notes = new List<string>();
-        var components = readout?.CopyKind == "components";
-        var initialObjects = components && live is not null
+        var componentArray = readout?.CopyKind == "components";
+        var components = componentArray && readout?.Family != "derived";
+        var initialObjects = componentArray && live is not null
             ? ReadInitialComponentRefs(live, document, notes)
             : null;
         if (readout is null)
@@ -327,12 +328,24 @@ public partial class Api5Session
             notes.Add("table_file_points_not_read — " + tableFailure);
         }
 
+        if (readout?.Family == "derived")
+        {
+            readout = WithDerivedMasterReference(document, readout, null);
+            if (string.IsNullOrEmpty(readout.DerivedMasterName))
+            {
+                notes.Add("derived_master_not_read — мастер производного массива не прочитан");
+            }
+        }
+
         return new PatternReadResult(
-            Family: components ? "components" : readout?.Family ?? "not_matched",
+            Family: readout?.Family == "derived"
+                ? "derived"
+                : components ? "components" : readout?.Family ?? "not_matched",
             PatternIndex: matched >= 0 ? matched : null,
             PatternCount: count,
             Readout: readout,
-            DeletedInstancesApplicable: readout is not null && readout.Family != "mirror" && !components,
+            DeletedInstancesApplicable: readout is not null
+                && readout.Family is not ("mirror" or "derived") && !components,
             Notes: notes,
             InitialObjects: initialObjects)
         {
@@ -488,7 +501,7 @@ public partial class Api5Session
 
         var volumeAfter = ReadVolume(document);
         var bodiesAfter = CountBodies(document);
-        var readout = Api7Pattern.ReadPattern(pattern);
+        var readout = Api7Pattern.ReadPattern(pattern, PatternFilePolicy);
         var holesAfter = ReadHoleAxes(part, holeRadius, holeHeight);
         var bounds = SafeBounds(part);
 

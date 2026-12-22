@@ -87,7 +87,7 @@ public partial class Api5Session
         RebuildApi7AndSettle(container, document);
         BumpRevision(document, "pattern.update");
 
-        var after = Api7Pattern.ReadPattern(PatternAt(container, index));
+        var after = Api7Pattern.ReadPattern(PatternAt(container, index), PatternFilePolicy);
         var volumeAfter = ReadVolume(document);
         var bodiesAfter = CountBodies(document);
         var featuresAfter = CountFeatures(document);
@@ -207,7 +207,7 @@ public partial class Api5Session
                 continue;
             }
 
-            var readout = Api7Pattern.Read(container, i);
+            var readout = Api7Pattern.Read(container, i, PatternFilePolicy);
             if (readout is null)
             {
                 continue;
@@ -784,6 +784,20 @@ public partial class Api5Session
                     {
                         ["family"] = "table",
                         ["editable_members"] = Array.Empty<string>(),
+                    });
+
+            case "derived":
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Массив по образцу: правка через kompas_update_feature не входит. Он следует за " +
+                    "мастер-массивом: измените мастер существующей правкой массива (шаг, количество и " +
+                    "т.п.) и перестройте документ; производный массив перестроится сам. Признак не изменён.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["family"] = "derived",
+                        ["editable_members"] = Array.Empty<string>(),
+                        ["edit_master_hint"] = "kompas_update_feature на мастер-массив, затем kompas_rebuild",
                     });
 
             default:

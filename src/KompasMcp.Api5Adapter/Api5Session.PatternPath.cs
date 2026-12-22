@@ -81,7 +81,7 @@ public partial class Api5Session
         RebuildApi7AndSettle(container, document);
         BumpRevision(document, "pattern.components.path");
 
-        var readout = Api7Pattern.ReadPattern(pattern);
+        var readout = Api7Pattern.ReadPattern(pattern, PatternFilePolicy);
         var exemplars = Api7Pattern.ExemplarCounts(pattern);
         var afterView = ReadComponents(top);
 

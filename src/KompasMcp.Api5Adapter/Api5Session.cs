@@ -49,6 +49,13 @@ public sealed partial class Api5Session : IDisposable
     /// <summary>Journal hook of the process that owns the session, for facts a caller cannot see.</summary>
     public Action<string>? Warn { get; set; }
 
+    /// <summary>Root policy for files the MODEL names (a table-file path), not for client arguments.</summary>
+    /// <remarks>INVARIANT: a path outside these roots is refused before any existence check or read.
+    /// The policy is set from the Worker's configured roots; empty means fail closed.
+    /// History: docs/decisions/part-ops.md#table-implemented</remarks>
+    public PathPolicy PatternFilePolicy { get; set; } =
+        new(Array.Empty<string>(), Array.Empty<string>());
+
     public IReadOnlyCollection<ApplicationEntry> Applications => _applications.Values;
 
     public IReadOnlyCollection<DocumentEntry> Documents => _documents.Values;

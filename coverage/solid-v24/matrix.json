@@ -19085,13 +19085,141 @@
           }
         ]
       }
+    },
+    {
+      "operation_id": "SM-22.derived.orient_by_sample",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_PATTERN_DERIVED",
+      "context": "assembly",
+      "catalog_ref": "SM-22",
+      "catalog_refs": [
+        "SM-22.derived.orient_by_sample"
+      ],
+      "parameters_schema": "schemas/kompas_pattern_derived.json",
+      "adapter_route": "API7: IModelContainer.FeaturePatterns.Add(o3d_derivPartArray=41) -> QI(IDerivedPattern) -> MasterPattern (feature:-ссылка на массив компонентов: сетка 39, круговой 38 или вдоль кривой 40) -> AddInitialObjects (верхние компоненты) -> Update() -> RebuildModel + RebuildDocument; подтверждение - семейство derived и тип 41, MasterPattern тем же признаком, GetExemplarsCounts равны счётчикам мастера, прирост компонентов источников x (экземпляров мастера - 1), начала и оси всех компонентов против ожидания от матриц мастера, предупреждение о совпавших копиях; отказы до мутации",
+      "actions": {
+        "discover": "verified",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "verified",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "verified"
+      },
+      "tests": [
+        "PD.00",
+        "PD.01",
+        "PD.02",
+        "PD.03",
+        "PD.04",
+        "PD.05",
+        "PD.06",
+        "PD.07",
+        "PD.08"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/decisions/part-ops.md#derived-implemented",
+        "docs/decisions/part-ops.md#probes"
+      ],
+      "limitations": [
+        "Только сборка; мастер - массив компонентов одного из измеренных типов: сетка (39), круговой (38), вдоль кривой (40). Другой производный массив (41) мастером не принят (Update=false, MasterPattern=null), массивы операций и тел - не массив компонентов, другие типы не измерялись.",
+        "SampleExemplar не входит: на v24 запись не применилась (обратное чтение null), на v25 свойство хранится компонентом, но размещение не изменилось; расхождение версий названо. AllowNesting/AllowDeleted только читаются: справка не описывает, что они разрешают.",
+        "OrientBySample false и true измерены на круговом мастере с доворотом; с умолчательным образцом (базовый экземпляр) дают одинаковое размещение, свойство читается обратно true/false.",
+        "Исходник, являющийся экземпляром мастера (исходный объект или компонент той же модели, что у исходника мастера), отвергается до изменения модели: ядро иначе создаёт дубликаты поверх экземпляров мастера. Вложенный компонент отвергается.",
+        "Правка производного не входит: правится мастер (kompas_update_feature на него) с перестройкой; удаление мастера разрушает производный (измерено)."
+      ],
+      "depends_on": [],
+      "catalog_level": "mcp_verified",
+      "not_applicable_reasons": {
+        "edit": "Правка производного массива не входит: он следует за мастером; kompas_update_feature на производный отвечает CAPABILITY_UNAVAILABLE.",
+        "suppress_restore": "Подавление и восстановление признака массива по образцу в профиль part-ops-v1 не входит и в наряде не измерялось.",
+        "delete_dependencies": "Удаление признака общим kompas_delete_feature в объём наряда не входит; в пробе измерено, что удаление мастера разрушает производный массив."
+      },
+      "discover_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_features",
+            "require_args": [
+              "document_id"
+            ]
+          }
+        ],
+        "note": "действие discover находит признак массива по имени в дереве; чтение - kompas_get_pattern"
+      },
+      "create_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_pattern_derived",
+            "require_args": [
+              "source_refs",
+              "master_pattern_ref"
+            ]
+          }
+        ]
+      },
+      "read_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_get_pattern"
+          }
+        ]
+      },
+      "rebuild_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_rebuild"
+          }
+        ]
+      },
+      "save_reopen_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_save_document"
+          },
+          {
+            "tool": "kompas_open_document"
+          }
+        ]
+      },
+      "negative_tests_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_pattern_derived"
+          },
+          {
+            "tool": "kompas_update_feature"
+          }
+        ]
+      },
+      "geometry_validation_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_components"
+          },
+          {
+            "tool": "kompas_get_pattern"
+          }
+        ]
+      }
     }
   ],
   "pending_families": [
     "SM-06",
     "SM-10",
     "SM-20",
-    "SM-22",
     "SM-25",
     "SM-26",
     "SM-27",

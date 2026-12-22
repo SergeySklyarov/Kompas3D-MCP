@@ -83,6 +83,7 @@ public static class CompactCatalog
         ["kompas_pattern_path"] = "pattern",
         ["kompas_pattern_points"] = "pattern",
         ["kompas_pattern_table"] = "pattern",
+        ["kompas_pattern_derived"] = "pattern",
         ["kompas_insert_component"] = "assembly", ["kompas_replace_component"] = "assembly",
         ["kompas_reposition"] = "assembly", ["kompas_set_component_placement"] = "assembly",
         ["kompas_delete_component"] = "assembly", ["kompas_list_components"] = "assembly",

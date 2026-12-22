@@ -186,14 +186,13 @@
 ### профиль part-ops-v1 — Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент
 
 - **обязательных_режимов:** 7
-- **режимов_закрыто:** 2
+- **режимов_закрыто:** 3
 - **общих_зависимостей:** 0
 - **зависимостей_закрыто:** 0
 - **профиль_закрыт:** нет
-- **готовность_процента:** 28.6%
-- **по_очередям:** PART_FILLET_EXT 0/2; PART_PATTERN_DERIVED 0/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 0/2
+- **готовность_процента:** 42.9%
+- **по_очередям:** PART_FILLET_EXT 0/2; PART_PATTERN_DERIVED 1/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 0/2
 - **открытые_режимы:**
-  - `SM-22.derived.orient_by_sample`
   - `SM-10.full_fillet.mode_recheck_after_edit`
   - `SM-09.fillet.variable_radius`
   - `SM-06.element.mode_two_diameters`
@@ -325,18 +324,18 @@
 - **строк_каталога:** 413
 - **строк_каталога_с_маршрутом:** 409
 - **строк_без_маршрута:** 4
-- **строк_полностью_закрыто:** 219
-- **строк_с_каким_либо_прогрессом:** 251
+- **строк_полностью_закрыто:** 220
+- **строк_с_каким_либо_прогрессом:** 252
 - **семейств_в_каталоге:** 49
-- **семейств_без_строк:** 9
+- **семейств_без_строк:** 8
 - **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3256
-- **действий_verified:** 1503
-- **покрытие_действий:** 46.2%
-- **распределение_статусов:** {'not_started': 1751, 'verified': 1503, 'not_applicable': 874, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 33, 'mcp_verified': 133, 'documented': 10, 'mcp_implemented': 3}
-- **уровни_каталога_режимов:** {'mcp_verified': 103, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 61, 'mcp_implemented': 1, 'не указан': 38}
+- **применимых_действий:** 3253
+- **действий_verified:** 1510
+- **покрытие_действий:** 46.4%
+- **распределение_статусов:** {'not_started': 1741, 'verified': 1510, 'not_applicable': 877, 'implemented': 2}
+- **уровни_каталога_операций:** {'metadata_found': 32, 'mcp_verified': 134, 'documented': 10, 'mcp_implemented': 3}
+- **уровни_каталога_режимов:** {'mcp_verified': 104, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 63, 'mcp_implemented': 1, 'не указан': 35}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
 ## Метрика 1 — обязательные режимы профиля `assemblies-minimal-v1`
@@ -652,7 +651,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---||---|
 | `SM-21.points.source.sketch_points` | SM-21 | practical_required | PART_PATTERN_POINTS | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PP.00, PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.09 |
 | `SM-18.table` | SM-18 | practical_required | PART_PATTERN_TABLE | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PT.00, PT.01, PT.02, PT.03, PT.04, PT.05, PT.06, PT.07, PT.08 |
-| `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PD.00, PD.01, PD.02, PD.03, PD.04, PD.05, PD.06, PD.07, PD.08 |
 | `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -1017,7 +1016,7 @@
 | `SM-21.points.auxiliary` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-21.points.components` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-21.points.arbitrary` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PD.00, PD.01, PD.02, PD.03, PD.04, PD.05, PD.06, PD.07, PD.08 |
 | `SM-22.derived.nesting_allowed` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-22.derived.deleted_inherited` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-22.derived.components` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -1634,6 +1633,12 @@
   - Точка вне детали не меняет модель: это видно в проверке driven_points_changed_geometry с перечислением точек без оси отверстия, а не в ложном успехе.
   - Предел 1000 точек: каждая точка — отдельный вызов COM, больший набор не измерялся.
   - Правка набора управляющих точек не входит: kompas_update_feature отвечает ясным отказом CAPABILITY_UNAVAILABLE.
+- `SM-22.derived.orient_by_sample` — закрыт целиком
+  - Только сборка; мастер - массив компонентов одного из измеренных типов: сетка (39), круговой (38), вдоль кривой (40). Другой производный массив (41) мастером не принят (Update=false, MasterPattern=null), массивы операций и тел - не массив компонентов, другие типы не измерялись.
+  - SampleExemplar не входит: на v24 запись не применилась (обратное чтение null), на v25 свойство хранится компонентом, но размещение не изменилось; расхождение версий названо. AllowNesting/AllowDeleted только читаются: справка не описывает, что они разрешают.
+  - OrientBySample false и true измерены на круговом мастере с доворотом; с умолчательным образцом (базовый экземпляр) дают одинаковое размещение, свойство читается обратно true/false.
+  - Исходник, являющийся экземпляром мастера (исходный объект или компонент той же модели, что у исходника мастера), отвергается до изменения модели: ядро иначе создаёт дубликаты поверх экземпляров мастера. Вложенный компонент отвергается.
+  - Правка производного не входит: правится мастер (kompas_update_feature на него) с перестройкой; удаление мастера разрушает производный (измерено).
 - `SM-23.mirror_all.bodies_selection` — закрыт целиком
   - Исходные объекты — ЯВНЫЕ body:-ссылки. Измерено, что пустой список создаёт признак, но не отражает ни одного тела, а до правки адаптера явные ссылки на тела отвергались STALE_REFERENCE: разбор ссылок шёл ВСЕГДА как по признакам, тогда как контракт обещает для all_bodies body:-ссылки.
   - choose_bodies_type = new_body обязателен для удвоения тел: измерено, что при all_bodies тела удваиваются НА МЕСТЕ (2 тела по 8 000 вместо 4 по 4 000), и «суммарный объём вырос вдвое» такого удвоения не различает — тела считаются по каждому отдельно.
@@ -2306,6 +2311,6 @@
 
 ## Семьи без строк матрицы (инвентаризация не завершена)
 
-`SM-06`, `SM-10`, `SM-20`, `SM-22`, `SM-25`, `SM-26`, `SM-27`, `SM-28`, `SM-29`
+`SM-06`, `SM-10`, `SM-20`, `SM-25`, `SM-26`, `SM-27`, `SM-28`, `SM-29`
 
 Полнота инвентаризации не является полнотой реализации (docs/05 §8), а закрытый профиль не является полным P6 (план §1).

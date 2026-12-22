@@ -1132,7 +1132,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 146
+EXPECTED_TOOL_COUNT = 147
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -1303,6 +1303,11 @@ RUN_GROUPS = (
      "вне первой строки, дробные/отрицательные координаты и Z, сохранение-переоткрытие, чтение "
      "семейства table, файл существует сейчас, точка вне детали и отказы до мутации "
      "(наряд PART_PATTERN_TABLE, профиль part-ops-v1)"),
+    ("part_pattern_derived", "part-pattern-derived", "part-pattern-derived-acceptance.json",
+     "Приёмка SM-22: массив компонентов по образцу - сетка, круговой мастер в обоих режимах "
+     "orient_by_sample, мастер вдоль кривой, правка мастера и перестроение, сохранение-переоткрытие, "
+     "чтение семейства derived, предупреждение о совпадении копий и отказы до мутации "
+     "(наряд PART_PATTERN_DERIVED, профиль part-ops-v1)"),
     ("asm_nested", "asm-nested", "asm-nested-acceptance.json",
      "Приёмка ASM-11/ASM-12: размещение и замена источника компонента ВНУТРИ подсборки - путь в ссылке, "
      "маршрут API7, сохранение верхней сборки с названным файлом подсборки, переоткрытие и каждый отказ "
@@ -1409,6 +1414,7 @@ ALL_GROUPS_EXTRA = (
     ("pattern_path", ["--pattern-path-only"]),
     ("part_pattern_points", ["--part-pattern-points-only"]),
     ("part_pattern_table", ["--part-pattern-table-only"]),
+    ("part_pattern_derived", ["--part-pattern-derived-only"]),
     ("asm_nested", ["--assembly-nested-only"]),
     ("mate", ["--mate-only"]),
     ("mate_ext", ["--mate-ext-only"]),
@@ -3186,6 +3192,8 @@ FLAGS = (
      "группа SM-21: массив операций по точкам (профиль part-ops-v1)"),
     ("--part-pattern-table-only", False,
      "группа SM-18: массив операций по таблице (профиль part-ops-v1)"),
+    ("--part-pattern-derived-only", False,
+     "группа SM-22: массив компонентов по образцу (профиль part-ops-v1)"),
     ("--assembly-nested-only", False,
      "группа ASM-11/12: размещение и замена источника вложенного компонента"),
     ("--mate-only", False, "группа MATE: сопряжения сборки"),
@@ -24062,6 +24070,9 @@ def main():
     # Group SM-18 (operation array by table, profile part-ops-v1): its own branch for the same reason -
     # the matrix cell is addressed by the name of the row.
     part_pattern_table_only = "--part-pattern-table-only" in sys.argv
+    # Group SM-22 (component array by sample, profile part-ops-v1): its own branch for the same
+    # reason - the matrix cell is addressed by the name of the row.
+    part_pattern_derived_only = "--part-pattern-derived-only" in sys.argv
     # Группа ASM-11/ASM-12 (компонент ВНУТРИ подсборки): своя ветка по той же причине - клетка матрицы
     # находится по ИМЕНИ строки (`ASM.11.<действие>` / `ASM.12.<действие>`).
     assembly_nested_only = "--assembly-nested-only" in sys.argv
@@ -24291,6 +24302,7 @@ def main():
         "pattern_path": pattern_path_only,
         "part_pattern_points": part_pattern_points_only,
         "part_pattern_table": part_pattern_table_only,
+        "part_pattern_derived": part_pattern_derived_only,
         "asm_nested": assembly_nested_only,
         "mate": mate_only,
         "mate_ext": mate_ext_only,
@@ -25096,6 +25108,14 @@ def main():
 
         if part_pattern_table_only:
             part_pattern_table_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if part_pattern_derived_only:
+            part_pattern_derived_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -73395,6 +73415,719 @@ def part_pattern_table_checks(client, rep, app_id, workdir):
     else:
         rep.add("PT.08", "отказы до мутации", "FAIL", f"постановка: {err6}")
 
+    # PT.09: the model stores its table path; a server whose roots exclude that folder must not
+    # touch the file — no existence check, no points, only the named policy reason.
+    model_root = os.path.join(workdir, "part-pattern-table-modelroot")
+    os.makedirs(model_root, exist_ok=True)
+    doc9, _rev9, cut9, err9 = plate_with_hole("PT_roots")
+    if doc9 and cut9:
+        table9 = write_table("pt-roots-outside.txt", [[20.0, 0.0, 0.0], [40.0, 0.0, 0.0]])
+        env9, code9 = call_table(doc9, cut9, table9,
+                                 expected_volume=PLATE_V - 3 * HOLE_V,
+                                 expected_hole_count=3,
+                                 expected_centers=[[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]])
+        owner9 = (result(env9).get("readout") or {}).get("owner_name")
+        model9 = os.path.join(model_root, "pt-roots-model.m3d")
+        save_env9, save_code9 = call("kompas_save_document", {
+            "document_id": doc9, "expected_revision": current_rev(doc9), "target_path": model9})
+        model_saved = (not code9) and (not save_code9) and os.path.isfile(model9) and bool(owner9)
+        close(doc9, "discard")
+        call("kompas_disconnect", {
+            "application_id": app_id, "close_owned_application": True,
+            "operation_id": str(uuid.uuid4())}, timeout=180)
+        second_cfg = isolate_config(client.config, model_root, "pt-roots")
+        with open(second_cfg, encoding="utf-8") as handle:
+            cfg_data = json.load(handle)
+        cfg_data["read_only_roots"] = []
+        cfg_data["writable_roots"] = [model_root]
+        cfg_data["export_roots"] = [model_root]
+        with open(second_cfg, "w", encoding="utf-8") as handle:
+            json.dump(cfg_data, handle, ensure_ascii=False, indent=2)
+        second = Client(client.host_exe, second_cfg, env={
+            "KOMPAS_MCP_READONLY_ROOTS": "",
+            "KOMPAS_MCP_WRITABLE_ROOTS": model_root,
+            "KOMPAS_MCP_EXPORT_ROOTS": model_root,
+        })
+        try:
+            second.call("initialize", {
+                "protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": {"name": "mcp-smoke-pt-roots", "version": "0"}}, timeout=60)
+            second.notify("notifications/initialized")
+            _e, conn_env, _r = second.tool("kompas_connect", {
+                "mode": "launch", "make_visible": False,
+                "operation_id": str(uuid.uuid4())}, timeout=300)
+            app9 = (conn_env or {}).get("application_id")
+            _e, open_env9, _r = second.tool("kompas_open_document", {
+                "application_id": app9, "path": model9, "access": "read_only",
+                "operation_id": str(uuid.uuid4())}, timeout=300)
+            reopened9 = ((open_env9 or {}).get("result") or {}).get("document_id") \
+                or (open_env9 or {}).get("document_id")
+            _e, feat_env9, _r = second.tool("kompas_list_features", {
+                "document_id": reopened9}, timeout=180) if reopened9 else ({}, {}, None)
+            feat_rows9 = (feat_env9 or {}).get("result")
+            if isinstance(feat_rows9, dict):
+                feat_rows9 = feat_rows9.get("features") or []
+            reopened_owner9 = next((
+                ((row.get("feature_ref") or row.get("ref") or {}).get("id")
+                 if isinstance(row.get("feature_ref") or row.get("ref") or {}, dict)
+                 else (row.get("feature_ref") or row.get("ref")))
+                for row in (feat_rows9 or [])
+                if isinstance(row, dict) and row.get("name") == owner9), None)
+            _e, read_env9, _r = second.tool("kompas_get_pattern", {
+                "feature_ref": reopened_owner9}, timeout=180) if reopened_owner9 else ({}, {}, None)
+            read_res9 = (read_env9 or {}).get("result") or {}
+            read_ro9 = read_res9.get("readout") or {}
+            aspects9 = unverified_of(read_env9)
+            path_ok9 = bool(read_ro9.get("table_file_name")) and os.path.normcase(
+                os.path.abspath(read_ro9.get("table_file_name") or "")) == os.path.normcase(
+                os.path.abspath(table9))
+            rep.add("PT.09",
+                    "файл таблицы вне корней нового сервера: kompas_get_pattern не отдаёт точек, "
+                    "table_file_exists null, причина названа в table_file_read_failure и unverified_aspects",
+                    "PASS" if (model_saved and app9 and reopened9 and reopened_owner9
+                               and read_res9.get("family") == "table"
+                               and path_ok9
+                               and read_ro9.get("table_file_exists") is None
+                               and not read_ro9.get("table_file_points_mm")
+                               and read_ro9.get("table_file_read_failure")
+                               and "политик" in str(read_ro9.get("table_file_read_failure")).lower()
+                               and any("table_file_points_not_read" in str(aspect)
+                                       for aspect in aspects9)) else "FAIL",
+                    f"saved={model_saved} app={bool(app9)} doc={bool(reopened9)} "
+                    f"feature={bool(reopened_owner9)} family={read_res9.get('family')} "
+                    f"path_ok={path_ok9} exists={read_ro9.get('table_file_exists')!r} "
+                    f"points={read_ro9.get('table_file_points_mm')!r} "
+                    f"failure={read_ro9.get('table_file_read_failure')!r} aspects={aspects9}")
+            second.tool("kompas_disconnect", {
+                "application_id": app9, "close_owned_application": True,
+                "operation_id": str(uuid.uuid4())}, timeout=180)
+        finally:
+            second.close()
+    else:
+        rep.add("PT.09", "файл таблицы вне корней нового сервера", "FAIL",
+                f"постановка: {err9}")
+
+
+def part_pattern_derived_checks(client, rep, app_id, workdir):
+    """Acceptance of the component array by sample (SM-22, profile part-ops-v1).
+
+    The probe measured the rule: the source component stays and every other master exemplar
+    gives a copy of the source with the same relative transform the master exemplar has from
+    its base exemplar. The smoke group checks that rule independently from `kompas_list_components`
+    (placement matrices), covers both orientation modes, master edit, save/reopen, reading,
+    coincident-copy warning, path master, and every refusal before mutation.
+    """
+
+    def call(tool, payload, timeout=300):
+        payload = dict(payload)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return (env if isinstance(env, dict) else {}), error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def rev_of(env, fallback=1):
+        return (env or {}).get("revision_after") or fallback
+
+    def current_rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def emsg(env):
+        err = (env or {}).get("error") or {}
+        return err.get("message") if isinstance(err, dict) else None
+
+    def doc_id(env):
+        r = result(env)
+        return r.get("document_id") or r.get("id") or (env or {}).get("document_id")
+
+    def norm(path):
+        return os.path.normcase(os.path.abspath(path)) if path else None
+
+    def near(a, b, tol=0.01):
+        return a is not None and b is not None and all(abs(x - y) <= tol for x, y in zip(a, b))
+
+    def same_set(actual, expected, tol=0.01):
+        if len(actual) != len(expected):
+            return False
+        used = [False] * len(actual)
+        for want in expected:
+            hit = -1
+            for index, got in enumerate(actual):
+                if not used[index] and near(got, want, tol):
+                    hit = index
+                    break
+            if hit < 0:
+                return False
+            used[hit] = True
+        return True
+
+    def checks_of(env):
+        found = list(result(env).get("checks") or [])
+        found += list((result(env).get("verification") or {}).get("checks") or [])
+        found += list(((env or {}).get("verification") or {}).get("checks") or [])
+        return found
+
+    def check_passed(env, name):
+        for row in checks_of(env):
+            if row.get("name") == name:
+                return bool(row.get("passed"))
+        return None
+
+    def components(doc):
+        env, code = call("kompas_list_components", {"document_id": doc})
+        rows = result(env).get("components") or []
+        return rows, code
+
+    def top_components(doc):
+        rows, code = components(doc)
+        return [row for row in rows if (row.get("depth") or 0) == 0], code
+
+    def matrix_of(row):
+        matrix = row.get("matrix") or []
+        return list(matrix) if len(matrix) >= 16 else None
+
+    def origin(matrix):
+        return [matrix[12], matrix[13], matrix[14]] if matrix is not None else None
+
+    def row_origin(row):
+        return origin(matrix_of(row))
+
+    def feature_rows(doc):
+        env, code = call("kompas_list_features", {"document_id": doc})
+        rows = result(env)
+        if isinstance(rows, dict):
+            rows = rows.get("features") or []
+        return rows if isinstance(rows, list) else [], code
+
+    def ref_by_owner(doc, owner):
+        if not owner:
+            return None
+        rows, _ = feature_rows(doc)
+        for row in rows:
+            if isinstance(row, dict) and row.get("name") == owner:
+                ref = row.get("feature_ref") or row.get("ref") or {}
+                return ref.get("id") if isinstance(ref, dict) else ref
+        return None
+
+    def mat_mul(a, b):
+        return [
+            sum(a[row * 4 + k] * b[k * 4 + column] for k in range(4))
+            for row in range(4) for column in range(4)
+        ]
+
+    def mat_inverse_rigid(m):
+        inv = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        for row in range(3):
+            for column in range(3):
+                inv[row * 4 + column] = m[column * 4 + row]
+        for column in range(3):
+            inv[12 + column] = -(m[12] * inv[column] + m[13] * inv[4 + column]
+                                 + m[14] * inv[8 + column])
+        return inv
+
+    def is_identity(m):
+        ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        return all(abs(m[index] - ident[index]) <= 1e-6 for index in range(16))
+
+    def pose_near(a, b):
+        return (all(abs(a[12 + axis] - b[12 + axis]) <= 0.01 for axis in range(3))
+                and all(abs(a[row * 4 + column] - b[row * 4 + column]) <= 0.01
+                        for row in range(3) for column in range(3)))
+
+    def pose_set_equal(rows, expected):
+        measured = [m for m in (matrix_of(row) for row in rows) if m is not None]
+        if len(measured) != len(expected):
+            return False
+        used = [False] * len(measured)
+        for want in expected:
+            hit = -1
+            for index, got in enumerate(measured):
+                if not used[index] and pose_near(got, want):
+                    hit = index
+                    break
+            if hit < 0:
+                return False
+            used[hit] = True
+        return True
+
+    def row_at(rows, source_path, wanted_origin=None):
+        for row in rows:
+            if norm(row.get("source_path")) != norm(source_path):
+                continue
+            if wanted_origin is None or near(row_origin(row), wanted_origin):
+                return row
+        return None
+
+    def expected_copies(rows, master_path, master_base_origin, source_path, source_origin):
+        master_rows = []
+        for row in rows:
+            if norm(row.get("source_path")) == norm(master_path) and matrix_of(row) is not None:
+                master_rows.append(row)
+        base_row = row_at(master_rows, master_path, master_base_origin)
+        source_row = row_at(rows, source_path, source_origin)
+        if base_row is None or source_row is None:
+            return None, None
+        base_matrix = matrix_of(base_row)
+        source_matrix = matrix_of(source_row)
+        inverse = mat_inverse_rigid(base_matrix)
+        copies = []
+        for row in master_rows:
+            relative = mat_mul(inverse, matrix_of(row))
+            if is_identity(relative):
+                continue
+            copies.append(mat_mul(source_matrix, relative))
+        return copies, [row for row in master_rows if row is not base_row]
+
+    def build_part(path, width, depth, height, name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "part", "name": name})
+        doc = doc_id(env)
+        if not doc:
+            return None, f"документ детали: {code} {emsg(env)}"
+        prev = rev_of(env)
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": prev,
+            "plane": {"base": "xy", "offset_mm": 0}, "name": name + "-sketch"})
+        sketch = result(env).get("id")
+        prev = rev_of(env, prev)
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": prev, "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": [0, 0],
+                          "width_mm": width, "height_mm": depth}]})
+        prev = rev_of(env, prev)
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sketch, "require_closed_profile": False})
+        prev = rev_of(env, prev)
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": prev, "operation": "base",
+            "depth_mm": height, "direction": "positive"})
+        prev = rev_of(env, prev)
+        if code:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+            return None, f"выдавливание: {code} {emsg(env)}"
+        env, code = call("kompas_save_document", {
+            "document_id": doc, "expected_revision": prev, "target_path": path})
+        saved = (not code) and os.path.isfile(path)
+        call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+        return (path if saved else None), (None if saved else f"сохранение: {code} {emsg(env)}")
+
+    def new_assembly(name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "assembly", "name": name})
+        doc = doc_id(env)
+        return doc, rev_of(env), (None if doc else f"сборка: {code} {emsg(env)}")
+
+    def set_placement(doc, component_ref, wanted):
+        payload = {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "component_ref": component_ref,
+            "transform": {"origin_mm": list(wanted), "x_axis": [1, 0, 0], "y_axis": [0, 1, 0]},
+        }
+        env, code = call("kompas_set_component_placement", payload)
+        return (not code) and near(row_origin({"matrix": result(env).get("placement_after_matrix")
+                                               or []}), wanted)
+
+    def insert(doc, source_path, wanted_origin=None):
+        env, code = call("kompas_insert_component", {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "source_path": source_path, "fixed": False}, timeout=300)
+        ref = result(env).get("component_ref") or {}
+        component_ref = ref.get("id")
+        if component_ref and wanted_origin is not None and not near(list(wanted_origin), [0, 0, 0]):
+            set_placement(doc, component_ref, wanted_origin)
+        return component_ref, code, emsg(env)
+
+    def grid_master(doc, source_ref, count, step):
+        env, code = call("kompas_pattern_grid", {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "copy_kind": "components", "source_refs": [source_ref],
+            "axis1_point1_mm": [0, 0, 0], "axis1_point2_mm": [1, 0, 0],
+            "step1_mm": step, "count1": count}, timeout=300)
+        return env, code, result(env).get("readout", {}).get("owner_name")
+
+    def circular_master(doc, source_ref, count, step=90.0):
+        env, code = call("kompas_pattern_circular", {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "copy_kind": "components", "source_refs": [source_ref],
+            "axis_point1_mm": [0, 0, 0], "axis_point2_mm": [0, 0, 1],
+            "count1": 1, "count2": count, "step2_deg": step,
+            "save_initial_orientation": False}, timeout=300)
+        return env, code, result(env).get("readout", {}).get("owner_name")
+
+    def derived(doc, source_refs, master_ref, orient=None):
+        payload = {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "source_refs": list(source_refs), "master_pattern_ref": master_ref,
+        }
+        if orient is not None:
+            payload["orient_by_sample"] = orient
+        return call("kompas_pattern_derived", payload, timeout=300)
+
+    def checks_ok(env, names):
+        return all(check_passed(env, name) is True for name in names)
+
+    src_dir = os.path.join(workdir, "part-pattern-derived")
+    os.makedirs(src_dir, exist_ok=True)
+    a_path = os.path.join(src_dir, "PD-a.m3d")
+    b_path = os.path.join(src_dir, "PD-b.m3d")
+    part_a, err_a = build_part(a_path, 20, 10, 5, "PD-a")
+    part_b, err_b = build_part(b_path, 10, 8, 5, "PD-b")
+    rep.add("PD.00", "детали-источники A (20×10×5) и B (10×8×5) сохранены на диск",
+            "PASS" if (part_a and part_b) else "FAIL", f"A={part_a} B={part_b} ошибки={err_a}/{err_b}")
+    if not (part_a and part_b):
+        return
+
+    # ---- PD.01: grid master, the source component stays, copies follow relative offsets ----
+    grid_asm, _rev, err = new_assembly("PD-grid")
+    if not grid_asm:
+        rep.add("PD.01", "сборка для сеточного мастера", "FAIL", str(err))
+        return
+    comp_a, code_a, msg_a = insert(grid_asm, a_path, (0, 0, 0))
+    comp_b, code_b, msg_b = insert(grid_asm, b_path, (5, 30, 0))
+    master_env, master_code, master_owner = grid_master(grid_asm, comp_a, 3, 20)
+    before_rows, _ = top_components(grid_asm)
+    copies, master_rows = expected_copies(before_rows, a_path, (0, 0, 0), b_path, (5, 30, 0))
+    master_ref = ref_by_owner(grid_asm, master_owner)
+    env, code = derived(grid_asm, [comp_b], master_ref, False)
+    r = result(env)
+    ro = r.get("readout") or {}
+    after_rows, _ = top_components(grid_asm)
+    expected_after = [matrix_of(row) for row in before_rows if matrix_of(row) is not None] + (copies or [])
+    expected_origins = [[25, 30, 0], [45, 30, 0]]
+    names = ["derived_type", "copy_kind_read_back", "derived_master_bound", "initial_objects_bound",
+             "exemplar_counts_read", "exemplar_counts", "component_count_growth", "instance_origins",
+             "instance_orientations"]
+    rep.add("PD.01",
+            "производный массив B от сетки 3×20: B остаётся в (5,30), копии в (25,30) и (45,30); "
+            "начала и оси сверены с ожиданием от мастера",
+            "PASS" if (not master_code and not code and master_ref and copies is not None
+                       and len(copies) == 2
+                       and same_set([origin(m) for m in copies], expected_origins)
+                       and checks_ok(env, names)
+                       and same_set([row_origin(row) for row in after_rows],
+                                    [origin(m) for m in expected_after])
+                       and pose_set_equal(after_rows, expected_after)
+                       and ro.get("family") == "derived"
+                       and r.get("family") == "derived"
+                       and ro.get("orient_by_sample") is False
+                       and ro.get("count1") == 3 and ro.get("count2") == 1
+                       and r.get("components_before") == 4 and r.get("components_after") == 6)
+            else "FAIL",
+            f"master_code={master_code} code={code} {emsg(env)} проверки="
+            f"{ {name: check_passed(env, name) for name in names} } "
+            f"family={r.get('family')} readout_family={ro.get('family')} "
+            f"count={ro.get('count1')}×{ro.get('count2')} orient={ro.get('orient_by_sample')} "
+            f"компонентов {r.get('components_before')}→{r.get('components_after')} "
+            f"начала={[row_origin(row) for row in after_rows]}")
+    if code:
+        return
+    grid_master_owner = master_owner
+    grid_owner = ro.get("owner_name")
+
+    # ---- PD.02/PD.03: circular master, both orientation modes ----
+    def circular_case(row_id, orient):
+        asm, _rev, asm_err = new_assembly("PD-circ-" + row_id)
+        if not asm:
+            rep.add(row_id, "сборка для кругового мастера", "FAIL", str(asm_err))
+            return
+        ref_a, code1, msg1 = insert(asm, a_path, (20, 0, 0))
+        ref_b, code2, msg2 = insert(asm, b_path, (5, 30, 0))
+        _e, m_code, m_owner = circular_master(asm, ref_a, 4)
+        rows_before, _ = top_components(asm)
+        copies, _ = expected_copies(rows_before, a_path, (20, 0, 0), b_path, (5, 30, 0))
+        m_ref = ref_by_owner(asm, m_owner)
+        env, code = derived(asm, [ref_b], m_ref, orient)
+        r = result(env)
+        ro = r.get("readout") or {}
+        rows_after, _ = top_components(asm)
+        expected_after = [matrix_of(row) for row in rows_before if matrix_of(row) is not None] + (copies or [])
+        names = ["derived_type", "derived_master_bound", "exemplar_counts", "component_count_growth",
+                 "instance_origins", "instance_orientations"]
+        rep.add(row_id,
+                f"круговой мастер (4 экземпляра, доворот): производный массив B, OrientBySample={orient}; "
+                "начала и оси копий против ожидания",
+                "PASS" if (not code1 and not code2 and not m_code and not code and m_ref
+                           and copies is not None and len(copies) == 3
+                           and checks_ok(env, names)
+                           and ro.get("orient_by_sample") is orient
+                           and ro.get("count1") == 1 and ro.get("count2") == 4
+                           and r.get("components_before") == 5 and r.get("components_after") == 8
+                           and pose_set_equal(rows_after, expected_after)
+                           and same_set([row_origin(row) for row in rows_after],
+                                        [origin(m) for m in expected_after]))
+                else "FAIL",
+                f"codes={code1}/{code2}/{m_code}/{code} {emsg(env)} семейство={r.get('family')} "
+                f"readout count={ro.get('count1')}×{ro.get('count2')} orient={ro.get('orient_by_sample')} "
+                f"проверки={ {name: check_passed(env, name) for name in names} } "
+                f"компонентов {r.get('components_before')}→{r.get('components_after')} "
+                f"начала={[row_origin(row) for row in rows_after]}")
+
+    circular_case("PD.02", False)
+    circular_case("PD.03", True)
+
+    # ---- PD.04: edit the master (count and step), rebuild; the derived array follows ----
+    master_ref = ref_by_owner(grid_asm, grid_master_owner)
+    env, code = call("kompas_update_feature", {
+        "feature_ref": master_ref, "expected_revision": current_rev(grid_asm),
+        "pattern": {"count1": 2, "step1_mm": 30}})
+    edit_code = error_code(env)
+    rebuild_env, rebuild_code = call("kompas_rebuild", {"document_id": grid_asm})
+    rows_after_edit, _ = top_components(grid_asm)
+    expected_edit = [[0, 0, 0], [30, 0, 0], [5, 30, 0], [35, 30, 0]]
+    edit_owner = grid_owner
+    derived_ref = ref_by_owner(grid_asm, edit_owner)
+    read_env, read_code = call("kompas_get_pattern", {"feature_ref": derived_ref}) if derived_ref else ({}, "NO_REFERENCE")
+    read_readout = result(read_env).get("readout") or {}
+    rep.add("PD.04",
+            "правка мастера count1 3→2 и шаг 20→30 существующим kompas_update_feature, перестроение: "
+            "копия B переезжает в (35,30), компонентов 4",
+            "PASS" if (not edit_code and not rebuild_code
+                       and same_set([row_origin(row) for row in rows_after_edit], expected_edit)
+                       and read_readout.get("count1") == 2 and read_readout.get("count2") == 1
+                       and read_readout.get("family") == "derived") else "FAIL",
+            f"edit={edit_code} rebuild={rebuild_code} read={read_code} "
+            f"начала={[row_origin(row) for row in rows_after_edit]} "
+            f"count={read_readout.get('count1')}×{read_readout.get('count2')}")
+
+    # ---- PD.05: save/reopen, read family derived, update_feature refuses with the master hint ----
+    model_path = os.path.join(src_dir, "pd-grid.m3d")
+    save_env, save_code = call("kompas_save_document", {
+        "document_id": grid_asm, "expected_revision": current_rev(grid_asm),
+        "target_path": model_path})
+    call("kompas_close_document", {"document_id": grid_asm, "dirty_policy": "save"})
+    open_env, open_code = call("kompas_open_document", {
+        "application_id": app_id, "path": model_path, "access": "edit"})
+    reopened = doc_id(open_env)
+    rows_reopened, _ = top_components(reopened) if reopened else ([], None)
+    reopened_ref = ref_by_owner(reopened, grid_owner) if reopened else None
+    get_env, get_code = call("kompas_get_pattern", {"feature_ref": reopened_ref}) if reopened_ref else ({}, "NO_REFERENCE")
+    get_result = result(get_env)
+    get_readout = get_result.get("readout") or {}
+    master_get_env, master_get_code = ({}, "NO_READOUT")
+    if get_readout.get("derived_master_feature_ref"):
+        master_get_env, master_get_code = call("kompas_get_pattern", {
+            "feature_ref": get_readout.get("derived_master_feature_ref")})
+    rev_before = current_rev(reopened) if reopened else None
+    features_before = len(feature_rows(reopened)[0]) if reopened else None
+    rows_before_refusal = [row_origin(row) for row in rows_reopened]
+    upd_env, upd_code = ({}, "NO_REFERENCE")
+    if reopened_ref:
+        upd_env, upd_code = call("kompas_update_feature", {
+            "feature_ref": reopened_ref, "expected_revision": rev_before,
+            "pattern": {"count1": 3}})
+    rev_after = current_rev(reopened) if reopened else None
+    features_after = len(feature_rows(reopened)[0]) if reopened else None
+    rows_after_refusal = [row_origin(row) for row in top_components(reopened)[0]] if reopened else []
+    rep.add("PD.05",
+            "сохранение и повторное открытие: kompas_get_pattern читает семейство derived "
+            "(мастер, его ссылка, orient_by_sample, AllowNesting/AllowDeleted, счётчики); "
+            "kompas_update_feature на производный — ясный отказ, сборка не изменена",
+            "PASS" if (not save_code and os.path.isfile(model_path) and reopened and not open_code
+                       and not get_code and get_result.get("family") == "derived"
+                       and get_readout.get("count1") == 2 and get_readout.get("count2") == 1
+                       and get_readout.get("derived_master_name")
+                       and get_readout.get("derived_master_feature_ref")
+                       and not master_get_code
+                       and get_readout.get("orient_by_sample") is False
+                       and isinstance(get_readout.get("allow_nesting"), bool)
+                       and isinstance(get_readout.get("allow_deleted"), bool)
+                       and len(get_result.get("initial_objects") or []) >= 1
+                       and upd_code == "CAPABILITY_UNAVAILABLE"
+                       and "мастер" in (emsg(upd_env) or "").lower()
+                       and rev_after == rev_before and features_after == features_before
+                       and same_set(rows_after_refusal, rows_before_refusal)) else "FAIL",
+            f"saved={not save_code} open={open_code} get={get_code} family={get_result.get('family')} "
+            f"count={get_readout.get('count1')}×{get_readout.get('count2')} "
+            f"master_name={get_readout.get('derived_master_name')!r} "
+            f"master_ref={bool(get_readout.get('derived_master_feature_ref'))} "
+            f"master_get={master_get_code} orient={get_readout.get('orient_by_sample')} "
+            f"nesting={get_readout.get('allow_nesting')} deleted={get_readout.get('allow_deleted')} "
+            f"initial={len(get_result.get('initial_objects') or [])} "
+            f"update={upd_code} ревизия {rev_before}→{rev_after} "
+            f"признаков {features_before}→{features_after} компоненты={rows_after_refusal}")
+    if reopened:
+        call("kompas_close_document", {"document_id": reopened, "dirty_policy": "discard"})
+
+    # ---- PD.06: copy coinciding with an already standing component -> warning with a number ----
+    coin_asm, _rev, coin_err = new_assembly("PD-coincide")
+    if coin_asm:
+        comp_a, _c1, _m1 = insert(coin_asm, a_path, (0, 0, 0))
+        comp_b, _c2, _m2 = insert(coin_asm, b_path, (5, 30, 0))
+        insert(coin_asm, b_path, (25, 30, 0))
+        _e, coin_master_code, coin_owner = grid_master(coin_asm, comp_a, 3, 20)
+        coin_master_ref = ref_by_owner(coin_asm, coin_owner)
+        env, code = derived(coin_asm, [comp_b], coin_master_ref, False)
+        r = result(env)
+        warnings = r.get("warnings") or []
+        warning_text = " ".join(str(item) for item in warnings)
+        rows_after_coin, _ = top_components(coin_asm)
+        rep.add("PD.06",
+                "копия, совпавшая с уже стоявшим компонентом в (25,30), даёт предупреждение с числом "
+                "совпадений",
+                "PASS" if (not coin_master_code and not code and r.get("family") == "derived"
+                           and len(warnings) >= 1 and "1" in warning_text
+                           and "совпал" in warning_text.lower()
+                           and len(rows_after_coin) == 7) else "FAIL",
+                f"master={coin_master_code} code={code} warnings={warnings} "
+                f"компонентов={len(rows_after_coin)} ошибка={emsg(env)}")
+        call("kompas_close_document", {"document_id": coin_asm, "dirty_policy": "discard"})
+    else:
+        rep.add("PD.06", "сборка для предупреждения о совпадении", "FAIL", str(coin_err))
+
+    # ---- PD.07: path master accepted ----
+    path_a = os.path.join(src_dir, "PD-path.m3d")
+    path_part, path_err = build_part(path_a, 100, 10, 5, "PD-path")
+    if path_part:
+        path_asm, _rev, path_asm_err = new_assembly("PD-path")
+        if path_asm:
+            p_ref, _c1, _m1 = insert(path_asm, path_part, (0, 0, 0))
+            b_ref, _c2, _m2 = insert(path_asm, b_path, (5, 30, 0))
+            topo_env, topo_code = call("kompas_read_topology", {
+                "document_id": path_asm, "component_ref": p_ref, "include": "edges"})
+            edges = result(topo_env).get("edges") or []
+            edge_ref = next((row.get("edge_ref") for row in edges
+                             if row.get("curve_type") == "line"
+                             and near([row.get("length_mm")], [100.0], 0.01)), None)
+            path_master_env, path_master_code = ({}, "NO_EDGE")
+            path_owner = None
+            if edge_ref:
+                path_master_env, path_master_code = call("kompas_pattern_path", {
+                    "document_id": path_asm, "expected_revision": current_rev(path_asm),
+                    "source_refs": [p_ref], "curve_refs": [edge_ref],
+                    "count": 3, "by_step": True, "step_mm": 30,
+                    "save_initial_orientation": True}, timeout=300)
+                path_owner = (result(path_master_env).get("readout") or {}).get("owner_name")
+            path_rows_before, _ = top_components(path_asm)
+            copies, _ = expected_copies(path_rows_before, path_part, (0, 0, 0), b_path, (5, 30, 0))
+            path_master_ref = ref_by_owner(path_asm, path_owner)
+            env, code = derived(path_asm, [b_ref], path_master_ref, False) if path_master_ref else ({}, "NO_MASTER")
+            r = result(env)
+            path_rows_after, _ = top_components(path_asm)
+            expected_after = [matrix_of(row) for row in path_rows_before if matrix_of(row) is not None] + (copies or [])
+            rep.add("PD.07",
+                    "мастер вдоль кривой (тип 40): производный массив B идёт по тем же смещениям "
+                    "(35,30) и (65,30)",
+                    "PASS" if (not path_master_code and path_master_ref and not code
+                               and copies is not None and len(copies) == 2
+                               and same_set([origin(m) for m in copies], [[35, 30, 0], [65, 30, 0]])
+                               and checks_ok(env, ["derived_type", "derived_master_bound",
+                                                   "instance_origins", "instance_orientations"])
+                               and pose_set_equal(path_rows_after, expected_after)) else "FAIL",
+                    f"topo={topo_code} edge={bool(edge_ref)} master={path_master_code} code={code} "
+                    f"начала копий={[origin(m) for m in (copies or [])]} "
+                    f"начала={[row_origin(row) for row in path_rows_after]} ошибка={emsg(env)}")
+            call("kompas_close_document", {"document_id": path_asm, "dirty_policy": "discard"})
+        else:
+            rep.add("PD.07", "сборка для мастера вдоль кривой", "FAIL", str(path_asm_err))
+    else:
+        rep.add("PD.07", "деталь для мастера вдоль кривой", "FAIL", str(path_err))
+
+    # ---- PD.08: refusals with codes and unchanged assembly ----
+    sub_part = os.path.join(src_dir, "PD-nested-part.m3d")
+    nested_part, nested_err = build_part(sub_part, 10, 10, 5, "PD-nested")
+    if nested_part:
+        sub_asm, _srev, sub_err = new_assembly("PD-sub")
+        sub_path = os.path.join(src_dir, "PD-sub.m3d")
+        if sub_asm:
+            insert(sub_asm, nested_part, (0, 0, 0))
+            call("kompas_save_document", {"document_id": sub_asm,
+                                          "expected_revision": current_rev(sub_asm),
+                                          "target_path": sub_path})
+            call("kompas_close_document", {"document_id": sub_asm, "dirty_policy": "discard"})
+        else:
+            sub_path = None
+    else:
+        sub_path = None
+    refuse_asm, _rrev, refuse_err = new_assembly("PD-refuse")
+    if not refuse_asm:
+        rep.add("PD.08", "сборка для отказов", "FAIL", str(refuse_err))
+        return
+    a_ref, _c, _m = insert(refuse_asm, a_path, (0, 0, 0))
+    b_ref, _c, _m = insert(refuse_asm, b_path, (5, 30, 0))
+    if sub_path:
+        insert(refuse_asm, sub_path, (80, 0, 0))
+    _e, _mc, refuse_master_owner = grid_master(refuse_asm, a_ref, 3, 20)
+    refuse_master_ref = ref_by_owner(refuse_asm, refuse_master_owner)
+    first_env, first_code = derived(refuse_asm, [b_ref], refuse_master_ref, False) \
+        if refuse_master_ref else ({}, "NO_MASTER")
+    first_ref = ref_by_owner(refuse_asm, (result(first_env).get("readout") or {}).get("owner_name"))
+    rows_refuse, _ = components(refuse_asm)
+    deep_env, _deep_code = call("kompas_list_components", {"document_id": refuse_asm, "recursive": True})
+    deep_rows = result(deep_env).get("components") or []
+    nested_ref = next((row.get("component_ref") for row in deep_rows
+                       if (row.get("depth") or 0) == 1), None)
+    a_copy_ref = next((row.get("component_ref") for row in rows_refuse
+                       if (row.get("depth") or 0) == 0
+                       and norm(row.get("source_path")) == norm(a_path)
+                       and near(row_origin(row), [20, 0, 0])), None)
+    rev0 = current_rev(refuse_asm)
+    top0, _ = top_components(refuse_asm)
+    features0 = len(feature_rows(refuse_asm)[0])
+    part_env, part_code = call("kompas_create_document", {
+        "application_id": app_id, "kind": "part", "name": "PD-part-document"})
+    part_doc = doc_id(part_env)
+    cases = [
+        ("пустой список", {"document_id": refuse_asm, "expected_revision": rev0,
+                           "source_refs": [], "master_pattern_ref": refuse_master_ref},
+         "INVALID_ARGUMENT"),
+        ("повтор ссылки", {"document_id": refuse_asm, "expected_revision": rev0,
+                           "source_refs": [b_ref, b_ref], "master_pattern_ref": refuse_master_ref},
+         "INVALID_ARGUMENT"),
+        ("вложенный компонент", {"document_id": refuse_asm, "expected_revision": rev0,
+                                 "source_refs": [nested_ref], "master_pattern_ref": refuse_master_ref},
+         "CAPABILITY_UNAVAILABLE"),
+        ("мастер не массив", {"document_id": refuse_asm, "expected_revision": rev0,
+                              "source_refs": [b_ref], "master_pattern_ref": b_ref},
+         "INVALID_ARGUMENT"),
+        ("неизмеренный тип мастера", {"document_id": refuse_asm, "expected_revision": rev0,
+                                      "source_refs": [b_ref], "master_pattern_ref": first_ref},
+         "CAPABILITY_UNAVAILABLE"),
+        ("исходник — исходный объект мастера", {"document_id": refuse_asm,
+                                               "expected_revision": rev0, "source_refs": [a_ref],
+                                               "master_pattern_ref": refuse_master_ref},
+         "INVALID_ARGUMENT"),
+        ("исходник — экземпляр мастера", {"document_id": refuse_asm,
+                                         "expected_revision": rev0, "source_refs": [a_copy_ref],
+                                         "master_pattern_ref": refuse_master_ref},
+         "INVALID_ARGUMENT"),
+    ]
+    if part_doc:
+        cases.append(("документ не сборка", {"document_id": part_doc,
+                                             "expected_revision": rev_of(part_env),
+                                             "source_refs": [a_ref],
+                                             "master_pattern_ref": refuse_master_ref},
+                      "INVALID_ARGUMENT"))
+    outcomes = []
+    for label, payload, want in cases:
+        env_x, code_x = call("kompas_pattern_derived", payload)
+        outcomes.append((label, code_x, want, emsg(env_x)))
+    if part_doc:
+        call("kompas_close_document", {"document_id": part_doc, "dirty_policy": "discard"})
+    rev1 = current_rev(refuse_asm)
+    top1, _ = top_components(refuse_asm)
+    features1 = len(feature_rows(refuse_asm)[0])
+    bad = [f"{label}: {got} (ждали {want})" for label, got, want, _msg in outcomes if got != want]
+    collision = next((msg for label, _g, _w, msg in outcomes
+                      if label == "исходник — исходник мастера"), None)
+    rep.add("PD.08",
+            "отказы до изменения модели: пустой список, повтор, вложенный компонент, мастер не массив, "
+            "неизмеренный тип мастера, исходник — экземпляр мастера, документ не сборка; коды, "
+            "ревизия/число компонентов/число признаков не изменились",
+            "PASS" if (not first_code and first_ref and nested_ref and a_copy_ref
+                       and not bad and rev1 == rev0
+                       and same_set([row_origin(row) for row in top1],
+                                    [row_origin(row) for row in top0], tol=1e-6)
+                       and features1 == features0) else "FAIL",
+            "коды: " + "; ".join(f"{label}={got}" for label, got, _w, _m in outcomes)
+            + f"; ревизия {rev0}→{rev1}; компонентов {len(top0)}→{len(top1)}; "
+              f"признаков {features0}→{features1}; первых derived={first_code}; "
+              f"nested={bool(nested_ref)} copy={bool(a_copy_ref)}"
+            + ("; РАСХОЖДЕНИЯ: " + ", ".join(bad) if bad else ""))
+    call("kompas_close_document", {"document_id": refuse_asm, "dirty_policy": "discard"})
+
 
 def mate_ext_checks(client, rep, app_id, workdir):
     """MATE.08/MATE.09 — симметрия и зависимое положение (профиль `assembly-ext-v1`).
@@ -75693,6 +76426,7 @@ EXTRA_GROUP_CHECKS = {
     "pattern_path": lambda c, r, a, w, v, p: pattern_path_checks(c, r, a, w),
     "part_pattern_points": lambda c, r, a, w, v, p: part_pattern_points_checks(c, r, a, w),
     "part_pattern_table": lambda c, r, a, w, v, p: part_pattern_table_checks(c, r, a, w),
+    "part_pattern_derived": lambda c, r, a, w, v, p: part_pattern_derived_checks(c, r, a, w),
     "asm_nested": lambda c, r, a, w, v, p: assembly_nested_checks(c, r, a, w),
     "mate": lambda c, r, a, w, v, p: mate_checks(c, r, a, w),
     "mate_ext": lambda c, r, a, w, v, p: mate_ext_checks(c, r, a, w),

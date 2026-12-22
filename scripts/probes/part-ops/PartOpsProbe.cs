@@ -64,7 +64,7 @@ internal sealed partial class PartOpsProbe : IDisposable
 
             if (only is null or "derived")
             {
-                DerivedScenario();
+                DerivedMeasurementsScenario();
             }
 
             if (only is null or "full-fillet")

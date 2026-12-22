@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Paths;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -20,6 +21,61 @@ internal sealed record PatternTableFileProblem(
     string Message,
     int? LineNumber,
     Dictionary<string, object?> Details);
+
+/// <summary>Result of reading a model-stored table path under the server root policy.</summary>
+/// <remarks>INVARIANT: a path outside the allowed roots is never touched — neither by an existence
+/// check nor by a read. Exists and File are null when the path was denied.</remarks>
+internal sealed record PatternTableFileAccess(
+    bool? Exists,
+    PatternTableFile? File,
+    string? Failure);
+
+/// <summary>Reads a table file only after the path passes the same root policy as a client path.</summary>
+/// <remarks>INVARIANT: UNC is refused even when the policy allows it, and a denied path reaches no
+/// file-system API; the caller names the reason in the readout and its unverified aspects.
+/// MEASURED: a model stores its table path and the kernel re-reads it on open/rebuild.
+/// History: docs/decisions/part-ops.md#table-implemented</remarks>
+internal static class PatternTableFileAccessReader
+{
+    public static PatternTableFileAccess Read(string? path, PathPolicy? policy)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return new PatternTableFileAccess(false, null, null);
+        }
+
+        if (PathPolicy.IsUnc(path))
+        {
+            return new PatternTableFileAccess(null, null,
+                "Файл таблицы по UNC-пути не читается: UNC-пути запрещены.");
+        }
+
+        if (policy is null)
+        {
+            return new PatternTableFileAccess(null, null,
+                "Путь файла таблицы не проверен политикой корней: файл не проверялся и не читался.");
+        }
+
+        var decision = policy.Evaluate(path, intendToWrite: false);
+        if (decision.Access == PathAccess.Denied || decision.CanonicalPath is null)
+        {
+            return new PatternTableFileAccess(null, null,
+                "Путь файла таблицы отклонён политикой файлов: " + decision.DeniedReason
+                + " Файл не проверялся и не читался.");
+        }
+
+        var canonical = decision.CanonicalPath;
+        if (!File.Exists(canonical))
+        {
+            return new PatternTableFileAccess(false, null, null);
+        }
+
+        var parsed = PatternTableFileReader.TryRead(canonical, out var problem);
+        return parsed is null
+            ? new PatternTableFileAccess(true, null, problem?.Message)
+            : new PatternTableFileAccess(true, parsed, null);
+    }
+}
 
 /// <summary>Reads the measured <c>.txt</c> table format before any CAD call.</summary>
 /// <remarks>DOC: Appendix VI (<c>115_1069_coordinates_file.html</c>) and

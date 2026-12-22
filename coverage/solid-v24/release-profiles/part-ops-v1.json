@@ -62,7 +62,7 @@
       "family": "SM-22",
       "queue": "PART_PATTERN_DERIVED",
       "priority": "practical_required",
-      "current_level": "metadata_found",
+      "current_level": "mcp_verified",
       "required_actions": [
         "create",
         "read",
@@ -71,7 +71,7 @@
         "negative_tests",
         "geometry_validation"
       ],
-      "gap": "Не начат. План: kompas_pattern_derived по IDerivedPattern (только сборка), ассоциативность с мастер-массивом; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "gap": "kompas_pattern_derived: массив компонентов сборки по образцу; мастер - сетка (39), круговой (38) или вдоль кривой (40); исходник остаётся, копии повторяют относительные трансформации небазовых экземпляров мастера, OrientBySample false и true измерены; SampleExemplar не входит (на v24 запись не применилась, на v25 размещение не изменилось); AllowNesting/AllowDeleted только читаются; правка производного не входит - правится мастер; удаление мастера разрушает производный (docs/decisions/part-ops.md#derived-implemented).",
       "depends_on": []
     },
     {

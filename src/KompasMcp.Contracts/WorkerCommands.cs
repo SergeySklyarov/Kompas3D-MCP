@@ -311,6 +311,9 @@ public static class WorkerCommands
     public const string PatternPoints = "pattern.points";
     public const string PatternTable = "pattern.table";
 
+    /// <summary>Array of assembly components by sample (profile <c>part-ops-v1</c>, SM-22).</summary>
+    public const string PatternDerived = "pattern.derived";
+
     /// <summary>Suppress and restore a feature (ksFeature.excluded, MEASURED).</summary>
     public const string SuppressFeature = "feat.suppress";
 
@@ -2352,6 +2355,29 @@ public sealed record PatternTableCommand
 
     /// <summary>Analytic axis coordinates of each hole instance in model coordinates, mm.</summary>
     public IReadOnlyList<IReadOnlyList<double>>? ExpectedHoleCentersMm { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+}
+
+/// <summary>Array of assembly components by sample (profile <c>part-ops-v1</c>, SM-22).</summary>
+/// <remarks>ROUTE: <c>IModelContainer.FeaturePatterns.Add(o3d_derivPartArray=41)</c> →
+/// <c>IDerivedPattern.MasterPattern</c> (a measured component pattern: grid, circular or path) →
+/// <c>AddInitialObjects</c> (top-level components) → <c>Update()</c>. The source components stay and
+/// every other master exemplar yields a copy. LIMIT: assembly only; SourceExemplar/AllowNesting/
+/// AllowDeleted are not written (the first was not applied when set; the last two are read only).
+/// History: docs/decisions/part-ops.md#derived-implemented</remarks>
+public sealed record PatternDerivedCommand
+{
+    public required string DocumentId { get; init; }
+
+    /// <summary>Top-level components to copy: non-empty list of <c>component:</c> references.</summary>
+    public required IReadOnlyList<string> SourceRefs { get; init; }
+
+    /// <summary>Feature reference of the master component pattern.</summary>
+    public required string MasterPatternRef { get; init; }
+
+    /// <summary>Whether instances are oriented by a sample exemplar. Omitted leaves the measured default false.</summary>
+    public bool? OrientBySample { get; init; }
 
     public required long ExpectedRevision { get; init; }
 }

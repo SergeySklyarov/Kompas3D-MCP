@@ -216,6 +216,7 @@ public static class WorkerCommandTable
         Cad(WorkerCommands.PatternPath, WorkerAction.ModelMutation);
         Cad(WorkerCommands.PatternPoints, WorkerAction.ModelMutation);
         Cad(WorkerCommands.PatternTable, WorkerAction.ModelMutation);
+        Cad(WorkerCommands.PatternDerived, WorkerAction.ModelMutation);
 
         // ---- body operations ----
         // The same API7 route as the hole plus a re-read of every body of the document after the

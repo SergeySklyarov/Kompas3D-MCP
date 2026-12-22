@@ -3,6 +3,7 @@ using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Paths;
 
 namespace KompasMcp.Api5Adapter;
 
@@ -90,9 +91,35 @@ public partial class Api5Session
         }
     }
 
-    private static PatternTableFile RequirePatternTableFile(string path)
+    private PatternTableFile RequirePatternTableFile(string path)
     {
-        var file = PatternTableFileReader.TryRead(path, out var problem);
+        // The same root policy the Host applies to a client path: the model may later name a file
+        // outside it, and the Worker must not touch that file either.
+        if (PathPolicy.IsUnc(path))
+        {
+            throw new KompasContractException(
+                ErrorCodes.PathNotAllowed,
+                "Путь файла таблицы — UNC-путь: UNC-пути запрещены политикой. Признак не создавался.",
+                RetryPolicy.Never);
+        }
+
+        var readPath = path;
+        if (System.IO.Path.IsPathFullyQualified(path))
+        {
+            var decision = PatternFilePolicy.Evaluate(path, intendToWrite: false);
+            if (decision.Access == PathAccess.Denied || decision.CanonicalPath is null)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.PathNotAllowed,
+                    "Путь файла таблицы отклонён политикой файлов: " + decision.DeniedReason
+                    + " Признак не создавался.",
+                    RetryPolicy.Never);
+            }
+
+            readPath = decision.CanonicalPath;
+        }
+
+        var file = PatternTableFileReader.TryRead(readPath, out var problem);
         if (file is null)
         {
             throw new KompasContractException(
@@ -116,24 +143,35 @@ public partial class Api5Session
         int? patternsBefore)
     {
         var patternName = SafeModelName(pattern);
+        var patternCountAfter = pattern is null ? null : Api7Pattern.Count(container);
+        bool? patternLeft = pattern is null ? false : null;
         string? featureRef = null;
-        var patternLeft = pattern is not null;
         if (pattern is not null)
         {
-            // The feature was created but not built: it is part of the tree and must be named, not
-            // silently left behind. The revision moves before the reference is registered.
+            // The feature was created but not built: the feature, its reference and what really
+            // remained must agree. The revision moves before the reference is registered.
             SettleAfterMutation(document);
             BumpRevision(document, "pattern.table.failure");
             var entity = FindUniqueTreeEntity(document, patternName);
-            var reference = References.Register("feature", document.Id, document.Revision,
-                entity ?? (object)pattern);
-            featureRef = reference.Id;
-            if (patternsBefore is int before && Api7Pattern.Count(container) is int after)
+            if (patternsBefore is int before && patternCountAfter is int after)
             {
                 patternLeft = after > before;
             }
+            else if (entity is not null)
+            {
+                patternLeft = true;
+            }
+
+            if (patternLeft != false)
+            {
+                var reference = References.Register("feature", document.Id, document.Revision,
+                    entity ?? (object)pattern);
+                featureRef = reference.Id;
+            }
         }
 
+        var (stateText, partialEffects) = DescribeTablePatternFailure(
+            pattern is not null, patternLeft, patternsBefore, patternCountAfter, featureRef);
         var snapshot = new Dictionary<string, object?>
         {
             ["code"] = "table_pattern_not_built",
@@ -142,8 +180,10 @@ public partial class Api5Session
             ["rows"] = tableFile.Points.Count,
             ["source_refs"] = command.SourceRefs.Count,
             ["pattern_owner"] = patternName,
+            ["pattern_count_before"] = patternsBefore,
+            ["pattern_count_after"] = patternCountAfter,
             ["pattern_left_in_tree"] = patternLeft,
-            ["partial_effects"] = patternLeft || featureRef is not null,
+            ["partial_effects"] = partialEffects,
         };
         if (featureRef is not null)
         {
@@ -153,14 +193,41 @@ public partial class Api5Session
         AddKompasFailure(snapshot, ReadKompasFailure(document));
         return new KompasContractException(
             ErrorCodes.GeometryFailed,
-            "Массив по таблице не построен: " + (failure ?? "фабрика не отдала объект")
-            + (featureRef is not null
-                ? ". Признак остался в дереве: feature_ref " + featureRef +
-                  "; удалите его и повторите вызов."
-                : ". Признак не создавался."),
+            "Массив по таблице не построен: " + (failure ?? "фабрика не отдала объект") + stateText,
             RetryPolicy.ReacquireContext,
-            partialEffects: patternLeft || featureRef is not null,
+            partialEffects: partialEffects,
             details: new Dictionary<string, object?> { ["failure_snapshot"] = snapshot });
+    }
+
+    /// <summary>The refusal suffix and partial-effects flag, derived from ONE reading of the tree.</summary>
+    /// <remarks>INVARIANT: the text, <c>pattern_left_in_tree</c> and <c>partial_effects</c> say the same
+    /// thing; when the feature count was not read the answer says so instead of claiming the tree.
+    /// History: docs/decisions/part-ops.md#table-implemented</remarks>
+    internal static (string Text, bool PartialEffects) DescribeTablePatternFailure(
+        bool patternCreated, bool? patternLeft, int? patternsBefore, int? patternsAfter, string? featureRef)
+    {
+        var countText = "число признаков до/после: "
+            + (patternsBefore?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "не прочитано")
+            + "→" + (patternsAfter?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "не прочитано");
+        if (!patternCreated)
+        {
+            return (". Признак не создавался.", false);
+        }
+
+        if (patternLeft == true)
+        {
+            return (". Признак остался в дереве: feature_ref " + featureRef
+                + "; удалите его и повторите вызов.", true);
+        }
+
+        if (patternLeft == false)
+        {
+            return (". Признак в дереве не остался: " + countText + ".", false);
+        }
+
+        return (". Число признаков в дереве не прочитано (" + countText
+            + "): признак мог остаться; сверьте дерево"
+            + (featureRef is not null ? " — feature_ref " + featureRef + " зарегистрирована." : "."), true);
     }
 
     /// <summary>The model is linked to the file: a change during the call is not success.</summary>

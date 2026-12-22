@@ -62,7 +62,7 @@ public sealed partial class CommandDispatcher
     public SessionEndState End { get; } = new();
 
     public CommandDispatcher(StaExecutor sta, WorkerLog log, string controlCopyDirectory,
-        IReadOnlyList<string>? writableRoots = null)
+        IReadOnlyList<string>? writableRoots = null, IReadOnlyList<string>? readOnlyRoots = null)
     {
         _sta = sta;
         _log = log;
@@ -75,6 +75,13 @@ public sealed partial class CommandDispatcher
         // needs no second list to stay in step with the Host's.
         // History: docs/decisions/files.md#checkpoint-store
         _restorePolicy = new PathPolicy(Array.Empty<string>(), writableRoots ?? Array.Empty<string>());
+
+        // Paths the MODEL names (a table-file path) are read by the Worker; the configured read and
+        // write roots guard them. This policy does NOT widen the restore policy above.
+        // History: docs/decisions/part-ops.md#table-implemented
+        _session.PatternFilePolicy = new PathPolicy(
+            readOnlyRoots ?? Array.Empty<string>(),
+            writableRoots ?? Array.Empty<string>());
 
         // A refused event release is the one fact about the subscription that no answer carries.
         _session.Warn = message => log.Write("warn", message, new { source = "document-events" });
@@ -527,6 +534,7 @@ public sealed partial class CommandDispatcher
             WorkerCommands.PatternPath => _sta.Run(() => PatternPath(request), "pattern.path", cancellationToken),
             WorkerCommands.PatternPoints => _sta.Run(() => PatternPoints(request), "pattern.points", cancellationToken),
             WorkerCommands.PatternTable => _sta.Run(() => PatternTable(request), "pattern.table", cancellationToken),
+            WorkerCommands.PatternDerived => _sta.Run(() => PatternDerived(request), "pattern.derived", cancellationToken),
             WorkerCommands.PatternRead => _sta.Run(() => PatternRead(request), "pattern.read", cancellationToken),
             WorkerCommands.SuppressFeature => _sta.Run(() => SuppressFeature(request), "feat.suppress", cancellationToken),
             WorkerCommands.SetVisibility => _sta.Run(() => SetVisibility(request), "visibility.set", cancellationToken),
@@ -1626,6 +1634,15 @@ public sealed partial class CommandDispatcher
         var document = _session.RequireDocument(command.DocumentId);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.PatternTable(command), document);
+    }
+
+    /// <summary>Array of assembly components by sample (profile <c>part-ops-v1</c>, SM-22).</summary>
+    private object? PatternDerived(IpcFrame request)
+    {
+        var command = Argument<PatternDerivedCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.PatternDerived(command), document);
     }
 
     /// <summary>Read pattern parameters. Bypasses the mutation journal: it changes nothing. The revision is returned

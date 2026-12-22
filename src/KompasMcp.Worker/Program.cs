@@ -54,7 +54,8 @@ public static class Program
             lifetime.Cancel();
         };
 
-        var session = new CommandDispatcher(sta, log, options.ControlCopyDirectory, options.WritableRoots);
+        var session = new CommandDispatcher(sta, log, options.ControlCopyDirectory, options.WritableRoots,
+            options.ReadOnlyRoots);
         try
         {
             Serve(options, session, log, lifetime.Token).GetAwaiter().GetResult();
@@ -254,12 +255,19 @@ public sealed class WorkerOptions
     /// History: docs/decisions/files.md#checkpoint-store</remarks>
     public IReadOnlyList<string> WritableRoots { get; init; } = Array.Empty<string>();
 
+    /// <summary>Read-only roots for paths the MODEL names (a table-file path), not for restores.</summary>
+    /// <remarks>INVARIANT: these roots never widen <see cref="WritableRoots"/>, so a checkpoint
+    /// restore still writes only into the configured writable roots.
+    /// History: docs/decisions/part-ops.md#table-implemented</remarks>
+    public IReadOnlyList<string> ReadOnlyRoots { get; init; } = Array.Empty<string>();
+
     public static WorkerOptions Parse(string[] args)
     {
         string? pipe = null;
         string? log = null;
         string? copies = null;
         var writable = new List<string>();
+        var readOnly = new List<string>();
 
         for (var i = 0; i < args.Length - 1; i++)
         {
@@ -276,6 +284,10 @@ public sealed class WorkerOptions
                     break;
                 case "--write-roots":
                     writable.AddRange(args[++i].Split(Path.PathSeparator,
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--read-roots":
+                    readOnly.AddRange(args[++i].Split(Path.PathSeparator,
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
                     break;
             }
@@ -303,6 +315,7 @@ public sealed class WorkerOptions
             LogPath = log,
             ControlCopyDirectory = copies,
             WritableRoots = writable,
+            ReadOnlyRoots = readOnly,
         };
     }
 }

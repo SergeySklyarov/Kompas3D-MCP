@@ -2,6 +2,7 @@ using System.Text;
 using KompasMcp.Api5Adapter;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Paths;
 using KompasMcp.Host.Catalog;
 using Xunit;
 
@@ -204,6 +205,91 @@ public class PatternTableValidationTests
         Assert.Contains("компас", description, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("kompas_pattern_points", description, StringComparison.Ordinal);
         Assert.Contains("связь", description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("опровергнуто", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TableFileInsideWritableRoot_IsRead()
+    {
+        var path = TempFile("table.txt", "0 0 0\n20 0 0\n");
+        var directory = Path.GetDirectoryName(path)!;
+        var policy = new PathPolicy([], [directory]);
+
+        var access = PatternTableFileAccessReader.Read(path, policy);
+
+        Assert.True(access.Exists);
+        Assert.NotNull(access.File);
+        Assert.Equal(2, access.File.Points.Count);
+        Assert.Null(access.Failure);
+    }
+
+    [Fact]
+    public void TableFileInsideReadOnlyRoot_IsRead()
+    {
+        var path = TempFile("table.txt", "0 0 0\n");
+        var directory = Path.GetDirectoryName(path)!;
+        var policy = new PathPolicy([directory], []);
+
+        var access = PatternTableFileAccessReader.Read(path, policy);
+
+        Assert.True(access.Exists);
+        Assert.NotNull(access.File);
+        Assert.Single(access.File.Points);
+        Assert.Null(access.Failure);
+    }
+
+    [Fact]
+    public void TableFileOutsideRoots_IsDeniedWithoutPointsOrExistence()
+    {
+        var path = TempFile("table.txt", "0 0 0\n");
+        var other = Path.Combine(Path.GetTempPath(), "kompas-mcp-table-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(other);
+        var policy = new PathPolicy([], [other]);
+
+        var access = PatternTableFileAccessReader.Read(path, policy);
+
+        Assert.Null(access.Exists);
+        Assert.Null(access.File);
+        Assert.Contains("политикой", access.Failure!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UncTablePath_IsDeniedEvenWhenPolicyAllowsUnc()
+    {
+        var directory = Path.GetTempPath();
+        var policy = new PathPolicy([], [directory], allowUncPaths: true);
+
+        var access = PatternTableFileAccessReader.Read(@"\\server\share\table.txt", policy);
+
+        Assert.Null(access.Exists);
+        Assert.Null(access.File);
+        Assert.Contains("UNC", access.Failure!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LeftInTreeText_AgreesWithTheCountState()
+    {
+        var notLeft = Api5Session.DescribeTablePatternFailure(
+            patternCreated: true, patternLeft: false, patternsBefore: 1, patternsAfter: 1, featureRef: null);
+        Assert.False(notLeft.PartialEffects);
+        Assert.Contains("не остался", notLeft.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Признак остался в дереве", notLeft.Text, StringComparison.Ordinal);
+
+        var unknown = Api5Session.DescribeTablePatternFailure(
+            patternCreated: true, patternLeft: null, patternsBefore: null, patternsAfter: null, featureRef: "feature:1");
+        Assert.True(unknown.PartialEffects);
+        Assert.Contains("Число признаков в дереве не прочитано", unknown.Text, StringComparison.Ordinal);
+
+        var left = Api5Session.DescribeTablePatternFailure(
+            patternCreated: true, patternLeft: true, patternsBefore: 1, patternsAfter: 2, featureRef: "feature:1");
+        Assert.True(left.PartialEffects);
+        Assert.Contains("Признак остался в дереве", left.Text, StringComparison.Ordinal);
+        Assert.Contains("feature:1", left.Text, StringComparison.Ordinal);
+
+        var notCreated = Api5Session.DescribeTablePatternFailure(
+            patternCreated: false, patternLeft: false, patternsBefore: null, patternsAfter: null, featureRef: null);
+        Assert.False(notCreated.PartialEffects);
+        Assert.Contains("не создавался", notCreated.Text, StringComparison.Ordinal);
     }
 
     [Fact]

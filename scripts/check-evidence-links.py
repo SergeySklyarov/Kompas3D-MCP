@@ -165,7 +165,7 @@ def parse_module(text):
     not parse falls back to one whole-text parse; a real syntax error is still skipped by the caller.
     History: docs/decisions/api-audit.md#guard-parse-chunks
     """
-    lines = text.splitlines(keepends=True)
+    lines = io.StringIO(text).readlines()  # the same line split as the tokenizer
     try:
         starts = _top_level_starts(text)
     except (tokenize.TokenError, IndentationError):

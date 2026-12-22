@@ -3602,23 +3602,28 @@
      "copy_variants": [
       {
        "o3d": "522",
-       "id": "SM-18.table.operations"
+       "id": "SM-18.table.operations",
+       "level": "metadata_found"
       },
       {
        "o3d": "525",
-       "id": "SM-18.table.bodies"
+       "id": "SM-18.table.bodies",
+       "level": "metadata_found"
       },
       {
        "o3d": "524",
-       "id": "SM-18.table.auxiliary"
+       "id": "SM-18.table.auxiliary",
+       "level": "metadata_found"
       },
       {
        "o3d": "523",
-       "id": "SM-18.table.components"
+       "id": "SM-18.table.components",
+       "level": "metadata_found"
       },
       {
        "o3d": "596",
-       "id": "SM-18.table.arbitrary"
+       "id": "SM-18.table.arbitrary",
+       "level": "metadata_found"
       }
      ],
      "actions": {

@@ -336,7 +336,7 @@
 - **покрытие_действий:** 46.2%
 - **распределение_статусов:** {'not_started': 1751, 'verified': 1503, 'not_applicable': 874, 'implemented': 2}
 - **уровни_каталога_операций:** {'metadata_found': 33, 'mcp_verified': 133, 'documented': 10, 'mcp_implemented': 3}
-- **уровни_каталога_режимов:** {'mcp_verified': 103, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 56, 'mcp_implemented': 1, 'не указан': 43}
+- **уровни_каталога_режимов:** {'mcp_verified': 103, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 61, 'mcp_implemented': 1, 'не указан': 38}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
 ## Метрика 1 — обязательные режимы профиля `assemblies-minimal-v1`
@@ -977,11 +977,11 @@
 | `SM-18.grid.auxiliary` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-18.grid.components` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-18.grid.arbitrary` | SM-18 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.operations` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.bodies` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.auxiliary` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.components` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.arbitrary` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.operations` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.bodies` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.auxiliary` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.components` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.arbitrary` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-19.circular.build_chess_ring` | SM-19 | later | — | runtime_verified | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-19.circular.build_chess_ray` | SM-19 | later | — | runtime_verified | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-19.circular.orientation_keep` | SM-19 | later | — | runtime_verified | — | — | — | — | — | — | — | — | — | — | — |
@@ -2303,16 +2303,6 @@
   - Только прямоугольные координаты ksPParamCoord; цилиндрические и сферические координаты, доворот и ориентирующий объект не входят.
   - Каждая строка файла — экземпляр, исходная операция остаётся. Модель хранит путь к файлу и перечитывает его при открытии и перестроении: изменение файла меняет копии, удаление или перенос убирает копии, Count1 может сохраниться (измерено).
   - Предел 1000 строк — общий с kompas_pattern_points. Правка через kompas_update_feature отвечает CAPABILITY_UNAVAILABLE.
-
-## Расхождения каталога и матрицы (не блокирующие)
-
-Уровень доказательства в каталоге и статус строки матрицы — разные вещи: проба или написанный код не делают режим закрытым в матрице.
-
-- SM-18.table.operations: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
-- SM-18.table.bodies: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
-- SM-18.table.auxiliary: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
-- SM-18.table.components: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
-- SM-18.table.arbitrary: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
 
 ## Семьи без строк матрицы (инвентаризация не завершена)
 

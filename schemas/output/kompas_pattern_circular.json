@@ -118,6 +118,18 @@
             "null"
           ]
         },
+        "driven_point_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "driven_point_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "family": {
           "type": [
             "string",

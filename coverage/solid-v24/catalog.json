@@ -456,7 +456,7 @@
     {
      "id": "SM-03.cut_rotated",
      "name": "Вращение вырезанием",
-     "level": "runtime_verified",
+     "level": "mcp_verified",
      "api5": {
       "found_in": "docs/compatibility/kompas-api5-metadata.json",
       "interfaces": [
@@ -482,7 +482,7 @@
        "note": "ПРОДУКТОМ НЕ ПОДТВЕРЖДЕНО: строки матрицы у этого режима нет, а подтверждает режим каталога именно СТРОКА. ИЗМЕРЕНО БОЛЬШЕ, ЧЕМ РАНЬШЕ, И ИМЕННО ПОЭТОМУ УРОВЕНЬ НЕ ПОДНИМАЕТСЯ: закон угла на вырезании измерен пробой F.9 на плите, содержащей тело целиком, — 90° → 12566.3706143592, 180° → 25132.7412287183, 360° → 50265.4824574366, — а приёмка RO.18e правит угол на ТОМ ЖЕ признаке 360° → 180° → 360° и сверяет объём с аналитическим. Собственного прогона у режима всё равно нет, и переносить на него подтверждение соседней строки нельзя. Прежние редакции этого примечания ссылались на «насыщение на 180°» (опровергнуто: 360° ПРИНИМАЕТСЯ) и на неизмеренность угла МЕНЬШЕ половины (измерено: 90° на вырезании снимает ровно четверть)."
       }
      ],
-     "next_step": "СТРОКИ B2 ЭТОГО СЕМЕЙСТВА ЗАКРЫТЫ ВСЕ ПЯТЬ, и закрыты приёмкой через реальный MCP (scripts/mcp-smoke.py --rotation-only, 104 строки, 0 FAIL): base — три режима, boss и cut — полный оборот 360°, причём у каждого вида полный оборот подтверждён СВОИМ прогоном, а не переносом. Что остаётся по семейству и почему: (1) у режима cut_rotated.partial_angle СТРОКИ МАТРИЦЫ НЕТ, поэтому его уровень не поднимается «за компанию» — закон угла на вырезании измерен пробой F.9 (90° → 12566.3706143592, 180° → 25132.7412287183, 360° → 50265.4824574366 на плите, содержащей тело целиком) и подтверждён приёмкой RO.18e на 180°, но собственного прогона у режима нет; (2) тонкая стенка не поддержана — маршрут измерен на СПЛОШНОМ теле (IThinParameters.Thin=false); (3) целевое тело нельзя НАЗНАЧИТЬ (селектора у IRotated/IRotated1 нет), можно только проверить после операции — это сделано (F.11, RO.9d).",
+     "next_step": "СТРОКИ B2 ЭТОГО СЕМЕЙСТВА ЗАКРЫТЫ ВСЕ ПЯТЬ, и закрыты приёмкой через реальный MCP (scripts/mcp-smoke.py --rotation-only, 104 строки, 0 FAIL): base — три режима, boss и cut — полный оборот 360°, причём у каждого вида полный оборот подтверждён СВОИМ прогоном, а не переносом. Что остаётся по семейству и почему: (1) у режима cut_rotated.partial_angle СТРОКИ МАТРИЦЫ НЕТ, поэтому его уровень не поднимается «за компанию» — закон угла на вырезании измерен пробой F.9 (90° → 12566.3706143592, 180° → 25132.7412287183, 360° → 50265.4824574366 на плите, содержащей тело целиком) и подтверждён приёмкой RO.18e на 180°, но собственного прогона у режима нет; (2) тонкая стенка не поддержана — маршрут измерен на СПЛОШНОМ теле (IThinParameters.Thin=false); (3) целевое тело нельзя НАЗНАЧИТЬ (селектора у IRotated/IRotated1 нет), можно только проверить после операции — это сделано (F.11, RO.9d). Не подтверждены режимы: SM-03.cut_rotated.partial_angle.",
      "mcp_support": "kompas_rotated"
     }
    ],
@@ -525,7 +525,7 @@
     {
      "id": "SM-07.native_hole",
      "name": "Родное отверстие (операция «Отверстие»)",
-     "level": "runtime_verified",
+     "level": "mcp_verified",
      "evidence": {
       "runtime": "остаток 79214.6018366025 мм³ при ожидании 80000−250π (ошибка 1,5·10⁻¹¹ при допуске 0,0792); правка Ø10→Ø12 → 78869.0266447077 (тот же объект, число признаков 6→6); после save→close→reopen Ø12 перечитан и правка на Ø14 дала 78460.619599741; из API5 признак различим как EntityCollection(o3d_operationElement=110).type=583 (o3d_Hole3D)",
       "attribution": "необходима перенесённая в API7 грань в IHoleDisposal.BaseSurface: плоскость DefaultObject её не заменяет (ΔV=0); эскиз с окружностью без грани даёт ΔV=0; единицы — миллиметры (при Ø=0,01 снято 0,0007853981660446 мм³)",
@@ -874,7 +874,7 @@
     "runtime": "не проверялось"
    },
    "next_step": "Маршрут разобран и подтверждён строками SM-15.union.explicit_target_and_tools, SM-15.subtract и SM-15.intersect (matrix.json); SM-15.union.mode_save_base_copy и OQ-A15 не закрыты.",
-   "mcp_support": "none",
+   "mcp_support": "kompas_boolean (подтверждены union, subtract, intersect; неподтверждённые режимы названы в next_step операций)",
    "draft": {
     "level": "metadata_found",
     "evidence": {
@@ -891,7 +891,7 @@
     {
      "id": "SM-15.union",
      "name": "Объединение тел",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_aggregate_oper.html",
      "source_sdk": "iboolean.html",
      "api5": {
@@ -1022,12 +1022,12 @@
      },
      "composition_vs_native": "boss/cut-выдавливание частично режет материал, но не является булевым признаком: нет базового/модифицирующего выбора, сохранения инструментов, результата «новое тело». Композиция помечается alternative_of",
      "mcp_support": "kompas_boolean",
-     "next_step": "Объединение подтверждено строкой SM-15.union.explicit_target_and_tools (matrix.json); SM-15.union.mode_save_base_copy не начат."
+     "next_step": "Объединение подтверждено строкой SM-15.union.explicit_target_and_tools (matrix.json); SM-15.union.mode_save_base_copy не начат. Не подтверждены режимы: SM-15.union.mode_save_base_copy."
     },
     {
      "id": "SM-15.subtract",
      "name": "Вычитание тел",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_aggregate_oper.html",
      "api5": {
       "interfaces": [
@@ -1048,7 +1048,7 @@
     {
      "id": "SM-15.intersect",
      "name": "Пересечение тел",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_aggregate_oper.html",
      "api5": {
       "interfaces": [
@@ -1277,13 +1277,13 @@
     "runtime": "не проверялось исполнением (запрещено для этого среза)"
    },
    "route": "API5: ksPart.NewEntity(o3d_baseEvolution|bossEvolution|cutEvolution)+GetDefinition; API7: IModelContainer.Evolutions.Add(o3d_bossEvolution|o3d_cutEvolution) — базовый тип в SDK-странице Add не перечислен (см. OQ-A1)",
-   "mcp_support": "none",
+   "mcp_support": "kompas_sweep (подтверждён SM-04.base; неподтверждённые режимы названы в next_step операции)",
    "next_step": "Базовый кинематический элемент подтверждён строками SM-04.base.single_profile_flat_path и SM-04.base.mode_orthogonal (matrix.json); родные boss/cut и поверхность не начаты.",
    "operations": [
     {
      "id": "SM-04.base",
      "name": "Базовая кинематическая операция (первое тело)",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "level_note": "API5-маршрут NewEntity(o3d_baseEvolution)+ksBaseEvolutionDefinition подтверждён в kApi5.tlb; создание базового типа через API7 IEvolutions.Add документально не подтверждён (OQ-A1)",
      "source_user_docs": "261_gl_27_oper_kin.html → cm_base_evolution_solid.html",
      "source_sdk": "ievolutions_add.html перечисляет только o3d_bossEvolution/o3d_cutEvolution/o3d_EvolutionSurface; API5-определение ksBaseEvolutionDefinition существует",
@@ -1435,7 +1435,7 @@
      },
      "composition_vs_native": "sweep через выдавливание/массив не эквивалентен: теряются ориентация сечения по траектории, Laws-режим и тонкая стенка; семейство требует родного маршрута",
      "mcp_support": "kompas_sweep",
-     "next_step": "Маршрут подтверждён строками SM-04.base.single_profile_flat_path и SM-04.base.mode_orthogonal (matrix.json)."
+     "next_step": "Маршрут подтверждён строками SM-04.base.single_profile_flat_path и SM-04.base.mode_orthogonal (matrix.json). Не подтверждены режимы: SM-04.base.mode_parallel, SM-04.base.mode_keep_angle, SM-04.base.mode_surface_normal, SM-04.base.mode_version, SM-04.base.mode_thin_wall, SM-04.base.mode_shape_laws."
     },
     {
      "id": "SM-04.boss",
@@ -1578,13 +1578,13 @@
     "runtime": "не проверялось"
    },
    "route": "API7: IModelContainer.Lofts.Add(LoftType=о3d_*) — значения типа Add-параметра по образцу Evolutions (ksObj3dTypeEnum); API5: NewEntity(30/31/32)+GetDefinition. Дублирование маршрутов даёт покрытие расхождений (см. ниже)",
-   "mcp_support": "none",
+   "mcp_support": "kompas_loft (подтверждён SM-05.base; неподтверждённые режимы названы в next_step операции)",
    "next_step": "Базовый лофт подтверждён строками SM-05.base.parallel_sections_order и SM-05.base.mode_couplings (matrix.json); приклеивание, вырезание и поверхность не начаты.",
    "operations": [
     {
      "id": "SM-05.base",
      "name": "Базовый элемент по сечениям",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "266_28_1_elem_po_sech.html / cm_base_loft_solid.html",
      "source_sdk": "iloft_propers.html",
      "api5": {
@@ -1746,7 +1746,7 @@
      },
      "composition_vs_native": "выдавливание/эволюция между двумя сечениями не даёт couplings/концевые условия/купол — родной маршрут обязателен",
      "mcp_support": "kompas_loft",
-     "next_step": "Два и более параллельных сечения и цепочки соответствия подтверждены строками SM-05.base.parallel_sections_order и SM-05.base.mode_couplings (matrix.json); концевые условия, купол и точечное сечение не проверены."
+     "next_step": "Два и более параллельных сечения и цепочки соответствия подтверждены строками SM-05.base.parallel_sections_order и SM-05.base.mode_couplings (matrix.json); концевые условия, купол и точечное сечение не проверены. Не подтверждены режимы: SM-05.base.mode_end_auto, SM-05.base.mode_end_normal, SM-05.base.mode_end_object, SM-05.base.mode_end_cupola, SM-05.base.mode_closed, SM-05.base.mode_axis, SM-05.base.mode_guides, SM-05.base.mode_open_sections."
     },
     {
      "id": "SM-05.boss",
@@ -2109,7 +2109,7 @@
     "runtime": "не проверялось"
    },
    "route": "API5 NewEntity(o3d_chamfer) — только режим двух расстояний и без точек останова; полный режим — API7 IChamfers.Add",
-   "mcp_support": "none",
+   "mcp_support": "kompas_chamfer (подтверждены режимы two_distances, distance_angle, direction; неподтверждённые названы в next_step операции)",
    "next_step": "Два режима фаски подтверждены строками SM-11.chamfer.mode_two_distances, SM-11.chamfer.mode_distance_angle и SM-11.chamfer.mode_direction (matrix.json); точки останова и касательная цепочка не проверены.",
    "operations": [
     {
@@ -2477,13 +2477,13 @@
     "runtime": "не проверялось"
    },
    "route": "API5 NewEntity(43) или API7 Shells.Add",
-   "mcp_support": "none",
+   "mcp_support": "kompas_shell (подтверждены uniform_thickness, mode_remove_faces, mode_direction; неподтверждённые названы в next_step операции)",
    "next_step": "Эталон SOL-SHELL подтверждён строками SM-13.shell.uniform_thickness, SM-13.shell.mode_remove_faces и SM-13.shell.mode_direction (matrix.json).",
    "operations": [
     {
      "id": "SM-13.shell",
      "name": "Оболочка (тонкостенный элемент)",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_make_shell.html",
      "source_sdk": "imodelcontainer_shells.html",
      "api5": {
@@ -2565,7 +2565,7 @@
      },
      "composition_vs_native": "вырезание внутреннего параллелепипеда — булева композиция, не оболочка: нет редактируемого признака оболочки и поведения на сложных сопряжениях (docs/05 SM-13)",
      "mcp_support": "kompas_shell",
-     "next_step": "Постоянная толщина и направление подтверждены строками SM-13.shell.uniform_thickness, SM-13.shell.mode_remove_faces и SM-13.shell.mode_direction (matrix.json); OQ-A12 закрыт, переменная толщина (OQ-A13) не исследована."
+     "next_step": "Постоянная толщина и направление подтверждены строками SM-13.shell.uniform_thickness, SM-13.shell.mode_remove_faces и SM-13.shell.mode_direction (matrix.json); OQ-A12 закрыт, переменная толщина (OQ-A13) не исследована. Не подтверждены режимы: SM-13.shell.mode_tangent_faces, SM-13.shell.mode_variable_thickness."
     }
    ],
    "inventory_sources": [
@@ -2585,13 +2585,13 @@
     "runtime": "не проверялось"
    },
    "route": "API5 NewEntity(44) или API7 Ribs.Add",
-   "mcp_support": "none",
+   "mcp_support": "kompas_rib (подтверждены mode_side_positions, mode_symmetric_thickness, mode_face_draft; неподтверждённые названы в next_step операции)",
    "next_step": "Рёбра жёсткости подтверждены строками SM-14.rib.mode_side_positions, SM-14.rib.mode_symmetric_thickness и SM-14.rib.mode_face_draft (matrix.json).",
    "operations": [
     {
      "id": "SM-14.rib",
      "name": "Ребро жесткости",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_make_rib.html",
      "source_sdk": "imodelcontainer_ribs.html",
      "api5": {
@@ -2653,19 +2653,19 @@
       {
        "id": "SM-14.rib.mode_side_positions",
        "name": "4 положения ребра (влево/вправо/вдоль нормали/против)",
-       "level": "metadata_found",
+       "level": "mcp_verified",
        "enum": "ksRibSideEnum"
       },
       {
        "id": "SM-14.rib.mode_symmetric_thickness",
        "name": "симметричная толщина (I=суммарно / 0=на сторону)",
-       "level": "documented",
+       "level": "mcp_verified",
        "doc": "cm_make_rib.html; маппинг в thinType проверить (OQ-A14)"
       },
       {
        "id": "SM-14.rib.mode_face_draft",
        "name": "уклон граней ребра (Angle + направляющий сегмент)",
-       "level": "metadata_found",
+       "level": "mcp_verified",
        "field": "Angle+SegmentIndex"
       },
       {
@@ -2687,7 +2687,7 @@
      },
      "composition_vs_native": "выдавливание разомкнутого контура «на себя» не даёт уклон граней/симметричную толщину/достройку до грани",
      "mcp_support": "kompas_rib",
-     "next_step": "Режимы подтверждены строками SM-14.rib.mode_side_positions, SM-14.rib.mode_symmetric_thickness и SM-14.rib.mode_face_draft (matrix.json); side 2 и 3 отвергаются по измерению."
+     "next_step": "Режимы подтверждены строками SM-14.rib.mode_side_positions, SM-14.rib.mode_symmetric_thickness и SM-14.rib.mode_face_draft (matrix.json); side 2 и 3 отвергаются по измерению. Не подтверждены режимы: SM-14.rib.mode_extend_to_face."
     }
    ],
    "inventory_sources": [
@@ -2707,13 +2707,13 @@
     "runtime": "не проверялось"
    },
    "route": "Сечение: API5 (50/51) или API7 Cuts.Add; Разрезание: API7 SplitSolids.Add (API5-маршрута нет)",
-   "mcp_support": "none",
+   "mcp_support": "kompas_cut_by_plane / kompas_split (подтверждены cut_by_plane.mode_side_removed, split.plane_tool, split.mode_keep_parts; неподтверждённые названы в next_step операций)",
    "next_step": "Сечение и разделение подтверждены строками SM-16.cut_by_plane.mode_side_removed, SM-16.split.plane_tool и SM-16.split.mode_keep_parts (matrix.json).",
    "operations": [
     {
      "id": "SM-16.cut_by_plane",
      "name": "Сечение плоскостью/поверхностью (отсечение части модели)",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_make_cut_oper.html",
      "api5": {
       "found_in": "Bin\\kApi5.tlb",
@@ -2827,7 +2827,7 @@
      },
      "composition_vs_native": "вырезание полупространством через extrude-cut — не родное сечение: нет выбора сторон на сложной геометрии и поведенческой таблицы rezultat_oper…",
      "mcp_support": "kompas_cut_by_plane",
-     "next_step": "OQ-A17"
+     "next_step": "Сечение плоскостью подтверждено строкой SM-16.cut_by_plane.mode_side_removed (matrix.json); OQ-A17 о теле/поверхности как секущем остаётся открытым. Не подтверждены режимы: SM-16.cut_by_plane.mode_tangent_sets, SM-16.cut_by_plane.mode_scope."
     },
     {
      "id": "SM-16.cut_by_sketch",
@@ -2868,7 +2868,7 @@
     {
      "id": "SM-16.split",
      "name": "Разрезать тело (деление на отдельные тела)",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_3d_split_solid.html + cm_choice_of_bodies.html (сохраняемые части выбираются диалогом «Изменение набора тел»; исключённые тела скрываются, но остаются в файле)",
      "api5": {
       "found_in": "нет определения в kApi5.tlb; тип o3d_SplitSolid=633 в ksConstants3D.tlb"
@@ -2981,7 +2981,7 @@
     "runtime": "не проверялось"
    },
    "route": "API7 только (OQ-A9 о применении к переносу/повороту тел)",
-   "mcp_support": "none",
+   "mcp_support": "kompas_reposition (подтверждены translate_by_vector и rotate_about_axis; неподтверждённые режимы названы в next_step операции)",
    "next_step": "Перенос и поворот подтверждены строками SM-17.reposition.translate_by_vector и SM-17.reposition.rotate_about_axis (matrix.json); масштабирование не начато.",
    "operations": [
     {
@@ -3086,7 +3086,7 @@
     {
      "id": "SM-17.reposition",
      "name": "Изменение положения тела/поверхности (перенос, поворот, перепозиционирование)",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_body_reposition_main.html",
      "api5": {
       "found_in": "нет интерфейса (kApi5.tlb)",
@@ -3231,7 +3231,7 @@
      },
      "composition_vs_native": "перемещение тел без родного признака ломает историю; docs/05 SM-17 требует опоры и связь с историей",
      "mcp_support": "kompas_reposition: translate (перенос тела на вектор) и rotate (поворот вокруг оси); остальные режимы SM-17.reposition не подтверждены",
-     "next_step": "Перенос и поворот подтверждены строками SM-17.reposition.translate_by_vector и SM-17.reposition.rotate_about_axis (matrix.json); OQ-A19 снят измерением."
+     "next_step": "Перенос и поворот подтверждены строками SM-17.reposition.translate_by_vector и SM-17.reposition.rotate_about_axis (matrix.json); OQ-A19 снят измерением. Не подтверждены режимы: SM-17.reposition.mode_relative_cs, SM-17.reposition.mode_by_object, SM-17.reposition.mode_keep_copies."
     }
    ],
    "inventory_sources": [
@@ -3249,7 +3249,7 @@
      "family": "SM-18",
      "engineering_name": "Массив по сетке (экземпляры в узлах параллелограммной сетки)",
      "classification": "solid",
-     "level": "runtime_verified",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!glava_49_massiv_po_setke.html",
       "KOMPAS_ru-RU.zip!49_1_1_bazovay_tochka_ekzemplyra.html",
@@ -3443,35 +3443,42 @@
      "modes": [
       {
        "enum": "ksLPSaveAlongPerimeter=1",
-       "id": "SM-18.grid.build_perimeter"
+       "id": "SM-18.grid.build_perimeter",
+       "level": "runtime_verified"
       },
       {
        "enum": "ksLPSaveAlongAxially=2",
-       "id": "SM-18.grid.build_axial"
+       "id": "SM-18.grid.build_axial",
+       "level": "runtime_verified"
       },
       {
        "enum": "ksLPChessOrderByAxis1=3",
-       "id": "SM-18.grid.build_chess_axis1"
+       "id": "SM-18.grid.build_chess_axis1",
+       "level": "runtime_verified"
       },
       {
        "enum": "ksLPChessOrderByAxis2=4",
-       "id": "SM-18.grid.build_chess_axis2"
+       "id": "SM-18.grid.build_chess_axis2",
+       "level": "runtime_verified"
       },
       {
        "api": "InstanceDeletedIndexes; API5 DeletedCollection(): ksDeletedCopyCollection{Add(i1,i2), DetachByBody(i1,i2), FindIt, Clear, refresh}",
        "documented_rule": "экземпляр удаляется только целиком; восстановление при создании/редактировании (48_3_4)",
-       "id": "SM-18.grid.deleted_instances"
+       "id": "SM-18.grid.deleted_instances",
+       "level": "runtime_verified"
       },
       {
        "doc": "опция «С размерами», 49_6_razmezhenie_kopiy_vnutri_setki",
        "classification": "required_auxiliary",
        "note": "размеры внутри массива = чертёжно-оформленческий слой; в матрицу попадает как режим, а не как отдельная команда",
-       "id": "SM-18.grid.dimensions_on_copies"
+       "id": "SM-18.grid.dimensions_on_copies",
+       "level": "runtime_verified"
       },
       {
        "doc": "50_1_3_566_peremennie_massivov, array_variables, idd_array_vars_table",
        "note": "изменение формы/размеров экземпляров через переменные; для сетки доступно, для зеркального и по образцу — нет",
-       "id": "SM-18.grid.variables_table"
+       "id": "SM-18.grid.variables_table",
+       "level": "runtime_verified"
       },
       {
        "id": "SM-18.grid.single_row",
@@ -3532,7 +3539,7 @@
      },
      "native_or_composition": "родная операция; композиция (N независимых выдавливаний) не закрывает семейство: теряются редактируемость массива, пропуски экземпляров, ориентация, разрушение и связь с исходником",
      "mcp_support": "kompas_pattern_grid",
-     "next_step": "Сетка подтверждена строками SM-18.grid.single_row и SM-18.grid.rectangular_grid (matrix.json)."
+     "next_step": "Сетка подтверждена строками SM-18.grid.single_row и SM-18.grid.rectangular_grid (matrix.json). Не подтверждены режимы: SM-18.grid.operations.geometry, SM-18.grid.auxiliary, SM-18.grid.components, SM-18.grid.arbitrary."
     },
     {
      "id": "SM-18.table",
@@ -3636,7 +3643,8 @@
    "note": "«Массив по таблице» — отдельная команда v24 (glava_53_massiv_po_tablice) и отдельный интерфейс ITablePattern; в docs/05 §5 она не названа, включена в обязательную матрицу на основании docs/05 §2.2.",
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
-   ]
+   ],
+   "mcp_support": "kompas_pattern_grid (подтверждены single_row, rectangular_grid, operations, bodies; неподтверждённые названы в next_step операции)"
   },
   {
    "id": "SM-19",
@@ -3649,7 +3657,7 @@
      "family": "SM-19",
      "engineering_name": "Массив по концентрической сетке",
      "classification": "solid",
-     "level": "runtime_verified",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!glava_50_massiv_po_koncentr_setke.html",
       "KOMPAS_ru-RU.zip!50_1_shema_obrazovaniy_koncentr_setki.html",
@@ -3729,45 +3737,55 @@
       },
       {
        "o3d": "505",
-       "id": "SM-19.circular.auxiliary"
+       "id": "SM-19.circular.auxiliary",
+       "level": "runtime_verified"
       },
       {
        "o3d": "38",
-       "id": "SM-19.circular.components"
+       "id": "SM-19.circular.components",
+       "level": "runtime_verified"
       },
       {
        "o3d": "592",
-       "id": "SM-19.circular.arbitrary"
+       "id": "SM-19.circular.arbitrary",
+       "level": "runtime_verified"
       }
      ],
      "modes": [
       {
        "enum": "ksCPChessOrderByAxis1=1",
-       "id": "SM-19.circular.build_chess_ring"
+       "id": "SM-19.circular.build_chess_ring",
+       "level": "runtime_verified"
       },
       {
        "enum": "ksCPChessOrderByAxis2=2",
-       "id": "SM-19.circular.build_chess_ray"
+       "id": "SM-19.circular.build_chess_ray",
+       "level": "runtime_verified"
       },
       {
        "api": "SaveInitialOrientation=false",
-       "id": "SM-19.circular.orientation_keep"
+       "id": "SM-19.circular.orientation_keep",
+       "level": "runtime_verified"
       },
       {
        "api": "SaveInitialOrientation=true",
-       "id": "SM-19.circular.orientation_rotate"
+       "id": "SM-19.circular.orientation_rotate",
+       "level": "runtime_verified"
       },
       {
        "api": "ReverseDirection",
-       "id": "SM-19.circular.reverse"
+       "id": "SM-19.circular.reverse",
+       "level": "runtime_verified"
       },
       {
        "api": "SetBaseExemplarPlacement/GetBaseExemplarPlacement + BasePointType/BasePoint",
-       "id": "SM-19.circular.base_exemplar"
+       "id": "SM-19.circular.base_exemplar",
+       "level": "runtime_verified"
       },
       {
        "api": "InstanceDeletedIndexes / API5 DeletedCollection()",
-       "id": "SM-19.circular.deleted_instances"
+       "id": "SM-19.circular.deleted_instances",
+       "level": "runtime_verified"
       },
       {
        "id": "SM-19.circular.full_circle_no_duplicate",
@@ -3803,7 +3821,8 @@
    ],
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
-   ]
+   ],
+   "mcp_support": "kompas_pattern_circular (подтверждены full_circle_no_duplicate, angular_range, operations, bodies; неподтверждённые названы в next_step операции)"
   },
   {
    "id": "SM-20",
@@ -3938,9 +3957,10 @@
      },
      "native_or_composition": "родная операция",
      "mcp_support": {
-      "level": "none"
+      "level": "none",
+      "notes": "kompas_pattern_path - массив КОМПОНЕНТОВ сборки (строка ASM-13, matrix.json); массив ОПЕРАЦИЙ детали SM-20.path.* этим инструментом не подтверждён"
      },
-     "next_step": "проба: массив вдоль окружности R50, Count=6 против ByStep=true/Step=20; зафиксировать, как ведёт себя разомкнутая траектория (ошибка КОМПАС + код ObjectError)"
+     "next_step": "Массив операций детали не подтверждён: kompas_pattern_path - массив компонентов сборки (строка ASM-13, matrix.json) и массив операций детали не доказывает. Нужна проба: массив вдоль окружности R50, Count=6 против ByStep=true/Step=20; зафиксировать, как ведёт себя разомкнутая траектория (ошибка КОМПАС + код ObjectError)."
     }
    ],
    "inventory_sources": [
@@ -4186,7 +4206,7 @@
      "family": "SM-23",
      "engineering_name": "Зеркально отразить все (все тела/операции относительно плоскости)",
      "classification": "solid",
-     "level": "runtime_verified",
+     "level": "mcp_verified",
      "doc_source": [
       "пока не найдена отдельная страница: в установленной справке команда упоминается как «зеркально отразить все» только в SDK copytype.html → OQ-B-10 ОСТАЁТСЯ ОТКРЫТЫМ 20.09.2026: страница пользовательской справки для этой команды не найдена, и SDK-страница подтверждает ТИП объекта, а не пользовательскую команду, — за найденную пользовательскую она не выдаётся."
      ],
@@ -4245,7 +4265,7 @@
      "family": "SM-23",
      "engineering_name": "Зеркальный массив (экземпляр = зеркальное отражение исходных объектов)",
      "classification": "solid",
-     "level": "runtime_verified",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!glava_55_zerkalniy_massiv.html",
       "KOMPAS_ru-RU.zip!55_2_1_rezulqtat_zerkalqnog.html"
@@ -4288,25 +4308,30 @@
      "copy_variants": [
       {
        "o3d": "48",
-       "id": "SM-23.mirror_array.operations"
+       "id": "SM-23.mirror_array.operations",
+       "level": "runtime_verified"
       },
       {
        "o3d": "509",
-       "id": "SM-23.mirror_array.auxiliary"
+       "id": "SM-23.mirror_array.auxiliary",
+       "level": "runtime_verified"
       }
      ],
      "modes": [
       {
        "api": "SaveInitialObjects=true",
-       "id": "SM-23.mirror_array.keep_initial_objects"
+       "id": "SM-23.mirror_array.keep_initial_objects",
+       "level": "runtime_verified"
       },
       {
        "api": "SaveInitialObjects=false",
-       "id": "SM-23.mirror_array.discard_initial_objects"
+       "id": "SM-23.mirror_array.discard_initial_objects",
+       "level": "runtime_verified"
       },
       {
        "note": "тип «Грани» из 48_3_1_vibor_kopiruemih_obtktov не имеет собственного o3d-значения в установленном ksObj3dTypeEnum → OQ-B-09 ОСТАЁТСЯ ОТКРЫТЫМ 20.09.2026: документированной замены не найдено, ближайший o3d-тип не подставлялся. Обязательные режимы этапа B4 от этого типа не зависят — выбор тел идёт через ChooseBodies (строка B4M.10).",
-       "id": "SM-23.mirror_array.faces_type"
+       "id": "SM-23.mirror_array.faces_type",
+       "level": "runtime_verified"
       },
       {
        "id": "SM-23.mirror_array.selected_operations",
@@ -4451,7 +4476,8 @@
    ],
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
-   ]
+   ],
+   "mcp_support": "kompas_pattern_mirror (подтверждены mirror_all.bodies_selection и mirror_array.selected_operations; неподтверждённые названы в next_step операций)"
   },
   {
    "id": "SM-24",
@@ -4569,7 +4595,7 @@
      "family": "SM-24",
      "engineering_name": "Удалить грани (прямое моделирование)",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!cm_make_face_remover.html",
       "KOMPAS_ru-RU.zip!1085_114_12_narushenie_tzelostnosti.html"
@@ -4616,12 +4642,14 @@
      "copy_variants": [
       {
        "api": "SaveBody=true",
-       "id": "SM-24.delete_faces.keep_body"
+       "id": "SM-24.delete_faces.keep_body",
+       "level": "mcp_verified"
       },
       {
        "api": "SaveBody=false",
        "note": "результат — тело с нарушенной топологией; «открытая оболочка не считается телом» (docs/05 §5 SM-27) → обязана возвращаться диагностика, а не успех",
-       "id": "SM-24.delete_faces.open_shell"
+       "id": "SM-24.delete_faces.open_shell",
+       "level": "mcp_verified"
       }
      ],
      "actions": {
@@ -4645,7 +4673,7 @@
      "family": "SM-24",
      "engineering_name": "Переместить грани (прямое моделирование)",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!cm_make_move_faces.html",
       "KOMPAS_ru-RU.zip!550_glava49_redaktirovanie_poverkhnostei.html"
@@ -4713,7 +4741,8 @@
      "copy_variants": [
       {
        "api": "SetFaces(..., TangentFaces=true)",
-       "id": "SM-24.move_faces.tangent_group"
+       "id": "SM-24.move_faces.tangent_group",
+       "level": "mcp_verified"
       }
      ],
      "actions": {
@@ -4729,7 +4758,7 @@
      },
      "native_or_composition": "родная операция; композиция «вырезание+приклеивание» не даёт прямого редактирования без эскиза и не копирует режим касательных граней",
      "mcp_support": "kompas_move_faces",
-     "next_step": "Перемещение граней подтверждено строкой SM-24.move_faces (matrix.json).",
+     "next_step": "Перемещение граней подтверждено строкой SM-24.move_faces.tangent_group (matrix.json); geometry_validation в строке — implemented, а не verified.",
      "modes": []
     },
     {
@@ -4858,7 +4887,7 @@
      "family": "SM-24",
      "engineering_name": "Восстановление граней/поверхностей соседних объектов",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!1085_114_12_narushenie_tzelostnosti.html (нарушение целостности: усечение поверхности, сшивка с Создавать тело)",
       "KOMPAS_ru-RU.zip!550_glava49_redaktirovanie_poverkhnostei.html"
@@ -4892,7 +4921,8 @@
      "copy_variants": [
       {
        "api": "IRestoredSurface.Face",
-       "id": "SM-24.restore_faces.by_face"
+       "id": "SM-24.restore_faces.by_face",
+       "level": "mcp_verified"
       }
      ],
      "actions": {
@@ -4961,7 +4991,8 @@
    ],
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
-   ]
+   ],
+   "mcp_support": "kompas_delete_faces / kompas_move_faces / kompas_restore_faces (подтверждены delete_faces.open_shell/keep_body, move_faces.tangent_group, restore_faces.by_face; неподтверждённые названы в next_step операций)"
   },
   {
    "id": "SM-25",
@@ -5399,7 +5430,7 @@
      "family": "SM-26",
      "engineering_name": "Копирование геометрии (внешний ссылочный объект)",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!cm_save_body_as_detail.html",
       "KOMPAS_ru-RU.zip!1631_pril_oboznach_v_dereve_modeli.html («Деталь-заготовка … в виде ссылки на свой файл»)",
@@ -5472,23 +5503,28 @@
      "copy_variants": [
       {
        "api": "AddInitialObjects(объекты текущей модели)",
-       "id": "SM-26.copy_geometry.internal"
+       "id": "SM-26.copy_geometry.internal",
+       "level": "metadata_found"
       },
       {
        "api": "AddInitialObjectsFromExternalDocument(IKompasDocument3D, ExternalLocalCS, Objects)",
-       "id": "SM-26.copy_geometry.external_document"
+       "id": "SM-26.copy_geometry.external_document",
+       "level": "metadata_found"
       },
       {
        "api": "BuildingType=ksCGBTBodyFaceGrouping",
-       "id": "SM-26.copy_geometry.grouped"
+       "id": "SM-26.copy_geometry.grouped",
+       "level": "metadata_found"
       },
       {
        "api": "MirrorCopy=true",
-       "id": "SM-26.copy_geometry.mirror"
+       "id": "SM-26.copy_geometry.mirror",
+       "level": "metadata_found"
       },
       {
        "api": "ByCollectionGeometry=true + CollectionGeometry",
-       "id": "SM-26.copy_geometry.by_collection"
+       "id": "SM-26.copy_geometry.by_collection",
+       "level": "metadata_found"
       }
      ],
      "actions": {
@@ -5503,11 +5539,8 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция (не композиция «импорт STEP»)",
-     "mcp_support": {
-      "level": "none",
-      "notes": "kompas_import_step создаёт отдельный документ, а не ассоциативную копию геометрии; это alternative_of, а не покрытие SM-26"
-     },
-     "next_step": "Копия геометрии подтверждена строками G8.copy_geometry.mode_body_from_file и G8.copy_geometry.mode_associativity (matrix.json).",
+     "mcp_support": "kompas_copy_geometry / kompas_list_copies_geometry / kompas_synchronise_copy (строки G8.copy_geometry.mode_body_from_file и G8.copy_geometry.mode_associativity, matrix.json; варианты SM-26.copy_geometry.internal/external_document/grouped/mirror/by_collection этими строками не подтверждены)",
+     "next_step": "Копия геометрии подтверждена строками G8.copy_geometry.mode_body_from_file и G8.copy_geometry.mode_associativity (matrix.json); варианты internal, external_document, grouped, mirror и by_collection не подтверждены.",
      "modes": []
     },
     {
@@ -5558,7 +5591,8 @@
    ],
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
-   ]
+   ],
+   "mcp_support": "kompas_copy_geometry / kompas_list_copies_geometry / kompas_synchronise_copy (подтверждены строки G8.copy_geometry.mode_body_from_file и mode_associativity; остальные операции и варианты SM-26 не подтверждены)"
   },
   {
    "id": "SM-27",
@@ -7266,7 +7300,7 @@
     {
      "id": "DRW-07.section_view.read",
      "name": "Чтение параметров разреза по ссылке на вид",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7305,7 +7339,7 @@
     {
      "id": "DRW-07.section_view.update",
      "name": "Правка существующего разреза: трасса, сторона стрелок, масштаб, точка привязки",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7344,7 +7378,7 @@
     {
      "id": "DRW-07.section_view.delete",
      "name": "Удаление вида-разреза и его линии",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7383,7 +7417,7 @@
     {
      "id": "DRW-07.section_view.save_reopen",
      "name": "Разрез переживает сохранение, закрытие и повторное открытие чертежа",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7422,7 +7456,7 @@
     {
      "id": "DRW-07.section_view.rebuild",
      "name": "Перестроение разреза после изменения модели",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7461,7 +7495,7 @@
     {
      "id": "DRW-07.section_view.geometry_validation",
      "name": "Сверка контура разреза по выгрузке чертежа",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7500,7 +7534,7 @@
     {
      "id": "DRW-07.section_view.negative_tests",
      "name": "Отказы разреза: трасса, исходный вид, режим, пустой результат",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "isymbols2dcontainer_cutlines",
       "icutlines_add",
@@ -7931,7 +7965,7 @@
     {
      "id": "VM-06.mass.computed_via_measure",
      "name": "Масса, вычисленная по измеренному объёму и прочитанной плотности (сквозная проверка существующего measure), — НЕ родной маршрут КОМПАС",
-     "level": "mcp_implemented",
+     "level": "mcp_verified",
      "doc_source": [
       "kspart_getdensity",
       "kspart_material"

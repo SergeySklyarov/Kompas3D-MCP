@@ -316,8 +316,8 @@
 - **действий_verified:** 1489
 - **покрытие_действий:** 45.8%
 - **распределение_статусов:** {'not_started': 1761, 'verified': 1489, 'not_applicable': 868, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 49, 'mcp_verified': 103, 'runtime_verified': 6, 'documented': 10, 'mcp_implemented': 11}
-- **уровни_каталога_режимов:** {'mcp_verified': 95, 'documented': 18, 'runtime_verified': 3, 'metadata_found': 44, 'mcp_implemented': 1, 'не указан': 84}
+- **уровни_каталога_операций:** {'metadata_found': 35, 'mcp_verified': 131, 'documented': 10, 'mcp_implemented': 3}
+- **уровни_каталога_режимов:** {'mcp_verified': 102, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 47, 'mcp_implemented': 1, 'не указан': 53}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
 ## Метрика 1 — обязательные режимы профиля `assemblies-minimal-v1`

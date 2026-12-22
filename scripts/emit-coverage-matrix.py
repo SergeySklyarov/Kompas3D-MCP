@@ -235,6 +235,50 @@ def next_step_problems(catalog):
     return problems
 
 
+NEXT_STEP_ID = re.compile(
+    r"(?<![\w./-])(?:"
+    r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*(?:\.[A-Za-z0-9_]+)+\.\*"
+    r"|[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*(?:\.[A-Za-z0-9_]+)+"
+    r"|[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+\.\*"
+    r"|[A-Z][A-Za-z0-9]*\.\*"
+    r")(?![\w/.-])")
+
+
+def next_step_matrix_problems(catalog, matrix):
+    """INVARIANT: every row id named before "(matrix.json)" exists in matrix.json."""
+    row_ids = {row.get("operation_id") for row in matrix.get("rows") or []}
+    problems = []
+
+    def nodes(family):
+        yield family
+        for operation in family.get("operations") or []:
+            yield operation
+            for key in MODE_CONTAINERS:
+                for mode in operation.get(key) or []:
+                    if isinstance(mode, dict):
+                        yield mode
+
+    for family in catalog.get("families") or []:
+        for node in nodes(family):
+            text = node.get("next_step") or ""
+            for marker in re.finditer(r"\(matrix\.json", text):
+                head = text[:marker.start()]
+                cut = max(head.rfind(";"), head.rfind("\n"), head.rfind("("))
+                segment = head[cut + 1:]
+                for match in NEXT_STEP_ID.finditer(segment):
+                    token = match.group(0)
+                    if token.endswith(".*"):
+                        prefix = token[:-1]
+                        ok = any(row_id and row_id.startswith(prefix) for row_id in row_ids)
+                    else:
+                        ok = token in row_ids
+                    if not ok:
+                        problems.append(
+                            f"{node.get('id')}: next_step называет строку {token}, "
+                            f"которой нет в matrix.json")
+    return problems
+
+
 def self_test():
     """Checks the catalog guards on synthetic records; the repository data is not read."""
     import tempfile
@@ -292,6 +336,27 @@ def self_test():
               and "OTHER_LEVEL:" not in next_text,
               "факт с узким остатком или другой уровень ошибочно названы расхождением")
 
+        matrix_catalog = {"families": [{"id": "MF", "operations": [
+            {"id": "GOOD_INLINE", "level": "metadata_found",
+             "next_step": "Строка X.real (matrix.json); X.other не в строке."},
+            {"id": "GOOD_WILDCARD", "level": "metadata_found",
+             "next_step": "Строки X.* (matrix.json)."},
+            {"id": "BAD_INLINE", "level": "metadata_found",
+             "next_step": "Строка X.missing (matrix.json)."},
+            {"id": "BAD_WILDCARD", "level": "metadata_found",
+             "next_step": "Строки Y.* (matrix.json)."},
+            {"id": "GOOD_WILDCARD_DEEPER", "level": "metadata_found",
+             "next_step": "Строки X.real.* (matrix.json)."},
+        ]}]}
+        matrix_rows = {"rows": [{"operation_id": "X.real"},
+                                {"operation_id": "X.real.deep"}]}
+        matrix_text = "\n".join(next_step_matrix_problems(matrix_catalog, matrix_rows))
+        check("BAD_INLINE:" in matrix_text and "BAD_WILDCARD:" in matrix_text,
+              "next_step со строкой, которой нет в matrix.json, не пойман")
+        check("GOOD_INLINE:" not in matrix_text and "GOOD_WILDCARD:" not in matrix_text
+              and "GOOD_WILDCARD_DEEPER:" not in matrix_text,
+              "существующая строка или шаблон X.* ошибочно названы расхождением")
+
     print(f"самопроверка: проверок {checks}, провалов {len(failures)}")
     for item in failures:
         print("  -", item)
@@ -316,6 +381,7 @@ def main():
     matrix = load("coverage", "solid-v24", "matrix.json")
     problems += support_problems(catalog, matrix, os.path.join(ROOT, "schemas"))
     problems += next_step_problems(catalog)
+    problems += next_step_matrix_problems(catalog, matrix)
     profiles = collections.OrderedDict()
     if os.path.isdir(PROFILE_DIR):
         for name in sorted(os.listdir(PROFILE_DIR)):

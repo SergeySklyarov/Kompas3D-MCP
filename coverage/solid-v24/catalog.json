@@ -873,7 +873,7 @@
     "metadata": "в дампе API5 найдены UnionComponents, CutByPlane, CutBySketch; самостоятельных «объединение/разность/пересечение тел» записей не подтверждено",
     "runtime": "не проверялось"
    },
-   "next_step": "Маршрут разобран и подтверждён строками SM-15.union.explicit_target_and_tools, SM-15.subtract.explicit_target_and_tools и SM-15.intersect.explicit_target_and_tools (matrix.json); SM-15.union.mode_save_base_copy и OQ-A15 не закрыты.",
+   "next_step": "Маршрут разобран и подтверждён строками SM-15.union.explicit_target_and_tools, SM-15.subtract и SM-15.intersect (matrix.json); SM-15.union.mode_save_base_copy и OQ-A15 не закрыты.",
    "mcp_support": "none",
    "draft": {
     "level": "metadata_found",
@@ -1043,7 +1043,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_boolean",
-     "next_step": "Вычитание подтверждено строкой SM-15.subtract.explicit_target_and_tools (matrix.json)."
+     "next_step": "Вычитание подтверждено строкой SM-15.subtract (matrix.json)."
     },
     {
      "id": "SM-15.intersect",
@@ -1064,7 +1064,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_boolean",
-     "next_step": "Пересечение подтверждено строкой SM-15.intersect.explicit_target_and_tools (matrix.json); OQ-A15 остаётся открытым."
+     "next_step": "Пересечение подтверждено строкой SM-15.intersect (matrix.json); OQ-A15 остаётся открытым."
     }
    ],
    "inventory_sources": [

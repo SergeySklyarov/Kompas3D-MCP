@@ -203,7 +203,7 @@
       }
      ],
      "mcp_support": "kompas_extrude (operation=base)",
-     "next_step": "подавление/восстановление и удаление с зависимостями (SM-30) для этого признака не проверялись"
+     "next_step": "Подавление/восстановление и удаление с зависимостями подтверждены строкой SM-02.base_extrusion.blind (matrix.json)."
     },
     {
      "id": "SM-02.boss_extrusion",
@@ -308,7 +308,7 @@
         "blocked_scope": "Граница отказа (уточнение заказчика от 12.09.2026): измеренные маршруты ИЗМЕНЕНИЯ ПРОФИЛЯ (опорного эскиза) существующего признака выдавливания, созданного в API5, — а именно API5 SetSketch и API7 Sketch/Profile при типизированном и при диспатч-доступе. Это НЕ утверждение о невозможности редактировать операции через API вообще и НЕ утверждение о закреплённости профиля внутри операции. Правка числовых параметров того же признака в API5 работает и доказана (G03: depth_mm). Неизмеренные ветки (а)–(в) остаются открытыми и проверяются по одной.",
         "not_yet_measured": "осталось непроверенным: (а) типизированная запись Profile/Profiles + RebuildModel без Update(); (б) создание признака вырезания целиком средствами API7 и его последующая правка; (в) правка через редактирование самого эскиза (путь перечисления сущностей, dep.sketch.entities) вместо перепривязки операции"
        },
-       "next_step": "выбор за заказчиком: либо ветка (б) «признак целиком в API7» как отдельная проба, либо вынос правки опоры из обязательного состава режима. Молча режим не закрывается и edit=blocked_api остаётся"
+       "next_step": "Режим закрыт строкой SM-02.cut_extrusion.through (matrix.json); прямое SetSketch/Profile остаётся неподдерживаемым, правка идёт через опорный эскиз."
       },
       {
        "id": "SM-02.cut_extrusion.explicit_target_body",
@@ -520,7 +520,7 @@
    ],
    "mcp_support": "kompas_hole: blind_flat, blind_sphere, through_counterbore, through_countersink, through_conic, through_counterdrill; массив — kompas_pattern_grid над признаком",
    "blocked_api": "только для API5, с минимальным примером; по API7 возможность подтверждена частично",
-   "next_step": "HOLE_DIRECTION_AND_OBJECT_DEPTH — последний наряд блока E4 по плану",
+   "next_step": "E4 закрыт: отверстия подтверждены строками SM-07.native_hole.* (matrix.json); направление не вводится, ksDTObject в профиль не входит (docs/decisions/adapter-features.md#hole-extended-modes).",
    "operations": [
     {
      "id": "SM-07.native_hole",
@@ -619,7 +619,7 @@
       }
      ],
      "mcp_support": "kompas_hole: пять режимов (blind_flat, blind_sphere, through_counterbore, through_countersink, through_conic) плюс размещение смещением",
-     "next_step": "HOLE_DIRECTION_AND_OBJECT_DEPTH — последний наряд блока E4 по плану"
+     "next_step": "Уровень подтверждён строками SM-07.native_hole.* (matrix.json); направление не вводится, ksDTObject в профиль не входит (docs/decisions/adapter-features.md#hole-extended-modes)."
     }
    ]
   },
@@ -741,7 +741,7 @@
       }
      ],
      "mcp_support": "kompas_fillet (edge_refs, radius_mm, expected_volume_delta_mm3)",
-     "next_step": "полный цикл: правка радиуса и состава рёбер, подавление/удаление с зависимостями, отрицательный геометрический случай"
+     "next_step": "Полный цикл подтверждён строками SM-09.fillet.constant_radius_body_edges и SM-09.fillet.change_edge_set (matrix.json)."
     }
    ]
   },
@@ -755,7 +755,7 @@
     "runtime": "измерено 20.10.2026 на build 24.0.0.2799: условное обозначение создаётся по ребру и по цилиндрической грани, читается, правится, подавляется, удаляется и переживает save -> close -> reopen; объём тела не меняется - это обозначение, а не винтовая геометрия"
    },
    "rule": "условная резьба не доказывает наличие винтовой геометрии (docs/05 §5 примечание к SM-08)",
-   "next_step": "Живой прогон и группа --threads-only пройдены. Следующее: зачётный --all. Вне профиля остаются стандарты резьбы, коническая резьба, резьба отверстия SM-07 и показ резьбы на чертеже.",
+   "next_step": "Профиль threads-minimal-v1 подтверждён строками SM-08.thread.mode_outer_by_edge, SM-08.thread.mode_inner_by_face, SM-08.thread.mode_auto и SM-08.thread.mode_hand (matrix.json); вне профиля остаются стандарты резьбы, коническая резьба, резьба отверстия SM-07 и показ резьбы на чертеже.",
    "mcp_support": "kompas_create_thread / kompas_get_feature / kompas_update_feature / kompas_set_feature_suppressed / kompas_delete_feature / kompas_list_features",
    "route": "API7 IBody7.Threads -> IThreads.Add -> IThread (базовый объект, границы, диаметр и шаг через IThreadsParameters, авто-флаги, левая резьба); API5 ksThreadDefinition - документированная альтернатива, в одном признаке с API7 не смешивается",
    "operations": [
@@ -873,7 +873,7 @@
     "metadata": "в дампе API5 найдены UnionComponents, CutByPlane, CutBySketch; самостоятельных «объединение/разность/пересечение тел» записей не подтверждено",
     "runtime": "не проверялось"
    },
-   "next_step": "разобрать: чем в v24 делается объединение/разность/пересечение двух тел (операция vs свойство признака), и сохраняется ли тело-инструмент",
+   "next_step": "Маршрут разобран и подтверждён строками SM-15.union.explicit_target_and_tools, SM-15.subtract.explicit_target_and_tools и SM-15.intersect.explicit_target_and_tools (matrix.json); SM-15.union.mode_save_base_copy и OQ-A15 не закрыты.",
    "mcp_support": "none",
    "draft": {
     "level": "metadata_found",
@@ -1022,7 +1022,7 @@
      },
      "composition_vs_native": "boss/cut-выдавливание частично режет материал, но не является булевым признаком: нет базового/модифицирующего выбора, сохранения инструментов, результата «новое тело». Композиция помечается alternative_of",
      "mcp_support": "kompas_boolean",
-     "next_step": "проба эталонов SOL-BOOLEAN"
+     "next_step": "Объединение подтверждено строкой SM-15.union.explicit_target_and_tools (matrix.json); SM-15.union.mode_save_base_copy не начат."
     },
     {
      "id": "SM-15.subtract",
@@ -1043,7 +1043,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_boolean",
-     "next_step": "вместе с SM-15.union"
+     "next_step": "Вычитание подтверждено строкой SM-15.subtract.explicit_target_and_tools (matrix.json)."
     },
     {
      "id": "SM-15.intersect",
@@ -1064,7 +1064,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_boolean",
-     "next_step": "вместе с SM-15.union; уточнить смысл ksOperationNewBody=1 (OQ-A15)"
+     "next_step": "Пересечение подтверждено строкой SM-15.intersect.explicit_target_and_tools (matrix.json); OQ-A15 остаётся открытым."
     }
    ],
    "inventory_sources": [
@@ -1168,7 +1168,7 @@
       "ИЗМЕРЕНО 07.10.2026 (наряд SKETCH_PLANE_REFERENCE_DEVELOPER_PROMPT.md). Форма `plane` у `kompas_create_sketch` и `kompas_set_sketch_plane` — ОДНА и та же: `base` (xy/xz/yz, при необходимости со смещением `offset_mm`) ЛИБО `reference` вида `plane`, ровно одно из двух. Прежняя запись ЭТОЙ ЖЕ строки называла `reference` «ссылкой вида face:…» и допускала `offset_mm` вместе с ней — оба утверждения сняты измерением: грань и ребро опорой НЕ являются (отказ INVALID_ARGUMENT по виду ссылки ДО обращения к COM), а `offset_mm` вместе с `reference` отвергается. Плоскость у грани строится `kompas_create_aux_geometry` (`kind=plane`, `mode=offset`, `base_face_ref`) и её `reference_id` подаётся в `reference`; ссылка разрешается в объект модели по имени и типу, потому что объект API7-плоскости ядром в опору не принимается (измерено пробой SP, шаг SP.10). Основание — docs/decisions/adapter-sketch.md#sketch-plane-reference.",
       "УТОЧНЕНО 07.10.2026 (наряд SKETCH_PLANE_REFERENCE_REWORK_DEVELOPER_PROMPT.md). Прежнее измерение «обратный перенос 7→5 возвращает тот же объект» получено вызовом `TransferInterface(plane, 2, 0)`, где `2` — это `ksAPI7Dual`, то есть перенос в ТОТ ЖЕ API; примечания (2)/(3) страницы `kompasobject_transferinterface.html` прямо говорят, что при совпадении API и при `apiNewType = 0` возвращается ПРИСЛАННЫЙ объект, поэтому тот же объект — документированный ответ на такой вызов, а не свойство ядра. Документированный обратный перенос `TransferInterface(…, ksAPI5Auto = 1, o3d_planeOffset = 14)` проверен отдельно и `ksEntity` НЕ даёт (проба SP, шаг SP.10, три вызова записаны раздельно; отчёт `docs/acceptance/api7/sketch-plane.json`). Поэтому разрешение ссылки вида `plane` в объект модели ПО ИМЕНИ И ТИПУ остаётся — оно и есть маршрут, а допущение «объект API5 того же имени и типа есть тот же объект модели» названо допущением в коде. Предел маршрута назван в ответе отказа: две одноимённые плоскости одного типа в одном документе адресуются неразличимо (ноль или несколько совпадений отказывают с названным числом). Схема `plane`, общая проверка опоры и отказы по виду ссылки этой доработкой НЕ пересматривались."
      ],
-     "next_step": "перечисление сущностей чужого эскиза (ниже) и ограничения/размеры"
+     "next_step": "Перечисление сущностей подтверждено docs/decisions/adapter-sketch.md#sketch-entities; ограничения и размеры — строками SKC-01.geometric_types, SKC-02.dimension_types, SKC-03.read, SKC-04.delete и SKC-05.state_read (matrix.json)."
     },
     {
      "id": "AUX-SKETCH.entity_enumeration",
@@ -1189,7 +1189,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_list_sketch_entities (перечисление с адресом сущности), kompas_edit_sketch_entity (set_layer/delete по адресу)",
-     "next_step": "ограничения и размеры в эскизе; подавленные признаки (EntityCollection(110) их не отдаёт — кандидат 119)",
+     "next_step": "Ограничения и размеры подтверждены строками SKC-01.geometric_types, SKC-02.dimension_types, SKC-03.read, SKC-04.delete и SKC-05.state_read (matrix.json); подавленные признаки текущим перечислением не читаются и не исследованы.",
      "limitations": [
       "правка по координате (ksFindObj→ksMoveObj/ksDeleteObj) подтверждена только для эскиза, нарисованного в том же сеансе: в переоткрытом документе ksFindObj вернул 0 (проба L.3)",
       "ИЗМЕРЕНО 21.09.2026 (наряд DEPENDENCIES_PRODUCT_ROUTES §5). Прежняя запись `mcp_support: none — текущий адрес зависит от координат, нарисованных сервером` УСТАРЕЛА и заменена измеренным составом: `kompas_list_sketch_entities` перечисляет сущности и ВЫДАЁТ адрес сущности, `kompas_edit_sketch_entity` правит существующую сущность ПО ЭТОМУ АДРЕСУ. Адрес — не индекс коллекции и не координата: измерено (scratch/_probe_dse_dpt.py), что адрес выдаёт ДОКУМЕНТ ФРАГМЕНТА эскиза (он отвечает QI(IKompasDocument1)), тогда как документ детали возвращает пустую строку; форма адреса — {\"version\":\"402653244\",\"type\":\"1\",\"data\":{...}}. Уровень НЕ поднят выше `metadata_found`: строка матрицы `dep.sketch.entities` остаётся ОТКРЫТОЙ по действиям `discover` и `read`. Ограничение названо, а не спрятано: правка слоя непроверяема — у фрагмента эскиза СЛОЁВ НЕТ ВООБЩЕ (измерено: `слоёв: групп 0`), поэтому `set_layer` на нём не применяется, и строка `DEP.DSE.04.edit` доказывает правку через инвалидацию адреса при `delete`, а невозможную смену слоя требует ОТКАЗАТЬ с конкретной ошибкой."
@@ -1207,7 +1207,7 @@
      },
      "modes": [],
      "mcp_support": "none",
-     "next_step": "минимальный набор выпуска: совпадение, горизонталь/вертикаль, параллельность, перпендикулярность, касание, размер длины/расстояния, угла, радиуса; противоречивые ограничения должны диагностироваться"
+     "next_step": "Минимальный набор подтверждён строками SKC-01.geometric_types, SKC-02.dimension_types, SKC-03.read, SKC-04.delete и SKC-05.state_read (matrix.json); ограничения и размеры опубликованы."
     },
     {
      "id": "AUX-SKETCH.axis_and_point",
@@ -1278,7 +1278,7 @@
    },
    "route": "API5: ksPart.NewEntity(o3d_baseEvolution|bossEvolution|cutEvolution)+GetDefinition; API7: IModelContainer.Evolutions.Add(o3d_bossEvolution|o3d_cutEvolution) — базовый тип в SDK-странице Add не перечислен (см. OQ-A1)",
    "mcp_support": "none",
-   "next_step": "проба A7: создать bossEvolution эскиз-контур + прямолинейная траектория, эталон V = S_профиля × L_траектории; проверить применимость Add(o3d_baseEvolution) и поведение flip/auto-полей",
+   "next_step": "Базовый кинематический элемент подтверждён строками SM-04.base.single_profile_flat_path и SM-04.base.mode_orthogonal (matrix.json); родные boss/cut и поверхность не начаты.",
    "operations": [
     {
      "id": "SM-04.base",
@@ -1435,7 +1435,7 @@
      },
      "composition_vs_native": "sweep через выдавливание/массив не эквивалентен: теряются ориентация сечения по траектории, Laws-режим и тонкая стенка; семейство требует родного маршрута",
      "mcp_support": "kompas_sweep",
-     "next_step": "OQ-A1 проба: Add(o3d_baseEvolution) в API7 против NewEntity(45) в API5"
+     "next_step": "Маршрут подтверждён строками SM-04.base.single_profile_flat_path и SM-04.base.mode_orthogonal (matrix.json)."
     },
     {
      "id": "SM-04.boss",
@@ -1579,7 +1579,7 @@
    },
    "route": "API7: IModelContainer.Lofts.Add(LoftType=о3d_*) — значения типа Add-параметра по образцу Evolutions (ksObj3dTypeEnum); API5: NewEntity(30/31/32)+GetDefinition. Дублирование маршрутов даёт покрытие расхождений (см. ниже)",
    "mcp_support": "none",
-   "next_step": "проба: два квадратных сечения со смещением, эталон V усечённой пирамиды; затем купол/нормаль/объект на концах",
+   "next_step": "Базовый лофт подтверждён строками SM-05.base.parallel_sections_order и SM-05.base.mode_couplings (matrix.json); приклеивание, вырезание и поверхность не начаты.",
    "operations": [
     {
      "id": "SM-05.base",
@@ -1746,7 +1746,7 @@
      },
      "composition_vs_native": "выдавливание/эволюция между двумя сечениями не даёт couplings/концевые условия/купол — родной маршрут обязателен",
      "mcp_support": "kompas_loft",
-     "next_step": "проба эталонной усечённой пирамиды + сценарий с точечным крайним сечением"
+     "next_step": "Два и более параллельных сечения и цепочки соответствия подтверждены строками SM-05.base.parallel_sections_order и SM-05.base.mode_couplings (matrix.json); концевые условия, купол и точечное сечение не проверены."
     },
     {
      "id": "SM-05.boss",
@@ -2110,7 +2110,7 @@
    },
    "route": "API5 NewEntity(o3d_chamfer) — только режим двух расстояний и без точек останова; полный режим — API7 IChamfers.Add",
    "mcp_support": "none",
-   "next_step": "проба: фаска 2×2 мм на ребре куба (V-дельта аналитическая), затем угол-режим и точка останова в %",
+   "next_step": "Два режима фаски подтверждены строками SM-11.chamfer.mode_two_distances, SM-11.chamfer.mode_distance_angle и SM-11.chamfer.mode_direction (matrix.json); точки останова и касательная цепочка не проверены.",
    "operations": [
     {
      "id": "SM-11.chamfer",
@@ -2274,7 +2274,7 @@
      },
      "composition_vs_native": "н/д",
      "mcp_support": "kompas_chamfer (mode=two_distances|distance_angle, direction; правка - kompas_update_feature, чтение - kompas_get_feature, удаление - kompas_delete_feature)",
-     "next_step": "калибровка единиц Distance/Angle пробой"
+     "next_step": "Единицы Distance/Angle подтверждены строками SM-11.chamfer.mode_two_distances и SM-11.chamfer.mode_distance_angle (matrix.json)."
     }
    ],
    "inventory_sources": [
@@ -2295,7 +2295,7 @@
    },
    "route": "от основания — API5 NewEntity(42) или API7 Inclines.Add; от базовой линии — API7 DraftsFromEdges.Add (API5-маршрут неизвестен, OQ-A9 расширенно)",
    "mcp_support": "kompas_draft / kompas_draft_from_edges / kompas_get_feature / kompas_update_feature / kompas_set_feature_suppressed / kompas_delete_feature / kompas_list_features",
-   "next_step": "Живой прогон пройден: группа --drafts-only на бинарях поставки. Следующее: зачётный --all и клиентская приёмка по слову заказчика. Правка основания грань -> плоскость отвергается CAPABILITY_UNAVAILABLE (нормаль новой плоскости не читается) - ждёт решения техлида.",
+   "next_step": "Группа --drafts-only и строки SM-12.incline.mode_faces_group, SM-12.draft_from_edges.mode_dir_by_object подтверждены (matrix.json); смена основания грань → плоскость остаётся CAPABILITY_UNAVAILABLE (docs/decisions/adapter-features.md#draft-base-edit-refused).",
    "operations": [
     {
      "id": "SM-12.incline",
@@ -2377,7 +2377,7 @@
      },
      "composition_vs_native": "уклон внутри выдавливания (draft angle у SM-02) — другое семейство с другой ассоциативностью; не смешивать",
      "mcp_support": "kompas_draft / kompas_draft_from_edges / kompas_get_feature / kompas_update_feature / kompas_set_feature_suppressed / kompas_delete_feature / kompas_list_features",
-     "next_step": "проба единиц Angle"
+     "next_step": "Уклон от основания подтверждён строками SM-12.incline.mode_faces_group, SM-12.incline.mode_base_face_or_plane и SM-12.incline.mode_direction (matrix.json); единица угла — градусы (docs/04_KOMPAS_API_NOTES.md §4.92)."
     },
     {
      "id": "SM-12.draft_from_edges",
@@ -2457,7 +2457,7 @@
      },
      "composition_vs_native": "docs/05 SM-12 требует держать отдельно от «уклона от основания» — отдельные признаки и коллекции",
      "mcp_support": "kompas_draft / kompas_draft_from_edges / kompas_get_feature / kompas_update_feature / kompas_set_feature_suppressed / kompas_delete_feature / kompas_list_features",
-     "next_step": "проба: наклон стенки по базовому ребру + эталонный объём"
+     "next_step": "Уклон от базовой линии подтверждён строками SM-12.draft_from_edges.mode_dir_by_object и SM-12.draft_from_edges.mode_side (matrix.json)."
     }
    ],
    "inventory_sources": [
@@ -2478,7 +2478,7 @@
    },
    "route": "API5 NewEntity(43) или API7 Shells.Add",
    "mcp_support": "none",
-   "next_step": "проба по эталону SOL-SHELL: короб 100×80×10 без верхней грани, t=2 → V=V_внешн−V_внутр; отдельно направление Наружу/Внутрь",
+   "next_step": "Эталон SOL-SHELL подтверждён строками SM-13.shell.uniform_thickness, SM-13.shell.mode_remove_faces и SM-13.shell.mode_direction (matrix.json).",
    "operations": [
     {
      "id": "SM-13.shell",
@@ -2565,7 +2565,7 @@
      },
      "composition_vs_native": "вырезание внутреннего параллелепипеда — булева композиция, не оболочка: нет редактируемого признака оболочки и поведения на сложных сопряжениях (docs/05 SM-13)",
      "mcp_support": "kompas_shell",
-     "next_step": "OQ-A12/A13"
+     "next_step": "Постоянная толщина и направление подтверждены строками SM-13.shell.uniform_thickness, SM-13.shell.mode_remove_faces и SM-13.shell.mode_direction (matrix.json); OQ-A12 закрыт, переменная толщина (OQ-A13) не исследована."
     }
    ],
    "inventory_sources": [
@@ -2586,7 +2586,7 @@
    },
    "route": "API5 NewEntity(44) или API7 Ribs.Add",
    "mcp_support": "none",
-   "next_step": "проба: ребро треугольного профиля на стенке, V-эталон; проверить сочетания Side и симметричной толщины",
+   "next_step": "Рёбра жёсткости подтверждены строками SM-14.rib.mode_side_positions, SM-14.rib.mode_symmetric_thickness и SM-14.rib.mode_face_draft (matrix.json).",
    "operations": [
     {
      "id": "SM-14.rib",
@@ -2687,7 +2687,7 @@
      },
      "composition_vs_native": "выдавливание разомкнутого контура «на себя» не даёт уклон граней/симметричную толщину/достройку до грани",
      "mcp_support": "kompas_rib",
-     "next_step": "проба Side×thinType матрицей"
+     "next_step": "Режимы подтверждены строками SM-14.rib.mode_side_positions, SM-14.rib.mode_symmetric_thickness и SM-14.rib.mode_face_draft (matrix.json); side 2 и 3 отвергаются по измерению."
     }
    ],
    "inventory_sources": [
@@ -2708,7 +2708,7 @@
    },
    "route": "Сечение: API5 (50/51) или API7 Cuts.Add; Разрезание: API7 SplitSolids.Add (API5-маршрута нет)",
    "mcp_support": "none",
-   "next_step": "проба по эталону SOL-SPLIT: сумма объёмов сохранённых частей = исходный объём; отдельно — «Сечение» с удалением стороны",
+   "next_step": "Сечение и разделение подтверждены строками SM-16.cut_by_plane.mode_side_removed, SM-16.split.plane_tool и SM-16.split.mode_keep_parts (matrix.json).",
    "operations": [
     {
      "id": "SM-16.cut_by_plane",
@@ -2961,7 +2961,7 @@
      },
      "composition_vs_native": "разрез = булевых двух вычитаний не заменяет: части должны остаться редактируемыми телами в истории",
      "mcp_support": "kompas_split (опора-плоскость; правка - kompas_update_feature, чтение - kompas_get_feature, удаление - kompas_delete_feature)",
-     "next_step": "OQ-A18 проба: как читать/задавать набор сохраняемых тел (через IModelObjects/Excluded свойства parts?)"
+     "next_step": "Режимы подтверждены строками SM-16.split.plane_tool и SM-16.split.mode_keep_parts (matrix.json); OQ-A18 снят измерением."
     }
    ],
    "inventory_sources": [
@@ -2982,7 +2982,7 @@
    },
    "route": "API7 только (OQ-A9 о применении к переносу/повороту тел)",
    "mcp_support": "none",
-   "next_step": "пробы по эталонам SOL-SCALE (k=2: V×8, S×4, опорная точка неподвижна) и SOL-MOVE (жёсткое перемещение сохраняет V/S)",
+   "next_step": "Перенос и поворот подтверждены строками SM-17.reposition.translate_by_vector и SM-17.reposition.rotate_about_axis (matrix.json); масштабирование не начато.",
    "operations": [
     {
      "id": "SM-17.scaling",
@@ -3231,7 +3231,7 @@
      },
      "composition_vs_native": "перемещение тел без родного признака ломает историю; docs/05 SM-17 требует опоры и связь с историей",
      "mcp_support": "kompas_reposition: translate (перенос тела на вектор) и rotate (поворот вокруг оси); остальные режимы SM-17.reposition не подтверждены",
-     "next_step": "OQ-A19"
+     "next_step": "Перенос и поворот подтверждены строками SM-17.reposition.translate_by_vector и SM-17.reposition.rotate_about_axis (matrix.json); OQ-A19 снят измерением."
     }
    ],
    "inventory_sources": [
@@ -3532,7 +3532,7 @@
      },
      "native_or_composition": "родная операция; композиция (N независимых выдавливаний) не закрывает семейство: теряются редактируемость массива, пропуски экземпляров, ориентация, разрушение и связь с исходником",
      "mcp_support": "kompas_pattern_grid",
-     "next_step": "проба (единственный следующий шаг): создать ILinearPattern.Add(o3d_meshCopy) на бруске 100×80×10 с одним вырезом, Count1=3/Step1=20, и сверить число тел и ΔV с аналитикой 3×250π; заодно измерить, в каких единицах Step1"
+     "next_step": "Сетка подтверждена строками SM-18.grid.single_row и SM-18.grid.rectangular_grid (matrix.json)."
     },
     {
      "id": "SM-18.table",
@@ -3798,7 +3798,7 @@
      },
      "native_or_composition": "родная операция",
      "mcp_support": "kompas_pattern_circular",
-     "next_step": "проба: круговой массив отверстия (4×90°) на эталонной пластине 100×80×10; измерить ΔV = 4·250π и заодно определить единицы Step1 (градусы против радиан даст 5,7-кратное расхождение)"
+     "next_step": "Круговой массив подтверждён строками SM-19.circular.full_circle_no_duplicate, SM-19.circular.angular_range и SM-19.circular.operations (matrix.json)."
     }
    ],
    "inventory_sources": [
@@ -4237,7 +4237,7 @@
      },
      "native_or_composition": "родная операция; отличается от SM-23.mirror_array множеством копируемого (всё тело/все операции против выбранных объектов)",
      "mcp_support": "kompas_pattern_mirror",
-     "next_step": "проба: NewEntity(o3d_mirrorAllOperation) через API5 на многотельной детали; проверить, какие тела отражаются и как выбираются (ChooseBodies)",
+     "next_step": "Зеркало всех тел подтверждено строкой SM-23.mirror_all.bodies_selection (matrix.json).",
      "modes": []
     },
     {
@@ -4333,7 +4333,7 @@
      },
      "native_or_composition": "родная операция",
      "mcp_support": "kompas_pattern_mirror",
-     "next_step": "проба: зеркальный массив выдавленного элемента относительно XOZ; проверить V (2× исходного минус исходник), ориентацию и признак SaveInitialObjects после перечитывания"
+     "next_step": "Зеркальный массив подтверждён строкой SM-23.mirror_array.selected_operations (matrix.json)."
     },
     {
      "id": "SM-23.mirror_component_placement",
@@ -4637,7 +4637,7 @@
      },
      "native_or_composition": "родная операция",
      "mcp_support": "kompas_delete_faces",
-     "next_step": "проба: удалить верхнюю грань бруска с SaveBody=true и с SaveBody=false; в обоих случаях зафиксировать V, число граней, Valid и текст ObjectError",
+     "next_step": "Удаление граней подтверждено строками SM-24.delete_faces.open_shell и SM-24.delete_faces.keep_body (matrix.json).",
      "modes": []
     },
     {
@@ -4729,7 +4729,7 @@
      },
      "native_or_composition": "родная операция; композиция «вырезание+приклеивание» не даёт прямого редактирования без эскиза и не копирует режим касательных граней",
      "mcp_support": "kompas_move_faces",
-     "next_step": "проба: ISurfaceContainer.FaceMovers.Add(), Faces=[плоская верхняя грань бруска], Offset=5, Update(); ожидать V 80000→84000 и замкнутость; затем контрольный Offset, дающий незамкнутый результат, и записать код ObjectError",
+     "next_step": "Перемещение граней подтверждено строкой SM-24.move_faces (matrix.json).",
      "modes": []
     },
     {
@@ -4908,7 +4908,7 @@
      },
      "native_or_composition": "родная операция",
      "mcp_support": "kompas_restore_faces",
-     "next_step": "проба: после IFaceRemover(SaveBody=false) построить IRestoredSurface на грани-соседе и проверить, возвращается ли замкнутость (IsValid + V)",
+     "next_step": "Восстановление грани подтверждено строкой SM-24.restore_faces.by_face (matrix.json).",
      "modes": []
     },
     {
@@ -5507,7 +5507,7 @@
       "level": "none",
       "notes": "kompas_import_step создаёт отдельный документ, а не ассоциативную копию геометрии; это alternative_of, а не покрытие SM-26"
      },
-     "next_step": "проба: ICopyGeometry c AddInitialObjectsFromExternalDocument на пару связанных деталей; проверить три вещи — (1) читается ли DocumentFileName, (2) обновляется ли копия после правки источника при AutoUpdate=true/WatchForSourceChange=false, (3) что возвращает Synhronise при закрытом источнике",
+     "next_step": "Копия геометрии подтверждена строками G8.copy_geometry.mode_body_from_file и G8.copy_geometry.mode_associativity (matrix.json).",
      "modes": []
     },
     {
@@ -6335,7 +6335,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_create_document (kind=assembly) / kompas_open_document / kompas_save_document / kompas_close_document — общий жизненный цикл, нового жизненного цикла домен не заводит",
-     "next_step": "Живой прогон: создать сборку, прочитать ревизию, переоткрыть."
+     "next_step": "Строка ASM-01.document.create_open подтверждена (matrix.json; tests ASM.01.*)."
     },
     {
      "id": "ASM-02.component.insert",
@@ -6358,7 +6358,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_insert_component",
-     "next_step": "Выбор основного маршрута (OQ-C1-1): API5 CreatePartInAssembly требует плоскость приклейки; API7 ExecuteProcessOfInsertComponentFromFile «запускает процесс» и, возможно, интерактивен. Проба обеих постановок."
+     "next_step": "Маршрут выбран, строка ASM-02.component.insert подтверждена (matrix.json; tests ASM.02.*)."
     },
     {
      "id": "ASM-03.structure.read",
@@ -6391,7 +6391,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_list_components",
-     "next_step": "Проба: сборка с двумя экземплярами одной детали → InstanceCount = 2, уникальных деталей 1 (OQ-C1-3); PartsEx — дети узла или вся ветка (OQ-C1-4)."
+     "next_step": "Строка ASM-03.structure.read подтверждена (matrix.json; tests ASM.03.*)."
     },
     {
      "id": "ASM-04.placement.set_read",
@@ -6428,7 +6428,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_set_component_placement",
-     "next_step": "Калибровка: брусок 100×80×10, перенос на известный вектор, перечитанная матрица (GetSummMatrix) сверяется с заданной в допуске length_mm."
+     "next_step": "Строка ASM-04.placement.set_read подтверждена (matrix.json; tests ASM.04.*)."
     },
     {
      "id": "ASM-05.component.replace",
@@ -6451,7 +6451,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_replace_component",
-     "next_step": "Проба A06: размещение до и после совпадает; ссылка новая; кратность не меняется (OQ-C1-5)."
+     "next_step": "Строка ASM-05.component.replace подтверждена (matrix.json; tests ASM.05.*)."
     },
     {
      "id": "ASM-06.links.check",
@@ -6471,7 +6471,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_check_component_links",
-     "next_step": "Проба: переместить/удалить деталь-источник, открыть сборку, прочитать LoadState/FileName — назвать, чем выглядит битая ссылка (OQ-C1-6)."
+     "next_step": "Строка ASM-06.links.check подтверждена (matrix.json; tests ASM.06.*)."
     },
     {
      "id": "ASM-07.save_reopen",
@@ -6489,7 +6489,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_save_document / kompas_open_document (общий жизненный цикл)",
-     "next_step": "Проба: структура и размещения после reopen совпадают с состоянием до сохранения."
+     "next_step": "Строка ASM-07.save_reopen подтверждена (matrix.json; tests ASM.07.*)."
     },
     {
      "id": "ASM-08.component.delete",
@@ -7788,7 +7788,7 @@
    },
    "route": "API5: ksPart.VariableCollection → ksVariableCollection.GetCount/GetByIndex/GetByName(name, testFullName, testIgnoreCase) → ksVariable.name (только чтение), value (double), Expression (строка); применение — ksPart.RebuildModel. Материал: ksPart.material (только чтение), ksPart.GetDensity (справка называет г/куб.мм, ИЗМЕРЕНО г/куб.см), ksPart.SetMaterial(name, плотность в г/куб.см) + ksPart.Update. Создание переменных этим маршрутом НЕ документировано: AddNewVariable допускает добавление только для ksFeature/IFeature.",
    "mcp_support": "kompas_list_variables / kompas_set_variable (режимы value и expression) / kompas_get_material / kompas_set_material; масса — существующий kompas_measure с переданной плотностью (сквозная проверка VM-06), родного маршрута массы блок не объявляет",
-   "next_step": "Живой прогон группы VM (--variables-material-only) на бинарях поставки и хранение доказательств в scratch/vm-runs/<run>/: чтение обеих известных переменных, изменение управляющей величины с проверкой объёма, выражение, две пары материал+плотность, save → close → reopen ДО всякой повторной записи, масса через measure, дедупликация по operation_id и отказы.",
+   "next_step": "Профиль variables-material-minimal-v1 подтверждён строками VM-01…VM-06 (matrix.json; docs/decisions/variables-material.md#acceptance-probe).",
    "documentation_gaps_named": [
     "Справка НЕ называет поля/свойства, различающего переменную с активным выражением и без него: has_expression выводится сервером из прочитанной строки Expression и называется производным признаком, а не полем API.",
     "Справка НЕ документирует числовой идентификатор типа переменной по этому маршруту: поля IVariable7.VariableType/VariableID в обёртке ЕСТЬ, но справкой они здесь не подтверждены и в требования не берутся.",
@@ -7969,7 +7969,7 @@
    },
    "route": "Пересечения — API5: ksDocument3D.PartCollection(true) → ksPart.BodyCollection → ksBody.CheckIntersectionWithBody → ksIntersectionResult; грани — ksBody.GetIntersectionFacesWithBody. Зазор — API7: IKompasDocument3D.TopPart → проверка версии КОМПАС (не ниже 23) → IPart7.Measurement3D (типизированный двойник установленной библиотеки типов) → IMeasurement3D. Оба маршрута в одной паре не смешиваются.",
    "mcp_support": "kompas_check_interference / kompas_measure_gap",
-   "next_step": "Живой прогон группы --interference-only; далее — приёмка на бинарях поставки вместе с выпуском 0.5.0.",
+   "next_step": "Строки INT-01.pairs.volumetric, INT-02.pairs.tangent, INT-03.pairs.faces и INT-04.gap.min_distance подтверждены (matrix.json).",
    "operations": [
     {
      "id": "INT-01.pairs.volumetric",
@@ -7987,7 +7987,7 @@
      "route": "ksDocument3D.PartCollection(true) → ksPart.BodyCollection → ksBody.CheckIntersectionWithBody(other, checkTangent) → ksIntersectionResult.GetCount/GetIntersectionType; объёмным считается тип itBody=4",
      "modes": [],
      "mcp_support": "kompas_check_interference",
-     "next_step": "Живой прогон группы --interference-only."
+     "next_step": "Строка INT-01.pairs.volumetric подтверждена (matrix.json)."
     },
     {
      "id": "INT-02.pairs.tangent",
@@ -8000,7 +8000,7 @@
      "route": "ksBody.CheckIntersectionWithBody(other, checkTangent); справка: «checkTangent - считать касания пересечениями»; касание поверхностью — itTangentSurface=3",
      "modes": [],
      "mcp_support": "kompas_check_interference",
-     "next_step": "Живой прогон группы --interference-only."
+     "next_step": "Строка INT-02.pairs.tangent подтверждена (matrix.json)."
     },
     {
      "id": "INT-03.pairs.faces",
@@ -8013,7 +8013,7 @@
      "route": "ksBody.GetIntersectionFacesWithBody(other, intersectionFaces1, intersectionFaces2, connectedFaces1, connectedFaces2); номера — позиции граней в ksBody.FaceCollection",
      "modes": [],
      "mcp_support": "kompas_check_interference",
-     "next_step": "Живой прогон группы --interference-only."
+     "next_step": "Строка INT-03.pairs.faces подтверждена (matrix.json)."
     },
     {
      "id": "INT-04.gap.min_distance",
@@ -8034,7 +8034,7 @@
      "route": "IKompasDocument3D.TopPart → IPart7.Measurement3D → IMeasurement3D.Object1/Object2 → Calculate() → ksMeasureResultEnum; Lmin, GetMinPoint1/2, Angle при IsAngleValid",
      "modes": [],
      "mcp_support": "kompas_measure_gap",
-     "next_step": "Живой прогон группы --interference-only."
+     "next_step": "Строка INT-04.gap.min_distance подтверждена (matrix.json)."
     }
    ]
   },
@@ -8050,7 +8050,7 @@
    },
    "route": "Полилиния — API5 ksDocument2D.ksPolylineByParam(ksPolylineParam) с блоком POINT_ARR; сплайн — API5 ksDocument2D.ksBezier(closed) + ksBezierPoint(ksBezierPointParam) + ksEndObj. Чтение обоих — IPolyLine2D / IBezier того же объекта эскиза. Пределы — константы контракта, а не ядра.",
    "mcp_support": "kompas_edit_sketch, kompas_list_sketch_entities",
-   "next_step": "Живой прогон группы --sketch-bulk-only.",
+   "next_step": "Строки SKB-01.limits, SKB-02.polyline_native и SKB-03.spline подтверждены (matrix.json).",
    "operations": [
     {
      "id": "SKB-01.limits",
@@ -8064,7 +8064,7 @@
      "route": "Пределы заданы СХЕМОЙ MCP, а не ядром: одно место — KompasMcp.Contracts.SketchLimits, из него их берут и схема, и описание поля. Выбранное число — наибольший измеренный объём, чей худший замер укладывается в половину бюджета синхронизации.",
      "modes": [],
      "mcp_support": "kompas_edit_sketch",
-     "next_step": "Живой прогон группы --sketch-bulk-only."
+     "next_step": "Строка SKB-01.limits подтверждена (matrix.json)."
     },
     {
      "id": "SKB-02.polyline_native",
@@ -8080,7 +8080,7 @@
      "route": "KompasObject.GetParamStruct(ko_PolylineParam=76) → ksPolylineParam.Init → GetDynamicArray(POINT_ARR=2) + ksMathPointParam(ko_MathPointParam=14) по вершине → SetpMathPoint → closed/style → ksDocument2D.ksPolylineByParam. Замкнутость — собственный признак блока (ksPolylineParam.closed), а не повторённая вершина. Чтение — IPolyLine2D.Closed / IPolyLine2D.PointsCount / IPolyLine2D.GetPoint.",
      "modes": [],
      "mcp_support": "kompas_edit_sketch",
-     "next_step": "Живой прогон группы --sketch-bulk-only."
+     "next_step": "Строка SKB-02.polyline_native подтверждена (matrix.json)."
     },
     {
      "id": "SKB-03.spline",
@@ -8096,7 +8096,7 @@
      "route": "ksDocument2D.ksBezier(closed, style) → ksBezierPoint(ksBezierPointParam) по вершине → ksEndObj. Маршрут NURBS (ksNurbs + ksNurbsPoint) ИЗМЕРЕН и отвергнут: его узлы — полюса, и замкнутая кривая уходит ВНУТРЬ контура (объём 6045,2 против 6283,19 аналитических, 3,79 %), тогда как Безье проходит ЧЕРЕЗ вершины (6279,53, 0,058 %). Чтение — IBezier.Closed / IBezier.PointsCount.",
      "modes": [],
      "mcp_support": "kompas_edit_sketch",
-     "next_step": "Живой прогон группы --sketch-bulk-only."
+     "next_step": "Строка SKB-03.spline подтверждена (matrix.json)."
     }
    ]
   },
@@ -8112,7 +8112,7 @@
    },
    "route": "Создание переменной — API7: IPart7.AddVariable(Name, Value, Note) → IVariable7, затем .External и .Expression; применение — ksDocument3D.RebuildDocument. Чтение переменных-параметров — API5: ksEntity.GetFeature() → ksFeature.VariableCollection → GetCount/GetByIndex → ksVariable.name/displayName/parameterNote/value/Expression/external. Привязка — запись имени внешней переменной (или формулы) в Expression параметра. Выражение считает КОМПАС.",
    "mcp_support": "kompas_create_variable / kompas_list_feature_parameters / kompas_bind_parameter",
-   "next_step": "Живой прогон группы --variables-bind-only на Release-сборке; доказательства в scratch/variables-bind-runs/<run>/.",
+   "next_step": "Профиль variables-bind-minimal-v1 подтверждён строками VB-01.variable.create, VB-02.feature_parameters.list, VB-03.parameter.bind и VB-04.parameter.unbind (matrix.json).",
    "operations": [
     {
      "id": "VB-01.variable.create",
@@ -8235,7 +8235,7 @@
    },
    "route": "Экспорт — API5: ksDocument3D.AdditionFormatParam() → ksAdditionFormatParam.Init() → format = format_STL(6), formatBinary, length, angle → ksDocument3D.SaveAsToAdditionFormat(fileName, param). Подтверждение — файл на диске, число треугольников ИЗ ФАЙЛА и габарит триангуляции против габарита тела. ИЗМЕРЕНО 10.10.2026: признак formatBinary на целевой сборке даёт вид файла, ОБРАТНЫЙ справке (true -> текстовый), поэтому сервер проверяет вид ПО СОДЕРЖИМОМУ файла и при расхождении записывает противоположное значение; точность триангуляции (length/angle) на сетку STL не влияет.",
    "mcp_support": "kompas_export_stl",
-   "next_step": "Живой прогон группы --export-inertia-only на Release-сборке; доказательства в scratch/export-inertia-runs/<run>/.",
+   "next_step": "Строки EI-01.stl.export и EI-02.stl.tessellation подтверждены (matrix.json).",
    "operations": [
     {
      "id": "EI-01.stl.export",
@@ -8261,7 +8261,7 @@
      "route": "Двоичный и текстовый STL одним маршрутом; формат и признак двоичности — свойства параметра, а не отдельные методы. Число треугольников читается из файла.",
      "modes": [],
      "mcp_support": "kompas_export_stl",
-     "next_step": "Живой прогон группы --export-inertia-only."
+     "next_step": "Строка EI-01.stl.export подтверждена (matrix.json)."
     },
     {
      "id": "EI-02.stl.tessellation",
@@ -8281,7 +8281,7 @@
      "route": "Точность задаётся явно перед записью и подтверждается ОБРАТНЫМ ЧТЕНИЕМ; допуск сверки габарита выводится из шага триангуляции (max_edge_length_mm), а не берётся на глаз. ИЗМЕРЕНО 10.10.2026: на целевой сборке число треугольников STL не зависит ни от length, ни от angle, ни от maxTeselationCellCount — требование «меньше шаг, больше треугольников» снято из проверки по AGENTS.md, фактический ответ API назван строкой EI.04b.",
      "modes": [],
      "mcp_support": "kompas_export_stl",
-     "next_step": "Живой прогон группы --export-inertia-only."
+     "next_step": "Строка EI-02.stl.tessellation подтверждена (matrix.json)."
     }
    ]
   },
@@ -8297,7 +8297,7 @@
    },
    "route": "МЦХ — API5: ksBody.CalcMassInertiaProperties(bitVector) → ksMassInertiaParam; bitVector задаёт размерность длины и массы в [ST_MIX_MM..ST_MIX_KG]; свойства jx/jy/jz, jxjy/jxz/jyz, jx0z/jy0z/jx0y, jx0/jy0/jz0 и методы GetAxisX/Y/Z — только чтение. Маршрут уже вызывается продуктом ради объёма, площади и плотности.",
    "mcp_support": "kompas_measure (свойство inertia)",
-   "next_step": "Живой прогон группы --export-inertia-only на Release-сборке; доказательства в scratch/export-inertia-runs/<run>/.",
+   "next_step": "Строки EI-03.inertia.central, EI-04.inertia.principal и EI-05.inertia.units подтверждены (matrix.json).",
    "operations": [
     {
      "id": "EI-03.inertia.central",
@@ -8321,7 +8321,7 @@
      "route": "Свойства того же интерфейса, который продукт уже вызывает для объёма и площади.",
      "modes": [],
      "mcp_support": "kompas_measure (inertia)",
-     "next_step": "Живой прогон группы --export-inertia-only."
+     "next_step": "Строка EI-03.inertia.central подтверждена (matrix.json)."
     },
     {
      "id": "EI-04.inertia.principal",
@@ -8340,7 +8340,7 @@
      "route": "Главные центральные моменты и направления осей; справка называет применимость «только для трехмерных объектов».",
      "modes": [],
      "mcp_support": "kompas_measure (inertia)",
-     "next_step": "Живой прогон группы --export-inertia-only."
+     "next_step": "Строка EI-04.inertia.principal подтверждена (matrix.json)."
     },
     {
      "id": "EI-05.inertia.units",
@@ -8359,7 +8359,7 @@
      "route": "Единица — аргумент вызова, а не константа кода; ответ называет её полем units вместе с системой координат.",
      "modes": [],
      "mcp_support": "kompas_measure (inertia_units)",
-     "next_step": "Живой прогон группы --export-inertia-only."
+     "next_step": "Строка EI-05.inertia.units подтверждена (matrix.json)."
     }
    ]
   },
@@ -8375,7 +8375,7 @@
    },
    "route": "Объект: ksGetApplication7() → TransferInterface(entity, ksAPI7Dual) → ISketch → BeginEdit() (запись) либо BeginEditEx(true) (чтение) → IFragmentDocument.ViewsAndLayersManager.Views → IView → QI(IDrawingContainer) → GetObjects(ksAllObj) → QI(IDrawingObject1). Запись: IDrawingObject1.NewConstraint() → IParametriticConstraint (свойства задаются ДО Create()) → Create(). Чтение: IDrawingObject1.Constraints. Удаление: IParametriticConstraint.Delete() либо IDrawingObject1.DeleteConstraints(). Выход: ISketch.EndEdit(). Объект и его список ограничений живы ТОЛЬКО внутри сеанса: вне его тот же объект отвечает Constraints → null без исключения.",
    "mcp_support": "kompas_create_sketch_constraint, kompas_list_sketch_constraints, kompas_delete_sketch_constraint, kompas_create_sketch_dimension, kompas_list_sketch_entities, kompas_get_sketch_status",
-   "next_step": "Живой прогон группы --sketch-constraints-only и строк группы SKC в полном прогоне.",
+   "next_step": "Строки SKC-01.geometric_types, SKC-02.dimension_types, SKC-03.read, SKC-04.delete и SKC-05.state_read подтверждены (matrix.json).",
    "operations": [
     {
      "id": "SKC-01.geometric_types",
@@ -8389,7 +8389,7 @@
      "route": "IDrawingObject1.NewConstraint() → IParametriticConstraint.ConstraintType = именем из ksConstraintTypeEnum, .Index = индекс точки на объекте, .Partner = второй объект (или SAFEARRAY), .PartnerIndex → Create(). Объект берётся из собственного контейнера эскиза. Измерено 10.10.2026: все 16 геометрических типов строки создаются на поставленной сборке; типы «точка на кривой» и «точка на середине кривой» принимают ОБЪЕКТОМ точку, а не кривую.",
      "modes": [],
      "mcp_support": "kompas_create_sketch_constraint",
-     "next_step": "Живой прогон группы --sketch-constraints-only."
+     "next_step": "Строка SKC-01.geometric_types подтверждена (matrix.json)."
     },
     {
      "id": "SKC-02.dimension_types",
@@ -8417,7 +8417,7 @@
      "route": "Внутри сеанса редактирования: IDrawingObject1.Constraints (VARIANT VT_ARRAY|VT_DISPATCH, а при ОДНОЙ записи — просто VT_DISPATCH) → IParametriticConstraint.ConstraintType / Index / PartnerIndex / SegmentIndex / PartnerSegmentIndex / Valid / Value / Expression / Variable / Partner. Отдельно IDrawingObject1.ConstraintsState (ksObjectConstraintsStateEnum). Список читается ТОЛЬКО внутри сеанса: снаружи тот же объект отвечает null без исключения.",
      "modes": [],
      "mcp_support": "kompas_list_sketch_constraints",
-     "next_step": "Живой прогон группы --sketch-constraints-only."
+     "next_step": "Строка SKC-03.read подтверждена (matrix.json)."
     },
     {
      "id": "SKC-04.delete",
@@ -8430,7 +8430,7 @@
      "route": "Внутри сеанса записи: список читается, затем IParametriticConstraint.Delete() по позиции либо IDrawingObject1.DeleteConstraints() целиком, затем список перечитывается. Измерено: Delete() на списке из одной записи → True и 0 остатка; DeleteConstraints() на списке из двух → True и 0 остатка; на ПУСТОМ списке DeleteConstraints() отвечает False — это ответ про пустой список, а не про метод.",
      "modes": [],
      "mcp_support": "kompas_delete_sketch_constraint",
-     "next_step": "Живой прогон группы --sketch-constraints-only."
+     "next_step": "Строка SKC-04.delete подтверждена (matrix.json)."
     },
     {
      "id": "SKC-05.state_read",
@@ -8517,7 +8517,7 @@
     "runtime": "измерено 21.10.2026 на build 24.0.0.2799: копия из сохранённой детали создаётся и остаётся связанной с источником; источник 10 -> 25 мм, Synhronise(), объём приёмника 80 000 -> 200 000 мм³"
    },
    "rule": "операция входит в модель только после IModelObject.Update(); успех подтверждается чтением тел, объёма и коллекции, а не BOOL вызова",
-   "next_step": "Группа --copy-geometry-only и профиль master-geometry-minimal-v1 пройдены; следующее - зачётный --all. Вне профиля остаются зеркальная копия, ContextObjects = true, локальные СК, компоновочная геометрия, ReplaceExternalFilesNames и удаление операции.",
+   "next_step": "Группа --copy-geometry-only и профиль master-geometry-minimal-v1 подтверждены строками G8.copy_geometry.mode_body_from_file и G8.copy_geometry.mode_associativity (matrix.json); вне профиля остаются зеркальная копия, ContextObjects = true, локальные СК, компоновочная геометрия, ReplaceExternalFilesNames и удаление операции.",
    "mcp_support": "kompas_copy_geometry / kompas_list_copies_geometry / kompas_synchronise_copy",
    "route": "API7 IModelContainer.CopiesGeometry -> ICopiesGeometry.Add -> ICopyGeometry.ContextObjects=false -> AddInitialObjectsFromExternalDocument(IKompasDocument3D, ILocalCoordinateSystem, SafeArray из IModelObject) -> IModelObject.Update() -> RebuildDocument",
    "operations": [
@@ -8583,7 +8583,7 @@
     "runtime": "измерено 21.10.2026 на build 24.0.0.2799: шаг входит в модель только на IDismantleStep.Update(); при включённом режиме перенос матрицы компонента равен расстоянию шага вдоль вспомогательной оси (40 мм по X для одного компонента, 25 мм по Y для двух), при выключенном - собранному размещению"
    },
    "rule": "шаг подтверждается чтением после Update(), а разнесение - матрицей компонента (IPart7.GetSummMatrix), а не ответом вызова; направление шага обратно не читается",
-   "next_step": "Группа --dismantle-only и профиль dismantle-minimal-v1 пройдены; следующее - зачётный --all. Вне профиля остаются разнесённый ассоциативный вид чертежа (IAssociationView::ExplodedView), поворот шага и чтение направления.",
+   "next_step": "Группа --dismantle-only и профиль dismantle-minimal-v1 подтверждены строками G9.dismantle.mode_steps и G9.dismantle.mode_exploded (matrix.json); вне профиля остаются разнесённый ассоциативный вид чертежа (IAssociationView::ExplodedView), поворот шага и чтение направления.",
    "mcp_support": "kompas_set_dismantle / kompas_list_dismantle_steps",
    "route": "API7 QI(IAssemblyDocument -> IDismantleParameters) -> AddDismantleStep() -> Parts (SafeArray из IPart7) / Distance (double) / DirectionObject (IModelObject, вспомогательная ось) -> IDismantleStep.Update() -> RebuildDocument; чтение - DismantleStepsCount / DismantleStep[i] / Parts / Distance; удаление - DeleteDismantleStep(i), очистка - ClearDismantleParameters()",
    "operations": [
@@ -8719,7 +8719,7 @@
    },
    "route": "API7 QI(IPart7 -> ISheetMetalContainer) -> SheetMetalBodies.Add() -> Sketch (эскиз, перенесённый из API5) / Thickness / Radius / Direction / UnfoldType / BendCoefficient|BendValue|BendReduction -> Update() -> RebuildModel; чтение - Count коллекций и свойства тела",
    "mcp_support": "kompas_create_sheet_metal_body / kompas_get_sheet_metal / kompas_edit_sheet_metal_body / kompas_create_sheet_metal_bend / kompas_create_sheet_metal_hole / kompas_create_sheet_metal_cut / kompas_set_sheet_metal_unfold / kompas_get_sheet_metal_unfold",
-   "next_step": "Группа --sheet-metal-only и профиль sheet-metal-minimal-v1. Следующее - SHEET_METAL_CUT_PROBE (вырез) и SHEET_METAL_UNFOLD (Unfold/Straighten).",
+   "next_step": "Пробы выреза и развёртки подтверждены строками SMB-06.cut.create и SMB-07.unfold.set (matrix.json); профиль sheet-metal-minimal-v1 закрыт.",
    "operations": [
     {
      "id": "SMB-01",

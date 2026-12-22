@@ -133,6 +133,11 @@ def catalog_rows(catalog):
 
 
 TOOL_TOKEN = re.compile(r"kompas_[a-z0-9_]+")
+# INVARIANT: a mcp_verified operation does not open next_step with a probe or calibration request.
+# A factual report followed by a narrow remaining area (class C) is allowed.
+# History: docs/decisions/contracts.md#catalog-guards
+PROBE_REQUEST = re.compile(
+    r"^(?:OQ-[A-Za-z0-9-]+\s+)?(?:проба|пробы|пробу|пробой|калибровк)", re.IGNORECASE)
 
 
 def support_level(value):
@@ -215,8 +220,23 @@ def support_problems(catalog, matrix, schemas_dir):
     return problems
 
 
+def next_step_problems(catalog):
+    """INVARIANT: a mcp_verified operation does not ask for a probe as its next step."""
+    problems = []
+    for family in catalog.get("families") or []:
+        for operation in family.get("operations") or []:
+            if operation.get("level") != "mcp_verified":
+                continue
+            text = (operation.get("next_step") or "").strip()
+            if PROBE_REQUEST.match(text):
+                problems.append(
+                    f"{operation.get('id')}: next_step операции уровня mcp_verified "
+                    f"начинается с просьбы о пробе или калибровке: {text[:120]}")
+    return problems
+
+
 def self_test():
-    """Checks the support guard on synthetic records; the repository data is not read."""
+    """Checks the catalog guards on synthetic records; the repository data is not read."""
     import tempfile
     failures, checks = [], 0
 
@@ -253,6 +273,25 @@ def self_test():
         check("E:" in text and "неопубликованный" in text,
               "неопубликованный инструмент в mcp_support не пойман")
 
+        next_catalog = {"families": [{"id": "NF", "operations": [
+            {"id": "BAD_PROBE", "level": "mcp_verified", "next_step": "проба: эталон"},
+            {"id": "BAD_CALIB", "level": "mcp_verified",
+             "next_step": "калибровка единиц пробой"},
+            {"id": "BAD_OQ", "level": "mcp_verified", "next_step": "OQ-A1 проба: маршрут"},
+            {"id": "GOOD_FACT", "level": "mcp_verified",
+             "next_step": "Сделано: строка X (matrix.json); остаётся узкий режим"},
+            {"id": "GOOD_CLOSED", "level": "mcp_verified",
+             "next_step": "Режим закрыт строкой X (matrix.json)."},
+            {"id": "OTHER_LEVEL", "level": "runtime_verified", "next_step": "проба: эталон"},
+        ]}]}
+        next_text = "\n".join(next_step_problems(next_catalog))
+        check("BAD_PROBE:" in next_text and "BAD_CALIB:" in next_text
+              and "BAD_OQ:" in next_text,
+              "просьба о пробе/калибровке у mcp_verified операции не поймана")
+        check("GOOD_FACT:" not in next_text and "GOOD_CLOSED:" not in next_text
+              and "OTHER_LEVEL:" not in next_text,
+              "факт с узким остатком или другой уровень ошибочно названы расхождением")
+
     print(f"самопроверка: проверок {checks}, провалов {len(failures)}")
     for item in failures:
         print("  -", item)
@@ -276,6 +315,7 @@ def main():
     problems += [f"счётчики каталога {item}" for item in counters_problems(catalog)]
     matrix = load("coverage", "solid-v24", "matrix.json")
     problems += support_problems(catalog, matrix, os.path.join(ROOT, "schemas"))
+    problems += next_step_problems(catalog)
     profiles = collections.OrderedDict()
     if os.path.isdir(PROFILE_DIR):
         for name in sorted(os.listdir(PROFILE_DIR)):

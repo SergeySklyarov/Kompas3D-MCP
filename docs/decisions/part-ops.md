@@ -35,7 +35,7 @@
 
 | Операция каталога | Интерфейс и члены | Страницы | Входы, режимы, ограничения | Interop v24/v25 | Вердикт |
 |---|---|---|---|---|---|
-| `SM-21.points` | `IPointDrivenPattern`; `IFeaturePatterns.Add(o3d_PointDrivenPattern=507)`; `DrivenObjects`, `OrientationType`, `OrientationObject`, `ProjectionPoints`, `SaveInitialOrientation`, `ClearDrivenObjects`, `IsSuitableDrivenObject` | `ipointdrivenpattern*.html` (10 страниц) | Управляющие объекты: эскизы, группы/массивы точек, точки. В API7 проверенный пригодный объект - `IModelContainer.Points3D`; объект эскиза `IsSuitableDrivenObject` вернул `false` на v24 и v25. `GetExemplarsCounts`: `Count2=1`, `Count1` равен числу управляющих точек; исходная операция остаётся отдельно. | Типы и члены есть (v24 и v25 - один и тот же файл) | **входит** |
+| `SM-21.points` | `IPointDrivenPattern`; `IFeaturePatterns.Add(o3d_PointDrivenPattern=507)`; `DrivenObjects`, `OrientationType`, `OrientationObject`, `ProjectionPoints`, `SaveInitialOrientation`, `ClearDrivenObjects`, `IsSuitableDrivenObject` | `ipointdrivenpattern*.html` (10 страниц) | Управляющие объекты: эскизы, группы/массивы точек, точки. В API7 проверенный пригодный объект - `IModelContainer.Points3D`; пригодность эскиза с точками не измерена (см. `#probes`, поправка). `GetExemplarsCounts`: `Count2=1`, `Count1` равен числу управляющих точек; исходная операция остаётся отдельно. | Типы и члены есть (v24 и v25 - один и тот же файл) | **входит** |
 | `SM-18.table` | `ITablePattern`; `IFeaturePatterns.Add(o3d_TablePattern=522)`; `FileName`, `PointsType`, `OrientationType`, `OrientationObject`, `SaveInitialOrientation` | `itablepattern*.html` (7 страниц) + Приложение VI | Файл-источник координат; первая строка таблицы - базовая точка копируемого объекта, остальные - позиции экземпляров; тип координат - `ksPoint3DTypeEnum` (проба - прямоугольные `ksPParamCoord`). Формат: см. выше; кодировка не описана. | Типы и члены есть | **входит** |
 | `SM-22.derived` | `IDerivedPattern`; `IFeaturePatterns.Add(o3d_derivPartArray=41)`; `MasterPattern`, `OrientBySample`, `SampleExemplar`, `AllowNesting`, `AllowDeleted` | `iderivedpattern*.html` (7 страниц), `glava_56_massiv_po_obrazcu.html` | Только массив КОМПОНЕНТОВ сборки по образцу; другого `o3d`-типа у интерфейса нет. Ассоциативен с мастер-массивом: правка шага мастер-массива перемещает копии. | Типы и члены есть | **входит** (только сборка) |
 | `SM-10.full_fillet` | `IFullFillet`, `IFullFillets`; `IModelContainer.FullFillets.Add()`; `Side1Faces`, `Side2Faces`, `CenterFaces`, `Tangent` | `ifullfillet*.html`, `ifullfillets*.html`, `imodelcontainer_fullfillets.html`, `cm_3d_full_fillet.html` | Три группы граней; `Tangent` - по касательным граням; после `Update()` нужен `IModelObject::Update`/перестроение. Радиус в интерфейсе не задаётся - он следует из геометрии. | Типы и члены есть | **входит** |
@@ -59,8 +59,12 @@
   `o3d_PointDrivenPattern=507` по 4 точкам `Points3D` в позициях (20,-10,0), (20,10,0),
   (40,-10,0), (40,10,0). Ожидание: `Count1=4`, `Count2=1`, объём `60000 - 5·(π·5²·10)` =
   56073.009 мм³ (исходный вырез плюс 4 копии). Измерено: то же; `dV=-3141.593`.
-  - **v24**: `OrientationType=ksOrientationByNormal` принят, объём тот же; объект эскиза
-    `IsSuitableDrivenObject=false`, точки `Points3D=true`.
+  - **v24**: `OrientationType=ksOrientationByNormal` принят, объём тот же; точки `Points3D`
+    пригодны. **Поправка 22.12.2026:** `IsSuitableDrivenObject=false` получен для эскиза с
+    ПРЯМОУГОЛЬНИКОМ из четырёх отрезков, а не с точками, поэтому о точках эскиза ничего не говорит.
+    Справка v24 («Если позиция экземпляра массива по точкам задана точкой эскиза…», опция
+    «Проецировать») такие точки допускает; замер повторяет `PART_PATTERN_POINTS`. Проба сверяла
+    объём и число экземпляров, но не их места.
   - **v25**: `OrientationType=ksOrientationByNormal` с четырьмя свободными точками даёт
     `Update=false` (объём не изменился); это единственный FAIL повтора на v25. Причина названа:
     у свободной точки нет нормали; в v24 отказ не проявился, в v25 проявился. В профиль режим

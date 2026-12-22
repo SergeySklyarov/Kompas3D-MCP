@@ -132,6 +132,41 @@ def catalog_rows(catalog):
     return rows
 
 
+NO_ROUTE_DOC = os.path.join(ROOT, "docs", "decisions", "part-ops.md")
+
+
+def no_route_ids(text):
+    """Row ids under the #no-route anchor of the decision doc, or None when the anchor is absent."""
+    marker = '<a id="no-route"></a>'
+    if marker not in text:
+        return None
+    section = text.split(marker, 1)[1]
+    next_heading = re.search(r"\n## ", section)
+    if next_heading:
+        section = section[:next_heading.start()]
+    ids = []
+    for line in section.splitlines():
+        match = re.match(r"\|\s*`([^`]+)`\s*\|", line)
+        if match:
+            ids.append(match.group(1))
+    return ids
+
+
+def metric2_route_counts(row_ids, no_route):
+    """Rows with and without a documented software route: the full count and the route count."""
+    known = set(row_ids)
+    excluded = []
+    unknown = []
+    seen = set()
+    for row_id in no_route:
+        if row_id in seen:
+            continue
+        seen.add(row_id)
+        (excluded if row_id in known else unknown).append(row_id)
+    return {"total": len(known), "with_route": len(known) - len(excluded),
+            "no_route": len(excluded), "excluded": excluded, "unknown": unknown}
+
+
 TOOL_TOKEN = re.compile(r"kompas_[a-z0-9_]+")
 # INVARIANT: a mcp_verified operation does not open next_step with a probe or calibration request.
 # A factual report followed by a narrow remaining area (class C) is allowed.
@@ -357,6 +392,22 @@ def self_test():
               and "GOOD_WILDCARD_DEEPER:" not in matrix_text,
               "существующая строка или шаблон X.* ошибочно названы расхождением")
 
+    route_text = ('## <a id="no-route"></a>Список\n\n'
+                  '| Идентификатор строки | Причина |\n|---|---|\n'
+                  '| `R.a` | маршрута нет |\n\n'
+                  '## <a id="matrix-errors"></a>Другое\n\n'
+                  '| `R.unknown` | это уже не список |\n')
+    route_ids = no_route_ids(route_text)
+    check(route_ids == ["R.a"], "строки безмаршрутных операций разобраны неверно: %r" % route_ids)
+    counts = metric2_route_counts({"R.a": {}, "R.b.v": {}}, route_ids or [])
+    check(counts["total"] == 2 and counts["with_route"] == 1 and counts["no_route"] == 1,
+          "вычитание безмаршрутных строк неверно: %r" % counts)
+    unknown_counts = metric2_route_counts({"R.a": {}, "R.b.v": {}}, ["R.a", "R.unknown"])
+    check(unknown_counts["unknown"] == ["R.unknown"],
+          "неизвестная безмаршрутная строка не названа: %r" % unknown_counts)
+    check(no_route_ids("## текст без якоря") is None,
+          "отсутствие якоря no-route не названо")
+
     print(f"самопроверка: проверок {checks}, провалов {len(failures)}")
     for item in failures:
         print("  -", item)
@@ -379,6 +430,16 @@ def main():
     # расхождение с самим документом печатало бы устаревший знаменатель молча.
     problems += [f"счётчики каталога {item}" for item in counters_problems(catalog)]
     matrix = load("coverage", "solid-v24", "matrix.json")
+    try:
+        with open(NO_ROUTE_DOC, encoding="utf-8-sig") as handle:
+            no_route = no_route_ids(handle.read())
+    except OSError as error:
+        no_route = None
+        problems.append(f"docs/decisions/part-ops.md не прочитан: {error}")
+    if no_route is None:
+        if not any("part-ops.md" in item for item in problems):
+            problems.append("docs/decisions/part-ops.md: нет раздела #no-route")
+        no_route = []
     problems += support_problems(catalog, matrix, os.path.join(ROOT, "schemas"))
     problems += next_step_problems(catalog)
     problems += next_step_matrix_problems(catalog, matrix)
@@ -498,6 +559,11 @@ def main():
     for row in extra_rows:
         full_catalog[row["operation_id"]] = row
 
+    route_counts = metric2_route_counts(full_catalog, no_route)
+    for unknown_row in route_counts["unknown"]:
+        problems.append(
+            f"список безмаршрутных операций называет строку, которой нет в каталоге: {unknown_row}")
+
     # --- инварианты очередей ---------------------------------------------------------
     covered = {row["catalog_ref"] for row in matrix["rows"] if row.get("catalog_ref")}
     pending = set(matrix.get("pending_families", []))
@@ -599,6 +665,8 @@ def main():
     numbers.update({
         "Метрика 2 — полный нормализованный каталог P6": "",
         "строк_каталога": len(full_catalog),
+        "строк_каталога_с_маршрутом": route_counts["with_route"],
+        "строк_без_маршрута": route_counts["no_route"],
         "строк_полностью_закрыто": closed_rows,
         "строк_с_каким_либо_прогрессом": started_rows,
         "семейств_в_каталоге": len(catalog["families"]),
@@ -632,6 +700,8 @@ def main():
 
     print("строк каталога:", len(full_catalog), "; строк матрицы с доказательством:",
           len(matrix["rows"]))
+    print(f"метрика 2 без безмаршрутных: {route_counts['with_route']} из {route_counts['total']} "
+          f"(безмаршрутных строк: {route_counts['no_route']})")
     for key, value in numbers.items():
         print(f"  {key}: {value}")
     if warnings:

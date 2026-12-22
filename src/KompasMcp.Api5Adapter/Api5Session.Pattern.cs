@@ -317,6 +317,11 @@ public partial class Api5Session
                 "ссылка указывает на признак, который коллекция массивов не показывает.");
         }
 
+        if (readout?.PointReadFailure is { Length: > 0 } pointFailure)
+        {
+            notes.Add("driven_points_not_read — " + pointFailure);
+        }
+
         return new PatternReadResult(
             Family: components ? "components" : readout?.Family ?? "not_matched",
             PatternIndex: matched >= 0 ? matched : null,
@@ -445,7 +450,10 @@ public partial class Api5Session
         IReadOnlyList<string> routeNotes,
         bool? orientationWritten = null,
         bool orientationDefaulted = false,
-        string? auxiliaryPlaneReference = null)
+        string? auxiliaryPlaneReference = null,
+        IReadOnlyList<ReferenceDto>? drivenPointRefs = null,
+        IReadOnlyList<IReadOnlyList<double>>? expectedDrivenPoints = null,
+        int? expectedDrivenObjectCount = null)
     {
         if (pattern is null)
         {
@@ -507,6 +515,52 @@ public partial class Api5Session
                 Expected: "GetExemplarsCounts отдал число экземпляров"),
         };
 
+        if (family == "points" && expectedDrivenObjectCount is int drivenObjectsWanted)
+        {
+            checks.Add(new NamedCheck(
+                "driven_objects_bound",
+                readout.DrivenObjectCount == drivenObjectsWanted,
+                Observed: readout.DrivenObjectCount?.ToString() ?? "не прочитано",
+                Expected: $"{drivenObjectsWanted} объектов в DrivenObjects"));
+        }
+
+        if (family == "points" && expectedDrivenPoints is { Count: > 0 })
+        {
+            checks.Add(new NamedCheck(
+                "driven_point_count",
+                readout.DrivenPointCount == expectedDrivenPoints.Count,
+                Observed: readout.DrivenPointCount?.ToString() ?? "не прочитано",
+                Expected: $"{expectedDrivenPoints.Count} управляющих точек"));
+            checks.Add(new NamedCheck(
+                "exemplar_counts",
+                readout.Count1 == expectedDrivenPoints.Count && readout.Count2 == 1,
+                Observed: $"{Num(readout.Count1)}×{Num(readout.Count2)}",
+                Expected: $"{expectedDrivenPoints.Count}×1"));
+            if (readout.DrivenPointsMm is { } drivenReadBack)
+            {
+                var (matched, missing, extra) = MatchPointSets(drivenReadBack, expectedDrivenPoints);
+                checks.Add(new NamedCheck(
+                    "driven_points_read_back",
+                    missing.Count == 0 && extra.Count == 0,
+                    Observed: $"совпало {matched} из {expectedDrivenPoints.Count}; не найдено {missing.Count}, лишних {extra.Count}",
+                    Expected: "координаты управляющих точек совпадают с заданными"));
+            }
+        }
+
+        if (family == "points" && holeRadius is not null && holeHeight is not null
+            && readout.DrivenPointsMm is { Count: > 0 } pointsForHoles)
+        {
+            var (_, missingHoles, _) = MatchCenters(holesAfter, pointsForHoles);
+            checks.Add(new NamedCheck(
+                "driven_points_changed_geometry",
+                missingHoles.Count == 0,
+                Observed: missingHoles.Count == 0
+                    ? $"в каждой из {pointsForHoles.Count} управляющих точек есть ось отверстия"
+                    : $"нет оси отверстия в {missingHoles.Count} из {pointsForHoles.Count} точек: " +
+                      string.Join("; ", missingHoles),
+                Expected: "каждая управляющая точка дала отверстие в своей позиции"));
+        }
+
         // Body count: a pattern of OPERATIONS creates no new bodies (help
         // 48_2_osobennoiti_postroeniy_massiviv_v_mnogotelnoy_detali), a pattern of BODIES does.
         if (expectedBodies is int wanted)
@@ -567,6 +621,10 @@ public partial class Api5Session
         }
 
         var unverified = new List<string>();
+        if (family == "points" && readout.PointReadFailure is not null)
+        {
+            unverified.Add("driven_points_not_read — " + readout.PointReadFailure);
+        }
         if (declared.IsUnverifiable)
         {
             unverified.Add(DeclaredExpectation.UnverifiableReason("объём документа после операции", declared));
@@ -611,6 +669,8 @@ public partial class Api5Session
             // omitted the field, so a defaulted value is distinguishable from a deliberate one.
             SaveInitialOrientation = readout.Family == "circular" ? readout.SaveInitialOrientation : null,
             SaveInitialOrientationDefaulted = readout.Family == "circular" ? orientationDefaulted : null,
+            DrivenPointCount = family == "points" ? readout.DrivenPointCount : null,
+            DrivenPointRefs = family == "points" ? drivenPointRefs : null,
             Warnings = DeclaredExpectation.Warnings(declared),
         };
     }
@@ -624,6 +684,11 @@ public partial class Api5Session
     /// "matched" without "extra" does not tell a correct grid from an added instance.</summary>
     private static (int Matched, List<string> Missing, List<string> Extra) MatchCenters(
         IReadOnlyList<HoleAxis> measured,
+        IReadOnlyList<IReadOnlyList<double>> expected) =>
+        MatchPointSets(measured.Select(hole => (IReadOnlyList<double>)hole.CenterMm).ToList(), expected);
+
+    private static (int Matched, List<string> Missing, List<string> Extra) MatchPointSets(
+        IReadOnlyList<IReadOnlyList<double>> measured,
         IReadOnlyList<IReadOnlyList<double>> expected)
     {
         var used = new bool[measured.Count];
@@ -639,7 +704,7 @@ public partial class Api5Session
                     continue;
                 }
 
-                var c = measured[i].CenterMm;
+                var c = measured[i];
                 if (Math.Abs(c[0] - want[0]) <= 0.01d
                     && Math.Abs(c[1] - want[1]) <= 0.01d
                     && Math.Abs(c[2] - want[2]) <= 0.01d)
@@ -665,7 +730,7 @@ public partial class Api5Session
         {
             if (!used[i])
             {
-                var c = measured[i].CenterMm;
+                var c = measured[i];
                 extra.Add($"({Num(c[0])}, {Num(c[1])}, {Num(c[2])})");
             }
         }
@@ -1351,6 +1416,13 @@ public sealed record PatternResult(
     /// <summary>Instance origins READ from the model (<c>IPart7.Parts</c> + <c>GetSummMatrix</c>), in the
     /// order of the expected nodes. Null for families that have no component instances.</summary>
     public IReadOnlyList<IReadOnlyList<double>>? InstanceOriginsMm { get; init; }
+
+    /// <summary>Control points of a point-driven pattern, read back. Null for every other family.</summary>
+    public int? DrivenPointCount { get; init; }
+
+    /// <summary>References to the model points the tool created and left in the tree; null when
+    /// no points were created (a sketch source) and for every other family.</summary>
+    public IReadOnlyList<ReferenceDto>? DrivenPointRefs { get; init; }
 }
 
 /// <summary>Result of reading pattern parameters by a feature reference.</summary>

@@ -111,6 +111,12 @@ public class PointArrayArityTests
             {
                 if (PlanarPoints.Contains(name, StringComparer.Ordinal))
                 {
+                    // points_mm of the point pattern is a 3D input by contract ([x, y, z]).
+                    if (tool == "kompas_pattern_points" && name == "points_mm")
+                    {
+                        continue;
+                    }
+
                     var resolved = Resolve(child, defs);
                     if (!Text(resolved, defs).Contains("[x, y]", StringComparison.Ordinal))
                     {

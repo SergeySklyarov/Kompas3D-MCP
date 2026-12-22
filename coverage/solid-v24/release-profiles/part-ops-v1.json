@@ -1,0 +1,151 @@
+{
+  "meta": {
+    "profile_id": "part-ops-v1",
+    "title": "Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент",
+    "revision": "1.0",
+    "revision_history": [
+      {
+        "revision": "1.0",
+        "date": "22.12.2026",
+        "change": "профиль заведён нарядом PART_PATTERN_POINTS по поправке плана сто девяностая: шесть веток блока «Операции детали» (SM-21, SM-18, SM-22, SM-10, SM-09, SM-06). Точки входа измерены исследованием PART_OPS_RESEARCH (docs/decisions/part-ops.md); первая ветка PART_PATTERN_POINTS подтвердила источник sketch_points."
+      }
+    ],
+    "target_build": "24.0.0.2799",
+    "queue": {
+      "PART_PATTERN_POINTS": "Первый наряд блока part-ops-v1: массив операций по точкам",
+      "PART_PATTERN_TABLE": "Второй наряд: массив операций по таблице",
+      "PART_PATTERN_DERIVED": "Третий наряд: массив компонентов по образцу",
+      "PART_FILLET_EXT": "Четвёртый наряд: полное скругление и переменный радиус",
+      "PART_PIPE_ELEMENT": "Пятый наряд: трубчатый элемент"
+    }
+  },
+  "modes": [
+    {
+      "ref": "SM-21.points.source.sketch_points",
+      "title": "Массив операций по точкам",
+      "family": "SM-21",
+      "queue": "PART_PATTERN_POINTS",
+      "priority": "practical_required",
+      "current_level": "mcp_verified",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "kompas_pattern_points: подтверждён источник sketch_points (points_mm и sketch_ref), ориентация копий сохраняется; копируются только операции. Остальные источники, тела, компоненты, вспомогательная геометрия и ориентация by_normal/by_object не входят (docs/decisions/part-ops.md#points-implemented).",
+      "depends_on": []
+    },
+    {
+      "ref": "SM-18.table",
+      "title": "Массив операций по таблице",
+      "family": "SM-18",
+      "queue": "PART_PATTERN_TABLE",
+      "priority": "practical_required",
+      "current_level": "metadata_found",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "Не начат. План: kompas_pattern_table по ITablePattern, файл .txt/ASCII и проверка формата до COM; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "depends_on": []
+    },
+    {
+      "ref": "SM-22.derived.orient_by_sample",
+      "title": "Массив компонентов по образцу",
+      "family": "SM-22",
+      "queue": "PART_PATTERN_DERIVED",
+      "priority": "practical_required",
+      "current_level": "metadata_found",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "Не начат. План: kompas_pattern_derived по IDerivedPattern (только сборка), ассоциативность с мастер-массивом; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "depends_on": []
+    },
+    {
+      "ref": "SM-10.full_fillet.mode_recheck_after_edit",
+      "title": "Полное скругление",
+      "family": "SM-10",
+      "queue": "PART_FILLET_EXT",
+      "priority": "practical_required",
+      "current_level": "documented",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "Не начат. План: kompas_full_fillet по IFullFillet (три группы граней, Tangent), проверка результата после правки опор; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "depends_on": []
+    },
+    {
+      "ref": "SM-09.fillet.variable_radius",
+      "title": "Переменный радиус скругления",
+      "family": "SM-09",
+      "queue": "PART_FILLET_EXT",
+      "priority": "practical_required",
+      "current_level": "documented",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "Не начат. План: API7-ветка kompas_fillet (variable_radius), AddVariableRadius и BuildingType=ByPoints; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "depends_on": []
+    },
+    {
+      "ref": "SM-06.element.mode_two_diameters",
+      "title": "Трубчатый элемент: два диаметра",
+      "family": "SM-06",
+      "queue": "PART_PIPE_ELEMENT",
+      "priority": "practical_required",
+      "current_level": "metadata_found",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "Не начат. План: типизированный двойник IPipeElement/IPipeElements/IModelContainer.PipeElements из установленной TLB, kompas_pipe_element, траектория-ребро; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "depends_on": []
+    },
+    {
+      "ref": "SM-06.element.mode_cut",
+      "title": "Трубчатый элемент: вырезание",
+      "family": "SM-06",
+      "queue": "PART_PIPE_ELEMENT",
+      "priority": "practical_required",
+      "current_level": "metadata_found",
+      "required_actions": [
+        "create",
+        "read",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "Не начат. План: OperationResult=Cut в том же kompas_pipe_element; режимы стенки, DiameterBaseObject, пересечение и замкнутая траектория не входят.",
+      "depends_on": []
+    }
+  ],
+  "common_dependencies": []
+}

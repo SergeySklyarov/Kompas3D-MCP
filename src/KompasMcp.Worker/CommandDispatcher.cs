@@ -525,6 +525,7 @@ public sealed partial class CommandDispatcher
             WorkerCommands.PatternCircular => _sta.Run(() => PatternCircular(request), "pattern.circular", cancellationToken),
             WorkerCommands.PatternMirror => _sta.Run(() => PatternMirror(request), "pattern.mirror", cancellationToken),
             WorkerCommands.PatternPath => _sta.Run(() => PatternPath(request), "pattern.path", cancellationToken),
+            WorkerCommands.PatternPoints => _sta.Run(() => PatternPoints(request), "pattern.points", cancellationToken),
             WorkerCommands.PatternRead => _sta.Run(() => PatternRead(request), "pattern.read", cancellationToken),
             WorkerCommands.SuppressFeature => _sta.Run(() => SuppressFeature(request), "feat.suppress", cancellationToken),
             WorkerCommands.SetVisibility => _sta.Run(() => SetVisibility(request), "visibility.set", cancellationToken),
@@ -1605,6 +1606,16 @@ public sealed partial class CommandDispatcher
         var document = _session.RequireDocument(command.DocumentId);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.PatternPath(command), document);
+    }
+
+    /// <summary>Array of part operations by points (profile <c>part-ops-v1</c>, SM-21). The document comes from
+    /// <c>document_id</c>, like the other operation arrays.</summary>
+    private object? PatternPoints(IpcFrame request)
+    {
+        var command = Argument<PatternPointsCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.PatternPoints(command), document);
     }
 
     /// <summary>Read pattern parameters. Bypasses the mutation journal: it changes nothing. The revision is returned

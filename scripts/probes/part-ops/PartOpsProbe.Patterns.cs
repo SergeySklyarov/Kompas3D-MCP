@@ -36,7 +36,7 @@ internal sealed partial class PartOpsProbe
         editor.ksLineSeg(x1, y2, x1, y1, 1);
     }
 
-    private ksEntity BuildPlateAndCut(ksPart part)
+    private ksEntity BuildPlateAndCut(ksPart part, double holeX = 0d, double holeY = 0d)
     {
         var plateSketch = MakeSketch(part,
             editor => Rectangle(editor, -PlateLength / 2, -PlateDepth / 2, PlateLength / 2, PlateDepth / 2));
@@ -52,7 +52,7 @@ internal sealed partial class PartOpsProbe
 
         plate.Create();
 
-        var cutSketch = MakeSketch(part, editor => editor.ksCircle(0, 0, HoleRadius, 1));
+        var cutSketch = MakeSketch(part, editor => editor.ksCircle(holeX, holeY, HoleRadius, 1));
         var cut = part.NewEntity(CutExtrusionType) as ksEntity
             ?? throw new InvalidOperationException("NewEntity(o3d_cutExtrusion) → null");
         var cutDefinition = cut.GetDefinition() as ksCutExtrusionDefinition
@@ -73,7 +73,8 @@ internal sealed partial class PartOpsProbe
         return cut;
     }
 
-    private (IFeaturePatterns? Patterns, ksPart? Part, ksEntity? Cut) BeginPattern(bool visible = false)
+    private (IFeaturePatterns? Patterns, ksPart? Part, ksEntity? Cut) BeginPattern(
+        bool visible = false, double holeX = 0d, double holeY = 0d)
     {
         var top = NewDocument(true, visible);
         var part = _doc5?.GetPart(-1) as ksPart;
@@ -82,7 +83,7 @@ internal sealed partial class PartOpsProbe
             throw new InvalidOperationException("GetPart(-1) → null");
         }
 
-        var cut = BuildPlateAndCut(part);
+        var cut = BuildPlateAndCut(part, holeX, holeY);
         var container = top as IModelContainer;
         return (container?.FeaturePatterns, part, cut);
     }
@@ -112,6 +113,95 @@ internal sealed partial class PartOpsProbe
         }
 
         return points;
+    }
+
+    private static List<(double[] Center, double Radius, double Height)> Cylinders(ksPart part, double radius)
+    {
+        var found = new List<(double[] Center, double Radius, double Height)>();
+        try
+        {
+            if (part.GetMainBody() is not ksBody body || body.FaceCollection() is not ksFaceCollection faces)
+            {
+                return found;
+            }
+
+            for (var index = 0; index < faces.GetCount(); index++)
+            {
+                if (faces.GetByIndex(index) is not ksFaceDefinition face)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (face.GetSurface() is not ksSurface surface || !surface.IsCylinder()
+                        || surface.GetSurfaceParam() is not ksCylinderParam cylinder
+                        || Math.Abs(cylinder.radius - radius) > 0.01d)
+                    {
+                        continue;
+                    }
+
+                    if (cylinder.GetPlacement() is not ksPlacement placement
+                        || !placement.GetOrigin(out var x, out var y, out var z))
+                    {
+                        continue;
+                    }
+
+                    found.Add(([x, y, z], cylinder.radius, cylinder.height));
+                }
+                catch (COMException)
+                {
+                    // A face whose parameters KOMPAS did not give is no reason to abandon the rest.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            // An empty list is the honest answer "could not read".
+        }
+
+        return found;
+    }
+
+    private static string CylinderText(IReadOnlyList<(double[] Center, double Radius, double Height)> rows) =>
+        rows.Count == 0
+            ? "нет"
+            : string.Join("; ", rows.Select(row =>
+                $"({Numbers(row.Center)}, h={row.Height.ToString("0.###", CultureInfo.InvariantCulture)})"));
+
+    private static bool MatchCenters(
+        IReadOnlyList<(double[] Center, double Radius, double Height)> measured,
+        IReadOnlyList<double[]> expected, double tolerance = 0.01d)
+    {
+        if (measured.Count != expected.Count)
+        {
+            return false;
+        }
+
+        var used = new bool[measured.Count];
+        foreach (var want in expected)
+        {
+            var hit = -1;
+            for (var index = 0; index < measured.Count; index++)
+            {
+                var center = measured[index].Center;
+                if (!used[index] && center.Length == want.Length
+                    && center.Zip(want, (got, need) => Math.Abs(got - need) <= tolerance).All(ok => ok))
+                {
+                    hit = index;
+                    break;
+                }
+            }
+
+            if (hit < 0)
+            {
+                return false;
+            }
+
+            used[hit] = true;
+        }
+
+        return true;
     }
 
     private void PointsScenario()
@@ -317,6 +407,190 @@ internal sealed partial class PartOpsProbe
             !suitableX && (updatedX == false || Near(Volume(afterX), Volume(beforeX))) ? "PASS" : "FAIL");
 
         Fact("points_part", path);
+    }
+
+    private void PointsSketchScenario()
+    {
+        const string id = "points.sketch";
+        IFeaturePatterns? patterns;
+        ksPart? part;
+        ksEntity? cut;
+        try
+        {
+            (patterns, part, cut) = BeginPattern();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException)
+        {
+            Record(id + ".fixture", "плита с исходным вырезом построена", Describe(ex), "FAIL");
+            return;
+        }
+
+        var raw = patterns?.Add(ksObj3dTypeEnum.o3d_PointDrivenPattern);
+        var pattern = raw as IPointDrivenPattern;
+        if (pattern is null || part is null || cut is null)
+        {
+            Record(id + ".add", "массив по точкам создан", "не создан", "FAIL");
+            return;
+        }
+
+        double[][] points = [[20, -10, 0], [20, 10, 0], [40, -10, 0], [40, 10, 0]];
+        var sketch = MakeSketch(part, editor =>
+        {
+            foreach (var point in points)
+            {
+                editor.ksPoint(point[0], point[1], 0);
+            }
+        });
+        _doc5!.RebuildDocument();
+        var sketchModel = Transfer<ISketch>(sketch);
+        var suitable = sketchModel is not null && SafeBool(() => pattern.IsSuitableDrivenObject(sketchModel));
+        Record(id + ".suitability", "эскиз с четырьмя настоящими точками пригоден как управляющий объект",
+            $"эскиз={(sketchModel is null ? "не перенесён" : "ISketch")}, IsSuitableDrivenObject={suitable}",
+            suitable ? "PASS" : "MEASURED", "true - справка допускает точки эскиза");
+        Record(id + ".individual_point", "отдельная точка эскиза как IModelObject",
+            "документированного члена для доступа к отдельной точке эскиза не найдено",
+            "MEASURED", "документированный доступ");
+        if (!suitable)
+        {
+            return;
+        }
+
+        var source = ToModelObject(cut);
+        if (source is null || !SafeBool(() => raw!.AddInitialObjects(source)))
+        {
+            Record(id + ".initial", "исходный вырез привязан", "false", "FAIL", "true");
+            return;
+        }
+
+        pattern.DrivenObjects = new object[] { sketchModel! };
+        pattern.OrientationType = ksPatternExemplarsOrientationTypeEnum.ksOrientationSave;
+        pattern.SaveInitialOrientation = true;
+        var updated = SafeBool(pattern.Update);
+        _doc5.RebuildDocument();
+        var countsRead = pattern.GetExemplarsCounts(out var count1, out var count2);
+        var after = State(id + ": после массива по точкам эскиза");
+        var centers = Cylinders(part, HoleRadius);
+        var expected = new List<double[]> { new double[] { 0, 0, 0 } };
+        expected.AddRange(points);
+        var matched = MatchCenters(centers, expected);
+        Record(id + ".create", "массив по четырём точкам эскиза: 4 копии плюс исходный вырез",
+            $"Update={updated}, counts={countsRead} {count1}x{count2}, V={Volume(after):0.###}, " +
+            $"DrivenObjects={ArrayItems(pattern.DrivenObjects).Count}, оси={CylinderText(centers)}",
+            countsRead && count1 == 4 && count2 == 1
+            && Near(Volume(after), PlateVolume - 5 * HoleVolume) && matched ? "PASS" : "FAIL",
+            $"count1=4, count2=1, V={PlateVolume - 5 * HoleVolume:0.###}, оси по точкам");
+    }
+
+    private void PointsBaseScenario(double holeX, double holeY, double pointZ, string id, string label)
+    {
+        IFeaturePatterns? patterns;
+        ksPart? part;
+        ksEntity? cut;
+        try
+        {
+            (patterns, part, cut) = BeginPattern(false, holeX, holeY);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException)
+        {
+            Record(id + ".fixture", "плита с исходным вырезом построена", Describe(ex), "FAIL");
+            return;
+        }
+
+        var raw = patterns?.Add(ksObj3dTypeEnum.o3d_PointDrivenPattern);
+        var pattern = raw as IPointDrivenPattern;
+        if (pattern is null || part is null || cut is null)
+        {
+            Record(id + ".add", "массив по точкам создан", "не создан", "FAIL");
+            return;
+        }
+
+        double[][] points =
+        [
+            [20, -10, pointZ], [20, 10, pointZ], [40, -10, pointZ], [40, 10, pointZ],
+        ];
+        var container = _doc7?.TopPart as IModelContainer;
+        var driven = CreateDrivenPoints(container, points);
+        var source = ToModelObject(cut);
+        if (driven.Count != 4 || source is null || !SafeBool(() => raw!.AddInitialObjects(source)))
+        {
+            Record(id + ".points", "четыре точки и исходный вырез подготовлены",
+                $"точек={driven.Count}, исходник={(source is null ? "null" : "есть")}", "FAIL",
+                "4 точки и исходник");
+            return;
+        }
+
+        pattern.DrivenObjects = driven.Cast<object>().ToArray();
+        pattern.OrientationType = ksPatternExemplarsOrientationTypeEnum.ksOrientationSave;
+        pattern.SaveInitialOrientation = true;
+        var updated = SafeBool(pattern.Update);
+        _doc5!.RebuildDocument();
+        var countsRead = pattern.GetExemplarsCounts(out var count1, out var count2);
+        var after = State(id + ": после массива");
+        var centers = Cylinders(part, HoleRadius);
+        var expected = new List<double[]> { new double[] { holeX, holeY, 0 } };
+        expected.AddRange(points);
+        var matched = MatchCenters(centers, expected);
+        var height = pointZ == 0 ? PlateThickness : PlateThickness - pointZ;
+        var expectedVolume = PlateVolume - HoleVolume - 4 * Math.PI * HoleRadius * HoleRadius * height;
+        Record(id + ".create", label,
+            $"Update={updated}, counts={countsRead} {count1}x{count2}, V={Volume(after):0.###}, " +
+            $"оси={CylinderText(centers)}",
+            countsRead && count1 == 4 && count2 == 1
+            && Near(Volume(after), expectedVolume) && matched ? "PASS" : "FAIL",
+            $"count1=4, count2=1, V={expectedVolume:0.###}, оси в контрольных точках");
+    }
+
+    private void PointsCoincidentScenario()
+    {
+        const string id = "points.coincident";
+        IFeaturePatterns? patterns;
+        ksPart? part;
+        ksEntity? cut;
+        try
+        {
+            (patterns, part, cut) = BeginPattern();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException)
+        {
+            Record(id + ".fixture", "плита с исходным вырезом построена", Describe(ex), "FAIL");
+            return;
+        }
+
+        var raw = patterns?.Add(ksObj3dTypeEnum.o3d_PointDrivenPattern);
+        var pattern = raw as IPointDrivenPattern;
+        if (pattern is null || part is null || cut is null)
+        {
+            Record(id + ".add", "массив по точкам создан", "не создан", "FAIL");
+            return;
+        }
+
+        double[][] points = [[0, 0, 0], [20, -10, 0], [20, 10, 0], [40, -10, 0]];
+        var container = _doc7?.TopPart as IModelContainer;
+        var driven = CreateDrivenPoints(container, points);
+        var source = ToModelObject(cut);
+        if (driven.Count != 4 || source is null || !SafeBool(() => raw!.AddInitialObjects(source)))
+        {
+            Record(id + ".points", "четыре точки и исходный вырез подготовлены",
+                $"точек={driven.Count}, исходник={(source is null ? "null" : "есть")}", "FAIL",
+                "4 точки и исходник");
+            return;
+        }
+
+        pattern.DrivenObjects = driven.Cast<object>().ToArray();
+        pattern.OrientationType = ksPatternExemplarsOrientationTypeEnum.ksOrientationSave;
+        pattern.SaveInitialOrientation = true;
+        var updated = SafeBool(pattern.Update);
+        _doc5!.RebuildDocument();
+        var countsRead = pattern.GetExemplarsCounts(out var count1, out var count2);
+        var after = State(id + ": после массива");
+        var centers = Cylinders(part, HoleRadius);
+        var matched = MatchCenters(centers, points);
+        Record(id + ".create", "одна из четырёх точек совпадает с центром исходного выреза",
+            $"Update={updated}, counts={countsRead} {count1}x{count2}, V={Volume(after):0.###}, " +
+            $"осей={centers.Count}, оси={CylinderText(centers)}",
+            countsRead && count1 == 4 && count2 == 1 && matched
+            && Near(Volume(after), PlateVolume - 4 * HoleVolume) ? "PASS" : "FAIL",
+            $"count1=4, count2=1, V={PlateVolume - 4 * HoleVolume:0.###}, осей=4");
     }
 
     private static void WriteTableFile(string path, string comment, params double[][] rows)

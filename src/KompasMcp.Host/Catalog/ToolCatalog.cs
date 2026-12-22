@@ -3240,6 +3240,74 @@ public static class ToolCatalog
                 requiresDocument: false,
                 requiresRevision: true),
 
+            Mutation("kompas_pattern_points", "Массив операций по точкам",
+                "Массив ОПЕРАЦИЙ детали по управляющим точкам (SM-21, профиль part-ops-v1). Маршрут: " +
+                "IModelContainer.FeaturePatterns.Add(o3d_PointDrivenPattern=507) → QI(IPointDrivenPattern) → " +
+                "AddInitialObjects(операции) → DrivenObjects → OrientationType=ksOrientationSave и " +
+                "SaveInitialOrientation=true → Update(). ОРИЕНТАЦИЯ КОПИЙ СОХРАНЯЕТСЯ. " +
+                "ЧТО СЧИТАЕТСЯ ЭКЗЕМПЛЯРОМ: исходная операция остаётся в модели, а копий столько, сколько " +
+                "задано точек (по одной на точку). Копия встаёт так, что базовая точка исходной операции " +
+                "совмещается с точкой; по справке v24 (16_3_bazovay_tochka_obekta.html) базовой точкой " +
+                "операции, построенной на эскизе, является центр масс кривых её эскиза, — поэтому, например, " +
+                "у круглого выреза центр отверстия копии совпадает с точкой (это измерено, в том числе для " +
+                "выреза не в начале координат). Если копия должна встать не центром, а иначе, используйте " +
+                "вырез, чья базовая точка уже там, где нужно: отдельного задания базовой точки в инструменте нет. " +
+                "НУЖНА СЕТКА ИЛИ КОЛЬЦО? Это другие инструменты: kompas_pattern_grid и kompas_pattern_circular. " +
+                "ИСТОЧНИК ТОЧЕК — РОВНО ОДИН из двух. points_mm: список [x, y, z] в координатах модели, мм; " +
+                "инструмент сам создаёт модельные точки IModelContainer.Points3D, они ОСТАЮТСЯ в дереве, " +
+                "ответ называет их число и ссылки driven_point_refs. sketch_ref: эскиз с точками; его точки " +
+                "и есть управляющие (это измерено: эскиз с четырьмя точками ksPoint пригоден). " +
+                "Оба поля сразу или ни одного — INVALID_ARGUMENT до изменения модели. Список points_mm " +
+                "ограничен 1000 точками: каждая точка — отдельный вызов COM, больший набор не измерялся. " +
+                "Пустой список, повторяющиеся точки, нечисловые координаты и ссылка не на операцию отвергаются " +
+                "ДО обращения к КОМПАС. " +
+                "ЧТО КОПИРУЕТСЯ И ЧТО НЕТ: только операции (source_refs — feature:-ссылки). Тела, компоненты, " +
+                "вспомогательная геометрия и ориентация by_normal/by_object в инструмент не входят. " +
+                "УСПЕХ ДОКАЗЫВАЕТСЯ ЧТЕНИЕМ, а не Update()=true: семейство points и тип 507, " +
+                "GetExemplarsCounts (count1 = число точек, count2 = 1), число DrivenObjects, координаты " +
+                "управляющих точек и — для отверстий, если заданы expected_hole_radius_mm/height_mm, — " +
+                "оси цилиндрических граней. Экземпляр, не изменивший модель (точка вне детали), виден в " +
+                "проверке driven_points_changed_geometry: она перечисляет точки без оси отверстия. " +
+                "ОТКАЗ ПОСЛЕ СОЗДАНИЯ ТОЧЕК: инструмент удаляет созданные точки и непостроенный признак; " +
+                "что удалить не удалось — в details.failure_snapshot, а partial_effects это называет. " +
+                "ПРАВКА НАБОРА ТОЧЕК не входит: kompas_update_feature на массив по точкам отвечает отказом. " +
+                "Чтение — kompas_get_pattern, семейство points.",
+                Sch.Props(
+                    ("document_id", Sch.Ref("#/$defs/document_id")),
+                    ("expected_revision", Sch.Ref("#/$defs/expected_revision")),
+                    ("source_refs", Sch.Arr(Sch.Ref("#/$defs/reference"),
+                        "Копируемые операции: feature:-ссылки операций этой детали. Пустой список отвергается " +
+                        "до обращения к КОМПАС.", 1)),
+                    ("points_mm", Sch.Nullable(Sch.Arr(Sch.Ref("#/$defs/vector3"),
+                        "Управляющие точки [x, y, z] в координатах модели, мм. РОВНО ОДНО из полей points_mm " +
+                        "и sketch_ref. Инструмент создаёт модельные точки IModelContainer.Points3D; они " +
+                        "остаются в дереве, числу и ссылкам соответствует ответ. Предел 1000 точек: большее " +
+                        "число не измерялось. Повторяющиеся точки отвергаются.", 1,
+                        PatternPointLimits.MaxDrivenPoints))),
+                    ("sketch_ref", Sch.Described(Sch.Nullable(Sch.Ref("#/$defs/reference")),
+                        "Ссылка sketch: на эскиз с точками — они и есть управляющие. РОВНО ОДНО из полей " +
+                        "points_mm и sketch_ref. Число точек эскиза ограничено тем же пределом 1000.")),
+                    ("expected_volume_mm3", Sch.Nullable(Sch.Num(
+                        "Аналитическое ожидание объёма детали ПОСЛЕ операции, мм³. Расхождение с измеренным в " +
+                        "допуске проекта не отказ, а проверка с предупреждением." + DeclaredExpectationRule,
+                        -1e18d, 1e18d))),
+                    ("expected_body_count", Sch.Nullable(Sch.Int(
+                        "Ожидаемое число тел после операции. Сравнивается точно.", 0, 100_000))),
+                    ("expected_hole_radius_mm", Sch.Nullable(Sch.Num(
+                        "Радиус цилиндрической грани, по которой считаются экземпляры-отверстия, мм; у " +
+                        "отверстия Ø10 это 5. Без него поштучная проверка отверстий не выполняется и это " +
+                        "названо в unverified_aspects.", 0d, 1e9d, exclusiveMin: true))),
+                    ("expected_hole_height_mm", Sch.Nullable(Sch.Num(
+                        "Высота цилиндрической грани экземпляра-отверстия, мм.", 0d, 1e9d, exclusiveMin: true))),
+                    ("expected_hole_count", Sch.Nullable(Sch.Int(
+                        "Аналитическое ожидание числа экземпляров-отверстий. Точное совпадение.", 0, 100_000))),
+                    ("expected_hole_centers_mm", Sch.Nullable(Sch.Arr(Sch.Ref("#/$defs/vector3"),
+                        "Аналитические координаты осей каждого экземпляра-отверстия в координатах модели, мм.",
+                        1, 100_000)))),
+                WorkerCommands.PatternPoints,
+                requiresDocument: false,
+                requiresRevision: true),
+
             ReadOnly("kompas_get_pattern", "Параметры массива",
                 "Что сервер видит в существующем признаке массива либо зеркала: семейство (по ответу на " +
                 "QI, а не по памяти вызывающего), направления, шаги, количества, углы, способ построения, " +
@@ -6299,7 +6367,7 @@ public static class ToolCatalog
     private static string SketchEntityFieldsByKind() => "Поля по видам: " + string.Join("; ",
         new[]
             {
-                SketchEntityKind.Line, SketchEntityKind.Circle, SketchEntityKind.Arc,
+                SketchEntityKind.Line, SketchEntityKind.Point, SketchEntityKind.Circle, SketchEntityKind.Arc,
                 SketchEntityKind.Rectangle, SketchEntityKind.Polyline, SketchEntityKind.Spline,
             }
             .Select(kind => kind.ToString().ToLowerInvariant() + " — "
@@ -6316,7 +6384,7 @@ public static class ToolCatalog
             "kind=polyline рисуется ОДНИМ объектом ломаной, kind=spline - одним сплайном (кривая Безье через "
             + "заданные вершины); оба перечитываются одним объектом.",
         ["properties"] = Sch.Props(
-            ("kind", Sch.Enum("Тип примитива.", "line", "circle", "arc", "rectangle", "polyline", "spline")),
+            ("kind", Sch.Enum("Тип примитива.", "line", "point", "circle", "arc", "rectangle", "polyline", "spline")),
             ("start_mm", Sch.Nullable(Sch.Vec2("Начало отрезка / левый нижний угол прямоугольника."))),
             ("end_mm", Sch.Nullable(Sch.Vec2("Конец отрезка."))),
             ("center_mm", Sch.Nullable(Sch.Vec2(

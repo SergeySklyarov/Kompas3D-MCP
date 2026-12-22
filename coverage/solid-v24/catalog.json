@@ -3978,7 +3978,7 @@
      "family": "SM-21",
      "engineering_name": "Массив по точкам",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!glava_52_massiv_po_tockam.html",
       "KOMPAS_ru-RU.zip!52_2_1_upravlenie_ploskosty_raspolozcheniy_ekzemplyrov_massiva.html",
@@ -4044,45 +4044,58 @@
      "copy_variants": [
       {
        "o3d": "507",
-       "id": "SM-21.points.operations"
+       "id": "SM-21.points.operations",
+       "level": "metadata_found"
       },
       {
        "o3d": "521",
-       "id": "SM-21.points.bodies"
+       "id": "SM-21.points.bodies",
+       "level": "metadata_found"
       },
       {
        "o3d": "520",
-       "id": "SM-21.points.auxiliary"
+       "id": "SM-21.points.auxiliary",
+       "level": "metadata_found"
       },
       {
        "o3d": "508",
-       "id": "SM-21.points.components"
+       "id": "SM-21.points.components",
+       "level": "metadata_found"
       },
       {
        "o3d": "595",
-       "id": "SM-21.points.arbitrary"
+       "id": "SM-21.points.arbitrary",
+       "level": "metadata_found"
       }
      ],
      "modes": [
       {
        "api": "DrivenObjects = эскизные/модельные точки (IModelContainer.Points3D)",
-       "id": "SM-21.points.source.sketch_points"
+       "id": "SM-21.points.source.sketch_points",
+       "name": "эскизные/модельные точки",
+       "level": "mcp_verified",
+       "mcp_support": "kompas_pattern_points (points_mm, sketch_ref; подтверждён источник sketch_points: модельные точки IModelContainer.Points3D и эскиз с точками; ориентация копий сохраняется)",
+       "next_step": "Подтверждён строкой матрицы SM-21.points.source.sketch_points; остальные источники и виды копирования не входят."
       },
       {
        "api": "IPointsArrOnCurve (o3d_PointsArrOnCurve=546)",
-       "id": "SM-21.points.source.on_curve"
+       "id": "SM-21.points.source.on_curve",
+       "level": "metadata_found"
       },
       {
        "api": "IPointsArrOnSurface (o3d_PointsArrOnSurface=548)",
-       "id": "SM-21.points.source.on_surface"
+       "id": "SM-21.points.source.on_surface",
+       "level": "metadata_found"
       },
       {
        "api": "IPointsArrFromFile (o3d_PointsArrFromFile=547)",
-       "id": "SM-21.points.source.from_file"
+       "id": "SM-21.points.source.from_file",
+       "level": "metadata_found"
       },
       {
        "api": "ProjectionPoints(bool)",
-       "id": "SM-21.points.projection"
+       "id": "SM-21.points.projection",
+       "level": "metadata_found"
       }
      ],
      "source_update": "требует пробы: при изменении источника точек (PointsArr* или эскиза) массив обязан актуализироваться; порядок обхода точек (порядок в DrivenObjects vs порядок на кривой) в справке не формализован → OQ-B-07",
@@ -4098,15 +4111,15 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
-     "next_step": "проба: IPointDrivenPattern по 4 эскизным точкам с OrientationType=ksOrientationByNormal и без неё; измерить V и ориентацию (нормаль экземпляра)"
+     "mcp_support": "kompas_pattern_points (points_mm, sketch_ref; подтверждён источник sketch_points: модельные точки IModelContainer.Points3D и эскиз с точками; ориентация копий сохраняется)",
+     "next_step": "Входит подтверждённый источник sketch_points: модельные точки points_mm и эскиз с точками sketch_ref; копируются только операции, ориентация копий сохраняется. Не подтверждены и не входят: источники on_curve, on_surface, from_file, projection, копирование тел/компонентов/вспомогательной геометрии и ориентация by_normal/by_object."
     }
    ],
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
-   ]
+   ],
+   "mcp_support": "kompas_pattern_points (points_mm, sketch_ref; подтверждён источник sketch_points: модельные точки IModelContainer.Points3D и эскиз с точками; ориентация копий сохраняется)",
+   "next_step": "Подтверждён только источник sketch_points (kompas_pattern_points). Остальные точки, тела, компоненты и вспомогательная геометрия не входят."
   },
   {
    "id": "SM-22",

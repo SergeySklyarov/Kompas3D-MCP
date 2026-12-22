@@ -50,6 +50,10 @@ internal sealed partial class PartOpsProbe : IDisposable
             if (only is null or "points")
             {
                 PointsScenario();
+                PointsSketchScenario();
+                PointsBaseScenario(-30, 5, 0, "points.base", "исходный вырез не в начале координат");
+                PointsBaseScenario(-30, 5, 5, "points.zplane", "точки вне плоскости эскиза выреза (Z=5)");
+                PointsCoincidentScenario();
             }
 
             if (only is null or "table")

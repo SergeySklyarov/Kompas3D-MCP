@@ -870,6 +870,18 @@ public sealed partial class Api5Session
                 editor.ksLineSeg(Point(entity.StartMm, 0), Point(entity.StartMm, 1), Point(entity.EndMm, 0), Point(entity.EndMm, 1), LineStyle);
                 return "line";
 
+            case SketchEntityKind.Point:
+                // DOC: ksdocument2d_kspoint.html and pstyles.html (style 0 is the point symbol).
+                if (editor.ksPoint(Point(entity.StartMm, 0), Point(entity.StartMm, 1), 0) == 0)
+                {
+                    throw new KompasContractException(
+                        ErrorCodes.GeometryFailed,
+                        "ksDocument2D.ksPoint вернул 0: точка эскиза не создана.",
+                        RetryPolicy.Never);
+                }
+
+                return "point";
+
             case SketchEntityKind.Circle:
                 editor.ksCircle(Point(entity.CenterMm, 0), Point(entity.CenterMm, 1), Required(entity.RadiusMm, "radius_mm"), LineStyle);
                 return "circle";

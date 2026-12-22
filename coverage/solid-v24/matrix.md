@@ -3,7 +3,7 @@
 > Файл порождён: `coverage/solid-v24/catalog.json` + `matrix.json` + `release-profiles/*.json` → `python scripts\emit-coverage-matrix.py`.
 > Вручную не правится. Строка = режим (а если режимов нет — операция) в контексте.
 > Строки, которых нет в `matrix.json`, существуют как `not_started`: отсутствие реализации не требует живой пробы, но остаётся в знаменателе.
-> Версия КОМПАС, на которой сняты доказательства: `24.0.0.2799` — профилей 24 из 24
+> Версия КОМПАС, на которой сняты доказательства: `24.0.0.2799` — профилей 25 из 25
 > `matrix.json` → `meta.target_build`: `24.0.0.2799`
 > Версия — свойство сборки, на которой снято доказательство, а не единственная поддерживаемая: продукт обслуживает v24 и v25, а прогон на другой версии называется в отчёте приёмки.
 
@@ -183,6 +183,24 @@
 - **открытые_режимы:** []
 - **открытые_зависимости:** []
 
+### профиль part-ops-v1 — Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент
+
+- **обязательных_режимов:** 7
+- **режимов_закрыто:** 1
+- **общих_зависимостей:** 0
+- **зависимостей_закрыто:** 0
+- **профиль_закрыт:** нет
+- **готовность_процента:** 14.3%
+- **по_очередям:** PART_FILLET_EXT 0/2; PART_PATTERN_DERIVED 0/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 0/1; PART_PIPE_ELEMENT 0/2
+- **открытые_режимы:**
+  - `SM-18.table`
+  - `SM-22.derived.orient_by_sample`
+  - `SM-10.full_fillet.mode_recheck_after_edit`
+  - `SM-09.fillet.variable_radius`
+  - `SM-06.element.mode_two_diameters`
+  - `SM-06.element.mode_cut`
+- **открытые_зависимости:** []
+
 ### профиль rib-v1 — Рёбра жёсткости: ребро по разомкнутой цепочке эскиза
 
 - **обязательных_режимов:** 3
@@ -306,18 +324,20 @@
 ### Метрика 2 — полный нормализованный каталог P6
 
 - **строк_каталога:** 412
-- **строк_полностью_закрыто:** 217
-- **строк_с_каким_либо_прогрессом:** 249
+- **строк_каталога_с_маршрутом:** 408
+- **строк_без_маршрута:** 4
+- **строк_полностью_закрыто:** 218
+- **строк_с_каким_либо_прогрессом:** 250
 - **семейств_в_каталоге:** 49
-- **семейств_без_строк:** 10
+- **семейств_без_строк:** 9
 - **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3252
-- **действий_verified:** 1489
-- **покрытие_действий:** 45.8%
-- **распределение_статусов:** {'not_started': 1761, 'verified': 1489, 'not_applicable': 868, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 35, 'mcp_verified': 131, 'documented': 10, 'mcp_implemented': 3}
-- **уровни_каталога_режимов:** {'mcp_verified': 102, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 47, 'mcp_implemented': 1, 'не указан': 53}
+- **применимых_действий:** 3249
+- **действий_verified:** 1496
+- **покрытие_действий:** 46.0%
+- **распределение_статусов:** {'not_started': 1751, 'verified': 1496, 'not_applicable': 871, 'implemented': 2}
+- **уровни_каталога_операций:** {'metadata_found': 34, 'mcp_verified': 132, 'documented': 10, 'mcp_implemented': 3}
+- **уровни_каталога_режимов:** {'mcp_verified': 103, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 56, 'mcp_implemented': 1, 'не указан': 43}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
 ## Метрика 1 — обязательные режимы профиля `assemblies-minimal-v1`
@@ -627,6 +647,23 @@
 | `dep.mate.idempotency` | да | create, read, negative_tests | MATE.01.create, MATE.02.read, MATE.05.negative_tests |
 | `dep.mate.save_reopen` | да | save_reopen, read | MATE.05.read, MATE.01.save_reopen |
 
+## Метрика 1 — обязательные режимы профиля `part-ops-v1`
+
+| режим/операция | семья | приоритет | очередь | уровень каталога | поиск | созд | чтен | правк | перестр | reopen | подавл | удал | отказ | геом | проверки |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---||---|
+| `SM-21.points.source.sketch_points` | SM-21 | practical_required | PART_PATTERN_POINTS | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PP.00, PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.09 |
+| `SM-18.table` | SM-18 | practical_required | PART_PATTERN_TABLE | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+
+### Общие зависимости профиля `part-ops-v1`
+
+| зависимость | закрыто | приоритетные действия | проверки |
+|---|---|---|---|
+
 ## Метрика 1 — обязательные режимы профиля `rib-v1`
 
 | режим/операция | семья | приоритет | очередь | уровень каталога | поиск | созд | чтен | правк | перестр | reopen | подавл | удал | отказ | геом | проверки |
@@ -832,7 +869,7 @@
 | `SM-09.fillet.change_radius_in_place` | SM-09 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | FL04 — правка радиуса R3 -> R5 применена и подтверждена измерением объёма (geometry_checked), FL04r — запись в определение API5 не применяется: поля чужого семейства отвергнуты, маршрут API5 зафиксирован как нерабочий, FL04p — правка R5 пережила save→close→reopen и на открытом признаке применена R7 (79579.38040025899), FL09 — мёртвая ссылка на ребро отвергнута без мутации, FL08 — радиус 0 отвергнут до обращения к геометрии, F08.23.discover, F08.23.create, F08.23.read, F08.23.edit, F08.23.rebuild, F08.23.save_reopen, F08.23.suppress_restore, F08.23.delete_dependencies, F08.23.negative_tests, F08.23.geometry_validation |
 | `SM-09.fillet.change_edge_set` | SM-09 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | FL02, FL03, FL05, FL06, FL10, FL10s, FL10b, FL10n, FL10r, FL10p, FL10x, FL20, FL21, FL22, FL23, FL24, FL25, FL26, FL27, FL01, FL01v, FL07, FL07e, FL08, FL09, F08.24.discover, F08.24.create, F08.24.read, F08.24.edit, F08.24.rebuild, F08.24.save_reopen, F08.24.suppress_restore, F08.24.delete_dependencies, F08.24.negative_tests, F08.24.geometry_validation |
 | `SM-09.fillet.tangent_chain` | SM-09 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-09.fillet.variable_radius` | SM-09 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-08.thread.mode_outer_by_edge` | SM-08 | practical_required | E3 | mcp_verified | OK | OK | OK | OK | н/п | OK | OK | OK | OK | OK | TH-01.discovery, TH-02.setup_document, TH-02.setup_cylinder, TH-02.create_outer, TH-02.geometry_unchanged, TH-02.tree_object, TH-06.read_feature, TH-06.list_features, TH-07.edit, TH-07.geometry_unchanged, TH-07.base_refused, TH-08.save_reopen, TH-09.suppress_restore, TH-09.delete, TH-10.idempotency, TH-10.operation_id_conflict, TH-10.revision_conflict, TH-11.refusals |
 | `SM-08.thread.mode_inner_by_face` | SM-08 | practical_required | E3 | mcp_verified | OK | OK | OK | OK | н/п | OK | OK | OK | OK | OK | TH-04.create_inner, TH-04.geometry_unchanged, TH-06.read_feature, TH-11.refusals |
 | `SM-08.thread.mode_auto` | SM-08 | practical_required | E3 | mcp_verified | OK | OK | OK | OK | н/п | OK | OK | OK | OK | OK | TH-03.auto_diameter, TH-04.create_inner, TH-07.edit, TH-11.refusals |
@@ -874,16 +911,16 @@
 | `SM-05.boss` | SM-05 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-05.cut` | SM-05 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-05.surface` | SM-05 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-06.element.mode_two_diameters` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_diameter_wall` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_wall_in_out` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_diameter_by_object` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-06.element.mode_cut` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_intersect` | SM-06 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_closed_path` | SM-06 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-10.full_fillet.mode_tangent_continue` | SM-10 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-10.full_fillet.mode_face_sets` | SM-10 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-11.chamfer.mode_two_distances` | SM-11 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | CH02, CH03, CH03v, CH04, CH05, CH06, CH07, CH08, CH09, CH10, CH11, CH12, CH15, CH16, CH16b, CH17, CH19, CH19p, CH20, CH21, F08.25.discover, F08.25.create, F08.25.read, F08.25.edit, F08.25.rebuild, F08.25.save_reopen, F08.25.suppress_restore, F08.25.delete_dependencies, F08.25.negative_tests, F08.25.geometry_validation, CH31, CH31v |
 | `SM-11.chamfer.mode_distance_angle` | SM-11 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | CH13, CH14, CH16b, CH18, CH18v, CH22, CH23, CH23r, CH24, CH24b, CH25, CH25r, CH26, CH27, F08.26.discover, F08.26.create, F08.26.read, F08.26.edit, F08.26.rebuild, F08.26.save_reopen, F08.26.suppress_restore, F08.26.delete_dependencies, F08.26.negative_tests, F08.26.geometry_validation |
 | `SM-11.chamfer.mode_direction` | SM-11 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | CH04, CH16b, CH17, CH17e, CH17s, CH17d, CH28, F08.27.discover, F08.27.create, F08.27.read, F08.27.edit, F08.27.rebuild, F08.27.save_reopen, F08.27.suppress_restore, F08.27.delete_dependencies, F08.27.negative_tests, F08.27.geometry_validation |
@@ -971,7 +1008,7 @@
 | `SM-20.path.auxiliary` | SM-20 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-20.path.components` | SM-20 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-20.path.arbitrary` | SM-20 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-21.points.source.sketch_points` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-21.points.source.sketch_points` | SM-21 | practical_required | PART_PATTERN_POINTS | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PP.00, PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.09 |
 | `SM-21.points.source.on_curve` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-21.points.source.on_surface` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-21.points.source.from_file` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -981,7 +1018,7 @@
 | `SM-21.points.auxiliary` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-21.points.components` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-21.points.arbitrary` | SM-21 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-22.derived.orient_by_sample` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-22.derived.nesting_allowed` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-22.derived.deleted_inherited` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-22.derived.components` | SM-22 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -1591,6 +1628,12 @@
 - `SM-19.circular.bodies` — закрыт целиком
   - Копируется тело целиком: измерено, что три экземпляра дают три тела по 8 000 мм³ (плита 40×20×10).
   - ОТКРЫТАЯ ЗАВИСИМОСТЬ НАЗВАНА (§12), а не умолчана: строка закрыта на НЕПОКРЫТОЙ зависимости `dep.bodies.multibody` — «тело №0» не является универсальной целью: ΔV обязан измеряться ПО КАЖДОМУ ТЕЛУ, а не только по суммарному объёму документа. Заявленное действие этой строки не опирается на закрытие `dep.bodies.multibody`; зависимость остаётся открытой и названа здесь по имени.
+- `SM-21.points.source.sketch_points` — закрыт целиком
+  - Подтверждён источник sketch_points: модельные точки points_mm (IModelContainer.Points3D) и эскиз с точками sketch_ref. Не входят источники on_curve, on_surface, from_file, projection, копирование тел/компонентов/вспомогательной геометрии и ориентация by_normal/by_object.
+  - Копия встаёт базовой точкой исходной операции в контрольную точку; по справке базовой точкой операции на эскизе является центр масс кривых эскиза. Отдельного задания базовой точки в инструменте нет.
+  - Точка вне детали не меняет модель: это видно в проверке driven_points_changed_geometry с перечислением точек без оси отверстия, а не в ложном успехе.
+  - Предел 1000 точек: каждая точка — отдельный вызов COM, больший набор не измерялся.
+  - Правка набора управляющих точек не входит: kompas_update_feature отвечает ясным отказом CAPABILITY_UNAVAILABLE.
 - `SM-23.mirror_all.bodies_selection` — закрыт целиком
   - Исходные объекты — ЯВНЫЕ body:-ссылки. Измерено, что пустой список создаёт признак, но не отражает ни одного тела, а до правки адаптера явные ссылки на тела отвергались STALE_REFERENCE: разбор ссылок шёл ВСЕГДА как по признакам, тогда как контракт обещает для all_bodies body:-ссылки.
   - choose_bodies_type = new_body обязателен для удвоения тел: измерено, что при all_bodies тела удваиваются НА МЕСТЕ (2 тела по 8 000 вместо 4 по 4 000), и «суммарный объём вырос вдвое» такого удвоения не различает — тела считаются по каждому отдельно.
@@ -2257,6 +2300,6 @@
 
 ## Семьи без строк матрицы (инвентаризация не завершена)
 
-`SM-06`, `SM-10`, `SM-20`, `SM-21`, `SM-22`, `SM-25`, `SM-26`, `SM-27`, `SM-28`, `SM-29`
+`SM-06`, `SM-10`, `SM-20`, `SM-22`, `SM-25`, `SM-26`, `SM-27`, `SM-28`, `SM-29`
 
 Полнота инвентаризации не является полнотой реализации (docs/05 §8), а закрытый профиль не является полным P6 (план §1).

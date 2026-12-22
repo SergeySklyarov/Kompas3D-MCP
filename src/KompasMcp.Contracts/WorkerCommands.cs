@@ -307,6 +307,9 @@ public static class WorkerCommands
     /// answers false. History: docs/decisions/assembly-ext.md#path-pattern</remarks>
     public const string PatternPath = "pattern.path";
 
+    /// <summary>Array of part operations by points (profile <c>part-ops-v1</c>, SM-21).</summary>
+    public const string PatternPoints = "pattern.points";
+
     /// <summary>Suppress and restore a feature (ksFeature.excluded, MEASURED).</summary>
     public const string SuppressFeature = "feat.suppress";
 
@@ -2260,6 +2263,58 @@ public static class PatternMirrorPlaneForm
             _ => PatternMirrorPlaneFormVerdict.Ok,
         };
     }
+}
+
+/// <summary>Limits of the point-driven pattern shared by the schema and the adapter.</summary>
+public static class PatternPointLimits
+{
+    /// <summary>Upper bound on control points in one call.</summary>
+    /// <remarks>LIMIT: each point is a separate COM call; larger sets were not measured. The refusal
+    /// happens before the first point is created. History: docs/decisions/part-ops.md#points-implemented</remarks>
+    public const int MaxDrivenPoints = 1000;
+}
+
+/// <summary>Array of part operations by points (profile <c>part-ops-v1</c>, SM-21).</summary>
+/// <remarks>ROUTE: <c>IModelContainer.FeaturePatterns.Add(o3d_PointDrivenPattern=507)</c> →
+/// <c>IPointDrivenPattern</c>; control points are either model points created in <c>IModelContainer.Points3D</c>
+/// or one sketch with points. ORIENTATION is preserved: <c>ksOrientationSave</c> and
+/// <c>SaveInitialOrientation=true</c>. LIMIT: only operations; bodies, components, auxiliary geometry,
+/// projections and other point sources are not part of the tool.
+/// History: docs/decisions/part-ops.md#points-implemented</remarks>
+public sealed record PatternPointsCommand
+{
+    public required string DocumentId { get; init; }
+
+    /// <summary>Operations to copy: non-empty list of <c>feature:</c> references of the same document.</summary>
+    public required IReadOnlyList<string> SourceRefs { get; init; }
+
+    /// <summary>Model coordinates of control points, mm. Exactly one of this field and
+    /// <see cref="SketchRef"/> must be given.</summary>
+    public IReadOnlyList<IReadOnlyList<double>>? PointsMm { get; init; }
+
+    /// <summary>Sketch with points whose points drive the pattern. Not combined with
+    /// <see cref="PointsMm"/>.</summary>
+    public string? SketchRef { get; init; }
+
+    /// <summary>Analytic expectation of the document volume AFTER the operation, mm³.</summary>
+    public double? ExpectedVolumeMm3 { get; init; }
+
+    /// <summary>Analytic expectation of the body count AFTER the operation.</summary>
+    public int? ExpectedBodyCount { get; init; }
+
+    /// <summary>Radius of the cylindrical face by which hole instances are counted, mm.</summary>
+    public double? ExpectedHoleRadiusMm { get; init; }
+
+    /// <summary>Height of the cylindrical face, mm.</summary>
+    public double? ExpectedHoleHeightMm { get; init; }
+
+    /// <summary>Analytic expectation of the hole-instance count.</summary>
+    public int? ExpectedHoleCount { get; init; }
+
+    /// <summary>Analytic axis coordinates of each hole instance in model coordinates, mm.</summary>
+    public IReadOnlyList<IReadOnlyList<double>>? ExpectedHoleCentersMm { get; init; }
+
+    public required long ExpectedRevision { get; init; }
 }
 
 /// <summary>Re-read the parameters of a pattern or mirror by a feature reference.</summary>

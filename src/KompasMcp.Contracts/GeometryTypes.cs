@@ -5,6 +5,7 @@ namespace KompasMcp.Contracts;
 public enum SketchEntityKind
 {
     Line,
+    Point,
     Circle,
     Arc,
     Rectangle,

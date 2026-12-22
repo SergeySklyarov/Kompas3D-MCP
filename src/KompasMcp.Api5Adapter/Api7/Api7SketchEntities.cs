@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using Kompas6Constants;
 using KompasAPI7;
 using KompasMcp.Api5Adapter.Com;
@@ -263,6 +263,106 @@ internal static class Api7SketchEntities
             {
                 // A failed exit is no reason to return a false success, nor to lose what was read:
                 // the reason stays in the call journal.
+            }
+        }
+    }
+
+    /// <summary>Points of a sketch in MODEL coordinates, read through the documented entity route and
+    /// <c>ISketch.GetPoint3D</c>.</summary>
+    /// <remarks>DOC: <c>isketch_getpoint3d.html</c> («получить пространственную точку по точке на плоскости XY»),
+    /// <c>ksapi_idrawingcontainer_getobjects.html</c>. LIMIT: only entities typed <c>IPoint</c> are returned;
+    /// other sketch entities are not point sources.
+    /// History: docs/decisions/part-ops.md#points-implemented</remarks>
+    public static (IReadOnlyList<IReadOnlyList<double>>? Points, string? Failure) ReadPoints3D(
+        ISketch sketch, int limit)
+    {
+        FragmentDocument? fragment;
+        try
+        {
+            fragment = sketch.BeginEditEx(true);
+        }
+        catch (COMException ex)
+        {
+            return (null, $"ISketch.BeginEditEx(true) отказал: HRESULT 0x{ex.HResult:X8}");
+        }
+
+        if (fragment is null)
+        {
+            return (null, "ISketch.BeginEditEx(true) → null: вход в эскиз не состоялся");
+        }
+
+        try
+        {
+            var fragmentDoc = fragment as IFragmentDocument;
+            if (fragmentDoc is null)
+            {
+                return (null,
+                    "BeginEditEx вернул объект, не отвечающий QI(IFragmentDocument)");
+            }
+
+            var notes = new List<string>();
+            var (objects, failure) = ObjectsInSession(fragmentDoc, notes);
+            if (failure is not null)
+            {
+                return (null, failure);
+            }
+
+            var points = new List<IReadOnlyList<double>>();
+            var entityIndex = 0;
+            foreach (var item in objects)
+            {
+                if (item.Drawing is not IPoint point)
+                {
+                    continue;
+                }
+
+                if (points.Count >= limit)
+                {
+                    return (points, $"предел числа точек {limit} достигнут — список усечён");
+                }
+
+                double x;
+                double y;
+                try
+                {
+                    x = point.X;
+                    y = point.Y;
+                }
+                catch (Exception ex) when (ex is COMException or InvalidCastException)
+                {
+                    return (points, $"координаты точки {entityIndex} не прочитаны: {ex.GetType().Name}");
+                }
+
+                try
+                {
+                    if (!sketch.GetPoint3D(x, y, out var modelX, out var modelY, out var modelZ))
+                    {
+                        return (points, $"ISketch.GetPoint3D отказал для точки {entityIndex}");
+                    }
+
+                    points.Add(new[] { modelX, modelY, modelZ });
+                }
+                catch (Exception ex) when (ex is COMException or InvalidCastException)
+                {
+                    return (points, $"ISketch.GetPoint3D бросил для точки {entityIndex}: {ex.GetType().Name}");
+                }
+
+                entityIndex++;
+            }
+
+            return points.Count > 0
+                ? (points, null)
+                : (points, "в эскизе не найдено сущностей-точек");
+        }
+        finally
+        {
+            try
+            {
+                sketch.EndEdit();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                // A failed exit is no reason to lose what was read; the caller sees the points.
             }
         }
     }

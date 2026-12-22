@@ -18,6 +18,7 @@ public sealed class SketchEntityFieldsTests
     public static TheoryData<SketchEntityKind> Kinds { get; } = new()
     {
         SketchEntityKind.Line,
+        SketchEntityKind.Point,
         SketchEntityKind.Circle,
         SketchEntityKind.Arc,
         SketchEntityKind.Rectangle,

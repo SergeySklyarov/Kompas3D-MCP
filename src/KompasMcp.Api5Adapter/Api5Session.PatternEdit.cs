@@ -759,6 +759,20 @@ public partial class Api5Session
 
                 break;
 
+            case "points":
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Массив по точкам: правка набора управляющих точек в инструмент не входит. " +
+                    "Точка — отдельный объект модели; её координаты через kompas_update_feature не " +
+                    "меняются, и признак не изменён. Чтобы изменить массив, удалите признак и создайте " +
+                    "его заново с нужными точками.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["family"] = "points",
+                        ["editable_members"] = Array.Empty<string>(),
+                    });
+
             default:
                 throw new KompasContractException(
                     ErrorCodes.CapabilityUnavailable,

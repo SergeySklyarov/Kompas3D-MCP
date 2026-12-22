@@ -18824,13 +18824,140 @@
         "delete_dependencies": "удаление вида не входит",
         "negative_tests": "у отказа входа у чтения нет"
       }
+    },
+    {
+      "operation_id": "SM-21.points.source.sketch_points",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_PATTERN_POINTS",
+      "context": "part",
+      "catalog_ref": "SM-21",
+      "catalog_refs": [
+        "SM-21.points.source.sketch_points"
+      ],
+      "parameters_schema": "schemas/kompas_pattern_points.json",
+      "adapter_route": "API7: IModelContainer.FeaturePatterns.Add(o3d_PointDrivenPattern=507) -> QI(IPointDrivenPattern) -> AddInitialObjects (операции) -> DrivenObjects (IModelContainer.Points3D или эскиз с точками) -> OrientationType=ksOrientationSave и SaveInitialOrientation=true -> Update() -> RebuildModel + RebuildDocument; подтверждение - семейство points и тип 507, GetExemplarsCounts count1=число точек / count2=1, число DrivenObjects и координаты точек, объём, оси цилиндрических граней по местам экземпляров; экземпляр, не изменивший модель, назван проверкой driven_points_changed_geometry",
+      "actions": {
+        "discover": "verified",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "verified",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "verified"
+      },
+      "tests": [
+        "PP.00",
+        "PP.01",
+        "PP.02",
+        "PP.03",
+        "PP.04",
+        "PP.05",
+        "PP.06",
+        "PP.07",
+        "PP.08",
+        "PP.09"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/decisions/part-ops.md#points-implemented"
+      ],
+      "limitations": [
+        "Подтверждён источник sketch_points: модельные точки points_mm (IModelContainer.Points3D) и эскиз с точками sketch_ref. Не входят источники on_curve, on_surface, from_file, projection, копирование тел/компонентов/вспомогательной геометрии и ориентация by_normal/by_object.",
+        "Копия встаёт базовой точкой исходной операции в контрольную точку; по справке базовой точкой операции на эскизе является центр масс кривых эскиза. Отдельного задания базовой точки в инструменте нет.",
+        "Точка вне детали не меняет модель: это видно в проверке driven_points_changed_geometry с перечислением точек без оси отверстия, а не в ложном успехе.",
+        "Предел 1000 точек: каждая точка — отдельный вызов COM, больший набор не измерялся.",
+        "Правка набора управляющих точек не входит: kompas_update_feature отвечает ясным отказом CAPABILITY_UNAVAILABLE."
+      ],
+      "depends_on": [],
+      "catalog_level": "mcp_verified",
+      "not_applicable_reasons": {
+        "edit": "Правка набора управляющих точек в инструмент не входит: точка — отдельный объект модели; kompas_update_feature отвечает ясным отказом, а не меняет признак.",
+        "suppress_restore": "Подавление и восстановление признака массива по точкам в профиль part-ops-v1 не входит и в наряде не измерялось.",
+        "delete_dependencies": "Удаление признака массива по точкам в объём наряда PART_PATTERN_POINTS не входит; общий механизм kompas_delete_feature — вне этого блока."
+      },
+      "discover_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_features",
+            "require_args": [
+              "document_id"
+            ]
+          }
+        ],
+        "note": "действие discover находит признак массива по имени в дереве; чтение — kompas_get_pattern"
+      },
+      "create_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_pattern_points",
+            "require_args": [
+              "source_refs"
+            ]
+          }
+        ]
+      },
+      "read_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_get_pattern"
+          }
+        ]
+      },
+      "rebuild_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_rebuild"
+          }
+        ]
+      },
+      "save_reopen_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_save_document"
+          },
+          {
+            "tool": "kompas_open_document"
+          }
+        ]
+      },
+      "negative_tests_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_pattern_points"
+          },
+          {
+            "tool": "kompas_update_feature"
+          }
+        ]
+      },
+      "geometry_validation_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_bodies"
+          },
+          {
+            "tool": "kompas_measure"
+          }
+        ]
+      }
     }
   ],
   "pending_families": [
     "SM-06",
     "SM-10",
     "SM-20",
-    "SM-21",
     "SM-22",
     "SM-25",
     "SM-26",

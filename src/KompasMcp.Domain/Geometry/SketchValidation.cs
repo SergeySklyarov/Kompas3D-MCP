@@ -30,6 +30,10 @@ public static class SketchValidation
 
                 break;
 
+            case SketchEntityKind.Point:
+                RequirePoint(entity.StartMm, "start_mm");
+                break;
+
             case SketchEntityKind.Circle:
                 RequirePoint(entity.CenterMm, "center_mm");
                 RequirePositive(entity.RadiusMm, "radius_mm");
@@ -162,6 +166,7 @@ public static class SketchValidation
     public static IReadOnlyList<string> AllowedFields(SketchEntityKind kind) => kind switch
     {
         SketchEntityKind.Line => new[] { "kind", "start_mm", "end_mm" },
+        SketchEntityKind.Point => new[] { "kind", "start_mm" },
         SketchEntityKind.Circle => new[] { "kind", "center_mm", "radius_mm" },
         SketchEntityKind.Arc => new[]
         {

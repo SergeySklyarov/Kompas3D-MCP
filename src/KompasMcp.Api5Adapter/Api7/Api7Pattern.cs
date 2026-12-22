@@ -45,10 +45,15 @@ internal static class Api7Pattern
         {
             return (int)pattern.ModelObjectType switch
             {
-                (int)ksObj3dTypeEnum.o3d_meshCopy or (int)ksObj3dTypeEnum.o3d_circularCopy => "operations",
-                (int)ksObj3dTypeEnum.o3d_BodiesMeshCopy or (int)ksObj3dTypeEnum.o3d_BodiesCircularCopy => "bodies",
+                (int)ksObj3dTypeEnum.o3d_meshCopy or (int)ksObj3dTypeEnum.o3d_circularCopy
+                    or (int)ksObj3dTypeEnum.o3d_PointDrivenPattern
+                    or (int)ksObj3dTypeEnum.o3d_PointDrivenPatternAnyCopy => "operations",
+                (int)ksObj3dTypeEnum.o3d_BodiesMeshCopy or (int)ksObj3dTypeEnum.o3d_BodiesCircularCopy
+                    or (int)ksObj3dTypeEnum.o3d_BodiesPointDrivenPattern => "bodies",
                 (int)ksObj3dTypeEnum.o3d_meshPartArray or (int)ksObj3dTypeEnum.o3d_circPartArray
-                    or (int)ksObj3dTypeEnum.o3d_curvePartArray => "components",
+                    or (int)ksObj3dTypeEnum.o3d_curvePartArray
+                    or (int)ksObj3dTypeEnum.o3d_PartsPointDrivenPattern => "components",
+                (int)ksObj3dTypeEnum.o3d_AuxPointDrivenPattern => "auxiliary",
                 _ => null,
             };
         }
@@ -70,6 +75,197 @@ internal static class Api7Pattern
     /// same factory call as the other component arrays.
     /// History: docs/decisions/assembly-ext.md#path-pattern</remarks>
     public static ksObj3dTypeEnum PathType => ksObj3dTypeEnum.o3d_curvePartArray;
+
+    /// <summary>Array of part operations by points (SM-21).</summary>
+    public static ksObj3dTypeEnum PointType => ksObj3dTypeEnum.o3d_PointDrivenPattern;
+
+    /// <summary>Upper bound on control points in one call, before any point is created.</summary>
+    /// <remarks>LIMIT: each point is a separate COM call; larger sets were not measured, so the
+    /// schema refuses them before the first mutation instead of building a partial feature.</remarks>
+    public const int MaxDrivenPoints = PatternPointLimits.MaxDrivenPoints;
+
+    /// <summary>Create the model points of the pattern; the created list is returned even on failure so
+    /// the caller can remove every object it brought into being.</summary>
+    public static (List<IPoint3D> Points, string? Failure) TryCreatePoints(
+        IModelContainer container, IReadOnlyList<IReadOnlyList<double>> coordinates)
+    {
+        var points = new List<IPoint3D>();
+        try
+        {
+            if (container.Points3D is not { } collection)
+            {
+                return (points, "IModelContainer.Points3D → null: коллекция точек недостижима");
+            }
+
+            for (var index = 0; index < coordinates.Count; index++)
+            {
+                if (collection.Add() is not { } point)
+                {
+                    return (points, $"IModelContainer.Points3D.Add() не дал точку {index}");
+                }
+
+                points.Add(point);
+                point.X = coordinates[index][0];
+                point.Y = coordinates[index][1];
+                point.Z = coordinates[index][2];
+                if (!point.Update())
+                {
+                    return (points, $"IPoint3D.Update() вернул false для точки {index}");
+                }
+
+                if (Math.Abs(point.X - coordinates[index][0]) > 1e-6d
+                    || Math.Abs(point.Y - coordinates[index][1]) > 1e-6d
+                    || Math.Abs(point.Z - coordinates[index][2]) > 1e-6d)
+                {
+                    return (points, $"точка {index} прочиталась не в записанных координатах");
+                }
+            }
+
+            return (points, null);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (points, Describe(ex));
+        }
+    }
+
+    /// <summary>Create the point-driven pattern, bind operations and control objects, then call
+    /// <c>Update()</c>.</summary>
+    public static (IPointDrivenPattern? Pattern, string? Failure) TryCreatePointPattern(
+        IModelContainer container, object[] sources7, object[] driven7)
+    {
+        IPointDrivenPattern? pattern = null;
+        try
+        {
+            if (container.FeaturePatterns is not { } patterns)
+            {
+                return (null, "IModelContainer.FeaturePatterns → null: фабрика недостижима");
+            }
+
+            if (patterns.Add(PointType) is not IPointDrivenPattern point)
+            {
+                return (null, "FeaturePatterns.Add не отдал объект, отвечающий на QI(IPointDrivenPattern)");
+            }
+
+            pattern = point;
+            foreach (var source in sources7)
+            {
+                if (source is not IModelObject model)
+                {
+                    return (point, $"исходный объект не приводится к IModelObject ({source.GetType().Name})");
+                }
+
+                if (!point.AddInitialObjects(model))
+                {
+                    return (point, $"AddInitialObjects(«{model.Name}») вернул false");
+                }
+            }
+
+            foreach (var driven in driven7)
+            {
+                if (driven is not IModelObject model)
+                {
+                    return (point, $"управляющий объект не приводится к IModelObject ({driven.GetType().Name})");
+                }
+
+                if (!point.IsSuitableDrivenObject(model))
+                {
+                    return (point, $"IsSuitableDrivenObject(«{model.Name}») вернул false");
+                }
+            }
+
+            point.DrivenObjects = driven7;
+            point.OrientationType = ksPatternExemplarsOrientationTypeEnum.ksOrientationSave;
+            point.SaveInitialOrientation = true;
+            return point.Update()
+                ? (point, null)
+                : (point, "IPointDrivenPattern.Update() вернул false — признак создан, но не построен");
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (pattern, Describe(ex));
+        }
+    }
+
+    /// <summary>Read the control objects of a point pattern: model points or one sketch's points.</summary>
+    private static (string? Source, int? ObjectCount, int? PointCount, IReadOnlyList<IReadOnlyList<double>>? Points,
+        string? Failure) ReadDrivenPoints(IPointDrivenPattern pattern)
+    {
+        try
+        {
+            var items = DrivenItems(pattern.DrivenObjects);
+            if (items.Count == 0)
+            {
+                return (null, 0, null, null, null);
+            }
+
+            if (items.All(item => item is IPoint3D))
+            {
+                var points = new List<IReadOnlyList<double>>(items.Count);
+                foreach (var item in items)
+                {
+                    if (item is not IPoint3D point)
+                    {
+                        return (null, items.Count, null, null, "DrivenObjects перемешан");
+                    }
+
+                    points.Add(new[] { point.X, point.Y, point.Z });
+                }
+
+                return ("model_points", items.Count, points.Count, points, null);
+            }
+
+            if (items.Count == 1 && items[0] is ISketch sketch)
+            {
+                var (points, failure) = Api7SketchEntities.ReadPoints3D(sketch, MaxDrivenPoints);
+                return ("sketch", 1, points?.Count, points, failure);
+            }
+
+            return ("unknown", items.Count, null, null,
+                "DrivenObjects не является ни набором IPoint3D, ни одним эскизом с точками");
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (null, null, null, null, Describe(ex));
+        }
+    }
+
+    private static List<object> DrivenItems(object? value)
+    {
+        var items = new List<object>();
+        if (value is null or DBNull)
+        {
+            return items;
+        }
+
+        if (value is Array array)
+        {
+            foreach (var item in array)
+            {
+                if (item is not null)
+                {
+                    items.Add(item);
+                }
+            }
+
+            return items;
+        }
+
+        items.Add(value);
+        return items;
+    }
+
+    private static string? OrientationTypeOf(IPointDrivenPattern pattern)
+    {
+        var raw = SafeString(() => pattern.OrientationType.ToString());
+        return raw switch
+        {
+            "ksOrientationSave" => "save",
+            "ksOrientationByNormal" => "by_normal",
+            "ksOrientationByObject" => "by_object",
+            _ => raw,
+        };
+    }
 
     /// <summary>Create a component array along a curve, write its parameters, then <c>Update()</c>.</summary>
     /// <remarks>INVARIANT: the write order is the measured one — the curve and the sources first, then count and
@@ -766,6 +962,45 @@ internal static class Api7Pattern
                 ByStep: SafeBool(() => path.ByStep));
         }
 
+        if (pattern is IPointDrivenPattern pointDriven)
+        {
+            var driven = ReadDrivenPoints(pointDriven);
+            return new PatternReadout(
+                Family: "points",
+                CopyKind: CopyKindOf(pattern),
+                TypeName: SafeString(() => pointDriven.ModelObjectType.ToString()),
+                Count1: count1,
+                Count2: count2,
+                Step1: null,
+                Step2: null,
+                Angle1Deg: null,
+                Angle2Deg: null,
+                Direction1: null,
+                Direction2: null,
+                Boundary1: null,
+                Boundary2: null,
+                BuildingType: null,
+                StepByAxis: null,
+                ReverseDirection: null,
+                SaveInitialOrientation: SafeBool(() => pointDriven.SaveInitialOrientation),
+                GeometryPattern: SafeBool(() => pointDriven.GeometryPattern),
+                AxisPresent: null,
+                Axis2Present: null,
+                PlanePresent: null,
+                SaveInitialObjects: null,
+                InitialObjectCount: InitialObjectCount(pattern),
+                DeletedInstanceCount: DeletedInstanceCount(pattern),
+                OwnerName: SafeString(() => pattern.Owner?.Name),
+                UpdateStamp: SafeInt(() => pattern.Owner?.UpdateStamp),
+                PointSource: driven.Source,
+                DrivenPointCount: driven.PointCount,
+                DrivenObjectCount: driven.ObjectCount,
+                DrivenPointsMm: driven.Points,
+                OrientationType: OrientationTypeOf(pointDriven),
+                ProjectionPoints: SafeBool(() => pointDriven.ProjectionPoints),
+                PointReadFailure: driven.Failure);
+        }
+
         if (pattern is ILinearPattern linear)
         {
             return new PatternReadout(
@@ -1045,4 +1280,11 @@ public sealed record PatternReadout(
     string? OwnerName,
     int? UpdateStamp,
     int? CurveCount = null,
-    bool? ByStep = null);
+    bool? ByStep = null,
+    string? PointSource = null,
+    int? DrivenPointCount = null,
+    int? DrivenObjectCount = null,
+    IReadOnlyList<IReadOnlyList<double>>? DrivenPointsMm = null,
+    string? OrientationType = null,
+    bool? ProjectionPoints = null,
+    string? PointReadFailure = null);

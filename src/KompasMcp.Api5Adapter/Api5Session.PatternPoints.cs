@@ -128,13 +128,24 @@ public partial class Api5Session
                     details: new Dictionary<string, object?> { ["sketch_ref"] = command.SketchRef });
             }
 
+            ValidateDistinctPatternPoints(sketchPoints);
             controlPoints = sketchPoints;
             driven7 = new object[] { sketch7 };
             expectedDrivenObjects = 1;
         }
 
         ClearKompasResult(document);
-        var (pattern, failure) = Api7Pattern.TryCreatePointPattern(container, sources7, driven7);
+        IPointDrivenPattern? pattern;
+        string? failure;
+        try
+        {
+            (pattern, failure) = Api7Pattern.TryCreatePointPattern(container, sources7, driven7);
+        }
+        catch (Exception ex) when (createdPoints.Count > 0)
+        {
+            throw NameCreatedPointsAfterFailure(document, createdPoints, null, ex);
+        }
+
         if (pattern is null || failure is not null)
         {
             var patternName = SafeModelName(pattern);
@@ -156,37 +167,40 @@ public partial class Api5Session
                 details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
         }
 
-        RebuildApi7AndSettle(container, document);
-        BumpRevision(document, "pattern.points");
-
-        IReadOnlyList<ReferenceDto>? pointRefs = null;
-        if (createdPoints.Count > 0)
+        try
         {
-            pointRefs = createdPoints.Select(point => ToDto(
-                References.RegisterLive(
-                    "point", document.Id, document.Revision, point, ComIdentity.Of(point)),
-                "pattern control point")).ToArray();
-        }
+            RebuildApi7AndSettle(container, document);
+            BumpRevision(document, "pattern.points");
 
-        return FinishPattern(
-            document,
-            part,
-            container,
-            pattern,
-            null,
-            "points",
-            bodiesBefore,
-            holesBefore,
-            command.ExpectedVolumeMm3,
-            command.ExpectedBodyCount,
-            command.ExpectedHoleCount,
-            command.ExpectedHoleRadiusMm,
-            command.ExpectedHoleHeightMm,
-            command.ExpectedHoleCentersMm,
-            Array.Empty<string>(),
-            drivenPointRefs: pointRefs,
-            expectedDrivenPoints: controlPoints,
-            expectedDrivenObjectCount: expectedDrivenObjects);
+            IReadOnlyList<ReferenceDto>? pointRefs = createdPoints.Count > 0
+                ? RegisterPointRefs(document, createdPoints)
+                : null;
+
+            return FinishPattern(
+                document,
+                part,
+                container,
+                pattern,
+                null,
+                "points",
+                bodiesBefore,
+                holesBefore,
+                command.ExpectedVolumeMm3,
+                command.ExpectedBodyCount,
+                command.ExpectedHoleCount,
+                command.ExpectedHoleRadiusMm,
+                command.ExpectedHoleHeightMm,
+                command.ExpectedHoleCentersMm,
+                Array.Empty<string>(),
+                drivenPointRefs: pointRefs,
+                expectedDrivenPoints: controlPoints,
+                expectedDrivenObjectCount: expectedDrivenObjects);
+        }
+        catch (Exception ex) when (createdPoints.Count > 0)
+        {
+            throw NameCreatedPointsAfterFailure(
+                document, createdPoints, SafeModelName(pattern), ex);
+        }
     }
 
     /// <summary>The copied sources of the point pattern are operations only.</summary>
@@ -299,7 +313,17 @@ public partial class Api5Session
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?> { ["point_index"] = index });
             }
+        }
 
+        ValidateDistinctPatternPoints(points);
+    }
+
+    /// <summary>The same point twice cannot give two instances, for either point source.</summary>
+    private static void ValidateDistinctPatternPoints(IReadOnlyList<IReadOnlyList<double>> points)
+    {
+        for (var index = 0; index < points.Count; index++)
+        {
+            var point = points[index];
             for (var previous = 0; previous < index; previous++)
             {
                 var other = points[previous];
@@ -320,6 +344,89 @@ public partial class Api5Session
                 }
             }
         }
+    }
+
+    private IReadOnlyList<ReferenceDto> RegisterPointRefs(
+        DocumentEntry document, IReadOnlyList<IPoint3D> points) => points.Select(point => ToDto(
+            References.RegisterLive(
+                "point", document.Id, document.Revision, point, ComIdentity.Of(point)),
+            "pattern control point")).ToArray();
+
+    /// <summary>A refusal after the points exist names them and keeps the original refusal.</summary>
+    /// <remarks>INVARIANT: a created point that stayed in the tree is never left out of the refusal:
+    /// the client needs its count and live references to delete it. History:
+    /// docs/decisions/part-ops.md#points-implemented</remarks>
+    private KompasContractException NameCreatedPointsAfterFailure(
+        DocumentEntry document,
+        IReadOnlyList<IPoint3D> createdPoints,
+        string? patternName,
+        Exception failure)
+    {
+        var pointDetails = PointPatternLeftInTree(
+            createdPoints.Count, RegisterPointRefs(document, createdPoints), patternName);
+        if (failure is KompasContractException contract)
+        {
+            var details = new Dictionary<string, object?>();
+            if (contract.Details is not null)
+            {
+                foreach (var pair in contract.Details)
+                {
+                    details[pair.Key] = pair.Value;
+                }
+            }
+
+            foreach (var pair in pointDetails.Details)
+            {
+                details[pair.Key] = pair.Value;
+            }
+
+            return new KompasContractException(
+                contract.Code,
+                contract.Message + pointDetails.MessageSuffix,
+                contract.RetryPolicy,
+                partialEffects: true,
+                hresult: contract.Hresult,
+                details: details);
+        }
+
+        var genericDetails = new Dictionary<string, object?>(pointDetails.Details)
+        {
+            ["exception_type"] = failure.GetType().Name,
+        };
+        return new KompasContractException(
+            ErrorCodes.GeometryFailed,
+            "Массив по точкам: операция после создания управляющих точек прервалась ("
+            + failure.GetType().Name + ": " + failure.Message + ")." + pointDetails.MessageSuffix,
+            RetryPolicy.ReacquireContext,
+            partialEffects: true,
+            details: genericDetails);
+    }
+
+    /// <summary>Refusal details and text for control points the model kept after a failed call.</summary>
+    internal static (string MessageSuffix, Dictionary<string, object?> Details) PointPatternLeftInTree(
+        int createdPointCount, IReadOnlyList<ReferenceDto> pointRefs, string? patternName)
+    {
+        var referenceIds = string.Join(", ", pointRefs.Select(reference => reference.Id));
+        var referencesText = referenceIds.Length > 0
+            ? " Ссылки: " + referenceIds + "."
+            : " Ссылок на точки нет: удалить их по ссылкам нельзя.";
+        var suffix = $" Созданные инструментом модельные точки Points3D остались в дереве: "
+            + $"{createdPointCount}.{referencesText} Удалите их вызовом kompas_delete_feature по этим "
+            + "ссылкам и повторите вызов.";
+        var details = new Dictionary<string, object?>
+        {
+            ["created_points"] = createdPointCount,
+            ["created_point_refs"] = pointRefs,
+            ["created_points_left_in_tree"] = true,
+            ["created_points_note"] = "Точки Points3D созданы инструментом и остались в дереве: "
+                + createdPointCount + ". Удалите их по created_point_refs и повторите вызов.",
+        };
+        if (!string.IsNullOrEmpty(patternName))
+        {
+            details["pattern_owner"] = patternName;
+        }
+
+        return (suffix, details);
     }
 
     /// <summary>Remove the created points and the unbuilt pattern, reading what actually remained.</summary>

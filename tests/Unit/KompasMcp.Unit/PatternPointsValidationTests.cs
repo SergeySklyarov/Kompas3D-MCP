@@ -123,4 +123,60 @@ public class PatternPointsValidationTests
         Assert.Contains("1000", description, StringComparison.Ordinal);
         Assert.Contains("базовая точка", description, StringComparison.Ordinal);
     }
+
+    /// <summary>A missing hole expectation must name the unverified per-instance effect.</summary>
+    [Fact]
+    public void Gap_WithoutHoleFields_NamesEffectAndFields()
+    {
+        var gap = Api5Session.DrivenPointsGeometryGap(holeRadius: null, holeHeight: 10d, pointsRead: true);
+
+        Assert.Contains("driven_points_geometry_not_checked", gap, StringComparison.Ordinal);
+        Assert.Contains("действие каждого экземпляра на модель не проверено", gap, StringComparison.Ordinal);
+        Assert.Contains("expected_hole_radius_mm", gap, StringComparison.Ordinal);
+        Assert.Contains("expected_hole_height_mm", gap, StringComparison.Ordinal);
+    }
+
+    /// <summary>Hole fields present but control points unread is a separate named gap.</summary>
+    [Fact]
+    public void Gap_WithoutReadPoints_NamesUnreadPoints()
+    {
+        var gap = Api5Session.DrivenPointsGeometryGap(holeRadius: 5d, holeHeight: 10d, pointsRead: false);
+
+        Assert.Contains("координаты управляющих точек не прочитаны", gap, StringComparison.Ordinal);
+        Assert.Contains("expected_hole_radius_mm", gap, StringComparison.Ordinal);
+        Assert.Contains("expected_hole_height_mm", gap, StringComparison.Ordinal);
+    }
+
+    /// <summary>A refusal after the points exist carries their count and references in text and details.</summary>
+    [Fact]
+    public void PostCreationFailure_NamesCreatedPointsAndRefs()
+    {
+        var pointRefs = new[]
+        {
+            new ReferenceDto
+            {
+                Id = "point:1",
+                Kind = "point",
+                DocumentId = "doc",
+                Revision = 3,
+            },
+            new ReferenceDto
+            {
+                Id = "point:2",
+                Kind = "point",
+                DocumentId = "doc",
+                Revision = 3,
+            },
+        };
+
+        var (suffix, details) = Api5Session.PointPatternLeftInTree(2, pointRefs, "Массив 1");
+
+        Assert.Contains("2", suffix, StringComparison.Ordinal);
+        Assert.Contains("point:1", suffix, StringComparison.Ordinal);
+        Assert.Contains("point:2", suffix, StringComparison.Ordinal);
+        Assert.Equal(2, Assert.IsType<int>(details["created_points"]));
+        Assert.Equal(pointRefs, Assert.IsType<ReferenceDto[]>(details["created_point_refs"]));
+        Assert.True(Assert.IsType<bool>(details["created_points_left_in_tree"]));
+        Assert.Equal("Массив 1", details["pattern_owner"]);
+    }
 }

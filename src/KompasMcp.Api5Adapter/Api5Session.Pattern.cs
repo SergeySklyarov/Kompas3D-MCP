@@ -625,6 +625,14 @@ public partial class Api5Session
         {
             unverified.Add("driven_points_not_read — " + readout.PointReadFailure);
         }
+        if (family == "points")
+        {
+            var pointsRead = readout.DrivenPointsMm is { Count: > 0 };
+            if (holeRadius is null || holeHeight is null || !pointsRead)
+            {
+                unverified.Add(DrivenPointsGeometryGap(holeRadius, holeHeight, pointsRead));
+            }
+        }
         if (declared.IsUnverifiable)
         {
             unverified.Add(DeclaredExpectation.UnverifiableReason("объём документа после операции", declared));
@@ -673,6 +681,35 @@ public partial class Api5Session
             DrivenPointRefs = family == "points" ? drivenPointRefs : null,
             Warnings = DeclaredExpectation.Warnings(declared),
         };
+    }
+
+    /// <summary>The named gap when the per-instance effect of a point pattern was not checked.</summary>
+    /// <remarks>INVARIANT: without both hole fields, or without read control points, the answer must not
+    /// leave "each instance changed the model" implied; the text tells which fields to pass. History:
+    /// docs/decisions/part-ops.md#points-implemented</remarks>
+    internal static string DrivenPointsGeometryGap(
+        double? holeRadius, double? holeHeight, bool pointsRead)
+    {
+        var missing = new List<string>();
+        if (holeRadius is null)
+        {
+            missing.Add("expected_hole_radius_mm");
+        }
+
+        if (holeHeight is null)
+        {
+            missing.Add("expected_hole_height_mm");
+        }
+
+        var why = missing.Count switch
+        {
+            1 => "не задано поле " + missing[0],
+            > 1 => "не заданы поля " + string.Join(" и ", missing),
+            _ => "координаты управляющих точек не прочитаны",
+        };
+        return "driven_points_geometry_not_checked — действие каждого экземпляра на модель не проверено: "
+            + why + ". Чтобы проверить оси отверстий в местах экземпляров, передайте "
+            + "expected_hole_radius_mm и expected_hole_height_mm.";
     }
 
     /// <summary>Common volume tolerance from the profile's <c>tolerance_classes</c>: 0.01 mm³ absolute

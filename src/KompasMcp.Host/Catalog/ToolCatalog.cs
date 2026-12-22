@@ -3265,9 +3265,12 @@ public static class ToolCatalog
                 "вспомогательная геометрия и ориентация by_normal/by_object в инструмент не входят. " +
                 "УСПЕХ ДОКАЗЫВАЕТСЯ ЧТЕНИЕМ, а не Update()=true: семейство points и тип 507, " +
                 "GetExemplarsCounts (count1 = число точек, count2 = 1), число DrivenObjects, координаты " +
-                "управляющих точек и — для отверстий, если заданы expected_hole_radius_mm/height_mm, — " +
-                "оси цилиндрических граней. Экземпляр, не изменивший модель (точка вне детали), виден в " +
-                "проверке driven_points_changed_geometry: она перечисляет точки без оси отверстия. " +
+                "управляющих точек и — для отверстий, если заданы expected_hole_radius_mm и " +
+                "expected_hole_height_mm, — оси цилиндрических граней. Если хотя бы одного из этих полей нет " +
+                "или управляющие точки не прочитаны, действие каждого экземпляра на модель не проверено; " +
+                "это названо в unverified_aspects (driven_points_geometry_not_checked). Экземпляр, не " +
+                "изменивший модель (точка вне детали), виден в проверке driven_points_changed_geometry: она " +
+                "перечисляет точки без оси отверстия. " +
                 "ОТКАЗ ПОСЛЕ СОЗДАНИЯ ТОЧЕК: инструмент удаляет созданные точки и непостроенный признак; " +
                 "что удалить не удалось — в details.failure_snapshot, а partial_effects это называет. " +
                 "ПРАВКА НАБОРА ТОЧЕК не входит: kompas_update_feature на массив по точкам отвечает отказом. " +
@@ -3298,7 +3301,8 @@ public static class ToolCatalog
                         "отверстия Ø10 это 5. Без него поштучная проверка отверстий не выполняется и это " +
                         "названо в unverified_aspects.", 0d, 1e9d, exclusiveMin: true))),
                     ("expected_hole_height_mm", Sch.Nullable(Sch.Num(
-                        "Высота цилиндрической грани экземпляра-отверстия, мм.", 0d, 1e9d, exclusiveMin: true))),
+                        "Высота цилиндрической грани экземпляра-отверстия, мм. Без неё проверка мест не " +
+                        "выполняется и это названо в unverified_aspects.", 0d, 1e9d, exclusiveMin: true))),
                     ("expected_hole_count", Sch.Nullable(Sch.Int(
                         "Аналитическое ожидание числа экземпляров-отверстий. Точное совпадение.", 0, 100_000))),
                     ("expected_hole_centers_mm", Sch.Nullable(Sch.Arr(Sch.Ref("#/$defs/vector3"),

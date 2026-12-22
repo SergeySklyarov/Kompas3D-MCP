@@ -72505,7 +72505,8 @@ def part_pattern_points_checks(client, rep, app_id, workdir):
         return doc, rev, feature_ref_of(env), None
 
     def call_points(doc, source_ref, *, points=None, sketch_ref=None,
-                    expected_volume=None, expected_hole_count=None, expected_centers=None):
+                    expected_volume=None, expected_hole_count=None, expected_centers=None,
+                    with_hole_expectations=True):
         payload = {
             "document_id": doc,
             "expected_revision": current_rev(doc),
@@ -72522,8 +72523,9 @@ def part_pattern_points_checks(client, rep, app_id, workdir):
         if expected_centers is not None:
             payload["expected_hole_centers_mm"] = [list(center) for center in expected_centers]
         payload["expected_body_count"] = 1
-        payload["expected_hole_radius_mm"] = HOLE_R
-        payload["expected_hole_height_mm"] = THICK
+        if with_hole_expectations:
+            payload["expected_hole_radius_mm"] = HOLE_R
+            payload["expected_hole_height_mm"] = THICK
         return call("kompas_pattern_points", payload)
 
     points = [[20.0, -10.0, 0.0], [20.0, 10.0, 0.0],
@@ -72819,6 +72821,63 @@ def part_pattern_points_checks(client, rep, app_id, workdir):
         close(doc6)
     else:
         rep.add("PP.09", "отказы до мутации", "FAIL", f"постановка: {err6}")
+
+    # ── Точка вне детали без ожиданий отверстий: пробел назван ──
+    doc7, _rev7, cut7, err7 = plate_with_hole("PP_outside_nohole")
+    if doc7 and cut7:
+        env7, code7 = call_points(doc7, cut7, points=outside_points,
+                                  expected_volume=PLATE_V - 4 * HOLE_V,
+                                  with_hole_expectations=False)
+        r7 = result(env7)
+        aspects7 = unverified_of(env7)
+        gap_text7 = " ".join(str(aspect) for aspect in aspects7)
+        geometry_rows7 = [row for row in checks_of(env7)
+                          if row.get("name") == "driven_points_changed_geometry"]
+        rep.add("PP.10",
+                "точка вне детали без expected_hole_*: пробел назван в unverified_aspects",
+                "PASS" if (not code7 and near(doc_volume(doc7)[1], PLATE_V - 4 * HOLE_V)
+                           and not geometry_rows7
+                           and "driven_points_geometry_not_checked" in gap_text7
+                           and "действие каждого экземпляра на модель не проверено" in gap_text7
+                           and "expected_hole_radius_mm" in gap_text7
+                           and "expected_hole_height_mm" in gap_text7) else "FAIL",
+                f"ошибка={code7} {emsg(env7)} V={doc_volume(doc7)[1]} "
+                f"unverified={aspects7} проверка={geometry_rows7}")
+        close(doc7)
+    else:
+        rep.add("PP.10", "точка вне детали без expected_hole_*", "FAIL",
+                f"постановка: {err7}")
+
+    # ── Дубликат точек эскиза отвергается до изменения модели ──
+    doc8, _rev8, cut8, err8 = plate_with_hole("PP_sketch_dup")
+    if doc8 and cut8:
+        dup_sketch, _rev8b, err8b = make_sketch(doc8, current_rev(doc8), [
+            {"kind": "point", "start_mm": [20.0, 20.0]},
+            {"kind": "point", "start_mm": [20.0, 20.0]},
+        ], "PP_dup_points")
+        if dup_sketch:
+            rev0 = current_rev(doc8)
+            volume0 = doc_volume(doc8)[1]
+            features0 = len(feature_rows(doc8))
+            env8, code8 = call_points(doc8, cut8, sketch_ref=dup_sketch)
+            rev_after = current_rev(doc8)
+            volume_after = doc_volume(doc8)[1]
+            features_after = len(feature_rows(doc8))
+            rep.add("PP.11",
+                    "sketch_ref с двумя совпадающими точками отвергнут до изменения модели",
+                    "PASS" if (code8 == "INVALID_ARGUMENT"
+                               and "совпадают" in (emsg(env8) or "")
+                               and rev_after == rev0
+                               and near(volume_after, volume0)
+                               and features_after == features0) else "FAIL",
+                    f"код={code8} message={emsg(env8)} ревизия {rev0}→{rev_after} "
+                    f"V={volume0}→{volume_after} признаков={features0}→{features_after}")
+        else:
+            rep.add("PP.11", "дубликат точек эскиза", "FAIL",
+                    f"эскиз не создан: {err8b}")
+        close(doc8)
+    else:
+        rep.add("PP.11", "дубликат точек эскиза", "FAIL", f"постановка: {err8}")
 
 
 def mate_ext_checks(client, rep, app_id, workdir):

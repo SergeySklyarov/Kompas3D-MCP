@@ -249,6 +249,25 @@ Claude/GPT в benchmark и баланс OpenRouter - не решены.
 
 Страж `scripts/emit-coverage-matrix.py`: `next_step_problems` рядом с `support_problems`; `--self-test` - 7/0, штатный `emit` - целостность OK. Сравнение каталогов: 143 поля, изменено 70, остальное содержимое равно. `sync-matrix-rows.py --dry-run` - 0 изменений, `acceptance-levels.py` - 151/151 и 82/82, `mcp-smoke.py --self-test` - 158/0, стражи - 0. `record-b2-rows.py --check` падал до и после (нет каталога отчётов приёмки); не чинился. `--all` не нужен: продукт и прибор приёмки не менялись. Строка 169 закрыта; открыта одна - 97. `docs/STATUS.md` после записи - ниже 100 КБ.
 
+**22.12.2026 - исследование блока «Операции детали»** (`PART_OPS_RESEARCH`).
+
+Коммиты `16dbdf2f` (каталог/страж) и `b6d2fe23` (прибор `scripts/probes/part-ops/`); записи,
+отчёт и доказательства - следующим коммитом. Входящими признаны шесть операций: массив по точкам
+(`IPointDrivenPattern`), по таблице (`ITablePattern`), по образцу (`IDerivedPattern`, только
+сборка), полное скругление (`IFullFillet`), переменный радиус (`IFillet`), трубчатый элемент
+(`IPipeElement`; в interop типов нет, типизированный двойник - из TLB). `SM-25.remove_body_surface`
+в блок не входит: типов нет в interop v24/v25, хотя TLB их объявляет. Справка пополнена 79
+страницами (зеркало `docs-wire-20261222-part-ops/`); формат таблицы описан Приложением VI v24,
+кодировка не описана. Пробы v24 - PASS 64 / MEASURED 4 / FAIL 0; на v25 - PASS 63 / MEASURED 4 /
+FAIL 1 (`points.orientation_normal`, свободные точки дают `Update=false`); стенд возвращён на v24.
+Предложены профиль `part-ops-v1` и порядок `PART_PATTERN_POINTS` -> `PART_PATTERN_TABLE` ->
+`PART_PATTERN_DERIVED` -> `PART_FILLET_EXT` -> `PART_PIPE_ELEMENT`. Сверка каталога: 13 записей
+семейств получили `mcp_support`, 35 узлов подняты до `mcp_verified`; `matrix.json` не менялся;
+список безмаршрутных операций (`docs/decisions/part-ops.md#no-route`) - 4 строки `SM-24`, новый
+знаменатель метрики 2 - 408 строк. Проверки и стражи - 0; полный `--all` не нужен. Новых строк
+долга нет; открыта одна - 97. Детали - `PART_OPS_RESEARCH_REPORT_20261222.md`, решения -
+`docs/decisions/part-ops.md`, доказательства - `docs/acceptance/evidence/20261222-part-ops-b6d2fe23/`.
+
 ## Архив журнала
 
 - `docs/status/journal-2026-11.md` - записи 11.2026: журнал цикла выпуска 0.14.0 (разбор технического

@@ -212,16 +212,21 @@ REFUSAL_BACKOFF_S = (60.0, 120.0, 240.0)
 # `documentation_column_complete` is derived from the ROUTES rather than from the server's mood.
 CIRCUIT_BREAKER_AFTER = 5
 _STATE = {"refusals": 0, "open": False, "max_consecutive_refusals": 0, "refusal_backoffs": 0}
+# INVARIANT: a confirmed 404 is remembered in memory for this run only and is never written to disk.
+_MISSING = set()
 
 
 def fetch(url, cache=CACHE, timeout=30):
     """(status, body). Status is an int for a definitive answer, or a string naming the failure.
 
-    ONLY a 200 is cached: a cached non-200 freezes a transient refusal as a fact about the help.
-    A refusal (`429`/`445`) is waited out with an escalating backoff and retried; a network failure is
-    retried with the shorter delays. If it persists, a `404` is reported as `404` (the page is not
-    there) and any OTHER code as `http:<code>` - which the caller keeps in `not_checked`, never in
-    "undocumented".
+    INVARIANT: ONLY a 200 is cached on disk. A 404 is confirmed once after POLITE_DELAY_S and then
+    remembered in memory for this run, so a repeated URL costs no request. A refusal (429/445) is
+    waited out with an escalating backoff; a network failure uses RETRY_DELAYS. A persistent 404 is
+    returned as the int `404`; any other code as `http:<code>`, which the caller keeps in
+    `not_checked` rather than "undocumented".
+    MEASURED: the help server answers an absent page 404 at once, and a single transient 404 must
+    not become "not documented".
+    History: docs/decisions/api-audit.md#missing-404-memory
     """
     os.makedirs(cache, exist_ok=True)
     key = re.sub(r"[^A-Za-z0-9_.-]", "_", url)
@@ -229,6 +234,8 @@ def fetch(url, cache=CACHE, timeout=30):
     if os.path.isfile(path):
         with open(path, encoding="utf-8", errors="replace") as handle:
             return 200, handle.read()
+    if url in _MISSING:
+        return 404, ""
     last = None
     attempts = 1 + max(len(RETRY_DELAYS), len(REFUSAL_BACKOFF_S))
     for attempt in range(attempts):
@@ -249,12 +256,9 @@ def fetch(url, cache=CACHE, timeout=30):
                 time.sleep(REFUSAL_BACKOFF_S[attempt])
                 continue
             if error.code == 404:
-                # A `404` is a DEFINITIVE answer: the page is not there. It is retried ONCE, briefly,
-                # so that a transient 404 cannot be frozen as "undocumented", and then accepted.
-                # MEASURED: without this, the long network delays were applied to every absent page,
-                # and a pass over the 517 routes spent over an hour on pages that answer 404 at once.
+                # INVARIANT: a 404 is confirmed by one repeat after the polite pause, never sooner.
                 if attempt == 0:
-                    time.sleep(RETRY_DELAYS[0])
+                    time.sleep(POLITE_DELAY_S)
                     continue
                 break
         except Exception as error:  # noqa: BLE001 - the class is reported, not swallowed
@@ -262,19 +266,19 @@ def fetch(url, cache=CACHE, timeout=30):
         if attempt < attempts - 1:
             time.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS) - 1)])
     if isinstance(last, int) and last != 404:
-        # A `404` is not a refusal of the SERVER - the page simply is not there - so it is not counted
-        # with the throttling answers. Counting it would make `max_consecutive_refusals` name the
-        # help's gaps instead of the server's mood.
+        # INVARIANT: a 404 is the help's gap, not a server refusal; only other codes count here.
         _STATE["refusals"] += 1
         _STATE["max_consecutive_refusals"] = max(_STATE["max_consecutive_refusals"],
                                                  _STATE["refusals"])
         if _STATE["refusals"] >= CIRCUIT_BREAKER_AFTER:
             _STATE["open"] = True
     if last == 404:
+        _MISSING.add(url)
+        time.sleep(POLITE_DELAY_S)
         return 404, ""
     if isinstance(last, int) or str(last).startswith("network:"):
-        # Провод не отдал страницу. Зеркало — НАЗВАННАЯ вторая основа, а не подмена: вердикт по ней
-        # помечается `basis = mirror`, и читатель видит, чем именно подтверждён каждый член.
+        # The wire did not return the page: the mirror is the NAMED second basis, not a substitute.
+        # The verdict carries `basis = mirror`, so the reader sees what confirmed the member.
         mirrored = mirror_page(url)
         if mirrored is not None:
             return "mirror", mirrored
@@ -799,6 +803,73 @@ def self_test():
     key = re.sub(r"[^A-Za-z0-9_.-]", "_", missing)
     check("неудачный ответ не попал в кэш", not os.path.isfile(os.path.join(CACHE, key)),
           os.path.join(CACHE, key))
+
+    # A confirmed 404 within one run, against a substituted opener: no network, requests counted.
+    import tempfile
+
+    real_open = urllib.request.urlopen
+    real_sleep = time.sleep
+    calls = []
+    delays = []
+    answers = []
+
+    class _Response:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return self.body
+
+    def fake_open(request, timeout=None):
+        calls.append(request.full_url)
+        code = answers.pop(0) if answers else 404
+        if code == 200:
+            return _Response(b"<title>OK</title>")
+        raise urllib.error.HTTPError(request.full_url, code, "test", {}, None)
+
+    def fake_sleep(seconds):
+        delays.append(seconds)
+
+    with tempfile.TemporaryDirectory(prefix="audit-docs-selftest-") as tmp:
+        cache = os.path.join(tmp, "cache")
+        url = f"{HELP_ROOT}zzz-audit-selftest-fake.html"
+        other = f"{HELP_ROOT}zzz-audit-selftest-fake2.html"
+        urllib.request.urlopen = fake_open
+        time.sleep = fake_sleep
+        try:
+            answers[:] = [404, 200]
+            status, _body = fetch(url, cache=cache)
+            check("первый 404 и второй 200 дают 200", status == 200 and len(calls) == 2,
+                  f"ответ {status}, запросов {len(calls)}")
+            calls.clear()
+            delays.clear()
+            answers[:] = [404, 404]
+            status, _body = fetch(other, cache=cache)
+            key_other = re.sub(r"[^A-Za-z0-9_.-]", "_", other)
+            check("два 404 дают 404 ровно за два запроса",
+                  status == 404 and len(calls) == 2,
+                  f"ответ {status}, запросов {len(calls)}")
+            check("404 не записан в кэш",
+                  not os.path.isfile(os.path.join(cache, key_other)),
+                  os.path.join(cache, key_other))
+            check("пауза подтверждения не короче POLITE_DELAY_S",
+                  bool(delays) and min(delays) >= POLITE_DELAY_S, str(delays))
+            count = len(calls)
+            status, _body = fetch(other, cache=cache)
+            check("повторный вызов подтверждённого 404 запроса не добавляет",
+                  status == 404 and len(calls) == count,
+                  f"ответ {status}, запросов {len(calls) - count}")
+        finally:
+            urllib.request.urlopen = real_open
+            time.sleep = real_sleep
+            _MISSING.discard(url)
+            _MISSING.discard(other)
 
     listing, statuses, _groups = member_list("ksPart")
     check("перечень членов читается со страниц САМОГО интерфейса", bool(listing),

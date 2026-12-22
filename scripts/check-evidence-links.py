@@ -35,12 +35,14 @@ from __future__ import annotations
 
 import ast
 import glob
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import tokenize
 
 for stream in (sys.stdout, sys.stderr):
     try:
@@ -116,61 +118,117 @@ def _evidence_values(node):
     return found
 
 
-def script_path_constants(root):
-    """(source_file, constant_name, value) for module-level path-like string constants."""
-    out = []
-    for path in sorted(glob.glob(os.path.join(root, SCRIPT_GLOB))):
-        try:
-            with open(path, encoding="utf-8-sig") as fh:
-                tree = ast.parse(fh.read())
-        except (OSError, SyntaxError):
-            continue
-        source = os.path.relpath(path, root).replace("\\", "/")
-        for node in tree.body:
-            if not isinstance(node, ast.Assign):
-                continue
-            if not (isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
-                continue
-            for target in node.targets:
-                if not (isinstance(target, ast.Name) and target.id.isupper()):
-                    continue
-                value = node.value.value
-                if ("/" in value or "\\" in value) and PATH_LIKE.match(value):
-                    out.append((source, target.id, value))
-    return out
+def _top_level_starts(text):
+    """Line numbers where top-level statements start, plus line 1.
 
-
-def script_evidence_lists(root):
-    """(source_file, constant_name, value) for module-level path-like lists in `scripts/*.py`.
-
-    WHY LISTS TOO. The guard read only SCALAR constants, and the reference that survived the
-    `scratch/` cleanup sat inside a LIST: `record-b2-rows.py` names its basis in `AUXS_EVIDENCE`, and
-    one of those paths (`docs/acceptance/api7/api7-probe-report.json`) was gone while the guard stayed
-    silent. The list is found by NAME PATTERN (`*EVIDENCE*`), not from a hand-written constant name:
-    a hand list is what the guard was supposed to replace.
+    INVARIANT: a boundary is the first token of a logical line at column 0, except a clause that
+    continues a compound statement (elif/else/except/finally/case) and a header after decorators.
+    The tokenizer decides logical lines, so a fake statement inside a multiline string or brackets
+    is never a boundary.
     """
-    out = []
+    starts = [1]
+    at_line_start = True
+    line_is_decorator = False
+    decorator_chain = False
+    first = True
+    clauses = ("elif", "else", "except", "finally", "case")
+    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+        kind, string, start, _end, _line = tok
+        if kind == tokenize.ENDMARKER:
+            break
+        if kind in (tokenize.NL, tokenize.COMMENT, tokenize.INDENT,
+                    tokenize.DEDENT, tokenize.ENCODING):
+            continue
+        if kind == tokenize.NEWLINE:
+            decorator_chain = line_is_decorator
+            at_line_start = True
+            line_is_decorator = False
+            continue
+        if at_line_start:
+            at_line_start = False
+            line_is_decorator = string == "@"
+            if first or start[1] != 0 or decorator_chain or string in clauses:
+                first = False
+                continue
+            starts.append(start[0])
+        first = False
+    return starts
+
+
+def parse_module(text):
+    """Parse a module as top-level chunks, falling back to one parse of the whole text.
+
+    MEASURED: ast.parse of one large script grows faster than its size, so a single parse of the
+    whole script dominates the guard's run. Top-level statements are independent, so chunks yield
+    the same module-level assignments in linear time.
+    INVARIANT: a chunk never splits a multiline string, brackets or a decorator. A chunk that does
+    not parse falls back to one whole-text parse; a real syntax error is still skipped by the caller.
+    History: docs/decisions/api-audit.md#guard-parse-chunks
+    """
+    lines = text.splitlines(keepends=True)
+    try:
+        starts = _top_level_starts(text)
+    except (tokenize.TokenError, IndentationError):
+        return [ast.parse(text)]
+    if len(starts) <= 1:
+        return [ast.parse(text)]
+    try:
+        trees = []
+        for index, begin in enumerate(starts):
+            end = starts[index + 1] - 1 if index + 1 < len(starts) else len(lines)
+            trees.append(ast.parse("".join(lines[begin - 1:end])))
+        return trees
+    except SyntaxError:
+        return [ast.parse(text)]
+
+
+def script_selections(root):
+    """(path_constants, evidence_lists) from ONE read and ONE parse of every script.
+
+    INVARIANT: each script is read and parsed once; both selections keep the old order (script
+    order, then node order). The list selection is found by NAME PATTERN (`*EVIDENCE*`): a hand
+    list is what the guard was supposed to replace. The list half is a negative control too - the
+    reference that lived in `AUXS_EVIDENCE` of `record-b2-rows.py` survived the `scratch/` cleanup.
+    """
+    path_constants = []
+    evidence_lists = []
     for path in sorted(glob.glob(os.path.join(root, SCRIPT_GLOB))):
         try:
             with open(path, encoding="utf-8-sig") as fh:
-                tree = ast.parse(fh.read())
-        except (OSError, SyntaxError):
+                text = fh.read()
+        except OSError:
             continue
         source = os.path.relpath(path, root).replace("\\", "/")
-        for node in tree.body:
-            if not isinstance(node, ast.Assign):
-                continue
-            if not isinstance(node.value, (ast.List, ast.Tuple)):
-                continue
-            for target in node.targets:
-                if not (isinstance(target, ast.Name) and target.id.isupper()):
+        try:
+            trees = parse_module(text)
+        except SyntaxError:
+            continue
+        for tree in trees:
+            for node in tree.body:
+                if not isinstance(node, ast.Assign):
                     continue
-                if "EVIDENCE" not in target.id:
+                if not any(isinstance(target, ast.Name) and target.id.isupper()
+                           for target in node.targets):
                     continue
-                for element in node.value.elts:
-                    if isinstance(element, ast.Constant) and isinstance(element.value, str):
-                        out.append((source, target.id, element.value))
-    return out
+                value = node.value
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    for target in node.targets:
+                        if not (isinstance(target, ast.Name) and target.id.isupper()):
+                            continue
+                        if (("/" in value.value or "\\" in value.value)
+                                and PATH_LIKE.match(value.value)):
+                            path_constants.append((source, target.id, value.value))
+                if not isinstance(value, (ast.List, ast.Tuple)):
+                    continue
+                for target in node.targets:
+                    if (not (isinstance(target, ast.Name) and target.id.isupper())
+                            or "EVIDENCE" not in target.id):
+                        continue
+                    for element in value.elts:
+                        if (isinstance(element, ast.Constant)
+                                and isinstance(element.value, str)):
+                            evidence_lists.append((source, target.id, element.value))
+    return path_constants, evidence_lists
 
 
 def tracked_paths(root):
@@ -215,10 +273,11 @@ def findings(root, tracked=None):
             continue
         if not os.path.exists(os.path.join(root, path.replace("/", os.sep))):
             record(source, ref, path)
-    for source, name, value in script_path_constants(root):
+    path_constants, evidence_lists = script_selections(root)
+    for source, name, value in path_constants:
         if not os.path.exists(os.path.join(root, value.replace("/", os.sep))):
             record(source, "%s = %s" % (name, value), value)
-    for source, name, value in script_evidence_lists(root):
+    for source, name, value in evidence_lists:
         path = resolve_reference(value)
         if not path:
             continue
@@ -314,6 +373,39 @@ def self_test():
               skipped == 3, str(skipped))
         check("в облачном режиме отслеживаемый пропавший файл назван",
               [ref for _source, ref, _path in cloud] == ["gone.json#anchor"], str(cloud))
+
+        # A multiline string can hold text that LOOKS like a top-level statement at column 0.
+        # The tokenizer must keep that text inside the string, while real assignments after it are
+        # still selected and named when their files are gone.
+        with tempfile.TemporaryDirectory(prefix="evidence-links-string-selftest-") as tmp2:
+            scripts2 = os.path.join(tmp2, "scripts")
+            os.makedirs(scripts2)
+            with open(os.path.join(tmp2, "gone-after-string.json"), "w", encoding="utf-8") as fh:
+                fh.write("{}")
+            with open(os.path.join(scripts2, "real-gone.py"), "w", encoding="utf-8") as fh:
+                fh.write("x = 1\n")
+            with open(os.path.join(scripts2, "after.py"), "w", encoding="utf-8") as fh:
+                fh.write('DOC = """\n'
+                         "FAKE_PATH = 'fake-inside-string.py'\n"
+                         "FAKE_EVIDENCE = ['fake-after-string.json']\n"
+                         '"""\n'
+                         "REAL_PATH = 'scripts/real-gone.py'\n"
+                         "REAL_EVIDENCE = ['gone-after-string.json']\n")
+            clean2, _skipped2 = findings(tmp2)
+            check("многострочная строка не даёт ложной находки", clean2 == [], str(clean2))
+            os.remove(os.path.join(scripts2, "real-gone.py"))
+            os.remove(os.path.join(tmp2, "gone-after-string.json"))
+            broken2, _skipped2 = findings(tmp2)
+            names2 = {(source, ref) for source, ref, _ in broken2}
+            check("константа и список EVIDENCE после многострочной строки найдены",
+                  ("scripts/after.py", "REAL_PATH = scripts/real-gone.py") in names2
+                  and ("scripts/after.py",
+                       "REAL_EVIDENCE[] = gone-after-string.json") in names2,
+                  str(sorted(names2)))
+            check("текст внутри многострочной строки не считается ссылкой",
+                  not any("fake-inside-string" in ref or "fake-after-string" in ref
+                          for _source, ref in names2), str(sorted(names2)))
+            check("находок ровно две", len(broken2) == 2, str(len(broken2)))
 
     print("  проверок пройдено: %d из %d" % (len(checks) - len(failures), len(checks)))
     if failures:

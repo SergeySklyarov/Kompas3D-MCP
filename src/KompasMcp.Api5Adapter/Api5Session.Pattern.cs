@@ -322,6 +322,11 @@ public partial class Api5Session
             notes.Add("driven_points_not_read — " + pointFailure);
         }
 
+        if (readout?.TableFileReadFailure is { Length: > 0 } tableFailure)
+        {
+            notes.Add("table_file_points_not_read — " + tableFailure);
+        }
+
         return new PatternReadResult(
             Family: components ? "components" : readout?.Family ?? "not_matched",
             PatternIndex: matched >= 0 ? matched : null,
@@ -453,7 +458,9 @@ public partial class Api5Session
         string? auxiliaryPlaneReference = null,
         IReadOnlyList<ReferenceDto>? drivenPointRefs = null,
         IReadOnlyList<IReadOnlyList<double>>? expectedDrivenPoints = null,
-        int? expectedDrivenObjectCount = null)
+        int? expectedDrivenObjectCount = null,
+        string? expectedTableFileName = null,
+        IReadOnlyList<IReadOnlyList<double>>? expectedTablePoints = null)
     {
         if (pattern is null)
         {
@@ -561,6 +568,59 @@ public partial class Api5Session
                 Expected: "каждая управляющая точка дала отверстие в своей позиции"));
         }
 
+        if (family == "table")
+        {
+            checks.Add(new NamedCheck(
+                "table_type",
+                readout.TypeName == nameof(ksObj3dTypeEnum.o3d_TablePattern),
+                Observed: readout.TypeName ?? "не прочитан",
+                Expected: "o3d_TablePattern (522)"));
+            if (expectedTableFileName is string wantedFile)
+            {
+                var actualFile = readout.TableFileName;
+                var sameFile = !string.IsNullOrEmpty(actualFile)
+                    && string.Equals(Path.GetFullPath(actualFile), Path.GetFullPath(wantedFile),
+                        StringComparison.OrdinalIgnoreCase);
+                checks.Add(new NamedCheck(
+                    "table_file_bound",
+                    sameFile,
+                    Observed: actualFile ?? "не прочитано",
+                    Expected: wantedFile));
+            }
+
+            checks.Add(new NamedCheck(
+                "table_points_type",
+                readout.PointsType == nameof(ksPoint3DTypeEnum.ksPParamCoord),
+                Observed: readout.PointsType ?? "не прочитано",
+                Expected: "ksPParamCoord"));
+            checks.Add(new NamedCheck(
+                "table_orientation",
+                readout.OrientationType == "save" && readout.SaveInitialOrientation is true,
+                Observed: $"{readout.OrientationType ?? "не прочитано"}, " +
+                    $"SaveInitialOrientation={readout.SaveInitialOrientation?.ToString() ?? "не прочитано"}",
+                Expected: "save, SaveInitialOrientation=true"));
+            if (expectedTablePoints is { Count: > 0 })
+            {
+                checks.Add(new NamedCheck(
+                    "exemplar_counts",
+                    readout.Count1 == expectedTablePoints.Count && readout.Count2 == 1,
+                    Observed: $"{Num(readout.Count1)}×{Num(readout.Count2)}",
+                    Expected: $"{expectedTablePoints.Count}×1 (строка файла — экземпляр)"));
+                if (holeRadius is not null && holeHeight is not null)
+                {
+                    var (_, missingRows, _) = MatchCenters(holesAfter, expectedTablePoints);
+                    checks.Add(new NamedCheck(
+                        "table_points_changed_geometry",
+                        missingRows.Count == 0,
+                        Observed: missingRows.Count == 0
+                            ? $"в каждой из {expectedTablePoints.Count} строк файла есть ось отверстия"
+                            : $"нет оси отверстия в {missingRows.Count} из {expectedTablePoints.Count} строк: " +
+                              string.Join("; ", missingRows),
+                        Expected: "каждая строка таблицы дала отверстие в своей позиции"));
+                }
+            }
+        }
+
         // Body count: a pattern of OPERATIONS creates no new bodies (help
         // 48_2_osobennoiti_postroeniy_massiviv_v_mnogotelnoy_detali), a pattern of BODIES does.
         if (expectedBodies is int wanted)
@@ -631,6 +691,19 @@ public partial class Api5Session
             if (holeRadius is null || holeHeight is null || !pointsRead)
             {
                 unverified.Add(DrivenPointsGeometryGap(holeRadius, holeHeight, pointsRead));
+            }
+        }
+        if (family == "table")
+        {
+            var rowsRead = expectedTablePoints is { Count: > 0 };
+            if (holeRadius is null || holeHeight is null || !rowsRead)
+            {
+                unverified.Add(DrivenPointsGeometryGap(holeRadius, holeHeight, rowsRead));
+            }
+
+            if (readout.TableFileReadFailure is { Length: > 0 } tableFailure)
+            {
+                unverified.Add("table_file_points_not_read — " + tableFailure);
             }
         }
         if (declared.IsUnverifiable)

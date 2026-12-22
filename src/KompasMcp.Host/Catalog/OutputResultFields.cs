@@ -669,6 +669,19 @@ public static class OutputResultFields
                 ("untouched_body_indexes", ""), ("unverified_aspects", "array"), ("volume_mm3", "number"),
                 ("warnings", "")
             },
+            ["kompas_pattern_table"] = new[]
+            {
+            ("body_refs", "array"), ("body_count", "integer"), ("body_rows", ""), ("bounds_mm", "object"),
+                ("checks", "array"), ("components_after", ""), ("components_before", ""),
+                ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+                ("control_copy_made", "boolean"), ("control_copy_path", ""), ("document_id", "string"),
+                ("driven_point_count", "integer"), ("driven_point_refs", "array"), ("family", "string"),
+                ("feature_ref", "object"), ("hole_axes", "array"), ("instance_origins_mm", ""),
+                ("readout", "object"), ("revision", "integer"), ("route_notes", "array"),
+                ("save_initial_orientation", ""), ("save_initial_orientation_defaulted", ""),
+                ("untouched_body_indexes", ""), ("unverified_aspects", "array"), ("volume_mm3", "number"),
+                ("warnings", "")
+            },
             ["kompas_probe_units"] = new[]
             {
             ("confirmed_scales", "array"), ("known_length_mm", "number"), ("known_radius_mm", "number"),

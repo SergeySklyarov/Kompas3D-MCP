@@ -47,7 +47,8 @@ internal static class Api7Pattern
             {
                 (int)ksObj3dTypeEnum.o3d_meshCopy or (int)ksObj3dTypeEnum.o3d_circularCopy
                     or (int)ksObj3dTypeEnum.o3d_PointDrivenPattern
-                    or (int)ksObj3dTypeEnum.o3d_PointDrivenPatternAnyCopy => "operations",
+                    or (int)ksObj3dTypeEnum.o3d_PointDrivenPatternAnyCopy
+                    or (int)ksObj3dTypeEnum.o3d_TablePattern => "operations",
                 (int)ksObj3dTypeEnum.o3d_BodiesMeshCopy or (int)ksObj3dTypeEnum.o3d_BodiesCircularCopy
                     or (int)ksObj3dTypeEnum.o3d_BodiesPointDrivenPattern => "bodies",
                 (int)ksObj3dTypeEnum.o3d_meshPartArray or (int)ksObj3dTypeEnum.o3d_circPartArray
@@ -78,6 +79,11 @@ internal static class Api7Pattern
 
     /// <summary>Array of part operations by points (SM-21).</summary>
     public static ksObj3dTypeEnum PointType => ksObj3dTypeEnum.o3d_PointDrivenPattern;
+
+    /// <summary>Array of part operations by a table file (SM-18).</summary>
+    /// <remarks>MEASURED: every data row is an instance; the source operation remains in the model.
+    /// History: docs/decisions/part-ops.md#table-implemented</remarks>
+    public static ksObj3dTypeEnum TableType => ksObj3dTypeEnum.o3d_TablePattern;
 
     /// <summary>Upper bound on control points in one call, before any point is created.</summary>
     /// <remarks>LIMIT: each point is a separate COM call; larger sets were not measured, so the
@@ -187,6 +193,54 @@ internal static class Api7Pattern
         }
     }
 
+    /// <summary>Create the table-driven operation pattern and call <c>Update()</c>.</summary>
+    /// <remarks>INVARIANT: the coordinates come only from the file; every data row positions one copy and
+    /// the source operation stays in the model (MEASURED). History:
+    /// docs/decisions/part-ops.md#table-implemented</remarks>
+    public static (ITablePattern? Pattern, string? Failure) TryCreateTablePattern(
+        IModelContainer container, object[] sources7, string fileName)
+    {
+        ITablePattern? pattern = null;
+        try
+        {
+            if (container.FeaturePatterns is not { } patterns)
+            {
+                return (null, "IModelContainer.FeaturePatterns → null: фабрика недостижима");
+            }
+
+            if (patterns.Add(TableType) is not ITablePattern table)
+            {
+                return (null, "FeaturePatterns.Add не отдал объект, отвечающий на QI(ITablePattern)");
+            }
+
+            pattern = table;
+            foreach (var source in sources7)
+            {
+                if (source is not IModelObject model)
+                {
+                    return (table, $"исходный объект не приводится к IModelObject ({source.GetType().Name})");
+                }
+
+                if (!table.AddInitialObjects(model))
+                {
+                    return (table, $"AddInitialObjects(«{model.Name}») вернул false");
+                }
+            }
+
+            table.FileName = fileName;
+            table.PointsType = ksPoint3DTypeEnum.ksPParamCoord;
+            table.OrientationType = ksPatternExemplarsOrientationTypeEnum.ksOrientationSave;
+            table.SaveInitialOrientation = true;
+            return table.Update()
+                ? (table, null)
+                : (table, "ITablePattern.Update() вернул false — признак создан, но не построен");
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (pattern, Describe(ex));
+        }
+    }
+
     /// <summary>Read the control objects of a point pattern: model points or one sketch's points.</summary>
     private static (string? Source, int? ObjectCount, int? PointCount, IReadOnlyList<IReadOnlyList<double>>? Points,
         string? Failure) ReadDrivenPoints(IPointDrivenPattern pattern)
@@ -255,16 +309,52 @@ internal static class Api7Pattern
         return items;
     }
 
-    private static string? OrientationTypeOf(IPointDrivenPattern pattern)
+    private static string? OrientationTypeOf(IPointDrivenPattern pattern) =>
+        OrientationName(SafeString(() => pattern.OrientationType.ToString()));
+
+    private static string? OrientationName(string? raw) => raw switch
     {
-        var raw = SafeString(() => pattern.OrientationType.ToString());
-        return raw switch
+        "ksOrientationSave" => "save",
+        "ksOrientationByNormal" => "by_normal",
+        "ksOrientationByObject" => "by_object",
+        _ => raw,
+    };
+
+    private static (string? FileName, string? PointsType, string? Orientation, bool? SaveInitialOrientation,
+        bool? FileExists, IReadOnlyList<IReadOnlyList<double>>? FilePoints, string? ReadFailure) ReadTable(
+        ITablePattern table)
+    {
+        try
         {
-            "ksOrientationSave" => "save",
-            "ksOrientationByNormal" => "by_normal",
-            "ksOrientationByObject" => "by_object",
-            _ => raw,
-        };
+            var fileName = SafeString(() => table.FileName);
+            var exists = string.IsNullOrEmpty(fileName) ? false : File.Exists(fileName);
+            IReadOnlyList<IReadOnlyList<double>>? filePoints = null;
+            string? readFailure = null;
+            if (!string.IsNullOrEmpty(fileName) && exists)
+            {
+                var parsed = PatternTableFileReader.TryRead(fileName, out var problem);
+                if (parsed is null)
+                {
+                    readFailure = problem?.Message;
+                }
+                else
+                {
+                    filePoints = parsed.Points;
+                }
+            }
+
+            return (fileName,
+                SafeString(() => table.PointsType.ToString()),
+                OrientationName(SafeString(() => table.OrientationType.ToString())),
+                SafeBool(() => table.SaveInitialOrientation),
+                exists,
+                filePoints,
+                readFailure);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return (null, null, null, null, null, null, Describe(ex));
+        }
     }
 
     /// <summary>Create a component array along a curve, write its parameters, then <c>Update()</c>.</summary>
@@ -1001,6 +1091,44 @@ internal static class Api7Pattern
                 PointReadFailure: driven.Failure);
         }
 
+        if (pattern is ITablePattern table)
+        {
+            var tableRead = ReadTable(table);
+            return new PatternReadout(
+                Family: "table",
+                CopyKind: CopyKindOf(pattern),
+                TypeName: SafeString(() => table.ModelObjectType.ToString()),
+                Count1: count1,
+                Count2: count2,
+                Step1: null,
+                Step2: null,
+                Angle1Deg: null,
+                Angle2Deg: null,
+                Direction1: null,
+                Direction2: null,
+                Boundary1: null,
+                Boundary2: null,
+                BuildingType: null,
+                StepByAxis: null,
+                ReverseDirection: null,
+                SaveInitialOrientation: tableRead.SaveInitialOrientation,
+                GeometryPattern: SafeBool(() => table.GeometryPattern),
+                AxisPresent: null,
+                Axis2Present: null,
+                PlanePresent: null,
+                SaveInitialObjects: null,
+                InitialObjectCount: InitialObjectCount(pattern),
+                DeletedInstanceCount: DeletedInstanceCount(pattern),
+                OwnerName: SafeString(() => pattern.Owner?.Name),
+                UpdateStamp: SafeInt(() => pattern.Owner?.UpdateStamp),
+                OrientationType: tableRead.Orientation,
+                TableFileName: tableRead.FileName,
+                PointsType: tableRead.PointsType,
+                TableFileExists: tableRead.FileExists,
+                TableFilePointsMm: tableRead.FilePoints,
+                TableFileReadFailure: tableRead.ReadFailure);
+        }
+
         if (pattern is ILinearPattern linear)
         {
             return new PatternReadout(
@@ -1287,4 +1415,9 @@ public sealed record PatternReadout(
     IReadOnlyList<IReadOnlyList<double>>? DrivenPointsMm = null,
     string? OrientationType = null,
     bool? ProjectionPoints = null,
-    string? PointReadFailure = null);
+    string? PointReadFailure = null,
+    string? TableFileName = null,
+    string? PointsType = null,
+    bool? TableFileExists = null,
+    IReadOnlyList<IReadOnlyList<double>>? TableFilePointsMm = null,
+    string? TableFileReadFailure = null);

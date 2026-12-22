@@ -309,6 +309,7 @@ public static class WorkerCommands
 
     /// <summary>Array of part operations by points (profile <c>part-ops-v1</c>, SM-21).</summary>
     public const string PatternPoints = "pattern.points";
+    public const string PatternTable = "pattern.table";
 
     /// <summary>Suppress and restore a feature (ksFeature.excluded, MEASURED).</summary>
     public const string SuppressFeature = "feat.suppress";
@@ -2295,6 +2296,44 @@ public sealed record PatternPointsCommand
     /// <summary>Sketch with points whose points drive the pattern. Not combined with
     /// <see cref="PointsMm"/>.</summary>
     public string? SketchRef { get; init; }
+
+    /// <summary>Analytic expectation of the document volume AFTER the operation, mm³.</summary>
+    public double? ExpectedVolumeMm3 { get; init; }
+
+    /// <summary>Analytic expectation of the body count AFTER the operation.</summary>
+    public int? ExpectedBodyCount { get; init; }
+
+    /// <summary>Radius of the cylindrical face by which hole instances are counted, mm.</summary>
+    public double? ExpectedHoleRadiusMm { get; init; }
+
+    /// <summary>Height of the cylindrical face, mm.</summary>
+    public double? ExpectedHoleHeightMm { get; init; }
+
+    /// <summary>Analytic expectation of the hole-instance count.</summary>
+    public int? ExpectedHoleCount { get; init; }
+
+    /// <summary>Analytic axis coordinates of each hole instance in model coordinates, mm.</summary>
+    public IReadOnlyList<IReadOnlyList<double>>? ExpectedHoleCentersMm { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+}
+
+/// <summary>Array of part operations by a table of coordinates (profile <c>part-ops-v1</c>, SM-18).</summary>
+/// <remarks>ROUTE: <c>IModelContainer.FeaturePatterns.Add(o3d_TablePattern=522)</c> →
+/// <c>ITablePattern.FileName</c> (<c>.txt</c>, ASCII/UTF-8, space separator, decimal point, <c>#</c>
+/// comments), <c>PointsType=ksPParamCoord</c>, orientation saved → <c>Update()</c>. Every data row is an
+/// instance (MEASURED); the source operation stays in the model. LIMIT: operations only; bodies,
+/// components, auxiliary geometry, cylindrical/spherical coordinates, other file formats and orientation
+/// by normal/object are not part of the tool. History: docs/decisions/part-ops.md#table-implemented</remarks>
+public sealed record PatternTableCommand
+{
+    public required string DocumentId { get; init; }
+
+    /// <summary>Operations to copy: non-empty list of <c>feature:</c> references of the same document.</summary>
+    public required IReadOnlyList<string> SourceRefs { get; init; }
+
+    /// <summary>Absolute path to the <c>.txt</c> table file: one <c>x y z</c> row per instance.</summary>
+    public required string InputPath { get; init; }
 
     /// <summary>Analytic expectation of the document volume AFTER the operation, mm³.</summary>
     public double? ExpectedVolumeMm3 { get; init; }

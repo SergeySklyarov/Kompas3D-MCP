@@ -36,7 +36,7 @@
 | Операция каталога | Интерфейс и члены | Страницы | Входы, режимы, ограничения | Interop v24/v25 | Вердикт |
 |---|---|---|---|---|---|
 | `SM-21.points` | `IPointDrivenPattern`; `IFeaturePatterns.Add(o3d_PointDrivenPattern=507)`; `DrivenObjects`, `OrientationType`, `OrientationObject`, `ProjectionPoints`, `SaveInitialOrientation`, `ClearDrivenObjects`, `IsSuitableDrivenObject` | `ipointdrivenpattern*.html` (10 страниц) | Управляющие объекты: эскизы, группы/массивы точек, точки. В API7 проверенный пригодный объект - `IModelContainer.Points3D`; пригодность эскиза с точками не измерена (см. `#probes`, поправка). `GetExemplarsCounts`: `Count2=1`, `Count1` равен числу управляющих точек; исходная операция остаётся отдельно. | Типы и члены есть (v24 и v25 - один и тот же файл) | **входит** |
-| `SM-18.table` | `ITablePattern`; `IFeaturePatterns.Add(o3d_TablePattern=522)`; `FileName`, `PointsType`, `OrientationType`, `OrientationObject`, `SaveInitialOrientation` | `itablepattern*.html` (7 страниц) + Приложение VI | Файл-источник координат; первая строка таблицы - базовая точка копируемого объекта, остальные - позиции экземпляров; тип координат - `ksPoint3DTypeEnum` (проба - прямоугольные `ksPParamCoord`). Формат: см. выше; кодировка не описана. | Типы и члены есть | **входит** |
+| `SM-18.table` | `ITablePattern`; `IFeaturePatterns.Add(o3d_TablePattern=522)`; `FileName`, `PointsType`, `OrientationType`, `OrientationObject`, `SaveInitialOrientation` | `itablepattern*.html` (7 страниц) + Приложение VI | Файл-источник координат; КАЖДАЯ строка координат даёт экземпляр (измерено v24 и v25: при исходном вырезе вне первой строки четыре строки дали четыре копии и пять осей вместе с исходной; исходная операция остаётся в модели). Прежнее «первая строка — базовая точка» относится к таблице изменяемых переменных в диалоге и опровергнуто замером файла. Тип координат - `ksPoint3DTypeEnum` (проба - прямоугольные `ksPParamCoord`). Формат: см. выше; кодировка не описана, измерены ASCII и UTF-8 (с BOM и без), CRLF и LF, пустая последняя строка. | Типы и члены есть | **входит** |
 | `SM-22.derived` | `IDerivedPattern`; `IFeaturePatterns.Add(o3d_derivPartArray=41)`; `MasterPattern`, `OrientBySample`, `SampleExemplar`, `AllowNesting`, `AllowDeleted` | `iderivedpattern*.html` (7 страниц), `glava_56_massiv_po_obrazcu.html` | Только массив КОМПОНЕНТОВ сборки по образцу; другого `o3d`-типа у интерфейса нет. Ассоциативен с мастер-массивом: правка шага мастер-массива перемещает копии. | Типы и члены есть | **входит** (только сборка) |
 | `SM-10.full_fillet` | `IFullFillet`, `IFullFillets`; `IModelContainer.FullFillets.Add()`; `Side1Faces`, `Side2Faces`, `CenterFaces`, `Tangent` | `ifullfillet*.html`, `ifullfillets*.html`, `imodelcontainer_fullfillets.html`, `cm_3d_full_fillet.html` | Три группы граней; `Tangent` - по касательным граням; после `Update()` нужен `IModelObject::Update`/перестроение. Радиус в интерфейсе не задаётся - он следует из геометрии. | Типы и члены есть | **входит** |
 | `SM-09.fillet.variable_radius` | `IFillet`; `IModelContainer.Fillets.Add()`; `VariableRadiusOn`, `VariableRadiusBuildingType`, `VariableRadiusCount`, `VariableRadius`, `VariableRadiusPosition`, `VariableRadiusPositionLenght`, `VariableRadiusEdge`, `VariableRadiusCurve`, `AddVariableRadius`, `VariableRadiusDelete`, `VariableRadiusClear` | `ifillet_variableradius*.html`, `ifillet_addvariableradius.html`, `ifillet_variableradiusclear/delete.html`, `ksvariableradiusbuildingtypeenum.html` | `AddVariableRadius(PointObject, Radius, Position, PositionType)`: `PositionType=true` - величина, `false` - проценты длины; фиксирующий объект - вершина ребра. Способы: по точкам (`ksVariableRadiusByPoints=1`), по кривой (`ByCurve=2`), выкл. (`Off=0`). | Типы и члены есть | **входит** |
@@ -77,9 +77,25 @@
     изменился.
 - **table**: те же плита и вырез; файл `table-points-1.txt` (ASCII): `# x y z`, `0 0 0`,
   `20 0 0`, `30 0 0`, `40 0 0`. Ожидание: `Count1=4`, `Count2=1`, объём `60000 - 4·(π·5²·10)` =
-  56858.407. Измерено: то же. Правка файлом с базовой и двумя точками: `Count1=3`, объём
-  57643.806. Save/reopen сохранил `FileName`, `PointsType`, счётчики и объём. Негодный вход -
-  отсутствующий файл: `Update=true`, объём не изменился (ядро не отвергло, материал не появился).
+  56858.407. Измерено: то же. **Поправка 22.12.2026 (замер `PART_PATTERN_TABLE`):** исходный вырез
+  поставлен в (-30,5), вне первой строки файла `10 0 0`, `20 0 0`, `30 0 0`, `40 0 0`; измерено
+  `Count1=4`, пять осей — исходная (-30,5) и все четыре строки, объём 56073.009. Значит, экземпляр
+  даёт КАЖДАЯ строка файла, а не «первая строка — база»; исходная операция остаётся в модели и не
+  сдвигается. Файл с дробными/отрицательными координатами и Z: оси совпали со строками
+  `(12.5,-7.25,0)`, `(20.25,10.75,3.5)`, `(30.5,0,-2.5)`, объём 57329.646 (вырез, сдвинутый по Z,
+  срезает часть толщины). Правка файлом с двумя строками (`0 0 0`, `20 0 0`): `Count1=2`, объём
+  58429.204. Save/reopen сохранил `FileName`, `PointsType`, счётчики и объём. Негодный вход -
+  отсутствующий файл: v24 `Update=true`, v25 `Update=false`, объём в обоих случаях не изменился
+  (ядро не отвергло вход как ошибку, материал не появился).
+- **table, файл и связь (замер `PART_PATTERN_TABLE`, v24 и v25)**: ASCII LF, ASCII CRLF, пустая
+  последняя строка, UTF-8 без BOM и с BOM с русским комментарием, ASCII с BOM — ядро прочитало
+  одинаково: `Count1=4`, оси (0,0,0), (20,0,0), (30,0,0), (40,0,0), V=56858.407. Строка из двух
+  координат и строка с текстом вместо числа молча пропущены (`Count1=1`, остаётся только первая
+  строка), строка из четырёх чисел прочитана по первым трём (`Count1=2`, оси (0,0,0) и (20,0,0));
+  поэтому инструмент отвергает такие файлы до вызова. После сохранения детали изменённый файл
+  перечитан при открытии и перестроении: `Count1=2`, оси (0,0,0), (20,0,0), V=58429.204. Удалённый
+  или перенесённый файл: документ открылся, `Count1=4` сохранился, но осей одна (исходная), V=59214.602;
+  перестроение результат не меняет. Значит, модель сохраняет связь с файлом и зависит от него.
 - **derived**: сборка с одним компонентом 20×10×5; мастер-массив `o3d_meshPartArray=39`
   (Count1=3, шаг 20) дал начала (0,0,0), (20,0,0), (40,0,0). Производный
   `o3d_derivPartArray=41` с `MasterPattern` дал 5 компонентов: (0,0,0) один раз, (20,0,0) и
@@ -210,6 +226,53 @@ PASS 63 / MEASURED 4 / FAIL 1 - `points.orientation_normal` (`Update=false` с �
 `PART_PATTERN_POINTS_REPORT_20261222.md`. Проба на v25 дала те же новые замеры; единственный FAIL
 `points.orientation_normal` — известный отказ v25 на свободных точках, в инструмент не входит.
 History: `PART_PATTERN_POINTS_REPORT_20261222.md`; `scripts/mcp-smoke.py`; `scripts/probes/part-ops/`.
+
+## <a id="table-implemented"></a>Реализация `kompas_pattern_table` (SM-18, `PART_PATTERN_TABLE`)
+
+Наряд `PART_PATTERN_TABLE` (22.12.2026). Инструмент идёт через `kompas_run`, число прямых инструментов
+не изменилось. Маршрут: `FeaturePatterns.Add(o3d_TablePattern=522)` → `QI(ITablePattern)` →
+`AddInitialObjects` → `FileName` → `PointsType=ksPParamCoord`, `OrientationType=ksOrientationSave` и
+`SaveInitialOrientation=true` → `Update()`; подтверждение — чтение семейства `table`, типа 522,
+`FileName`, `PointsType`, ориентации, `GetExemplarsCounts`, объёма и осей цилиндрических граней.
+Копируются только операции; исходная операция остаётся в модели. **КАЖДАЯ строка файла даёт экземпляр**
+(измерено v24 и v25: при исходном вырезе в (-30,5) четыре строки дали четыре копии и пять осей вместе
+с исходной). Первая строка не является базовой точкой вопреки формулировке справки о таблице
+изменяемых переменных; правило исправлено в таблице маршрутов и `#probes`.
+
+Файл таблицы читается и разбирается до обращения к КОМПАС: только `.txt`, ASCII или UTF-8 (BOM
+допускается), LF/CRLF, пустая последняя строка, строки `x y z` через пробел, десятичная точка,
+отрицательные/дробные значения, Z не обязан быть нулём, строка с `#` — комментарий. Отвергаются до
+вызова: нет файла, не `.txt`, пустой или только комментарии, неполная/лишняя строка (две координаты,
+четыре числа), текст вместо числа, пустая строка внутри файла, совпадающие точки, кодировка вне
+измеренной, больше 1000 строк — отказ называет номер строки. Причина: ядро молча пропускает неполные
+и текстовые строки, у четырёх чисел берёт первые три, а отсутствующий файл принимает с `Update()=true`
+без изменения модели. Предел и правило дубликатов общие с `kompas_pattern_points`
+(`PatternPointLimits`, `ValidateDistinctPatternPoints`).
+
+Успех доказывается чтением: семейство `table` и тип 522, `FileName`, `PointsType=ksPParamCoord`,
+ориентация `save`, `Count1=число строк файла`, `Count2=1`, объём, а при заданных
+`expected_hole_radius_mm`/`expected_hole_height_mm` — оси отверстий в каждой строке файла
+(`table_points_changed_geometry`). Без ожиданий отверстий пробел назван в `unverified_aspects`
+(`driven_points_geometry_not_checked`), как у точек. Содержимое файла сравнивается до и после вызова;
+изменение — отказ `VERIFICATION_FAILED` с `partial_effects` и `feature_ref` оставшегося признака.
+Отказ после создания признака (непостроенный массив) называет признак, его `feature_ref` и
+`partial_effects` (если признак удалось назвать); откат не скрывает остаток.
+
+Связь с файлом измерена: после сохранения детали изменённый файл перечитан при открытии и
+перестроении (число копий и оси изменились); удалённый или перенесённый файл оставляет документ
+открываемым, `Count1` может сохраниться, но копии исчезают — ось остаётся только у исходной
+операции. Описание инструмента поэтому прямо говорит, что модель зависит от файла.
+
+`kompas_get_pattern` читает семейство `table`: `table_file_name`, `points_type`, `orientation_type`,
+`save_initial_orientation`, `table_file_exists` (файл существует сейчас), `table_file_points_mm` и
+`table_file_read_failure`. Координаты в `table_file_points_mm` прочитаны из файла, а не из модели.
+`kompas_update_feature` на такой признак отвечает `CAPABILITY_UNAVAILABLE` с названием семейства.
+Реализация — `Api5Session.PatternTable.cs`, `PatternTableFile.cs`, `Api7Pattern.cs`; описание и схема —
+`ToolCatalog.cs`, `schemas/kompas_pattern_table.json`; строка матрицы `SM-18.table`; профиль
+`part-ops-v1.json`; группа приёмки `part_pattern_table` (`PT.00`–`PT.08`, флаг
+`--part-pattern-table-only`). Попутно исправлен текст отказа `PointPatternLeftInTree`: сначала
+признак массива (со ссылкой `feature:`), затем созданные точки, — потому что массив построен на них.
+History: `PART_PATTERN_TABLE_REPORT_20261222.md`; `scripts/probes/part-ops/PartOpsProbe.Table.cs`.
 
 ## <a id="catalog"></a>Сверка каталога и страж
 

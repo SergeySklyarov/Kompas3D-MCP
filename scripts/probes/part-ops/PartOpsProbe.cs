@@ -59,6 +59,7 @@ internal sealed partial class PartOpsProbe : IDisposable
             if (only is null or "table")
             {
                 TableScenario();
+                TableMeasurementsScenario();
             }
 
             if (only is null or "derived")

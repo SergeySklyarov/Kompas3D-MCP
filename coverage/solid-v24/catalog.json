@@ -3546,7 +3546,7 @@
      "family": "SM-18",
      "engineering_name": "Массив по таблице (координаты экземпляров из таблицы/файла)",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "status_note": "НЕ назван в docs/05 §5; найден в установленной справке v24 и в kAPI7.tlb → включается в обязательную матрицу (docs/05 §2.2: выявленные дополнительные операции внутри предметной области включаются до фиксации матрицы)",
      "doc_source": [
       "KOMPAS_ru-RU.zip!glava_53_massiv_po_tablice.html",
@@ -3633,10 +3633,8 @@
       "geometry_validation": "not_started"
      },
      "native_or_composition": "родная операция",
-     "mcp_support": {
-      "level": "none"
-     },
-     "next_step": "проба: ITablePattern с FileName на простой CSV-подобный файл точек; проверить, какая кодировка/разделитель принимаются и читается ли PointsType обратно",
+     "mcp_support": "kompas_pattern_table (только операции; .txt, ASCII/UTF-8 с BOM или без, пробел, десятичная точка, ksPParamCoord; каждая строка — экземпляр)",
+     "next_step": "Подтверждён строкой матрицы SM-18.table: kompas_pattern_table создаёт массив операций по .txt, читается kompas_get_pattern, сохраняется и переоткрывается, отказы названы до мутации. Не входят: тела/компоненты/вспомогательная геометрия, .csv/.xls/.xlsx/.ods, другие кодировки, цилиндрические/сферические координаты, доворот и ориентирующий объект.",
      "modes": []
     }
    ],
@@ -3644,7 +3642,7 @@
    "inventory_sources": [
     "scratch/inventory/part-b/entries.json"
    ],
-   "mcp_support": "kompas_pattern_grid (подтверждены single_row, rectangular_grid, operations, bodies; неподтверждённые названы в next_step операции)"
+   "mcp_support": "kompas_pattern_grid (подтверждены single_row, rectangular_grid, operations, bodies; неподтверждённые названы в next_step операции); kompas_pattern_table (SM-18.table: только операции, .txt/ASCII/UTF-8, прямоугольные координаты)"
   },
   {
    "id": "SM-19",

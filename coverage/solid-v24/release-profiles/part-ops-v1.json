@@ -44,7 +44,7 @@
       "family": "SM-18",
       "queue": "PART_PATTERN_TABLE",
       "priority": "practical_required",
-      "current_level": "metadata_found",
+      "current_level": "mcp_verified",
       "required_actions": [
         "create",
         "read",
@@ -53,7 +53,7 @@
         "negative_tests",
         "geometry_validation"
       ],
-      "gap": "Не начат. План: kompas_pattern_table по ITablePattern, файл .txt/ASCII и проверка формата до COM; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "gap": "kompas_pattern_table: только операции, .txt, ASCII/UTF-8 (BOM допускается), пробел, десятичная точка, прямоугольные координаты ksPParamCoord; каждая строка — экземпляр, исходная операция остаётся; модель зависит от файла (измерено: изменение файла перестраивает копии, удаление/перенос убирает копии при открытии/перестроении, Count1 может сохраниться). Не входят тела, компоненты, вспомогательная геометрия, .csv/.xls/.xlsx/.ods, цилиндрические/сферические координаты, доворот и ориентирующий объект (docs/decisions/part-ops.md#table-implemented).",
       "depends_on": []
     },
     {

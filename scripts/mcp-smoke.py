@@ -1132,7 +1132,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 145
+EXPECTED_TOOL_COUNT = 146
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -1298,6 +1298,11 @@ RUN_GROUPS = (
      "Приёмка SM-21: массив ОПЕРАЦИЙ по точкам - 4 точки, места осей, исходный вырез не в начале "
      "координат, точка вне детали, sketch_ref, чтение семейства points, сохранение-переоткрытие и "
      "отказы до мутации (наряд PART_PATTERN_POINTS, профиль part-ops-v1)"),
+    ("part_pattern_table", "part-pattern-table", "part-pattern-table-acceptance.json",
+     "Приёмка SM-18: массив ОПЕРАЦИЙ по таблице .txt - каждая строка — экземпляр, исходный вырез "
+     "вне первой строки, дробные/отрицательные координаты и Z, сохранение-переоткрытие, чтение "
+     "семейства table, файл существует сейчас, точка вне детали и отказы до мутации "
+     "(наряд PART_PATTERN_TABLE, профиль part-ops-v1)"),
     ("asm_nested", "asm-nested", "asm-nested-acceptance.json",
      "Приёмка ASM-11/ASM-12: размещение и замена источника компонента ВНУТРИ подсборки - путь в ссылке, "
      "маршрут API7, сохранение верхней сборки с названным файлом подсборки, переоткрытие и каждый отказ "
@@ -1403,6 +1408,7 @@ ALL_GROUPS_EXTRA = (
     ("pattern_components", ["--pattern-components-only"]),
     ("pattern_path", ["--pattern-path-only"]),
     ("part_pattern_points", ["--part-pattern-points-only"]),
+    ("part_pattern_table", ["--part-pattern-table-only"]),
     ("asm_nested", ["--assembly-nested-only"]),
     ("mate", ["--mate-only"]),
     ("mate_ext", ["--mate-ext-only"]),
@@ -3178,6 +3184,8 @@ FLAGS = (
      "группа ASM-13: массив КОМПОНЕНТОВ по кривой (ребро компонента)"),
     ("--part-pattern-points-only", False,
      "группа SM-21: массив операций по точкам (профиль part-ops-v1)"),
+    ("--part-pattern-table-only", False,
+     "группа SM-18: массив операций по таблице (профиль part-ops-v1)"),
     ("--assembly-nested-only", False,
      "группа ASM-11/12: размещение и замена источника вложенного компонента"),
     ("--mate-only", False, "группа MATE: сопряжения сборки"),
@@ -24051,6 +24059,9 @@ def main():
     # Group SM-21 (operation array by points, profile part-ops-v1): its own branch for the same
     # reason - the matrix cell is addressed by the name of the row.
     part_pattern_points_only = "--part-pattern-points-only" in sys.argv
+    # Group SM-18 (operation array by table, profile part-ops-v1): its own branch for the same reason -
+    # the matrix cell is addressed by the name of the row.
+    part_pattern_table_only = "--part-pattern-table-only" in sys.argv
     # Группа ASM-11/ASM-12 (компонент ВНУТРИ подсборки): своя ветка по той же причине - клетка матрицы
     # находится по ИМЕНИ строки (`ASM.11.<действие>` / `ASM.12.<действие>`).
     assembly_nested_only = "--assembly-nested-only" in sys.argv
@@ -24279,6 +24290,7 @@ def main():
         "pattern_components": pattern_components_only,
         "pattern_path": pattern_path_only,
         "part_pattern_points": part_pattern_points_only,
+        "part_pattern_table": part_pattern_table_only,
         "asm_nested": assembly_nested_only,
         "mate": mate_only,
         "mate_ext": mate_ext_only,
@@ -25076,6 +25088,14 @@ def main():
 
         if part_pattern_points_only:
             part_pattern_points_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if part_pattern_table_only:
+            part_pattern_table_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -72880,6 +72900,502 @@ def part_pattern_points_checks(client, rep, app_id, workdir):
         rep.add("PP.11", "дубликат точек эскиза", "FAIL", f"постановка: {err8}")
 
 
+def part_pattern_table_checks(client, rep, app_id, workdir):
+    """Acceptance of the table-driven operation pattern (SM-18, profile part-ops-v1)."""
+    import math
+
+    PI = math.pi
+    HOLE_R = 5.0
+    THICK = 10.0
+    HOLE_V = PI * HOLE_R * HOLE_R * THICK
+    PLATE_V = 100.0 * 60.0 * 10.0
+
+    def call(tool, payload, timeout=300):
+        payload = dict(payload)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return (env if isinstance(env, dict) else {}), error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def rev_of(env, fallback=1):
+        return (env or {}).get("revision_after") or fallback
+
+    def current_rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def emsg(env):
+        err = (env or {}).get("error") or {}
+        return err.get("message") if isinstance(err, dict) else None
+
+    def doc_id(env):
+        r = result(env)
+        return r.get("document_id") or r.get("id") or (env or {}).get("document_id")
+
+    def ref_id(ref):
+        return ref.get("id") if isinstance(ref, dict) else ref
+
+    def near(actual, expected, tol=None):
+        if actual is None:
+            return False
+        limit = tol if tol is not None else max(0.01, abs(expected) * 1e-6)
+        return abs(actual - expected) <= limit
+
+    def same_set(actual, expected, tol=0.01):
+        if len(actual) != len(expected):
+            return False
+        used = [False] * len(actual)
+        for want in expected:
+            hit = -1
+            for index, got in enumerate(actual):
+                if not used[index] and len(got) == len(want) and all(
+                        abs(got[axis] - want[axis]) <= tol for axis in range(len(want))):
+                    hit = index
+                    break
+            if hit < 0:
+                return False
+            used[hit] = True
+        return True
+
+    def checks_of(env):
+        r = result(env)
+        found = list(r.get("checks") or [])
+        found += list((r.get("verification") or {}).get("checks") or [])
+        found += list(((env or {}).get("verification") or {}).get("checks") or [])
+        return found
+
+    def check_row(env, name):
+        for row in checks_of(env):
+            if row.get("name") == name:
+                return row
+        return None
+
+    def check_passed(env, name):
+        row = check_row(env, name)
+        return None if row is None else bool(row.get("passed"))
+
+    def bodies(doc):
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": doc})
+        rows = (env or {}).get("result")
+        return rows if isinstance(rows, list) else []
+
+    def body_volume(ref):
+        if not ref:
+            return None
+        _e, env, _r = client.tool("kompas_measure", {"target_ref": ref, "properties": ["volume"]})
+        return ((env or {}).get("result") or {}).get("volume_mm3")
+
+    def doc_volume(doc):
+        rows = bodies(doc)
+        values = [body_volume(row.get("body_ref")) for row in rows]
+        if any(value is None for value in values):
+            return len(rows), None
+        return len(rows), sum(values)
+
+    def hole_centers(env):
+        holes = result(env).get("hole_axes") or []
+        return sorted(tuple(round(value, 4) for value in (hole.get("center_mm") or []))
+                      for hole in holes)
+
+    def feature_rows(doc):
+        _e, env, _r = client.tool("kompas_list_features", {"document_id": doc})
+        rows = (env or {}).get("result")
+        return rows if isinstance(rows, list) else []
+
+    def ref_by_owner(doc, owner):
+        if not owner:
+            return None
+        for row in feature_rows(doc):
+            if isinstance(row, dict) and row.get("name") == owner:
+                return ref_id(row.get("feature_ref") or row.get("ref"))
+        return None
+
+    def new_doc(name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "part", "name": name})
+        doc = doc_id(env)
+        return doc, rev_of(env), (None if doc else f"create: {code} {emsg(env)}")
+
+    def close(doc, policy="discard"):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": policy})
+
+    def make_sketch(doc, rev, entities, name, offset=0.0):
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "plane": {"base": "xy", "offset_mm": offset}, "name": name})
+        sketch_ref = ((env or {}).get("result") or {}).get("id")
+        rev = rev_of(env, rev)
+        if code or not sketch_ref:
+            return None, rev, f"create_sketch: {code} {emsg(env)}"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch_ref, "expected_revision": rev, "mode": "append",
+            "entities": entities})
+        rev = rev_of(env, rev)
+        if code:
+            return None, rev, f"edit_sketch: {code} {emsg(env)}"
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sketch_ref, "require_closed_profile": False})
+        rev = rev_of(env, rev)
+        if code:
+            return None, rev, f"finish_sketch: {code} {emsg(env)}"
+        return sketch_ref, rev, None
+
+    def extrude(sketch_ref, rev, **kwargs):
+        args = dict(kwargs, sketch_ref=sketch_ref, expected_revision=rev)
+        env, code = call("kompas_extrude", args, timeout=240)
+        return env, code, rev_of(env, rev)
+
+    def feature_ref_of(env):
+        r = result(env)
+        return ref_id(r.get("feature_ref") or (env or {}).get("feature_ref"))
+
+    def plate_with_hole(name, hole_xy=(0.0, 0.0), cut_depth=None):
+        doc, rev, err = new_doc(name)
+        if not doc:
+            return None, rev, None, err
+        sketch_ref, rev, err = make_sketch(doc, rev, [{
+            "kind": "rectangle", "start_mm": [-50.0, -30.0], "width_mm": 100.0,
+            "height_mm": 60.0}], name + "_plate")
+        if not sketch_ref:
+            return doc, rev, None, err
+        env, code, rev = extrude(sketch_ref, rev, operation="base", depth_mm=THICK,
+                                 direction="positive")
+        if code:
+            return doc, rev, None, f"base extrusion: {code} {emsg(env)}"
+        rows = bodies(doc)
+        if not rows:
+            return doc, rev, None, "plate body not found"
+        body_ref = rows[0].get("body_ref")
+        hole_ref, rev, err = make_sketch(doc, rev, [{
+            "kind": "circle", "center_mm": [hole_xy[0], hole_xy[1]],
+            "radius_mm": HOLE_R}], name + "_hole")
+        if not hole_ref:
+            return doc, rev, None, err
+        if cut_depth is None:
+            env, code, rev = extrude(hole_ref, rev, operation="cut", end_condition="through",
+                                     direction="symmetric", target_body_ref=body_ref)
+        else:
+            env, code, rev = extrude(hole_ref, rev, operation="cut", end_condition="blind",
+                                     depth_mm=cut_depth, direction="negative", target_body_ref=body_ref)
+        if code:
+            return doc, rev, None, f"cut: {code} {emsg(env)}"
+        return doc, rev, feature_ref_of(env), None
+
+    def num(value):
+        text = ("%.4f" % float(value)).rstrip("0").rstrip(".")
+        return "0" if text in ("", "-0") else text
+
+    table_dir = os.path.join(workdir, "part-pattern-table")
+    os.makedirs(table_dir, exist_ok=True)
+
+    def write_bytes(name, data):
+        path = os.path.join(table_dir, name)
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def write_table(name, rows, comment="# x y z", encoding="ascii", newline="\n",
+                    bom=False, extra=""):
+        text = (comment + newline if comment else "") + "".join(
+            " ".join(num(value) for value in row) + newline for row in rows) + extra
+        data = text.encode(encoding)
+        if bom:
+            data = b"\xef\xbb\xbf" + data
+        return write_bytes(name, data)
+
+    def call_table(doc, source_ref, path, *, expected_volume=None, expected_hole_count=None,
+                   expected_centers=None, with_hole=True, hole_height=THICK):
+        payload = {
+            "document_id": doc,
+            "expected_revision": current_rev(doc),
+            "source_refs": [source_ref],
+            "input_path": path,
+            "expected_body_count": 1,
+        }
+        if expected_volume is not None:
+            payload["expected_volume_mm3"] = expected_volume
+        if expected_hole_count is not None:
+            payload["expected_hole_count"] = expected_hole_count
+        if expected_centers is not None:
+            payload["expected_hole_centers_mm"] = [list(center) for center in expected_centers]
+        if with_hole:
+            payload["expected_hole_radius_mm"] = HOLE_R
+            payload["expected_hole_height_mm"] = hole_height
+        return call("kompas_pattern_table", payload)
+
+    def readout_ok(ro, path, rows, count1):
+        return (ro.get("family") == "table"
+                and ro.get("copy_kind") == "operations"
+                and ro.get("type_name") == "o3d_TablePattern"
+                and ro.get("count1") == count1 and ro.get("count2") == 1
+                and ro.get("points_type") == "ksPParamCoord"
+                and ro.get("orientation_type") == "save"
+                and ro.get("save_initial_orientation") is True
+                and ro.get("table_file_exists") is True
+                and bool(ro.get("table_file_name"))
+                and os.path.normcase(os.path.abspath(ro.get("table_file_name")))
+                == os.path.normcase(os.path.abspath(path))
+                and same_set([[round(v, 4) for v in p]
+                              for p in (ro.get("table_file_points_mm") or [])], rows))
+
+    # PT.00 fixture: source hole outside the first row of the table.
+    doc, _rev, cut_ref, err = plate_with_hole("PT_ref", (-30.0, 5.0))
+    if doc:
+        n_bodies, volume = doc_volume(doc)
+    else:
+        n_bodies, volume = None, None
+    rep.add("PT.00", "пластина 100×60×10 с сквозным отверстием Ø10 в (-30,5) создана",
+            "PASS" if (doc and not err and cut_ref and n_bodies == 1
+                       and near(volume, PLATE_V - HOLE_V)) else "FAIL",
+            f"документ={doc} тел={n_bodies} V={volume} (ожидание {PLATE_V - HOLE_V}) "
+            f"исходная операция={bool(cut_ref)} ошибка={err}")
+    if not doc or not cut_ref:
+        return
+
+    # PT.01 every row is an instance; the source operation remains at its place.
+    rows1 = [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0], [30.0, 0.0, 0.0], [40.0, 0.0, 0.0]]
+    table1 = write_table("pt-first-row.txt", rows1)
+    expected1 = [[-30.0, 5.0, 0.0]] + rows1
+    expected_volume1 = PLATE_V - 5 * HOLE_V
+    env1, code1 = call_table(doc, cut_ref, table1, expected_volume=expected_volume1,
+                             expected_hole_count=5, expected_centers=expected1)
+    r1 = result(env1)
+    ro1 = r1.get("readout") or {}
+    owner = ro1.get("owner_name")
+    pattern_ref = ref_by_owner(doc, owner)
+    tool_checks1 = ["pattern_created", "table_type", "table_file_bound", "table_points_type",
+                    "table_orientation", "exemplar_counts", "table_points_changed_geometry",
+                    "document_volume", "hole_centers_per_instance", "body_count"]
+    checks1 = {name: check_passed(env1, name) for name in tool_checks1}
+    rep.add("PT.01",
+            "исходный вырез в (-30,5), строки 10/20/30/40: КАЖДАЯ строка даёт экземпляр, "
+            "осей 5 (исходная и четыре строки)",
+            "PASS" if (not code1 and near(doc_volume(doc)[1], expected_volume1)
+                       and same_set(hole_centers(env1), expected1)
+                       and readout_ok(ro1, table1, rows1, 4)
+                       and all(value is True for value in checks1.values())
+                       and pattern_ref) else "FAIL",
+            f"ошибка={code1} {emsg(env1)} V={doc_volume(doc)[1]} (ожидание {expected_volume1}); "
+            f"оси={hole_centers(env1)}; readout={ro1.get('family')} "
+            f"table_file={ro1.get('table_file_name')} points_type={ro1.get('points_type')} "
+            f"counts={ro1.get('count1')}x{ro1.get('count2')} checks={checks1} "
+            f"ссылка={bool(pattern_ref)}")
+
+    # PT.02 fractional/negative coordinates and Z.
+    doc2, _rev2, cut2, err2 = plate_with_hole("PT_fractional", cut_depth=THICK - 0.5)
+    rows2 = [[0.0, 0.0, 0.0], [12.5, -7.25, 0.0], [20.25, 10.75, 3.5], [30.5, 0.0, -2.5]]
+    expected_volume2 = PLATE_V - PI * HOLE_R * HOLE_R * (
+        (THICK - 0.5) + (THICK - 0.5) + (THICK - 0.5 - 3.5) + (THICK - 2.5))
+    if doc2 and cut2:
+        table2 = write_table("pt-fractional.txt", rows2)
+        env2, code2 = call_table(doc2, cut2, table2, expected_volume=expected_volume2,
+                                 expected_hole_count=4, expected_centers=rows2,
+                                 hole_height=THICK - 0.5)
+        ro2 = result(env2).get("readout") or {}
+        rep.add("PT.02",
+                "дробные и отрицательные координаты, Z не ноль: оси в строках файла, V по толщине среза",
+                "PASS" if (not code2 and near(doc_volume(doc2)[1], expected_volume2)
+                           and same_set(hole_centers(env2), rows2)
+                           and check_passed(env2, "table_points_changed_geometry") is True
+                           and ro2.get("count1") == 4) else "FAIL",
+                f"ошибка={code2} {emsg(env2)} V={doc_volume(doc2)[1]} "
+                f"(ожидание {expected_volume2}); оси={hole_centers(env2)} "
+                f"counts={ro2.get('count1')}x{ro2.get('count2')}")
+        close(doc2)
+    else:
+        rep.add("PT.02", "дробные и отрицательные координаты, Z не ноль", "FAIL",
+                f"постановка: {err2}")
+
+    # PT.03 save/reopen.
+    source_dir = os.path.join(workdir, "part-pattern-table")
+    model_path = os.path.join(source_dir, "pt-origin.m3d")
+    env_save, code_save = call("kompas_save_document", {
+        "document_id": doc, "expected_revision": current_rev(doc), "target_path": model_path})
+    saved = (not code_save) and os.path.isfile(model_path)
+    close(doc, "save")
+    env_open, code_open = call("kompas_open_document", {
+        "application_id": app_id, "path": model_path, "access": "edit"})
+    reopened = doc_id(env_open)
+    reopen_ref = ref_by_owner(reopened, owner) if reopened else None
+    env_reopen_read, code_reopen_read = call("kompas_get_pattern", {
+        "feature_ref": reopen_ref}) if reopen_ref else ({}, "NO_REFERENCE")
+    ro_reopen = result(env_reopen_read).get("readout") or {}
+    reopen_volume = doc_volume(reopened)[1] if reopened else None
+    rep.add("PT.03",
+            "сохранение и повторное открытие: семейство table, те же строки, путь и объём",
+            "PASS" if (saved and reopened and not code_open and not code_reopen_read
+                       and reopen_ref and readout_ok(ro_reopen, table1, rows1, 4)
+                       and near(reopen_volume, expected_volume1)) else "FAIL",
+            f"сохранено={saved} документ={reopened} ссылка={bool(reopen_ref)} "
+            f"ошибка={code_save}/{code_open}/{code_reopen_read} V={reopen_volume} "
+            f"readout={ro_reopen.get('family')} counts={ro_reopen.get('count1')} "
+            f"table_file={ro_reopen.get('table_file_name')}")
+
+    # PT.04 get_pattern reads family table and update_feature refuses it.
+    if reopened and reopen_ref:
+        env_read, code_read = call("kompas_get_pattern", {"feature_ref": reopen_ref})
+        ro_read = result(env_read).get("readout") or {}
+        rev_before = current_rev(reopened)
+        env_upd, code_upd = call("kompas_update_feature", {
+            "feature_ref": reopen_ref, "expected_revision": rev_before,
+            "pattern": {"count1": 2}})
+        update_message = emsg(env_upd) or ""
+        rep.add("PT.04",
+                "kompas_get_pattern читает семейство table (путь, тип координат, ориентацию, строки), "
+                "kompas_update_feature отвечает ясным отказом",
+                "PASS" if (not code_read and readout_ok(ro_read, table1, rows1, 4)
+                           and code_upd == "CAPABILITY_UNAVAILABLE"
+                           and "Массив по таблице" in update_message
+                           and current_rev(reopened) == rev_before) else "FAIL",
+                f"read={code_read} family={ro_read.get('family')} counts={ro_read.get('count1')}x"
+                f"{ro_read.get('count2')} file_exists={ro_read.get('table_file_exists')} "
+                f"update={code_upd} ревизия {rev_before}→{current_rev(reopened)} "
+                f"message={update_message[:300]}")
+    else:
+        rep.add("PT.04", "kompas_get_pattern читает семейство table", "FAIL",
+                "признак после повторного открытия не найден")
+
+    # PT.05 file_exists shows the current disk state, and the file points are read from the file.
+    if reopened and reopen_ref:
+        moved = table1 + ".moved"
+        moved_ok = False
+        try:
+            os.replace(table1, moved)
+            env_moved, code_moved = call("kompas_get_pattern", {"feature_ref": reopen_ref})
+            ro_moved = result(env_moved).get("readout") or {}
+            moved_ok = (not code_moved and ro_moved.get("table_file_exists") is False
+                        and not ro_moved.get("table_file_points_mm"))
+        finally:
+            if os.path.exists(moved):
+                os.replace(moved, table1)
+        env_restored, code_restored = call("kompas_get_pattern", {"feature_ref": reopen_ref})
+        ro_restored = result(env_restored).get("readout") or {}
+        rep.add("PT.05",
+                "table_file_exists false при убранном файле и true после возврата; координаты в "
+                "table_file_points_mm прочитаны из файла",
+                "PASS" if (moved_ok and not code_restored
+                           and ro_restored.get("table_file_exists") is True
+                           and same_set([[round(v, 4) for v in p]
+                                         for p in (ro_restored.get("table_file_points_mm") or [])],
+                                        rows1)) else "FAIL",
+                f"moved={moved_ok} restored={ro_restored.get('table_file_exists')} "
+                f"points={ro_restored.get('table_file_points_mm')} "
+                f"code={code_moved}/{code_restored}")
+    else:
+        rep.add("PT.05", "table_file_exists", "FAIL", "признак после повторного открытия не найден")
+    if reopened:
+        close(reopened)
+
+    # PT.06 a row outside the part is named by table_points_changed_geometry.
+    doc4, _rev4, cut4, err4 = plate_with_hole("PT_outside")
+    outside = [200.0, 0.0, 0.0]
+    valid_rows = [[20.0, -10.0, 0.0], [20.0, 10.0, 0.0], [40.0, 10.0, 0.0]]
+    outside_rows = valid_rows + [outside]
+    expected4 = [[0.0, 0.0, 0.0]] + valid_rows
+    if doc4 and cut4:
+        table4 = write_table("pt-outside.txt", outside_rows)
+        env4, code4 = call_table(doc4, cut4, table4,
+                                 expected_volume=PLATE_V - 4 * HOLE_V,
+                                 expected_hole_count=4, expected_centers=expected4)
+        row4 = check_row(env4, "table_points_changed_geometry")
+        observed4 = (row4 or {}).get("observed") or ""
+        rep.add("PT.06",
+                "строка вне детали не меняет модель и названа в table_points_changed_geometry",
+                "PASS" if (not code4 and near(doc_volume(doc4)[1], PLATE_V - 4 * HOLE_V)
+                           and same_set(hole_centers(env4), expected4)
+                           and row4 is not None and row4.get("passed") is False
+                           and "200" in observed4 and "нет оси" in observed4) else "FAIL",
+                f"ошибка={code4} {emsg(env4)} V={doc_volume(doc4)[1]} "
+                f"оси={hole_centers(env4)} проверка={row4}")
+        close(doc4)
+    else:
+        rep.add("PT.06", "строка вне детали", "FAIL", f"постановка: {err4}")
+
+    # PT.07 outside row without hole expectations names the gap.
+    doc5, _rev5, cut5, err5 = plate_with_hole("PT_outside_nohole")
+    if doc5 and cut5:
+        table5 = write_table("pt-outside-nohole.txt", outside_rows)
+        env5, code5 = call_table(doc5, cut5, table5,
+                                 expected_volume=PLATE_V - 4 * HOLE_V,
+                                 with_hole=False)
+        aspects5 = unverified_of(env5)
+        gap_text5 = " ".join(str(aspect) for aspect in aspects5)
+        geometry_rows5 = [row for row in checks_of(env5)
+                          if row.get("name") == "table_points_changed_geometry"]
+        rep.add("PT.07",
+                "строка вне детали без expected_hole_*: пробел назван в unverified_aspects",
+                "PASS" if (not code5 and near(doc_volume(doc5)[1], PLATE_V - 4 * HOLE_V)
+                           and not geometry_rows5
+                           and "driven_points_geometry_not_checked" in gap_text5
+                           and "expected_hole_radius_mm" in gap_text5
+                           and "expected_hole_height_mm" in gap_text5) else "FAIL",
+                f"ошибка={code5} {emsg(env5)} V={doc_volume(doc5)[1]} "
+                f"unverified={aspects5} проверка={geometry_rows5}")
+        close(doc5)
+    else:
+        rep.add("PT.07", "строка вне детали без expected_hole_*", "FAIL",
+                f"постановка: {err5}")
+
+    # PT.08 refusals before mutation, each named, plus path outside roots.
+    doc6, _rev6, cut6, err6 = plate_with_hole("PT_refuse")
+    if doc6 and cut6:
+        rev0 = current_rev(doc6)
+        volume0 = doc_volume(doc6)[1]
+        features0 = len(feature_rows(doc6))
+        base = {"document_id": doc6, "expected_revision": rev0, "source_refs": [cut6]}
+        cases = [
+            ("нет файла", os.path.join(table_dir, "no-such-table.txt"), "INVALID_ARGUMENT"),
+            ("не .txt", write_table("pt-refuse.csv", rows1), "INVALID_ARGUMENT"),
+            ("пустой/только комментарий", write_table("pt-refuse-empty.txt", [],
+                                                       comment="# only comment"),
+             "INVALID_ARGUMENT"),
+            ("две координаты", write_bytes("pt-refuse-two.txt",
+                                           b"# x y z\n0 0 0\n20 0\n"), "INVALID_ARGUMENT"),
+            ("четыре числа", write_bytes("pt-refuse-four.txt",
+                                         b"# x y z\n0 0 0 1\n20 0 0 1\n"), "INVALID_ARGUMENT"),
+            ("текст", write_bytes("pt-refuse-text.txt",
+                                  b"# x y z\n0 0 0\nabc 0 0\n"), "INVALID_ARGUMENT"),
+            ("совпадающие строки", write_table("pt-refuse-dup.txt",
+                                               [[0, 0, 0], [0, 0, 0]]), "INVALID_ARGUMENT"),
+            ("кодировка", write_bytes("pt-refuse-encoding.txt",
+                                      b"# \xff\xfe\n0 0 0\n"), "INVALID_ARGUMENT"),
+            ("относительный путь", "pt-refuse-relative.txt", "PATH_NOT_ALLOWED"),
+            ("вне корней", "D:\\Windows\\System32\\not-allowed.txt", "PATH_NOT_ALLOWED"),
+        ]
+        refusals = []
+        messages = []
+        for label, path, want in cases:
+            env_x, code_x = call("kompas_pattern_table", {**base, "input_path": path})
+            refusals.append((label, code_x, want))
+            messages.append((label, emsg(env_x) or ""))
+        bad = [f"{label}: {got} (ждали {want})" for label, got, want in refusals
+               if got != want]
+        line_messages = [msg for label, msg in messages if "Строк" in msg]
+        rev_after = current_rev(doc6)
+        volume_after = doc_volume(doc6)[1]
+        features_after = len(feature_rows(doc6))
+        rep.add("PT.08",
+                "отказы до мутации: нет файла, не .txt, пустой, две координаты, четыре числа, "
+                "текст, совпадающие строки, кодировка; относительный путь и путь вне корней — "
+                "PATH_NOT_ALLOWED; модель не изменена",
+                "PASS" if (not bad and rev_after == rev0
+                           and near(volume_after, volume0)
+                           and features_after == features0
+                           and len(line_messages) >= 4) else "FAIL",
+                "коды: " + "; ".join(f"{label}={got}" for label, got, _want in refusals)
+                + f"; ревизия {rev0}→{rev_after}; V={volume_after}; "
+                + f"признаков={features0}→{features_after}; "
+                + f"строк с номером={len(line_messages)}"
+                + ("; РАСХОЖДЕНИЯ: " + ", ".join(bad) if bad else ""))
+        close(doc6)
+    else:
+        rep.add("PT.08", "отказы до мутации", "FAIL", f"постановка: {err6}")
+
+
 def mate_ext_checks(client, rep, app_id, workdir):
     """MATE.08/MATE.09 — симметрия и зависимое положение (профиль `assembly-ext-v1`).
 
@@ -75176,6 +75692,7 @@ EXTRA_GROUP_CHECKS = {
     "pattern_components": lambda c, r, a, w, v, p: pattern_components_checks(c, r, a, w),
     "pattern_path": lambda c, r, a, w, v, p: pattern_path_checks(c, r, a, w),
     "part_pattern_points": lambda c, r, a, w, v, p: part_pattern_points_checks(c, r, a, w),
+    "part_pattern_table": lambda c, r, a, w, v, p: part_pattern_table_checks(c, r, a, w),
     "asm_nested": lambda c, r, a, w, v, p: assembly_nested_checks(c, r, a, w),
     "mate": lambda c, r, a, w, v, p: mate_checks(c, r, a, w),
     "mate_ext": lambda c, r, a, w, v, p: mate_ext_checks(c, r, a, w),

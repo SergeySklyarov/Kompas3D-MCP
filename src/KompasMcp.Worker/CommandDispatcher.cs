@@ -526,6 +526,7 @@ public sealed partial class CommandDispatcher
             WorkerCommands.PatternMirror => _sta.Run(() => PatternMirror(request), "pattern.mirror", cancellationToken),
             WorkerCommands.PatternPath => _sta.Run(() => PatternPath(request), "pattern.path", cancellationToken),
             WorkerCommands.PatternPoints => _sta.Run(() => PatternPoints(request), "pattern.points", cancellationToken),
+            WorkerCommands.PatternTable => _sta.Run(() => PatternTable(request), "pattern.table", cancellationToken),
             WorkerCommands.PatternRead => _sta.Run(() => PatternRead(request), "pattern.read", cancellationToken),
             WorkerCommands.SuppressFeature => _sta.Run(() => SuppressFeature(request), "feat.suppress", cancellationToken),
             WorkerCommands.SetVisibility => _sta.Run(() => SetVisibility(request), "visibility.set", cancellationToken),
@@ -1616,6 +1617,15 @@ public sealed partial class CommandDispatcher
         var document = _session.RequireDocument(command.DocumentId);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.PatternPoints(command), document);
+    }
+
+    /// <summary>Array of part operations by a table (profile <c>part-ops-v1</c>, SM-18).</summary>
+    private object? PatternTable(IpcFrame request)
+    {
+        var command = Argument<PatternTableCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.PatternTable(command), document);
     }
 
     /// <summary>Read pattern parameters. Bypasses the mutation journal: it changes nothing. The revision is returned

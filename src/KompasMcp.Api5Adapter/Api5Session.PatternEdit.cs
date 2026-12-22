@@ -773,6 +773,19 @@ public partial class Api5Session
                         ["editable_members"] = Array.Empty<string>(),
                     });
 
+            case "table":
+                throw new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Массив по таблице: правка через kompas_update_feature не входит. Координаты читаются " +
+                    "из файла таблицы; измените файл и перестройте документ (или пересоздайте признак " +
+                    "с новым файлом). Признак не изменён.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["family"] = "table",
+                        ["editable_members"] = Array.Empty<string>(),
+                    });
+
             default:
                 throw new KompasContractException(
                     ErrorCodes.CapabilityUnavailable,

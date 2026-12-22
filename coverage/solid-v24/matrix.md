@@ -186,14 +186,13 @@
 ### профиль part-ops-v1 — Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент
 
 - **обязательных_режимов:** 7
-- **режимов_закрыто:** 1
+- **режимов_закрыто:** 2
 - **общих_зависимостей:** 0
 - **зависимостей_закрыто:** 0
 - **профиль_закрыт:** нет
-- **готовность_процента:** 14.3%
-- **по_очередям:** PART_FILLET_EXT 0/2; PART_PATTERN_DERIVED 0/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 0/1; PART_PIPE_ELEMENT 0/2
+- **готовность_процента:** 28.6%
+- **по_очередям:** PART_FILLET_EXT 0/2; PART_PATTERN_DERIVED 0/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 0/2
 - **открытые_режимы:**
-  - `SM-18.table`
   - `SM-22.derived.orient_by_sample`
   - `SM-10.full_fillet.mode_recheck_after_edit`
   - `SM-09.fillet.variable_radius`
@@ -323,20 +322,20 @@
 
 ### Метрика 2 — полный нормализованный каталог P6
 
-- **строк_каталога:** 412
-- **строк_каталога_с_маршрутом:** 408
+- **строк_каталога:** 413
+- **строк_каталога_с_маршрутом:** 409
 - **строк_без_маршрута:** 4
-- **строк_полностью_закрыто:** 218
-- **строк_с_каким_либо_прогрессом:** 250
+- **строк_полностью_закрыто:** 219
+- **строк_с_каким_либо_прогрессом:** 251
 - **семейств_в_каталоге:** 49
 - **семейств_без_строк:** 9
 - **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3249
-- **действий_verified:** 1496
-- **покрытие_действий:** 46.0%
-- **распределение_статусов:** {'not_started': 1751, 'verified': 1496, 'not_applicable': 871, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 34, 'mcp_verified': 132, 'documented': 10, 'mcp_implemented': 3}
+- **применимых_действий:** 3256
+- **действий_verified:** 1503
+- **покрытие_действий:** 46.2%
+- **распределение_статусов:** {'not_started': 1751, 'verified': 1503, 'not_applicable': 874, 'implemented': 2}
+- **уровни_каталога_операций:** {'metadata_found': 33, 'mcp_verified': 133, 'documented': 10, 'mcp_implemented': 3}
 - **уровни_каталога_режимов:** {'mcp_verified': 103, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 56, 'mcp_implemented': 1, 'не указан': 43}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
@@ -652,7 +651,7 @@
 | режим/операция | семья | приоритет | очередь | уровень каталога | поиск | созд | чтен | правк | перестр | reopen | подавл | удал | отказ | геом | проверки |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---||---|
 | `SM-21.points.source.sketch_points` | SM-21 | practical_required | PART_PATTERN_POINTS | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PP.00, PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.09 |
-| `SM-18.table` | SM-18 | practical_required | PART_PATTERN_TABLE | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table` | SM-18 | practical_required | PART_PATTERN_TABLE | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PT.00, PT.01, PT.02, PT.03, PT.04, PT.05, PT.06, PT.07, PT.08 |
 | `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
@@ -978,11 +977,11 @@
 | `SM-18.grid.auxiliary` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-18.grid.components` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-18.grid.arbitrary` | SM-18 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.operations` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.bodies` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.auxiliary` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.components` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-18.table.arbitrary` | SM-18 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.operations` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.bodies` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.auxiliary` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.components` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-18.table.arbitrary` | SM-18 | later | — | mcp_verified | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-19.circular.build_chess_ring` | SM-19 | later | — | runtime_verified | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-19.circular.build_chess_ray` | SM-19 | later | — | runtime_verified | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-19.circular.orientation_keep` | SM-19 | later | — | runtime_verified | — | — | — | — | — | — | — | — | — | — | — |
@@ -1248,6 +1247,7 @@
 | `SM-24.move_faces` *(вне каталога)* | SM-24 | practical_required | E5 | metadata_found | OK | OK | OK | OK | OK | OK | н/п | н/п | OK | OK | E5.PREP.volume, E5.PREP.face, E5.MOVE.inward_volume, E5.MOVE.inward_area, E5.MOVE.inward_offset, E5.MOVE.verified, E5.MOVE.outward, E5.MOVE.save_reopen, E5.STEP.fixture, E5.STEP.move, E5.STEP.refusal, E5.NEG.empty_faces, E5.NEG.zero_offset, E5.NEG.tangent_empty, E5.NEG.foreign_face, FaceMoveEffectTests |
 | `dep.api7.surface_container` *(вне каталога)* | SM-24 | dependency_of | — | metadata_found | OK | н/п | OK | н/п | н/п | — | н/п | н/п | код | н/п | E5.DEP.surface_container |
 | `dep.refs.faces_body` *(вне каталога)* | SM-24 | dependency_of | — | metadata_found | OK | н/п | OK | н/п | н/п | — | н/п | н/п | OK | н/п | E5.DEP.faces_body, E5.NEG.foreign_face |
+| `SM-18.table` *(вне каталога)* | SM-18 | practical_required | PART_PATTERN_TABLE | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PT.00, PT.01, PT.02, PT.03, PT.04, PT.05, PT.06, PT.07, PT.08 |
 
 ## Ограничения и незакрытое
 
@@ -2297,6 +2297,22 @@
   - Границы измеренного: одно тело, брусок 40x30x20 с историей построения, плоская грань. Многотельный контекст отвергается до COM (все грани одного вызова обязаны принадлежать одному телу), тело без истории построения - отдельный наряд DIRECT_FACES_NO_HISTORY.
 - `dep.api7.surface_container` — не закрыт
   - MEASURED: контейнер достигается только мутацией (удаление, затем восстановление), поэтому строка E5.DEP.surface_container судит эффект операций, а не чтение коллекций FaceRemovers и RestoredSurfaces: удаление обнуляет объём и снимает ровно одну грань, восстановление добавляет ОТДЕЛЬНОЕ тело с прочитанной площадью, площадь оболочки не меняется
+- `SM-18.table` — закрыт целиком
+  - Только операции (o3d_TablePattern=522); тела, компоненты, вспомогательная геометрия и другие виды o3d_*TablePattern не входят.
+  - Только .txt; принимаются ASCII и UTF-8 (BOM допускается), разделитель — пробел, десятичная точка. .csv/.xls/.xlsx/.ods, табуляция и другие кодировки не входят и отвергаются до вызова.
+  - Только прямоугольные координаты ksPParamCoord; цилиндрические и сферические координаты, доворот и ориентирующий объект не входят.
+  - Каждая строка файла — экземпляр, исходная операция остаётся. Модель хранит путь к файлу и перечитывает его при открытии и перестроении: изменение файла меняет копии, удаление или перенос убирает копии, Count1 может сохраниться (измерено).
+  - Предел 1000 строк — общий с kompas_pattern_points. Правка через kompas_update_feature отвечает CAPABILITY_UNAVAILABLE.
+
+## Расхождения каталога и матрицы (не блокирующие)
+
+Уровень доказательства в каталоге и статус строки матрицы — разные вещи: проба или написанный код не делают режим закрытым в матрице.
+
+- SM-18.table.operations: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
+- SM-18.table.bodies: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
+- SM-18.table.auxiliary: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
+- SM-18.table.components: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
+- SM-18.table.arbitrary: уровень каталога mcp_verified, а в матрице not_started — маршрут MCP заявлен, но строка приёмки по нему не развёрнута
 
 ## Семьи без строк матрицы (инвентаризация не завершена)
 

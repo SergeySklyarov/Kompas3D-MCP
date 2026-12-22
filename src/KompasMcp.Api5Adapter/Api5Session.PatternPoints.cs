@@ -37,7 +37,7 @@ public partial class Api5Session
         var patternsBefore = Api7Pattern.Count(container);
         var auxBefore = AuxCountsOf(document);
 
-        RequirePointPatternSources(document, command.SourceRefs);
+        RequirePatternOperationSources(document, command.SourceRefs);
         var sources7 = ResolvePatternSources(
             bridge, document, part, command.SourceRefs, PatternCopyKind.Operations);
 
@@ -203,8 +203,8 @@ public partial class Api5Session
         }
     }
 
-    /// <summary>The copied sources of the point pattern are operations only.</summary>
-    private void RequirePointPatternSources(DocumentEntry document, IReadOnlyList<string> sourceRefs)
+    /// <summary>The copied sources of an operation array are operations only.</summary>
+    private void RequirePatternOperationSources(DocumentEntry document, IReadOnlyList<string> sourceRefs)
     {
         foreach (var reference in sourceRefs)
         {
@@ -213,7 +213,7 @@ public partial class Api5Session
             {
                 throw new KompasContractException(
                     ErrorCodes.InvalidArgument,
-                    $"Источник массива по точкам — ОПЕРАЦИЯ (feature:-ссылка), а '{reference}' имеет вид " +
+                    $"Источник массива — ОПЕРАЦИЯ (feature:-ссылка), а '{reference}' имеет вид " +
                     $"'{stored.Kind}'. Тела, эскизы и вспомогательная геометрия этим инструментом не " +
                     "копируются. Признак не создавался.",
                     RetryPolicy.Never,
@@ -319,7 +319,10 @@ public partial class Api5Session
     }
 
     /// <summary>The same point twice cannot give two instances, for either point source.</summary>
-    private static void ValidateDistinctPatternPoints(IReadOnlyList<IReadOnlyList<double>> points)
+    /// <remarks>INVARIANT: one duplicate rule serves points and table rows; the table passes its file
+    /// line numbers so the refusal names the lines. History: docs/decisions/part-ops.md#table-implemented</remarks>
+    internal static void ValidateDistinctPatternPoints(
+        IReadOnlyList<IReadOnlyList<double>> points, IReadOnlyList<int>? lineNumbers = null)
     {
         for (var index = 0; index < points.Count; index++)
         {
@@ -331,16 +334,27 @@ public partial class Api5Session
                     && Math.Abs(point[1] - other[1]) <= PointDuplicateToleranceMm
                     && Math.Abs(point[2] - other[2]) <= PointDuplicateToleranceMm)
                 {
+                    var details = new Dictionary<string, object?>
+                    {
+                        ["first_index"] = previous,
+                        ["second_index"] = index,
+                    };
+                    var message = lineNumbers is not null
+                        ? $"Строки {lineNumbers[previous]} и {lineNumbers[index]} совпадают: две точки в " +
+                          "одном месте не задают двух разных экземпляров. Признак не создавался."
+                        : $"Точки {previous} и {index} совпадают: две управляющие точки в одном месте " +
+                          "не задают двух разных экземпляров. Признак не создавался.";
+                    if (lineNumbers is not null)
+                    {
+                        details["first_line"] = lineNumbers[previous];
+                        details["second_line"] = lineNumbers[index];
+                    }
+
                     throw new KompasContractException(
                         ErrorCodes.InvalidArgument,
-                        $"Точки {previous} и {index} совпадают: две управляющие точки в одном месте " +
-                        "не задают двух разных экземпляров. Признак не создавался.",
+                        message,
                         RetryPolicy.Never,
-                        details: new Dictionary<string, object?>
-                        {
-                            ["first_index"] = previous,
-                            ["second_index"] = index,
-                        });
+                        details: details);
                 }
             }
         }
@@ -362,8 +376,19 @@ public partial class Api5Session
         string? patternName,
         Exception failure)
     {
+        ReferenceDto? patternRef = null;
+        if (!string.IsNullOrEmpty(patternName))
+        {
+            var entity = FindUniqueTreeEntity(document, patternName);
+            if (entity is not null)
+            {
+                patternRef = ToDto(
+                    References.Register("feature", document.Id, document.Revision, entity), patternName);
+            }
+        }
+
         var pointDetails = PointPatternLeftInTree(
-            createdPoints.Count, RegisterPointRefs(document, createdPoints), patternName);
+            createdPoints.Count, RegisterPointRefs(document, createdPoints), patternName, patternRef);
         if (failure is KompasContractException contract)
         {
             var details = new Dictionary<string, object?>();
@@ -403,29 +428,45 @@ public partial class Api5Session
     }
 
     /// <summary>Refusal details and text for control points the model kept after a failed call.</summary>
+    /// <remarks>INVARIANT: the pattern built from the points is named FIRST, with its feature reference
+    /// when it can be registered; the points follow. Deleting only the points leaves the broken pattern
+    /// in the tree, which is why the order is part of the refusal. History:
+    /// docs/decisions/part-ops.md#points-implemented</remarks>
     internal static (string MessageSuffix, Dictionary<string, object?> Details) PointPatternLeftInTree(
-        int createdPointCount, IReadOnlyList<ReferenceDto> pointRefs, string? patternName)
+        int createdPointCount,
+        IReadOnlyList<ReferenceDto> pointRefs,
+        string? patternName,
+        ReferenceDto? patternRef = null)
     {
         var referenceIds = string.Join(", ", pointRefs.Select(reference => reference.Id));
-        var referencesText = referenceIds.Length > 0
+        var pointText = referenceIds.Length > 0
             ? " Ссылки: " + referenceIds + "."
             : " Ссылок на точки нет: удалить их по ссылкам нельзя.";
-        var suffix = $" Созданные инструментом модельные точки Points3D остались в дереве: "
-            + $"{createdPointCount}.{referencesText} Удалите их вызовом kompas_delete_feature по этим "
-            + "ссылкам и повторите вызов.";
-        var details = new Dictionary<string, object?>
-        {
-            ["created_points"] = createdPointCount,
-            ["created_point_refs"] = pointRefs,
-            ["created_points_left_in_tree"] = true,
-            ["created_points_note"] = "Точки Points3D созданы инструментом и остались в дереве: "
-                + createdPointCount + ". Удалите их по created_point_refs и повторите вызов.",
-        };
+        var details = new Dictionary<string, object?>();
+        var suffix = "";
         if (!string.IsNullOrEmpty(patternName))
         {
+            var featureText = patternRef is not null
+                ? " Ссылка признака: " + patternRef.Id + "."
+                : " Ссылка признака не зарегистрирована: удалите признак до точек.";
+            suffix += $" Массив «{patternName}» остался в дереве.{featureText} Сначала удалите признак " +
+                "массива вызовом kompas_delete_feature, затем точки.";
             details["pattern_owner"] = patternName;
+            details["pattern_left_in_tree"] = true;
+            if (patternRef is not null)
+            {
+                details["pattern_ref"] = patternRef;
+            }
         }
 
+        suffix += $" Созданные инструментом модельные точки Points3D остались в дереве: "
+            + $"{createdPointCount}.{pointText} Удалите их вызовом kompas_delete_feature по этим "
+            + "ссылкам и повторите вызов.";
+        details["created_points"] = createdPointCount;
+        details["created_point_refs"] = pointRefs;
+        details["created_points_left_in_tree"] = true;
+        details["created_points_note"] = "Точки Points3D созданы инструментом и остались в дереве: "
+            + createdPointCount + ". Удалите их по created_point_refs и повторите вызов.";
         return (suffix, details);
     }
 

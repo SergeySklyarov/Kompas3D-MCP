@@ -143,6 +143,10 @@
       "spec-spw-v1": {
         "artifact": "coverage/solid-v24/release-profiles/spec-spw-v1.json",
         "title": "Документ-спецификация: запись строк .spw, дополнительные колонки и их правка"
+      },
+      "part-ops-v1": {
+        "artifact": "coverage/solid-v24/release-profiles/part-ops-v1.json",
+        "title": "Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент"
       }
     },
     "change_edge_set_note": "17.09.2026: edit закрыт приёмкой ПРОДУКТА через MCP (scripts/mcp-smoke.py --fillet-only, 46 строк, 0 FAIL). Прежний вердикт blocked_api был поставлен по измерению и верен для того состояния: корень оказался не в маршруте и не в валюте, а в неопубликованном свойстве base_object_refs схемы kompas_update_feature — Host отвергал сокращение валидацией до COM. Граница, которая строкой НЕ закрывается: расширение набора (1→2, 2→3) через контракт не выражено (FL25, Г-образная пластина).",
@@ -18935,6 +18939,135 @@
         "routes": [
           {
             "tool": "kompas_pattern_points"
+          },
+          {
+            "tool": "kompas_update_feature"
+          }
+        ]
+      },
+      "geometry_validation_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_bodies"
+          },
+          {
+            "tool": "kompas_measure"
+          }
+        ]
+      }
+    },
+    {
+      "operation_id": "SM-18.table",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_PATTERN_TABLE",
+      "context": "part",
+      "catalog_ref": "SM-18",
+      "catalog_refs": [
+        "SM-18.table"
+      ],
+      "parameters_schema": "schemas/kompas_pattern_table.json",
+      "adapter_route": "API7: IModelContainer.FeaturePatterns.Add(o3d_TablePattern=522) -> QI(ITablePattern) -> AddInitialObjects (операции) -> FileName (.txt, ASCII/UTF-8, пробел, десятичная точка, #) -> PointsType=ksPParamCoord, OrientationType=ksOrientationSave и SaveInitialOrientation=true -> Update() -> RebuildModel + RebuildDocument; подтверждение - семейство table и тип 522, FileName, PointsType, ориентация, GetExemplarsCounts count1=число строк / count2=1, объём, оси цилиндрических граней в строках файла; файл сверяется по содержимому до и после вызова",
+      "actions": {
+        "discover": "verified",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "verified",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "verified"
+      },
+      "tests": [
+        "PT.00",
+        "PT.01",
+        "PT.02",
+        "PT.03",
+        "PT.04",
+        "PT.05",
+        "PT.06",
+        "PT.07",
+        "PT.08"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/decisions/part-ops.md#table-implemented",
+        "docs/decisions/part-ops.md#probes"
+      ],
+      "limitations": [
+        "Только операции (o3d_TablePattern=522); тела, компоненты, вспомогательная геометрия и другие виды o3d_*TablePattern не входят.",
+        "Только .txt; принимаются ASCII и UTF-8 (BOM допускается), разделитель — пробел, десятичная точка. .csv/.xls/.xlsx/.ods, табуляция и другие кодировки не входят и отвергаются до вызова.",
+        "Только прямоугольные координаты ksPParamCoord; цилиндрические и сферические координаты, доворот и ориентирующий объект не входят.",
+        "Каждая строка файла — экземпляр, исходная операция остаётся. Модель хранит путь к файлу и перечитывает его при открытии и перестроении: изменение файла меняет копии, удаление или перенос убирает копии, Count1 может сохраниться (измерено).",
+        "Предел 1000 строк — общий с kompas_pattern_points. Правка через kompas_update_feature отвечает CAPABILITY_UNAVAILABLE."
+      ],
+      "depends_on": [],
+      "catalog_level": "mcp_verified",
+      "not_applicable_reasons": {
+        "edit": "Правка массива по таблице через kompas_update_feature не входит: координаты читаются из файла; kompas_update_feature отвечает CAPABILITY_UNAVAILABLE.",
+        "suppress_restore": "Подавление и восстановление признака массива по таблице в профиль part-ops-v1 не входит и в наряде не измерялось.",
+        "delete_dependencies": "Удаление признака массива по таблице в объём наряда PART_PATTERN_TABLE не входит; общий механизм kompas_delete_feature — вне этого блока."
+      },
+      "discover_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_features",
+            "require_args": [
+              "document_id"
+            ]
+          }
+        ],
+        "note": "действие discover находит признак массива по имени в дереве; чтение — kompas_get_pattern"
+      },
+      "create_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_pattern_table",
+            "require_args": [
+              "source_refs",
+              "input_path"
+            ]
+          }
+        ]
+      },
+      "read_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_get_pattern"
+          }
+        ]
+      },
+      "rebuild_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_rebuild"
+          }
+        ]
+      },
+      "save_reopen_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_save_document"
+          },
+          {
+            "tool": "kompas_open_document"
+          }
+        ]
+      },
+      "negative_tests_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_pattern_table"
           },
           {
             "tool": "kompas_update_feature"

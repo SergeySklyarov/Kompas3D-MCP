@@ -632,16 +632,15 @@
     "runtime": "P2.2: 4 вертикальных ребра из конечного тела (GetMainBody→FaceCollection→EdgeCollection), array().Add→4×true, ΔV=77.25666117691435 против 4·(1−π/4)·r²·h=77.25666117691861, грани 7→10, radius перечитан=3 и после reopen",
     "acceptance": "G04, G04e, G04v"
    },
-   "route": "API5 NewEntity(o3d_fillet=34) + ksFilletDefinition{radius, tangent, array()}",
+   "route": "API5 NewEntity(o3d_fillet=34) + ksFilletDefinition{radius, tangent, array()} для постоянного радиуса; API7 IModelContainer.Fillets.Add() + IFillet (BaseObjects, Radius1, VariableRadiusOn/BuildingType, AddVariableRadius) для переменного",
    "modes_unverified": [
-    "переменный радиус (отсутствует в API5: определение отвечает только {radius, tangent, array()})",
     "продолжение скругления",
     "обработка сопряжений",
     "скругление по граням",
     "постоянный радиус на рёбрах разной длины"
    ],
-   "mcp_support": "kompas_fillet (edge_refs, radius_mm, expected_volume_delta_mm3)",
-   "next_step": "отдельная запись переменной геометрии — либо API7, либо open question; сейчас не заявлять поддержку",
+   "mcp_support": "kompas_fillet (edge_refs, radius_mm, variable_radius, expected_volume_delta_mm3)",
+   "next_step": "Подтверждён строкой SM-09.fillet.variable_radius: переменный радиус на одном прямом ребре создаётся и читается, сохраняется и переживает правку опоры; отказы до мутации и отказ правки признака проверены.",
    "operations": [
     {
      "id": "SM-09.fillet",
@@ -736,12 +735,27 @@
       {
        "id": "SM-09.fillet.variable_radius",
        "name": "переменный радиус",
-       "level": "documented",
-       "note": "в API5 отсутствует: определение отвечает только {radius, tangent, array()}. Вне обязательного объёма выпуска (таблица 2.1 SM-09)"
+       "level": "mcp_verified",
+       "note": "Переменный радиус на одном прямом ребре; точки читаются с признака, радиусы на концах измеряются по геометрии. LIMIT: несколько рёбер, дуговое ребро и правка признака не входят.",
+       "api": "API7 IModelContainer.Fillets.Add() -> IFillet: BaseObjects, Radius1, VariableRadiusOn, VariableRadiusBuildingType=ksVariableRadiusByPoints, AddVariableRadius, get_VariableRadius/Position/Edge",
+       "tests": [
+        "PF.00",
+        "VR.01",
+        "VR.02",
+        "VR.03",
+        "VR.04",
+        "VR.05",
+        "VR.06",
+        "VR.07",
+        "VR.08",
+        "VR.09",
+        "VR.10",
+        "VR.11"
+       ]
       }
      ],
-     "mcp_support": "kompas_fillet (edge_refs, radius_mm, expected_volume_delta_mm3)",
-     "next_step": "Полный цикл подтверждён строками SM-09.fillet.constant_radius_body_edges и SM-09.fillet.change_edge_set (matrix.json)."
+     "mcp_support": "kompas_fillet (edge_refs, radius_mm, variable_radius, expected_volume_delta_mm3)",
+     "next_step": "Полный цикл подтверждён строками SM-09.fillet.constant_radius_body_edges, SM-09.fillet.change_edge_set и SM-09.fillet.variable_radius (matrix.json)."
     }
    ]
   },
@@ -2013,22 +2027,23 @@
    "id": "SM-10",
    "title": "Полное скругление",
    "classification": "solid",
-   "level": "metadata_found",
+   "level": "mcp_verified",
    "evidence": {
     "user_docs": "cm_3d_full_fillet.html (три группы граней: Боковые грани 1/2, Центральные; авто-распределение по смежности; «По касательным граням»; все грани одного тела или сшитой поверхности)",
     "sdk_docs": "imodelcontainer_fullfillets.html",
     "metadata_api7": "kAPI7.tlb: IFullFillet (iid 7FEA11B5: Side1Faces, Side2Faces, CenterFaces, Tangent), IFullFillets; IModelContainer.FullFillets",
     "metadata_api5": "ksFullFilletDefinition в kApi5.tlb НЕ найден; тип o3d_FullFillet=618 в ksConstants3D.tlb",
-    "runtime": "не проверялось"
+    "runtime": "PART_FILLET_EXT: проба v24 и v25 измерила клин (радиус 13.5147, ось), перестановку боковых, Tangent=true = false, группу из двух граней Update=false, негодные входы без изменения модели, правку глубины 10→20 (радиус 10); приёмка FF.01-FF.09",
+    "acceptance": "FF.01-FF.09 (scripts/mcp-smoke.py --part-fillet-only)"
    },
    "route": "API7: IModelContainer.FullFillets.Add() (маршрут API5 не идентифицирован — OQ-A9)",
-   "mcp_support": "none",
-   "next_step": "проба: U-канал из трёх граней, контроль исчезновения центральной грани и радиусной поверхности; редактирование опор → перечитать и перестроить (требование docs/05 SM-10)",
+   "mcp_support": "kompas_full_fillet (три группы по одной грани; радиус из геометрии; Tangent и наборы граней не входят; чтение kompas_get_feature, семейство full_fillet; правка признака не входит)",
+   "next_step": "Подтверждён строкой матрицы SM-10.full_fillet.mode_recheck_after_edit: полное скругление создаётся, читается, переживает save_reopen и правку опоры; отказы до мутации проверены. Не входят: Tangent, наборы граней, правка признака.",
    "operations": [
     {
      "id": "SM-10.full_fillet",
      "name": "Полное скругление",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_3d_full_fillet.html",
      "source_sdk": "imodelcontainer_fullfillets.html",
      "api5": {
@@ -2062,19 +2077,33 @@
        "id": "SM-10.full_fillet.mode_tangent_continue",
        "name": "по касательным граням",
        "level": "metadata_found",
-       "field": "IFullFillet.Tangent"
+       "field": "IFullFillet.Tangent",
+       "note": "Замер PART_FILLET_EXT: Tangent=true на бруске дал тот же объём и грани, что false; продолжение по касательным не подтверждено, поле в инструмент не входит."
       },
       {
        "id": "SM-10.full_fillet.mode_face_sets",
        "name": "совокупности граней в каждой группе",
        "level": "documented",
-       "doc": "cm_3d_full_fillet.html («совокупности граней»); множественность в SAFEARRAY допустима по сигнатуре, поведение не проверялось"
+       "doc": "cm_3d_full_fillet.html («совокупности граней»); множественность в SAFEARRAY допустима по сигнатуре, поведение не проверялось",
+       "note": "Замер PART_FILLET_EXT: группа из двух центральных граней дала Update=false и не изменила модель; режим нескольких граней в инструмент не входит."
       },
       {
        "id": "SM-10.full_fillet.mode_recheck_after_edit",
        "name": "проверка результата после правки опор",
-       "level": "documented",
-       "doc": "требование docs/05 §5 SM-10; опирается на lifecycle-пробу"
+       "level": "mcp_verified",
+       "doc": "требование docs/05 §5 SM-10; опирается на lifecycle-пробу",
+       "tests": [
+        "FF.01",
+        "FF.02",
+        "FF.03",
+        "FF.04",
+        "FF.05",
+        "FF.06",
+        "FF.07",
+        "FF.08",
+        "FF.09"
+       ],
+       "note": "Подтверждено FF.01-FF.09: создание, группы и радиус с признака, исчезновение центральной грани, новая цилиндрическая грань, правка скорости и save_reopen, отказы до мутации."
       }
      ],
      "contexts": {
@@ -2084,12 +2113,19 @@
       "configuration": "не исследовано"
      },
      "lifecycle": {
-      "create": "маршрут идентифицирован (API7)",
-      "verified_actions": []
+      "create": "маршрут API7; v24 и v25 (PART_FILLET_EXT_REPORT_20261223.md)",
+      "verified_actions": [
+       "create",
+       "read",
+       "rebuild",
+       "save_reopen",
+       "negative_tests",
+       "geometry_validation"
+      ]
      },
      "composition_vs_native": "обычное скругление с большим радиусом неэквивалентно (строит поверхность по трём граням, центральная исчезает) — родной признак обязателен",
-     "mcp_support": "none",
-     "next_step": "OQ-A9: существует ли API5-маршрут (иначе семейство становится API7-only, как SM-06/SM-15/SM-16/SM-17)"
+     "mcp_support": "kompas_full_fillet; READING - kompas_get_feature, семейство full_fillet",
+     "next_step": "Сделано строкой SM-10.full_fillet.mode_recheck_after_edit (matrix.json). Не входят: Tangent, наборы граней, правка признака."
     }
    ],
    "inventory_sources": [

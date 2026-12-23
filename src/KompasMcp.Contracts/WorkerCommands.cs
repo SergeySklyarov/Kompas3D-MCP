@@ -112,6 +112,9 @@ public static class WorkerCommands
     /// <summary>Fillet by explicit references to the edges of the final body.</summary>
     public const string Fillet = "feat.fillet";
 
+    /// <summary>Full fillet by three face groups (SM-10, profile part-ops-v1).</summary>
+    public const string FullFillet = "feat.full_fillet";
+
     /// <summary>Chamfer by explicit edge references (docs/05 SM-11). MEASURED: in API5 this is
     /// <c>NewEntity(o3d_chamfer=33)</c> + <c>ksChamferDefinition.SetChamferParam</c>; the «расстояние и угол» mode is
     /// API7 only (<c>IChamfer.Angle</c>).
@@ -1696,6 +1699,20 @@ public sealed record ExtrudeCommand
     public required long ExpectedRevision { get; init; }
 }
 
+/// <summary>One variable-radius point of a fillet: position along the edge and radius there.</summary>
+/// <remarks>INVARIANT: 0% is the edge's first vertex (<c>ksEdgeDefinition.GetVertex(true)</c>, the first
+/// entry of <c>vertices_mm</c> in topology); 100% is the second. The measured law between points is linear
+/// for the straight edge, with the endpoints anchored to their vertices. History:
+/// docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+public sealed record FilletVariableRadiusPoint
+{
+    /// <summary>Position along the edge, percent: 0 is the first vertex, 100 the second.</summary>
+    public required double PositionPercent { get; init; }
+
+    /// <summary>Radius at this point, mm. Must be positive.</summary>
+    public required double RadiusMm { get; init; }
+}
+
 /// <summary>Fillet of selected edges (docs/03 G04, docs/05 SM-09).</summary>
 public sealed record FilletCommand
 {
@@ -1703,13 +1720,37 @@ public sealed record FilletCommand
     /// not accepted: docs/05 §6.5 forbids using indices as persistent identifiers.</summary>
     public required IReadOnlyList<string> EdgeRefs { get; init; }
 
-    public required double RadiusMm { get; init; }
+    /// <summary>Constant radius, mm. Exactly one of this and <see cref="VariableRadius"/> is supplied.</summary>
+    public double? RadiusMm { get; init; }
+
+    /// <summary>Variable-radius points. Exactly one straight edge is supported; the points are read back
+    /// from the feature and their radii are measured on the new face. History:
+    /// docs/decisions/part-ops.md#fillet-ext-implemented</summary>
+    public IReadOnlyList<FilletVariableRadiusPoint>? VariableRadius { get; init; }
 
     /// <summary>Analytic expectation of the volume change, when derivable by the caller (e.g. 4·(1−π/4)·r²·h for four
     /// parallel edges). The server checks the measurement against it and does not report geometry_checked without a
     /// match. Without it, only the radius read-back confirms the edit, and the result is honestly marked as unproven
     /// geometry.</summary>
     public double? ExpectedVolumeDeltaMm3 { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+}
+
+/// <summary>Full fillet (SM-10): two side face groups and one central face group, one face each.</summary>
+/// <remarks>ROUTE: <c>IModelContainer.FullFillets.Add()</c> → <c>IFullFillet</c> → side/center face groups →
+/// <c>Update()</c> → rebuild. Radius is not an input: it follows from the geometry. Groups of several faces and
+/// <c>Tangent</c> are excluded until measured separately (measured attempts gave Update=false or an effect equal to
+/// Tangent=false). History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+public sealed record FullFilletCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required IReadOnlyList<string> Side1FaceRefs { get; init; }
+
+    public required IReadOnlyList<string> Side2FaceRefs { get; init; }
+
+    public required IReadOnlyList<string> CenterFaceRefs { get; init; }
 
     public required long ExpectedRevision { get; init; }
 }
@@ -2528,7 +2569,37 @@ public sealed record FilletDto(
     string? BuildingType,
     int? BaseObjectCount,
     IReadOnlyList<int>? BaseObjectReferences = null,
-    IReadOnlyList<string>? BaseObjectInputRefs = null);
+    IReadOnlyList<string>? BaseObjectInputRefs = null,
+    bool? VariableRadiusOn = null,
+    string? VariableRadiusBuildingType = null,
+    int? VariableRadiusCount = null,
+    IReadOnlyList<FilletVariablePointDto>? VariableRadiusPoints = null);
+
+/// <summary>One variable-radius point read from the feature or measured on the new face.</summary>
+/// <remarks>Position is percent from the edge's first vertex (the first <c>vertices_mm</c> entry). The point
+/// coordinates are returned where the edge can be evaluated; null means not read, never zero. The measured radius
+/// is a geometric section fit, not the requested number. History:
+/// docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+public sealed record FilletVariablePointDto(
+    double PositionPercent,
+    double RadiusMm,
+    IReadOnlyList<double>? PointMm = null,
+    double? MeasuredRadiusMm = null,
+    double? MeasuredResidualMm = null);
+
+/// <summary>Full-fillet parameters read from the feature and its new cylindrical face.</summary>
+/// <remarks>Face groups are returned both as registry <c>face:</c> references and as raw
+/// <c>IModelObject.Reference</c> numbers. The radius lives nowhere on <c>IFullFillet</c>; it is measured on the
+/// cylindrical face adjacent to both side faces. History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+public sealed record FullFilletDto(
+    IReadOnlyList<string>? Side1FaceRefs,
+    IReadOnlyList<string>? Side2FaceRefs,
+    IReadOnlyList<string>? CenterFaceRefs,
+    IReadOnlyList<int>? Side1FaceReferences,
+    IReadOnlyList<int>? Side2FaceReferences,
+    IReadOnlyList<int>? CenterFaceReferences,
+    bool? Tangent,
+    double? RadiusMm);
 
 /// <summary>Support of a B3 feature, read FROM THE MODEL: a point, a unit normal, and — separately — the three
 /// construction points the normal is derived from.</summary> <remarks>The three points are published deliberately: the
@@ -2663,7 +2734,11 @@ public sealed record FeatureReadDto(
     /// definition rather than from the creation response. The thickness is read through <c>GetThinParam</c>, because
     /// <c>IRib</c> has no thickness at all.
     /// History: docs/decisions/ribs.md#routes</remarks>
-    RibDto? Rib = null);
+    RibDto? Rib = null,
+    /// <summary>Full-fillet parameters. Trailing: only for <c>family = "full_fillet"</c>. The tree number is
+    /// 618 (<c>o3d_FullFillet</c>) and the parameters live in API7. History:
+    /// docs/decisions/part-ops.md#fillet-ext-implemented</summary>
+    FullFilletDto? FullFillet = null);
 
 public sealed record GetFeatureCommand
 {

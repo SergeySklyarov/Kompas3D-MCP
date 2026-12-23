@@ -50,7 +50,11 @@ public partial class Api5Session
             BuildingType: api7?.BuildingType,
             BaseObjectCount: api7?.BaseObjectCount,
             BaseObjectReferences: api7?.BaseObjectReferences,
-            BaseObjectInputRefs: MintInputReferences(document, api7));
+            BaseObjectInputRefs: MintInputReferences(document, api7),
+            VariableRadiusOn: api7?.VariableRadiusOn,
+            VariableRadiusBuildingType: api7?.VariableRadiusBuildingType,
+            VariableRadiusCount: api7?.VariableRadiusCount,
+            VariableRadiusPoints: api7?.VariableRadiusPoints);
     }
 
     /// <summary>Mint <c>input:&lt;hex&gt;</c> references for a feature's own inputs, one per <c>BaseObjects</c>.</summary>

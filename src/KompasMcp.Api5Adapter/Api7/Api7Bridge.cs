@@ -1701,7 +1701,11 @@ public sealed record FilletReadDto(
     string? BuildingType,
     int? BaseObjectCount,
     IReadOnlyList<int>? BaseObjectReferences,
-    IReadOnlyList<string> ReadRoutes);
+    IReadOnlyList<string> ReadRoutes,
+    bool? VariableRadiusOn = null,
+    string? VariableRadiusBuildingType = null,
+    int? VariableRadiusCount = null,
+    IReadOnlyList<FilletVariablePointDto>? VariableRadiusPoints = null);
 
 /// <summary>Typed API7 operations over the fillet (SM-09). Two differences from
 /// <see cref="Api7Chamfer"/>, both MEASURED, not inferred from name similarity: the radius lives in
@@ -1737,6 +1741,31 @@ internal static class Api7Fillet
             // useless for addressing (a set edit goes by the composition of inputs, not their number),
             // and the difference between "not read" and "empty set" must be visible to the caller.
             var inputs = ReadBaseObjects(container, index);
+            int? variableCount = null;
+            try
+            {
+                variableCount = fillet.VariableRadiusCount;
+            }
+            catch (COMException)
+            {
+                // An unread count stays null: "not read" is not zero.
+            }
+            List<FilletVariablePointDto>? variablePoints = null;
+            if (variableCount is int count && count >= 0)
+            {
+                variablePoints = new List<FilletVariablePointDto>(count);
+                for (var i = 0; i < count; i++)
+                {
+                    var pointIndex = i;
+                    var radius = Read(() => fillet.get_VariableRadius(pointIndex));
+                    var position = Read(() => fillet.get_VariableRadiusPosition(pointIndex));
+                    if (radius is double r && position is double p)
+                    {
+                        variablePoints.Add(new FilletVariablePointDto(p, r));
+                    }
+                }
+            }
+
             return new FilletReadDto(
                 RadiusMm: Read(() => fillet.Radius1),
                 Radius2Mm: Read(() => fillet.Radius2),
@@ -1744,7 +1773,11 @@ internal static class Api7Fillet
                 BuildingType: Text(() => fillet.BuildingType.ToString()),
                 BaseObjectCount: fillet.BaseObjects is object[] array ? array.Length : null,
                 BaseObjectReferences: inputs is null ? null : ReferencesOf(inputs),
-                ReadRoutes: new[] { "API7 IFillet" });
+                ReadRoutes: new[] { "API7 IFillet" },
+                VariableRadiusOn: Read(() => fillet.VariableRadiusOn),
+                VariableRadiusBuildingType: Text(() => fillet.VariableRadiusBuildingType.ToString()),
+                VariableRadiusCount: variableCount,
+                VariableRadiusPoints: variablePoints);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {

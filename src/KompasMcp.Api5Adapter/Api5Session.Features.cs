@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Domain.Geometry;
@@ -28,6 +28,9 @@ public partial class Api5Session
         // MEASURED, the API5 tree element carries no definition, and the parameters live on the API7
         // IDraftFromEdges object matched by name.
         var isDraftFromEdges = entity.type == KompasObjectTypes.DraftFromEdges;
+        // Full fillet has no API5 definition: its tree number 618 is the measured family marker.
+        // History: docs/decisions/part-ops.md#fillet-ext-implemented
+        var isFullFillet = entity.type == KompasObjectTypes.FullFillet;
         // A thread designation (SM-08) is recognised by the TREE NUMBER 58 (o3d_thread): the API5 tree
         // element carries no definition, and the parameters live on the API7 IThread object matched by
         // name through the IThreads collection.
@@ -58,6 +61,7 @@ public partial class Api5Session
                      ?? (isThread ? ThreadFamily : null)
                      ?? (isRotated ? RotationFamily : null)
                      ?? (isHole ? HoleFamily : null)
+                     ?? (isFullFillet ? FullFilletFamily : null)
                      ?? solidFamily;
 
         IReadOnlyList<FeatureSideDto> sides = Array.Empty<FeatureSideDto>();
@@ -89,6 +93,8 @@ public partial class Api5Session
         // A fillet follows the same logic: the radius is read from API7, because a write to the API5
         // definition is not applied on an existing feature (FL04r).
         var fillet = definition is ksFilletDefinition ? ReadFillet(document, definition) : null;
+        string? fullFilletNote = null;
+        var fullFillet = isFullFillet ? ReadFullFilletFeature(document, entity, out fullFilletNote) : null;
         // A hole comes entirely from API7: the API5 definition does not physically store its mode
         // numbers.
         var hole = isHole ? ReadHoleFeature(document) : null;
@@ -130,7 +136,9 @@ public partial class Api5Session
             ? chamfer is not null
             : family == FilletFamily
                 ? fillet is not null
-                : family == RotationFamily
+                : family == FullFilletFamily
+                    ? fullFillet is not null
+                    : family == RotationFamily
                     ? rotated is not null
                     : family == HoleFamily
                         ? hole is not null
@@ -171,6 +179,7 @@ public partial class Api5Session
                 {
                     ChamferFamily => "chamfer_params_read",
                     FilletFamily => "fillet_params_read",
+                    FullFilletFamily => "full_fillet_params_read",
                     RotationFamily => "rotation_params_read",
                     HoleFamily => "hole_params_read",
                     BooleanFamily or SplitFamily or CutByPlaneFamily or RepositionFamily => "solid_params_read",
@@ -190,6 +199,12 @@ public partial class Api5Session
                     FilletFamily => fillet is null
                         ? "IFillet не читается"
                         : $"radius={fillet.RadiusMm:0.####} способ={fillet.BuildingType} опор={fillet.BaseObjectCount}",
+                    FullFilletFamily => fullFillet is null
+                        ? "IFullFillet не читается"
+                        : $"Side1={fullFillet.Side1FaceRefs?.Count ?? 0}, "
+                          + $"Side2={fullFillet.Side2FaceRefs?.Count ?? 0}, "
+                          + $"Center={fullFillet.CenterFaceRefs?.Count ?? 0}, "
+                          + $"радиус={fullFillet.RadiusMm?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не измерен"}",
                     RotationFamily => rotated is null
                         ? "IRotated не сопоставлен (0 или больше одного кандидата)"
                         : $"угол={rotated.AngleDeg:0.####} направление={rotated.Direction ?? "не прочитано"} ось={rotated.AxisState ?? "не прочитано"} тип={rotated.OperationType ?? "не прочитано"}",
@@ -292,6 +307,21 @@ public partial class Api5Session
         {
             unverified.Add("radius_not_read — радиус скругления читается только из API7 (IFillet.Radius1); мост не построен, обёртка не отдала IFillet, или скруглений с тем же радиусом несколько — поэтому поле null, а не 0");
         }
+        else if (family == FilletFamily && fillet?.VariableRadiusOn == true
+                 && fillet.VariableRadiusPoints is null)
+        {
+            unverified.Add("variable_radius_points_not_read — признак сообщает переменный радиус, "
+                + "но точки не прочитаны: переменный радиус не подтверждён");
+        }
+        else if (family == FullFilletFamily && fullFilletNote is not null)
+        {
+            unverified.Add(fullFilletNote);
+        }
+        else if (family == FullFilletFamily && fullFillet is not null && fullFillet.RadiusMm is null)
+        {
+            unverified.Add("full_fillet_radius_not_read — радиус полного скругления не измерен: "
+                + "новая цилиндрическая грань не найдена или не читается");
+        }
         else if (family == HoleFamily && hole?.DepthMm is null && hole is not null
                  && hole.DepthType != "ksDTReachThrough")
         {
@@ -330,6 +360,7 @@ public partial class Api5Session
             MaterialTowardSource = materialTowardSource,
             MaterialTowardSketchNormal = materialTowardNormal,
             Rib = rib,
+            FullFillet = fullFillet,
         };
     }
 
@@ -499,6 +530,14 @@ public partial class Api5Session
 
         var definition = entity.GetDefinition();
 
+        // Full fillet has no editable parameters in this version: any edit would have to be a new API7
+        // route, and the measured feature has no API5 definition. Refuse BEFORE any mutation.
+        // History: docs/decisions/part-ops.md#fillet-ext-implemented
+        if (entity.type == KompasObjectTypes.FullFillet)
+        {
+            throw FullFilletEditRefusal();
+        }
+
         // A rib (SM-14) is selected by its OWN definition, before the draft branch: the tree number of a
         // rib is 44, and the fields draft_angle_deg, thickness_mm and symmetric belong to no other
         // family. See Api5Session.RibEdit.cs.
@@ -550,7 +589,7 @@ public partial class Api5Session
         // A fillet is the third editable family. ksFilletDefinition declares a radius, but a write to it
         // on an existing feature is NOT applied (MEASURED by row FL04r), so the API7 route is used;
         // fields of other families do not apply to a fillet and are rejected here rather than ignored.
-        if (definition is ksFilletDefinition)
+        if (definition is ksFilletDefinition filletDefinition)
         {
             if (command.DepthMm is not null || command.EndCondition is not null || command.SketchRef is not null
                 || chamferRequested || sweepRequested || loftRequested || couplingsRequested
@@ -565,6 +604,11 @@ public partial class Api5Session
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?> { ["family"] = FilletFamily });
             }
+
+            // Variable radius is readable but not editable in this version: writing Radius1 would look
+            // like success while the per-end radii stay. Refuse before the model changes.
+            // History: docs/decisions/part-ops.md#fillet-ext-implemented
+            RejectVariableRadiusEdit(document, filletDefinition);
 
             // Radius and edge set are different routes and different edit subjects; they must not be
             // mixed in one call: "changed both" would be indistinguishable from "one of the two applied".

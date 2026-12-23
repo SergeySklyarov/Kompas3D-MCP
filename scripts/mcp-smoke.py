@@ -1132,7 +1132,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 147
+EXPECTED_TOOL_COUNT = 148
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -1308,6 +1308,11 @@ RUN_GROUPS = (
      "orient_by_sample, мастер вдоль кривой, правка мастера и перестроение, сохранение-переоткрытие, "
      "чтение семейства derived, предупреждение о совпадении копий и отказы до мутации "
      "(наряд PART_PATTERN_DERIVED, профиль part-ops-v1)"),
+    ("part_fillet", "part-fillet", "part-fillet-acceptance.json",
+     "Приёмка SM-10/SM-09: полное скругление по трём группам граней (радиус по геометрии, правка "
+     "опоры, чтение, save_reopen, отказы) и переменный радиус на одном прямом ребре (точки 0/50/100, "
+     "радиусы у вершин, закон, save_reopen, чтение, отказы до мутации) "
+     "(наряд PART_FILLET_EXT, профиль part-ops-v1)"),
     ("asm_nested", "asm-nested", "asm-nested-acceptance.json",
      "Приёмка ASM-11/ASM-12: размещение и замена источника компонента ВНУТРИ подсборки - путь в ссылке, "
      "маршрут API7, сохранение верхней сборки с названным файлом подсборки, переоткрытие и каждый отказ "
@@ -1415,6 +1420,7 @@ ALL_GROUPS_EXTRA = (
     ("part_pattern_points", ["--part-pattern-points-only"]),
     ("part_pattern_table", ["--part-pattern-table-only"]),
     ("part_pattern_derived", ["--part-pattern-derived-only"]),
+    ("part_fillet", ["--part-fillet-only"]),
     ("asm_nested", ["--assembly-nested-only"]),
     ("mate", ["--mate-only"]),
     ("mate_ext", ["--mate-ext-only"]),
@@ -3194,6 +3200,8 @@ FLAGS = (
      "группа SM-18: массив операций по таблице (профиль part-ops-v1)"),
     ("--part-pattern-derived-only", False,
      "группа SM-22: массив компонентов по образцу (профиль part-ops-v1)"),
+    ("--part-fillet-only", False,
+     "группа SM-10/SM-09: полное скругление и переменный радиус (профиль part-ops-v1)"),
     ("--assembly-nested-only", False,
      "группа ASM-11/12: размещение и замена источника вложенного компонента"),
     ("--mate-only", False, "группа MATE: сопряжения сборки"),
@@ -24073,6 +24081,8 @@ def main():
     # Group SM-22 (component array by sample, profile part-ops-v1): its own branch for the same
     # reason - the matrix cell is addressed by the name of the row.
     part_pattern_derived_only = "--part-pattern-derived-only" in sys.argv
+    # Group SM-10/SM-09 (full fillet and variable radius, profile part-ops-v1): its own branch.
+    part_fillet_only = "--part-fillet-only" in sys.argv
     # Группа ASM-11/ASM-12 (компонент ВНУТРИ подсборки): своя ветка по той же причине - клетка матрицы
     # находится по ИМЕНИ строки (`ASM.11.<действие>` / `ASM.12.<действие>`).
     assembly_nested_only = "--assembly-nested-only" in sys.argv
@@ -24303,6 +24313,7 @@ def main():
         "part_pattern_points": part_pattern_points_only,
         "part_pattern_table": part_pattern_table_only,
         "part_pattern_derived": part_pattern_derived_only,
+        "part_fillet": part_fillet_only,
         "asm_nested": assembly_nested_only,
         "mate": mate_only,
         "mate_ext": mate_ext_only,
@@ -25116,6 +25127,14 @@ def main():
 
         if part_pattern_derived_only:
             part_pattern_derived_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if part_fillet_only:
+            part_fillet_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -73740,6 +73759,15 @@ def part_pattern_derived_checks(client, rep, app_id, workdir):
             set_placement(doc, component_ref, wanted_origin)
         return component_ref, code, emsg(env)
 
+    def insert_placed(doc, source_path, wanted_origin):
+        env, code = call("kompas_insert_component", {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "source_path": source_path, "fixed": False,
+            "transform": {"origin_mm": list(wanted_origin),
+                          "x_axis": [1, 0, 0], "y_axis": [0, 1, 0]}}, timeout=300)
+        ref = result(env).get("component_ref") or {}
+        return ref.get("id"), code, emsg(env)
+
     def grid_master(doc, source_ref, count, step):
         env, code = call("kompas_pattern_grid", {
             "document_id": doc, "expected_revision": current_rev(doc),
@@ -73799,7 +73827,7 @@ def part_pattern_derived_checks(client, rep, app_id, workdir):
     expected_origins = [[25, 30, 0], [45, 30, 0]]
     names = ["derived_type", "copy_kind_read_back", "derived_master_bound", "initial_objects_bound",
              "exemplar_counts_read", "exemplar_counts", "component_count_growth", "instance_origins",
-             "instance_orientations"]
+             "instance_orientations", "orient_by_sample_read_back"]
     rep.add("PD.01",
             "производный массив B от сетки 3×20: B остаётся в (5,30), копии в (25,30) и (45,30); "
             "начала и оси сверены с ожиданием от мастера",
@@ -73845,7 +73873,7 @@ def part_pattern_derived_checks(client, rep, app_id, workdir):
         rows_after, _ = top_components(asm)
         expected_after = [matrix_of(row) for row in rows_before if matrix_of(row) is not None] + (copies or [])
         names = ["derived_type", "derived_master_bound", "exemplar_counts", "component_count_growth",
-                 "instance_origins", "instance_orientations"]
+                 "instance_origins", "instance_orientations", "orient_by_sample_read_back"]
         rep.add(row_id,
                 f"круговой мастер (4 экземпляра, доворот): производный массив B, OrientBySample={orient}; "
                 "начала и оси копий против ожидания",
@@ -74127,6 +74155,891 @@ def part_pattern_derived_checks(client, rep, app_id, workdir):
               f"nested={bool(nested_ref)} copy={bool(a_copy_ref)}"
             + ("; РАСХОЖДЕНИЯ: " + ", ".join(bad) if bad else ""))
     call("kompas_close_document", {"document_id": refuse_asm, "dirty_policy": "discard"})
+
+    # ---- PD.09: a separate insertion of the master's own file is NOT a master instance ----
+    same_asm, _rev, same_err = new_assembly("PD-same-file")
+    if not same_asm:
+        rep.add("PD.09", "отдельная вставка того же файла принята как исходник; копии на своих местах",
+                "FAIL", str(same_err))
+    else:
+        src_a, c0, m0 = insert(same_asm, a_path, (0, 0, 0))
+        m_env, m_code, m_owner = grid_master(same_asm, src_a, 3, 20)
+        sep_a, c1, m1 = insert_placed(same_asm, a_path, (5, 30, 0))
+        master_ref = ref_by_owner(same_asm, m_owner)
+        rows_before, _ = top_components(same_asm)
+        env, code = derived(same_asm, [sep_a], master_ref, False)
+        rows_after, _ = top_components(same_asm)
+        expected = [[0, 0, 0], [20, 0, 0], [40, 0, 0], [5, 30, 0], [25, 30, 0], [45, 30, 0]]
+        rep.add("PD.09", "отдельная вставка того же файла принята как исходник; копии на своих местах",
+                "PASS" if (not c0 and not m_code and not c1 and master_ref and not code
+                           and len(rows_before) == 4 and len(rows_after) == 6
+                           and same_set([row_origin(row) for row in rows_after], expected)
+                           and check_passed(env, "component_count_growth") is True
+                           and check_passed(env, "instance_origins") is True
+                           and check_passed(env, "orient_by_sample_read_back") is True) else "FAIL",
+                f"codes={c0}/{m_code}/{c1}/{code} {emsg(env)} компонентов "
+                f"{len(rows_before)}→{len(rows_after)} начала="
+                f"{[row_origin(row) for row in rows_after]} проверки="
+                f"{ {name: check_passed(env, name) for name in ('component_count_growth', 'instance_origins', 'orient_by_sample_read_back')} }")
+    call("kompas_close_document", {"document_id": same_asm, "dirty_policy": "discard"})
+
+    # ---- PD.10: a real master instance is still refused by the owner-feature marker ----
+    deny_asm, _rev, deny_err = new_assembly("PD-master-instance")
+    if not deny_asm:
+        rep.add("PD.10", "настоящий экземпляр мастера по-прежнему отвергнут, сборка не изменена",
+                "FAIL", str(deny_err))
+    else:
+        src_a, c0, m0 = insert(deny_asm, a_path, (0, 0, 0))
+        m_env, m_code, m_owner = grid_master(deny_asm, src_a, 3, 20)
+        sep_a, c1, m1 = insert_placed(deny_asm, a_path, (5, 30, 0))
+        master_ref = ref_by_owner(deny_asm, m_owner)
+        rows_before, _ = top_components(deny_asm)
+        instance_row = row_at(rows_before, a_path, (20, 0, 0))
+        instance_ref = instance_row.get("component_ref") if instance_row else None
+        rev_before = current_rev(deny_asm)
+        features_before = len(feature_rows(deny_asm)[0])
+        origins_before = [row_origin(row) for row in rows_before]
+        env, code = derived(deny_asm, [instance_ref], master_ref, False) if instance_ref else ({}, "NO_INSTANCE")
+        rev_after = current_rev(deny_asm)
+        features_after = len(feature_rows(deny_asm)[0])
+        rows_after, _ = top_components(deny_asm)
+        rep.add("PD.10", "настоящий экземпляр мастера по-прежнему отвергнут, сборка не изменена",
+                "PASS" if (not c0 and not m_code and not c1 and instance_ref
+                           and code == "INVALID_ARGUMENT"
+                           and "экземпляр мастера" in (emsg(env) or "").lower()
+                           and rev_after == rev_before and features_after == features_before
+                           and same_set([row_origin(row) for row in rows_after], origins_before)) else "FAIL",
+                f"codes={c0}/{m_code}/{c1}/{code} instance={bool(instance_ref)} "
+                f"rev={rev_before}→{rev_after} features={features_before}→{features_after} "
+                f"msg={(emsg(env) or '')[:120]}")
+    call("kompas_close_document", {"document_id": deny_asm, "dirty_policy": "discard"})
+
+    # ---- PD.11: orient_by_sample omitted is read back as false; named check exists ----
+    orient_asm, _rev, orient_err = new_assembly("PD-default-orient")
+    if not orient_asm:
+        rep.add("PD.11", "orient_by_sample не задан: проверка читает false и называет это",
+                "FAIL", str(orient_err))
+    else:
+        ref_a, c0, m0 = insert(orient_asm, a_path, (20, 0, 0))
+        ref_b, c1, m1 = insert(orient_asm, b_path, (5, 30, 0))
+        m_env, m_code, m_owner = circular_master(orient_asm, ref_a, 3)
+        m_ref = ref_by_owner(orient_asm, m_owner)
+        env, code = derived(orient_asm, [ref_b], m_ref, None)
+        r = result(env)
+        ro = r.get("readout") or {}
+        check_row = next((row for row in checks_of(env)
+                          if row.get("name") == "orient_by_sample_read_back"), None)
+        rep.add("PD.11", "orient_by_sample не задан: проверка читает false и называет это",
+                "PASS" if (not c0 and not c1 and not m_code and m_ref and not code
+                           and ro.get("orient_by_sample") is False
+                           and check_row is not None and check_row.get("passed") is True
+                           and str(check_row.get("expected")).lower() == "false") else "FAIL",
+                f"codes={c0}/{c1}/{m_code}/{code} orient={ro.get('orient_by_sample')} "
+                f"check={check_row} msg={emsg(env)}")
+    call("kompas_close_document", {"document_id": orient_asm, "dirty_policy": "discard"})
+
+
+def part_fillet_checks(client, rep, app_id, workdir):
+    """Acceptance of full fillet (SM-10) and variable radius (SM-09), profile part-ops-v1.
+
+    Full fillet: groups read from the feature, central face removed, one new cylindrical face adjacent to
+    both side faces, radius measured, volume changed; support edit follows the thickness; save/reopen;
+    every refusal leaves revision, volume, faces and features unchanged. Variable radius: points read from
+    the feature, end radii measured on geometry at their vertices, linear law checked at intermediate
+    sections, save/reopen, refusals, and the ordinary fillet beside it still edits as before.
+    """
+
+    def call(tool, payload, timeout=300):
+        payload = dict(payload)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return (env if isinstance(env, dict) else {}), error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def rev_of(env, fallback=1):
+        return (env or {}).get("revision_after") or fallback
+
+    def current_rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def new_doc(name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "part", "name": name})
+        res = result(env)
+        return res.get("document_id") or res.get("id") or env.get("document_id"), rev_of(env), code
+
+    def close(doc):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
+    def bodies(doc):
+        env, _code = call("kompas_list_bodies", {"document_id": doc})
+        rows = result(env)
+        return rows if isinstance(rows, list) else [], _code
+
+    def body_ref(doc):
+        rows, _ = bodies(doc)
+        return rows[0].get("body_ref") if rows else None
+
+    def volume(ref):
+        if not ref:
+            return None
+        env, _code = call("kompas_measure", {"target_ref": ref, "properties": ["volume"]})
+        return (result(env) or {}).get("volume_mm3")
+
+    def topology(doc, body, include):
+        env, code = call("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": include})
+        return result(env), code
+
+    def faces(doc, body):
+        res, _code = topology(doc, body, "faces")
+        rows = res.get("faces") or []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def edges(doc, body):
+        res, _code = topology(doc, body, "edges")
+        rows = res.get("edges") or []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def feature_rows(doc):
+        env, _code = call("kompas_list_features", {"document_id": doc})
+        rows = result(env)
+        if isinstance(rows, dict):
+            rows = rows.get("features") or []
+        return [row for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)]
+
+    def ref_id(value):
+        if isinstance(value, dict):
+            return value.get("id")
+        return value
+
+    def find_feature(doc, kind, name=None):
+        for row in feature_rows(doc):
+            if str(row.get("type")) == str(kind) and (name is None or row.get("name") == name):
+                return ref_id(row.get("feature_ref") or row.get("ref"))
+        return None
+
+    def feature_name(doc, kind, ref=None):
+        for row in feature_rows(doc):
+            if str(row.get("type")) != str(kind):
+                continue
+            if ref is None or ref_id(row.get("feature_ref")) == ref:
+                return row.get("name")
+        return None
+
+    def read_feature(ref):
+        if not ref:
+            return {}, "no_ref"
+        env, code = call("kompas_get_feature", {"feature_ref": ref})
+        return result(env), code
+
+    def checks_of(env):
+        found = list((result(env).get("verification") or {}).get("checks") or [])
+        found += list(((env or {}).get("verification") or {}).get("checks") or [])
+        return {row.get("name"): row for row in found if isinstance(row, dict)}
+
+    def level_of(env):
+        return ((result(env).get("verification") or {}).get("level")
+                or ((env or {}).get("verification") or {}).get("level"))
+
+    def check(env, name):
+        row = checks_of(env).get(name)
+        return bool(row and row.get("passed"))
+
+    def near(value, wanted, tolerance=0.1):
+        return value is not None and abs(value - wanted) <= tolerance
+
+    def build_box(doc, rev, length, depth, height, tag, start=(0, 0)):
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "plane": {"base": "xy", "offset_mm": 0}, "name": tag})
+        sk = result(env).get("id")
+        rev = rev_of(env, rev)
+        if not sk or code is not None:
+            return rev, None, code or "sketch"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sk, "expected_revision": rev, "mode": "append",
+            "entities": [{"kind": "rectangle", "start_mm": list(start),
+                          "width_mm": length, "height_mm": depth}]})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sk, "require_closed_profile": False})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sk, "expected_revision": rev, "operation": "base",
+            "depth_mm": height, "direction": "positive", "end_condition": "blind"},
+            timeout=240)
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        return rev, body_ref(doc), None
+
+    def build_polyline_prism(doc, rev, points, height, tag):
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "plane": {"base": "xy", "offset_mm": 0}, "name": tag})
+        sk = result(env).get("id")
+        rev = rev_of(env, rev)
+        if not sk or code is not None:
+            return rev, None, code or "sketch"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sk, "expected_revision": rev, "mode": "append",
+            "entities": [{"kind": "polyline", "points_mm": points, "closed": True}]})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sk, "require_closed_profile": False})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sk, "expected_revision": rev, "operation": "base",
+            "depth_mm": height, "direction": "positive", "end_condition": "blind"},
+            timeout=240)
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        return rev, body_ref(doc), None
+
+    def pick_vertical_edge(rows, length):
+        for row in rows:
+            vs = row.get("vertices_mm") or []
+            if len(vs) < 2 or row.get("edge_ref") is None:
+                continue
+            if abs(vs[0][0] - vs[1][0]) > 1e-6 or abs(vs[0][1] - vs[1][1]) > 1e-6:
+                continue
+            if abs(abs(vs[0][2] - vs[1][2]) - length) <= 1e-3:
+                return row
+        return None
+
+    def edge_vertices(row):
+        vs = row.get("vertices_mm") or []
+        return (vs[0], vs[1]) if len(vs) >= 2 else (None, None)
+
+    def points_of(env):
+        res = result(env)
+        rows = res.get("variable_radius_points") or []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def endpoint_radii(points):
+        start = next((row for row in points if abs(row.get("position_percent", -1)) <= 1e-6), None)
+        end = next((row for row in points if abs(row.get("position_percent", 200) - 100) <= 1e-6), None)
+        return start, end
+
+    def snapshot(doc):
+        body = body_ref(doc)
+        return {
+            "rev": current_rev(doc),
+            "volume": volume(body),
+            "faces": len(faces(doc, body)),
+            "features": len(feature_rows(doc)),
+        }
+
+    def snapshot_all(doc):
+        rows, _ = bodies(doc)
+        total_volume = 0.0
+        total_faces = 0
+        for row in rows:
+            value = volume(row.get("body_ref"))
+            if value is not None:
+                total_volume += value
+            total_faces += len(faces(doc, row.get("body_ref")))
+        return {
+            "rev": current_rev(doc),
+            "volume": total_volume,
+            "faces": total_faces,
+            "features": len(feature_rows(doc)),
+        }
+
+    # ── PF.00: the previous constant-radius call must still work ──────────────────────────────
+    doc, rev, err = new_doc("PF-ordinary")
+    if not err:
+        rev, body, err = build_box(doc, rev, 100, 30, 10, "PF-ordinary-box")
+    if err:
+        rep.add("PF.00", "kompas_fillet прежним вызовом (один постоянный радиус) работает",
+                "FAIL", f"подготовка: {err}")
+    else:
+        edge_rows = edges(doc, body)
+        vertical = pick_vertical_edge(edge_rows, 10)
+        delta = (1 - math.pi / 4) * 3 * 3 * 10
+        env, code = call("kompas_fillet", {
+            "edge_refs": [vertical.get("edge_ref")] if vertical else [],
+            "expected_revision": rev, "radius_mm": 3, "expected_volume_delta_mm3": delta})
+        v_after = volume(body)
+        rep.add("PF.00", "kompas_fillet прежним вызовом (один постоянный радиус) работает",
+                "PASS" if vertical and code is None and level_of(env) == "geometry_checked"
+                and check(env, "radius_read_back") and near(v_after, 30000 - delta, 0.05) else "FAIL",
+                f"err={code} level={level_of(env)} radius={result(env).get('radius_read_back_mm')} "
+                f"V={v_after} ожидание={30000 - delta}")
+    close(doc)
+
+    # ── Full fillet lifecycle ─────────────────────────────────────────────────────────────────
+    doc, rev, err = new_doc("PF-full")
+    if not err:
+        rev, body, err = build_box(doc, rev, 100, 30, 10, "PF-full-box")
+    if err:
+        for cid, what in (
+                ("FF.01", "полное скругление создано: три группы, радиус 5, объём"),
+                ("FF.02", "топология: центральная грань исчезла, новая цилиндрическая грань радиуса 5"),
+                ("FF.03", "kompas_get_feature читает семейство full_fillet, группы и радиус"),
+                ("FF.04", "правка глубины бруска 10→20: радиус следует за толщиной"),
+                ("FF.05", "полное скругление переживает save→close→reopen"),
+                ("FF.06", "kompas_update_feature отказывает в правке полного скругления до мутации")):
+            rep.add(cid, what, "FAIL", f"документ не подготовлен: {err}")
+    else:
+        faces0 = faces(doc, body)
+        large = [row for row in faces0 if near(row.get("area_mm2"), 3000, 0.5)]
+        ends = [row for row in faces0 if near(row.get("area_mm2"), 300, 0.5)]
+        if len(large) != 2 or len(ends) != 2:
+            rep.add("FF.01", "полное скругление создано: три группы, радиус 5, объём",
+                    "FAIL", f"грани не выбраны: large={len(large)}, ends={len(ends)}")
+        else:
+            env, code = call("kompas_full_fillet", {
+                "document_id": doc, "expected_revision": rev,
+                "side1_face_refs": [large[0].get("face_ref")],
+                "side2_face_refs": [large[1].get("face_ref")],
+                "center_face_refs": [ends[0].get("face_ref")]})
+            rev = rev_of(env, rev)
+            expected_volume = 30000 - (4 - math.pi) * 10 ** 2 * 30 / 8
+            res = result(env)
+            rep.add("FF.01", "полное скругление создано: три группы, радиус 5, объём",
+                    "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and near(res.get("radius_mm"), 5, 0.05)
+                    and res.get("side1_face_count") == 1 and res.get("side2_face_count") == 1
+                    and res.get("center_face_count") == 1
+                    and near(res.get("volume_mm3"), expected_volume, 0.1) else "FAIL",
+                    f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
+                    f"groups={res.get('side1_face_count')}/{res.get('side2_face_count')}/"
+                    f"{res.get('center_face_count')} V={res.get('volume_mm3')} ожидание={expected_volume}")
+            after_faces = faces(doc, body)
+            cylinders = [row for row in after_faces
+                         if str(row.get("surface_type")) == "cylinder"
+                         and near(row.get("radius_mm"), 5, 0.05)]
+            flat_ends = [row for row in after_faces if near(row.get("area_mm2"), 300, 0.5)]
+            rep.add("FF.02", "топология: центральная грань исчезла, новая цилиндрическая грань радиуса 5",
+                    "PASS" if len(after_faces) == 6 and len(cylinders) == 1 and len(flat_ends) == 1 else "FAIL",
+                    f"faces=6→{len(after_faces)} cylinders={len(cylinders)} flat_ends={len(flat_ends)}")
+            full_ref = ref_id(res.get("feature_ref")) or find_feature(doc, 618)
+            feature, fcode = read_feature(full_ref)
+            full = feature.get("full_fillet") or {}
+            rep.add("FF.03", "kompas_get_feature читает семейство full_fillet, группы и радиус",
+                    "PASS" if fcode is None and feature.get("family") == "full_fillet"
+                    and len(full.get("side1_face_refs") or []) == 1
+                    and len(full.get("side2_face_refs") or []) == 1
+                    and len(full.get("center_face_refs") or []) == 1
+                    and near(full.get("radius_mm"), 5, 0.05) else "FAIL",
+                    f"family={feature.get('family')} side1={len(full.get('side1_face_refs') or [])} "
+                    f"radius={full.get('radius_mm')}")
+            extrusion = find_feature(doc, 25)
+            env, code = call("kompas_update_feature", {
+                "feature_ref": extrusion, "expected_revision": rev, "depth_mm": 20}) if extrusion else ({}, "no_extrusion")
+            rev = rev_of(env, rev)
+            if code is None:
+                call("kompas_rebuild", {"document_id": doc})
+                rev = current_rev(doc)
+            expected_volume20 = 60000 - (4 - math.pi) * 20 ** 2 * 30 / 8
+            full_ref2 = find_feature(doc, 618)
+            feature2, fcode2 = read_feature(full_ref2)
+            full2 = feature2.get("full_fillet") or {}
+            rep.add("FF.04", "правка глубины бруска 10→20: радиус следует за толщиной",
+                    "PASS" if code is None and fcode2 is None
+                    and near(full2.get("radius_mm"), 10, 0.1)
+                    and near(volume(body_ref(doc)), expected_volume20, 0.2) else "FAIL",
+                    f"update_err={code} radius={full2.get('radius_mm')} V={volume(body_ref(doc))} "
+                    f"ожидание={expected_volume20}")
+            path = os.path.join(workdir, "PF-full.m3d")
+            clear_path(path)
+            env, save_code = call("kompas_save_document", {
+                "document_id": doc, "expected_revision": rev, "target_path": path})
+            env, close_code = call("kompas_close_document", {
+                "document_id": doc, "dirty_policy": "refuse"})
+            env, open_code = call("kompas_open_document", {
+                "application_id": app_id, "path": path, "access": "edit"}, timeout=300)
+            doc2 = (env.get("result") or {}).get("document_id") or env.get("document_id")
+            if doc2:
+                body2 = body_ref(doc2)
+                full_ref3 = find_feature(doc2, 618)
+                feature3, fcode3 = read_feature(full_ref3)
+                full3 = feature3.get("full_fillet") or {}
+                rep.add("FF.05", "полное скругление переживает save→close→reopen",
+                        "PASS" if save_code is None and close_code is None and open_code is None
+                        and fcode3 is None and near(full3.get("radius_mm"), 10, 0.1)
+                        and near(volume(body2), expected_volume20, 0.2) else "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} "
+                        f"radius={full3.get('radius_mm')} V={volume(body2)}")
+                before = snapshot(doc2)
+                env, code = call("kompas_update_feature", {
+                    "feature_ref": full_ref3, "expected_revision": before["rev"], "radius_mm": 3})
+                after = snapshot(doc2)
+                message = ((env.get("error") or {}).get("message") or "")
+                rep.add("FF.06", "kompas_update_feature отказывает в правке полного скругления до мутации",
+                        "PASS" if code == "CAPABILITY_UNAVAILABLE" and before == after
+                        and ("Удалите" in message or "создайте заново" in message) else "FAIL",
+                        f"err={code} state={before}→{after} msg={message}")
+                close(doc2)
+            else:
+                rep.add("FF.05", "полное скругление переживает save→close→reopen", "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} doc={doc2}")
+                rep.add("FF.06", "kompas_update_feature отказывает в правке полного скругления до мутации",
+                        "FAIL", "документ не переоткрылся")
+    close(doc)
+
+    # ── Full fillet refusals before mutation ──────────────────────────────────────────────────
+    doc, rev, err = new_doc("PF-full-refuse")
+    if not err:
+        rev, body, err = build_box(doc, rev, 100, 30, 10, "PF-full-refuse-box")
+    if err:
+        rep.add("FF.07", "полное скругление: отказы до изменения модели", "FAIL", err)
+    else:
+        faces0 = faces(doc, body)
+        large = [row for row in faces0 if near(row.get("area_mm2"), 3000, 0.5)]
+        ends = [row for row in faces0 if near(row.get("area_mm2"), 300, 0.5)]
+        before = snapshot(doc)
+        outcomes = []
+        if len(large) == 2 and len(ends) == 2:
+            cases = [
+                ("пустая группа", {"document_id": doc, "expected_revision": rev,
+                                   "side1_face_refs": [],
+                                   "side2_face_refs": [large[0].get("face_ref")],
+                                   "center_face_refs": [ends[0].get("face_ref")]}),
+                ("одна грань в двух группах", {"document_id": doc, "expected_revision": rev,
+                                               "side1_face_refs": [large[0].get("face_ref")],
+                                               "side2_face_refs": [large[0].get("face_ref")],
+                                               "center_face_refs": [ends[0].get("face_ref")]}),
+                ("боковые смежны", {"document_id": doc, "expected_revision": rev,
+                                    "side1_face_refs": [large[0].get("face_ref")],
+                                    "side2_face_refs": [ends[0].get("face_ref")],
+                                    "center_face_refs": [large[1].get("face_ref")]}),
+                ("две грани в группе", {"document_id": doc, "expected_revision": rev,
+                                        "side1_face_refs": [large[0].get("face_ref"), large[1].get("face_ref")],
+                                        "side2_face_refs": [ends[1].get("face_ref")],
+                                        "center_face_refs": [ends[0].get("face_ref")]}),
+            ]
+            for label, payload in cases:
+                env, code = call("kompas_full_fillet", payload)
+                outcomes.append((label, code, ((env.get("error") or {}).get("message") or "")))
+        after = snapshot(doc)
+        rep.add("FF.07", "полное скругление: отказы до изменения модели",
+                "PASS" if outcomes and all(code == "INVALID_ARGUMENT" for _l, code, _m in outcomes)
+                and before == after else "FAIL",
+                f"коды={[(l, c) for l, c, _m in outcomes]} state={before}→{after}; "
+                + "; ".join(f"{l}: {m[:80]}" for l, _c, m in outcomes))
+    close(doc)
+
+    # ── Full fillet: central face not adjacent to a side face (L-shaped part) ─────────────────
+    doc, rev, err = new_doc("FF-lshape")
+    if not err:
+        rev, body, err = build_polyline_prism(doc, rev,
+            [[0, 0], [100, 0], [100, 10], [10, 10], [10, 30], [0, 30]], 10, "FF-lshape")
+    if err:
+        rep.add("FF.08", "полное скругление: центральная грань не смежна с боковой", "FAIL", err)
+    else:
+        face_rows = faces(doc, body)
+        bottom = [row for row in face_rows if near(row.get("area_mm2"), 1000, 0.5)]
+        inner_h = [row for row in face_rows if near(row.get("area_mm2"), 900, 0.5)]
+        inner_v = [row for row in face_rows if near(row.get("area_mm2"), 200, 0.5)]
+        if len(bottom) != 1 or len(inner_h) != 1 or len(inner_v) != 1:
+            rep.add("FF.08", "полное скругление: центральная грань не смежна с боковой", "FAIL",
+                    f"грани не выбраны: bottom={len(bottom)} inner_h={len(inner_h)} inner_v={len(inner_v)}")
+        else:
+            before = snapshot(doc)
+            env, code = call("kompas_full_fillet", {
+                "document_id": doc, "expected_revision": rev,
+                "side1_face_refs": [bottom[0].get("face_ref")],
+                "side2_face_refs": [inner_h[0].get("face_ref")],
+                "center_face_refs": [inner_v[0].get("face_ref")]})
+            after = snapshot(doc)
+            rep.add("FF.08", "полное скругление: центральная грань не смежна с боковой",
+                    "PASS" if code == "INVALID_ARGUMENT" and before == after else "FAIL",
+                    f"err={code} state={before}→{after} msg={((env.get('error') or {}).get('message') or '')[:100]}")
+    close(doc)
+
+    # ── Full fillet: faces of different bodies ────────────────────────────────────────────────
+    doc, rev, err = new_doc("FF-bodies")
+    if not err:
+        rev, _first, err = build_box(doc, rev, 40, 30, 10, "FF-bodies-a")
+    if not err:
+        rev, _second, err = build_box(doc, rev, 40, 30, 10, "FF-bodies-b", start=(100, 0))
+    if err:
+        rep.add("FF.09", "полное скругление: грани разных тел отвергнуты", "FAIL", err)
+    else:
+        body_rows, _code = bodies(doc)
+        if len(body_rows) != 2:
+            rep.add("FF.09", "полное скругление: грани разных тел отвергнуты", "FAIL",
+                    f"тел {len(body_rows)}, ожидалось 2")
+        else:
+            body0 = body_rows[0].get("body_ref")
+            body1 = body_rows[1].get("body_ref")
+            faces0 = faces(doc, body0)
+            faces1 = faces(doc, body1)
+            large0 = [row for row in faces0 if near(row.get("area_mm2"), 1200, 0.5)]
+            large1 = [row for row in faces1 if near(row.get("area_mm2"), 1200, 0.5)]
+            ends1 = [row for row in faces1 if near(row.get("area_mm2"), 300, 0.5)]
+            before = snapshot_all(doc)
+            if large0 and large1 and ends1:
+                env, code = call("kompas_full_fillet", {
+                    "document_id": doc, "expected_revision": rev,
+                    "side1_face_refs": [large0[0].get("face_ref")],
+                    "side2_face_refs": [large1[0].get("face_ref")],
+                    "center_face_refs": [ends1[0].get("face_ref")]})
+                after = snapshot_all(doc)
+                rep.add("FF.09", "полное скругление: грани разных тел отвергнуты",
+                        "PASS" if code == "INVALID_ARGUMENT" and before == after else "FAIL",
+                        f"err={code} state={before}→{after} "
+                        f"msg={((env.get('error') or {}).get('message') or '')[:100]}")
+            else:
+                rep.add("FF.09", "полное скругление: грани разных тел отвергнуты", "FAIL",
+                        f"грани не выбраны: large0={len(large0)} large1={len(large1)} ends1={len(ends1)}")
+    close(doc)
+
+    # ── Variable radius lifecycle ─────────────────────────────────────────────────────────────
+    doc, rev, err = new_doc("VR-base")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-base-box")
+    if err:
+        for cid, what in (
+                ("VR.01", "переменный радиус: две точки, радиусы 2/6 измерены у вершин"),
+                ("VR.02", "топология: новая криволинейная грань, объём изменился"),
+                ("VR.03", "kompas_get_feature читает точки переменного радиуса"),
+                ("VR.04", "переменный радиус переживает save→close→reopen"),
+                ("VR.05", "kompas_update_feature отказывает в правке переменного радиуса"),
+                ("VR.06", "обычное скругление рядом с переменным создаётся и правится")):
+            rep.add(cid, what, "FAIL", f"документ не подготовлен: {err}")
+    else:
+        edge_rows = edges(doc, body)
+        edge = pick_vertical_edge(edge_rows, 20)
+        if edge is None:
+            rep.add("VR.01", "переменный радиус: две точки, радиусы 2/6 измерены у вершин",
+                    "FAIL", "прямое ребро длиной 20 не найдено")
+        else:
+            start, end = edge_vertices(edge)
+            env, code = call("kompas_fillet", {
+                "edge_refs": [edge.get("edge_ref")], "expected_revision": rev,
+                "variable_radius": [
+                    {"position_percent": 0, "radius_mm": 2},
+                    {"position_percent": 100, "radius_mm": 6}]})
+            rev = rev_of(env, rev)
+            points = points_of(env)
+            start_point, end_point = endpoint_radii(points)
+            res = result(env)
+            rep.add("VR.01", "переменный радиус: две точки, радиусы 2/6 измерены у вершин",
+                    "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and len(points) == 2 and res.get("variable_radius_count") == 2
+                    and start_point and end_point
+                    and near(start_point.get("measured_radius_mm"), 2, 0.2)
+                    and near(end_point.get("measured_radius_mm"), 6, 0.2)
+                    and start_point.get("point_mm") and end_point.get("point_mm")
+                    and near(start_point["point_mm"][2], start[2], 0.001)
+                    and near(end_point["point_mm"][2], end[2], 0.001) else "FAIL",
+                    f"err={code} level={level_of(env)} count={res.get('variable_radius_count')} "
+                    f"start={start_point} end={end_point} V={res.get('volume_mm3')}")
+            after_faces = faces(doc, body)
+            curved = [row for row in after_faces if str(row.get("surface_type")) != "plane"]
+            rep.add("VR.02", "топология: новая криволинейная грань, объём изменился",
+                    "PASS" if len(after_faces) == 7 and len(curved) >= 1
+                    and volume(body) is not None and volume(body) < 24000 else "FAIL",
+                    f"faces=6→{len(after_faces)} curved={len(curved)} V={volume(body)}")
+            var_ref = ref_id(res.get("feature_ref")) or find_feature(doc, 34)
+            feature, fcode = read_feature(var_ref)
+            fillet = feature.get("fillet") or {}
+            rep.add("VR.03", "kompas_get_feature читает точки переменного радиуса",
+                    "PASS" if fcode is None and feature.get("family") == "fillet"
+                    and fillet.get("variable_radius_on") is True
+                    and fillet.get("variable_radius_count") == 2
+                    and len(fillet.get("variable_radius_points") or []) == 2
+                    and endpoint_radii(fillet.get("variable_radius_points") or [])[0] is not None
+                    and endpoint_radii(fillet.get("variable_radius_points") or [])[1] is not None else "FAIL",
+                    f"family={feature.get('family')} on={fillet.get('variable_radius_on')} "
+                    f"count={fillet.get('variable_radius_count')} "
+                    f"points={fillet.get('variable_radius_points')}")
+            path = os.path.join(workdir, "VR-base.m3d")
+            clear_path(path)
+            env, save_code = call("kompas_save_document", {
+                "document_id": doc, "expected_revision": rev, "target_path": path})
+            env, close_code = call("kompas_close_document", {
+                "document_id": doc, "dirty_policy": "refuse"})
+            env, open_code = call("kompas_open_document", {
+                "application_id": app_id, "path": path, "access": "edit"}, timeout=300)
+            doc2 = (env.get("result") or {}).get("document_id") or env.get("document_id")
+            if doc2:
+                body2 = body_ref(doc2)
+                var_ref2 = find_feature(doc2, 34)
+                feature2, fcode2 = read_feature(var_ref2)
+                fillet2 = feature2.get("fillet") or {}
+                rep.add("VR.04", "переменный радиус переживает save→close→reopen",
+                        "PASS" if save_code is None and close_code is None and open_code is None
+                        and fcode2 is None and fillet2.get("variable_radius_on") is True
+                        and fillet2.get("variable_radius_count") == 2
+                        and near(volume(body2), res.get("volume_mm3"), 0.2) else "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} "
+                        f"count={fillet2.get('variable_radius_count')} V={volume(body2)}")
+                before = snapshot(doc2)
+                env, code = call("kompas_update_feature", {
+                    "feature_ref": var_ref2, "expected_revision": before["rev"], "radius_mm": 5})
+                message = ((env.get("error") or {}).get("message") or "")
+                edge_after = pick_vertical_edge(edges(doc2, body2), 20)
+                env2, code2 = call("kompas_update_feature", {
+                    "feature_ref": var_ref2, "expected_revision": before["rev"],
+                    "edge_refs": [edge_after.get("edge_ref")]} if edge_after else {})
+                after = snapshot(doc2)
+                rep.add("VR.05", "kompas_update_feature отказывает в правке переменного радиуса",
+                        "PASS" if code == "CAPABILITY_UNAVAILABLE" and code2 == "CAPABILITY_UNAVAILABLE"
+                        and before == after and "переменн" in message.lower() else "FAIL",
+                        f"radius_err={code} edge_err={code2} state={before}→{after} "
+                        f"msg={message[:120]}")
+                close(doc2)
+            else:
+                rep.add("VR.04", "переменный радиус переживает save→close→reopen", "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} doc={doc2}")
+                rep.add("VR.05", "kompas_update_feature отказывает в правке переменного радиуса",
+                        "FAIL", "документ не переоткрылся")
+    close(doc)
+
+    # ── Intermediate 50% point and linear law ─────────────────────────────────────────────────
+    doc, rev, err = new_doc("VR-mid")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-mid-box")
+    if err:
+        rep.add("VR.06", "переменный радиус с точкой 50%: три точки и линейный закон",
+                "FAIL", err)
+    else:
+        edge = pick_vertical_edge(edges(doc, body), 20)
+        if edge is None:
+            rep.add("VR.06", "переменный радиус с точкой 50%: три точки и линейный закон",
+                    "FAIL", "ребро не найдено")
+        else:
+            env, code = call("kompas_fillet", {
+                "edge_refs": [edge.get("edge_ref")], "expected_revision": rev,
+                "variable_radius": [
+                    {"position_percent": 0, "radius_mm": 2},
+                    {"position_percent": 50, "radius_mm": 4},
+                    {"position_percent": 100, "radius_mm": 6}]})
+            points = points_of(env)
+            mid = next((row for row in points if abs(row.get("position_percent", -1) - 50) <= 1e-6), None)
+            rep.add("VR.06", "переменный радиус с точкой 50%: три точки и линейный закон",
+                    "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and len(points) == 3 and mid is not None
+                    and near(mid.get("measured_radius_mm"), 4, 0.2)
+                    and check(env, "variable_radius_law_between_points")
+                    and len(result(env).get("created_point_refs") or []) >= 1 else "FAIL",
+                    f"err={code} level={level_of(env)} points={len(points)} mid={mid} "
+                    f"law={check(env, 'variable_radius_law_between_points')} "
+                    f"created={result(env).get('created_point_refs')}")
+    close(doc)
+
+    # ── Ordinary fillet beside a variable-radius one ──────────────────────────────────────────
+    doc, rev, err = new_doc("VR-beside")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-beside-box")
+    if err:
+        rep.add("VR.07", "обычное скругление рядом с переменным создаётся и правится",
+                "FAIL", err)
+    else:
+        edge_rows = edges(doc, body)
+        first = pick_vertical_edge(edge_rows, 20)
+        if first is None:
+            rep.add("VR.07", "обычное скругление рядом с переменным создаётся и правится",
+                    "FAIL", "первое вертикальное ребро не найдено")
+        else:
+            env, code = call("kompas_fillet", {
+                "edge_refs": [first.get("edge_ref")], "expected_revision": rev,
+                "variable_radius": [
+                    {"position_percent": 0, "radius_mm": 2},
+                    {"position_percent": 100, "radius_mm": 6}]})
+            rev = rev_of(env, rev)
+            var_ref = ref_id(result(env).get("feature_ref")) or find_feature(doc, 34)
+            var_features, _ = read_feature(var_ref)
+            var_name = var_features.get("name")
+            current_body = body_ref(doc)
+            current_edges = edges(doc, current_body) if current_body else []
+            second = next((row for row in current_edges
+                           if row.get("edge_ref") != first.get("edge_ref")
+                           and pick_vertical_edge([row], 20) is not None), None)
+            ordinary_env, ordinary_code = call("kompas_fillet", {
+                "edge_refs": [second.get("edge_ref")] if second else [],
+                "expected_revision": rev,
+                "radius_mm": 3}) if second else ({}, "no_second_edge")
+            revision_after_ordinary = rev_of(ordinary_env, rev)
+            ordinary_ref = ref_id(result(ordinary_env).get("feature_ref"))
+            ordinary_update, ordinary_update_code = call("kompas_update_feature", {
+                "feature_ref": ordinary_ref, "expected_revision": revision_after_ordinary,
+                "radius_mm": 4}) if ordinary_ref else ({}, "no_ordinary_ref")
+            ordinary_update_result = result(ordinary_update)
+            var_ref_fresh = find_feature(doc, 34, var_name)
+            before = snapshot(doc)
+            refusal, refusal_code = call("kompas_update_feature", {
+                "feature_ref": var_ref_fresh, "expected_revision": before["rev"], "radius_mm": 5})
+            after = snapshot(doc)
+            rep.add("VR.07", "обычное скругление рядом с переменным создаётся и правится",
+                    "PASS" if code is None and ordinary_code is None and ordinary_update_code is None
+                    and ordinary_ref and ordinary_update_result.get("radius_read_back_mm") is not None
+                    and near(ordinary_update_result.get("radius_read_back_mm"), 4, 1e-6)
+                    and refusal_code == "CAPABILITY_UNAVAILABLE" and before == after else "FAIL",
+                    f"var={code} ordinary={ordinary_code} update={ordinary_update_code} "
+                    f"ordinary_radius={ordinary_update_result.get('radius_read_back_mm')} "
+                    f"refusal={refusal_code} state={before}→{after}")
+    close(doc)
+
+    # ── Variable radius refusals before mutation ──────────────────────────────────────────────
+    doc, rev, err = new_doc("VR-refuse")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-refuse-box")
+    if err:
+        rep.add("VR.08", "переменный радиус: отказы до изменения модели", "FAIL", err)
+    else:
+        edge_rows = edges(doc, body)
+        edge = pick_vertical_edge(edge_rows, 20)
+        other = next((row for row in edge_rows if edge is not None
+                      and row.get("edge_ref") != edge.get("edge_ref")), None)
+        before = snapshot(doc)
+        outcomes = []
+        if edge is not None:
+            cases = [
+                ("одна точка", {"edge_refs": [edge.get("edge_ref")],
+                                "variable_radius": [{"position_percent": 0, "radius_mm": 2}]}),
+                ("повтор позиции", {"edge_refs": [edge.get("edge_ref")],
+                                    "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                                        {"position_percent": 0, "radius_mm": 6},
+                                                        {"position_percent": 100, "radius_mm": 4}]}),
+                ("позиция вне 0..100", {"edge_refs": [edge.get("edge_ref")],
+                                        "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                                            {"position_percent": 110, "radius_mm": 6}]}),
+                ("оба поля", {"edge_refs": [edge.get("edge_ref")], "radius_mm": 2,
+                              "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                                  {"position_percent": 100, "radius_mm": 6}]}),
+                ("ни одного поля", {"edge_refs": [edge.get("edge_ref")]}),
+                ("два ребра", {"edge_refs": [edge.get("edge_ref"), other.get("edge_ref")]
+                               if other else [edge.get("edge_ref")],
+                               "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                                   {"position_percent": 100, "radius_mm": 6}]}),
+            ]
+            for label, payload in cases:
+                payload = dict(payload)
+                payload["expected_revision"] = rev
+                env, code = call("kompas_fillet", payload)
+                outcomes.append((label, code, ((env.get("error") or {}).get("message") or "")))
+        after = snapshot(doc)
+        rep.add("VR.08", "переменный радиус: отказы до изменения модели",
+                "PASS" if outcomes and all(code == "INVALID_ARGUMENT" for _l, code, _m in outcomes)
+                and before == after else "FAIL",
+                f"коды={[(l, c) for l, c, _m in outcomes]} state={before}→{after}; "
+                + "; ".join(f"{l}: {m[:70]}" for l, _c, m in outcomes))
+    close(doc)
+
+    # ── Radius too large: kernel refusal must name the residual ───────────────────────────────
+    doc, rev, err = new_doc("VR-too-large")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-too-large-box")
+    if err:
+        rep.add("VR.09", "радиус больше допустимого: отказ ядра назван, остаток назван",
+                "FAIL", err)
+    else:
+        edge = pick_vertical_edge(edges(doc, body), 20)
+        before = snapshot(doc)
+        env, code = call("kompas_fillet", {
+            "edge_refs": [edge.get("edge_ref")] if edge else [],
+            "expected_revision": rev,
+            "variable_radius": [{"position_percent": 0, "radius_mm": 100},
+                                {"position_percent": 100, "radius_mm": 100}]}) if edge else ({}, "no_edge")
+        after = snapshot(doc)
+        details = ((env.get("error") or {}).get("details") or {})
+        snap = details.get("failure_snapshot") or {}
+        partial = (env.get("error") or {}).get("partial_effects")
+        rep.add("VR.09", "радиус больше допустимого: отказ ядра назван, остаток назван",
+                "PASS" if code == "GEOMETRY_FAILED" and isinstance(snap, dict)
+                and "fillets_before" in snap and "fillets_after" in snap
+                and "created_point_refs" in snap and partial is not None
+                and after["volume"] == before["volume"] else "FAIL",
+                f"err={code} partial={partial} snapshot_keys={sorted(snap.keys())} "
+                f"state={before}→{after} msg={((env.get('error') or {}).get('message') or '')[:100]}")
+    close(doc)
+
+    # ── Arc edge: measured separately and not included in variable radius ─────────────────────
+    doc, rev, err = new_doc("VR-arc")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-arc-box")
+    if not err:
+        first = pick_vertical_edge(edges(doc, body), 20)
+        env, code = call("kompas_fillet", {
+            "edge_refs": [first.get("edge_ref")] if first else [],
+            "expected_revision": rev, "radius_mm": 3}) if first else ({}, "no_edge")
+        rev = rev_of(env, rev)
+        if code is not None:
+            err = code
+    if err:
+        rep.add("VR.10", "переменный радиус на дуговом ребре отвергнут до мутации",
+                "FAIL", err)
+    else:
+        current_body = body_ref(doc)
+        arc = next((row for row in edges(doc, current_body)
+                    if str(row.get("curve_type")) in ("arc", "circle")), None)
+        before = snapshot(doc)
+        env, code = call("kompas_fillet", {
+            "edge_refs": [arc.get("edge_ref")] if arc else [],
+            "expected_revision": rev,
+            "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                {"position_percent": 100, "radius_mm": 6}]}) if arc else ({}, "no_arc")
+        after = snapshot(doc)
+        message = ((env.get("error") or {}).get("message") or "")
+        rep.add("VR.10", "переменный радиус на дуговом ребре отвергнут до мутации",
+                "PASS" if arc and code == "INVALID_ARGUMENT" and before == after
+                and ("ПРЯМОМ" in message or "дуговое" in message) else "FAIL",
+                f"curve={arc.get('curve_type') if arc else None} err={code} state={before}→{after} "
+                f"msg={message[:100]}")
+    close(doc)
+
+    # ── Variable radius: changing the support follows the new edge length ─────────────────────
+    doc, rev, err = new_doc("VR-support")
+    if not err:
+        rev, body, err = build_box(doc, rev, 40, 30, 20, "VR-support-box")
+    if err:
+        rep.add("VR.11", "правка глубины бруска 20→30 после переменного радиуса: перестроение",
+                "FAIL", err)
+    else:
+        edge = pick_vertical_edge(edges(doc, body), 20)
+        env, code = call("kompas_fillet", {
+            "edge_refs": [edge.get("edge_ref")] if edge else [],
+            "expected_revision": rev,
+            "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                {"position_percent": 100, "radius_mm": 6}]}) if edge else ({}, "no_edge")
+        rev = rev_of(env, rev)
+        var_ref = ref_id(result(env).get("feature_ref")) or find_feature(doc, 34)
+        var_feature, var_code = read_feature(var_ref)
+        var_name = var_feature.get("name")
+        before_volume = volume(body_ref(doc))
+        extrusion = find_feature(doc, 25)
+        update, update_code = call("kompas_update_feature", {
+            "feature_ref": extrusion, "expected_revision": rev, "depth_mm": 30}) if extrusion else ({}, "no_extrusion")
+        if update_code is None:
+            call("kompas_rebuild", {"document_id": doc})
+        rev = current_rev(doc)
+        after_body = body_ref(doc)
+        var_ref_after = find_feature(doc, 34, var_name)
+        var_after, after_code = read_feature(var_ref_after)
+        fillet_after = var_after.get("fillet") or {}
+        after_volume = volume(after_body)
+        rep.add("VR.11", "правка глубины бруска 20→30 после переменного радиуса: перестроение",
+                "PASS" if code is None and update_code is None and before_volume is not None
+                and after_volume is not None and after_volume > before_volume
+                and after_code is None and var_after.get("family") == "fillet"
+                and fillet_after.get("variable_radius_on") is True
+                and fillet_after.get("variable_radius_count") == 2
+                and endpoint_radii(fillet_after.get("variable_radius_points") or [])[0] is not None
+                and endpoint_radii(fillet_after.get("variable_radius_points") or [])[1] is not None else "FAIL",
+                f"create={code} update={update_code} read={after_code} "
+                f"V={before_volume}→{after_volume} count={fillet_after.get('variable_radius_count')} "
+                f"points={fillet_after.get('variable_radius_points')}")
+    close(doc)
 
 
 def mate_ext_checks(client, rep, app_id, workdir):
@@ -76427,6 +77340,7 @@ EXTRA_GROUP_CHECKS = {
     "part_pattern_points": lambda c, r, a, w, v, p: part_pattern_points_checks(c, r, a, w),
     "part_pattern_table": lambda c, r, a, w, v, p: part_pattern_table_checks(c, r, a, w),
     "part_pattern_derived": lambda c, r, a, w, v, p: part_pattern_derived_checks(c, r, a, w),
+    "part_fillet": lambda c, r, a, w, v, p: part_fillet_checks(c, r, a, w),
     "asm_nested": lambda c, r, a, w, v, p: assembly_nested_checks(c, r, a, w),
     "mate": lambda c, r, a, w, v, p: mate_checks(c, r, a, w),
     "mate_ext": lambda c, r, a, w, v, p: mate_ext_checks(c, r, a, w),

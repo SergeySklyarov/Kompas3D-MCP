@@ -582,6 +582,126 @@ internal sealed partial class PartOpsProbe
         DerivedInvalidScenario(aPath, bPath);
     }
 
+    private void DerivedSameFileScenario()
+    {
+        const string id = "derived.same_file";
+        var path = DMakePart("derived-same.m3d", 20, 10, 5);
+        var top = NewDocument(false, true);
+        _doc5!.RebuildDocument();
+        var source = DInsert(top, path, DPlacement(0, 0, 0));
+        var master = DGridMaster(top, (IModelContainer)top, source, count: 3, step: 20);
+        var separate = DInsert(top, path, DPlacement(5, 30, 0));
+        _doc5.RebuildDocument();
+        if (master is null || separate is null)
+        {
+            Record(id + ".fixture", "мастер A 3 x 20 и отдельная вставка A в (5,30,0)",
+                "не подготовлено", "FAIL");
+            return;
+        }
+
+        Record(id + ".fixture", "мастер A 3 x 20 и отдельная вставка A в (5,30,0)",
+            DComponentSignals(top, master) + "; exemplars=" + DExemplarDetails(top, master),
+            "MEASURED", "чем экземпляр мастера отличается от отдельной вставки того же файла");
+    }
+
+    private string DComponentSignals(IPart7 top, IFeaturePattern? pattern = null)
+    {
+        var rows = new List<string>();
+        try
+        {
+            var allIds = DPartsEx(top, ksPart7CollectionTypeEnum.ksAllParts)
+                .Select(DIdentity).Where(id => id is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var uniqueIds = DPartsEx(top, ksPart7CollectionTypeEnum.ksUniqueParts)
+                .Select(DIdentity).Where(id => id is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var exemplarIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var exemplarNames = new HashSet<string>(StringComparer.Ordinal);
+            if (pattern is not null && pattern.GetExemplarsCounts(out var c1, out var c2))
+            {
+                for (var first = 1; first <= Math.Min(c1, 4); first++)
+                {
+                    for (var second = 1; second <= Math.Min(c2, 4); second++)
+                    {
+                        var exemplar = DSafeExemplar(pattern, first, second);
+                        if (exemplar is null)
+                        {
+                            continue;
+                        }
+
+                        if (DIdentity(exemplar) is { } id)
+                        {
+                            exemplarIds.Add(id);
+                        }
+
+                        if (SafeString(() => exemplar.Name) is { } name)
+                        {
+                            exemplarNames.Add(name);
+                        }
+                    }
+                }
+            }
+            var parts = top.Parts;
+            var count = parts?.Count ?? 0;
+            for (var index = 0; index < count; index++)
+            {
+                if (parts?.get_Part(index) is not IPart7 child)
+                {
+                    rows.Add("#" + index + ":не IPart7");
+                    continue;
+                }
+
+                var owner = child.Owner;
+                var identity = DIdentity(child);
+                var ownerParent = owner?.OwnerFeature;
+                var ownerParentId = DIdentity(ownerParent);
+                var ownerParentName = SafeString(() => ownerParent?.Name) ?? "?";
+                rows.Add("#" + index + " " + (SafeString(() => child.Name) ?? "?")
+                    + " ref=" + (SafeInt(() => child.Reference)?.ToString(CultureInfo.InvariantCulture) ?? "?")
+                    + " group=" + (SafeInt(() => child.PartsGroupNumber)?.ToString(CultureInfo.InvariantCulture) ?? "?")
+                    + " owner=" + (SafeString(() => owner?.Name) ?? "?")
+                    + " owner_type=" + (SafeInt(() => (int?)owner?.FeatureType)?.ToString(CultureInfo.InvariantCulture) ?? "?")
+                    + " owner_parent=" + ownerParentName
+                    + " owner_parent_is_exemplar="
+                    + (ownerParentId is not null && exemplarIds.Contains(ownerParentId) ? "да"
+                        : exemplarNames.Contains(ownerParentName) ? "по имени" : "нет")
+                    + " owner_label=" + (SafeString(() => owner?.Label) ?? "?")
+                    + " parent=" + (SafeString(() => (child.Parent as IModelObject)?.Name) ?? "?")
+                    + " in_all=" + (identity is not null && allIds.Contains(identity) ? "да" : "нет")
+                    + " in_unique=" + (identity is not null && uniqueIds.Contains(identity) ? "да" : "нет")
+                    + " origin=" + DPoint(DOrigin(DSummMatrix(top, child)) ?? [-1e9, -1e9, -1e9]));
+            }
+
+            rows.Add("PartsEx(all)=" + allIds.Count + ", PartsEx(unique)=" + uniqueIds.Count
+                + ", Parts=" + count);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException)
+        {
+            rows.Add("ERROR: " + Describe(ex));
+        }
+
+        return string.Join("; ", rows);
+    }
+
+    private static List<IPart7> DPartsEx(IPart7 top, ksPart7CollectionTypeEnum kind)
+    {
+        var result = new List<IPart7>();
+        try
+        {
+            foreach (var raw in ArrayItems(top.get_PartsEx(kind)))
+            {
+                if (raw is IPart7 part)
+                {
+                    result.Add(part);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            // An unread collection is reported by the caller as an empty set.
+        }
+
+        return result;
+    }
+
     private void DerivedPlacementScenario(string aPath, string bPath)
     {
         var id = "derived.placement";

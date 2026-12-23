@@ -140,7 +140,37 @@
             "null"
           ]
         },
-        "warnings": {}
+        "warnings": {},
+        "created_point_refs": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "variable_radius_on": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "variable_radius_building_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variable_radius_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "variable_radius_points": {
+          "type": [
+            "array",
+            "null"
+          ]
+        }
       },
       "additionalProperties": true
     },

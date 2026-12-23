@@ -3316,6 +3316,12 @@ public sealed partial class Api5Session
 
     public FilletResult Fillet(FilletCommand command)
     {
+        if (RequiresVariableRadius(command))
+        {
+            return FilletVariableRadius(command);
+        }
+
+        var radiusMm = command.RadiusMm!.Value;
         if (command.EdgeRefs is not { Count: > 0 } edgeRefs)
         {
             throw new KompasContractException(
@@ -3372,7 +3378,7 @@ public sealed partial class Api5Session
         // surface against the very edge that was presented.
         var requestedLines = EdgeLines(entities, edgeRefs);
 
-        definition.radius = command.RadiusMm;
+        definition.radius = radiusMm;
         definition.tangent = false;
 
         if (definition.array() is not ksEntityCollection array)
@@ -3445,9 +3451,9 @@ public sealed partial class Api5Session
             new("edges_applied", added == entities.Count,
                 Observed: added.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Expected: entities.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            new("radius_read_back", radiusReadBack is double read && Math.Abs(read - command.RadiusMm) <= 1e-6,
+            new("radius_read_back", radiusReadBack is double read && Math.Abs(read - radiusMm) <= 1e-6,
                 Observed: radiusReadBack?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не читается",
-                Expected: command.RadiusMm.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)),
+                Expected: radiusMm.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)),
             new("face_count_grew", FaceCountGrowth.Grew(facesBefore, facesAfter),
                 Observed: FaceCountGrowth.Observed(facesBefore, facesAfter),
                 Expected: FaceCountGrowth.Expected(facesBefore)),
@@ -3484,8 +3490,8 @@ public sealed partial class Api5Session
                 details: new Dictionary<string, object?>
                 {
                     ["code"] = "fillet_not_applied",
-                    ["feature_ref"] = ToDto(featureReference, FilletSemantic(command.RadiusMm, entities.Count)).Id,
-                    ["radius_mm"] = command.RadiusMm,
+                    ["feature_ref"] = ToDto(featureReference, FilletSemantic(radiusMm, entities.Count)).Id,
+                    ["radius_mm"] = radiusMm,
                     ["edge_count"] = entities.Count,
                     ["volume_before_mm3"] = volumeBefore,
                     ["volume_after_mm3"] = volumeAfter,
@@ -3504,7 +3510,7 @@ public sealed partial class Api5Session
         // asked for. The check stands BEFORE the declared-expectation comparison for the same reason the
         // no-op refusal does: that comparison is the geometry check of an operation that HAPPENED.
         // History: docs/decisions/adapter-features.md#fillet-on-other-edge
-        var placement = CheckFilletPlacement(document, requestedLines, command.RadiusMm, featureReference.Id);
+        var placement = CheckFilletPlacement(document, requestedLines, radiusMm, featureReference.Id);
         if (placement.Refused)
         {
             throw new KompasContractException(
@@ -3552,7 +3558,7 @@ public sealed partial class Api5Session
         // History: docs/decisions/adapter-features.md#face-count-growth-rule
         var numericMatch = declared.IsDeclared ? declared.IsConfirmed : (bool?)null;
         var geometryConfirmed = radiusReadBack is double confirmed
-            && Math.Abs(confirmed - command.RadiusMm) <= 1e-6
+            && Math.Abs(confirmed - radiusMm) <= 1e-6
             && checks.Exists(c => c.Name == "face_count_grew" && c.Passed)
             && volumeMoved
             && numericMatch is not false;
@@ -3584,7 +3590,7 @@ public sealed partial class Api5Session
         }
 
         return new FilletResult(
-            ToDto(featureReference, FilletSemantic(command.RadiusMm, entities.Count)),
+            ToDto(featureReference, FilletSemantic(radiusMm, entities.Count)),
             entities.Count,
             radiusReadBack,
             bodiesAfter,
@@ -4023,6 +4029,24 @@ public sealed partial class Api5Session
         double? VolumeMm3,
         VerificationDto Verification,
         string EdgeUnwrapRoute,
+        IReadOnlyList<string>? Warnings = null,
+        bool? VariableRadiusOn = null,
+        string? VariableRadiusBuildingType = null,
+        int? VariableRadiusCount = null,
+        IReadOnlyList<FilletVariablePointDto>? VariableRadiusPoints = null,
+        IReadOnlyList<string>? CreatedPointRefs = null);
+
+    /// <summary>Full-fillet creation result (SM-10): groups, measured radius and the proof of the new face.</summary>
+    public sealed record FullFilletResult(
+        ReferenceDto FeatureRef,
+        int? Side1FaceCount,
+        int? Side2FaceCount,
+        int? CenterFaceCount,
+        bool? TangentReadBack,
+        double? RadiusMm,
+        int BodyCount,
+        double? VolumeMm3,
+        VerificationDto Verification,
         IReadOnlyList<string>? Warnings = null);
 
     /// <summary>Chamfer result. The legs are returned re-read from the model, not as passed: "we called

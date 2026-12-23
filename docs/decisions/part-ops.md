@@ -38,8 +38,8 @@
 | `SM-21.points` | `IPointDrivenPattern`; `IFeaturePatterns.Add(o3d_PointDrivenPattern=507)`; `DrivenObjects`, `OrientationType`, `OrientationObject`, `ProjectionPoints`, `SaveInitialOrientation`, `ClearDrivenObjects`, `IsSuitableDrivenObject` | `ipointdrivenpattern*.html` (10 страниц) | Управляющие объекты: эскизы, группы/массивы точек, точки. В API7 проверенный пригодный объект - `IModelContainer.Points3D`; пригодность эскиза с точками не измерена (см. `#probes`, поправка). `GetExemplarsCounts`: `Count2=1`, `Count1` равен числу управляющих точек; исходная операция остаётся отдельно. | Типы и члены есть (v24 и v25 - один и тот же файл) | **входит** |
 | `SM-18.table` | `ITablePattern`; `IFeaturePatterns.Add(o3d_TablePattern=522)`; `FileName`, `PointsType`, `OrientationType`, `OrientationObject`, `SaveInitialOrientation` | `itablepattern*.html` (7 страниц) + Приложение VI | Файл-источник координат; КАЖДАЯ строка координат даёт экземпляр (измерено v24 и v25: при исходном вырезе вне первой строки четыре строки дали четыре копии и пять осей вместе с исходной; исходная операция остаётся в модели). Прежнее «первая строка — базовая точка» относится к таблице изменяемых переменных в диалоге и опровергнуто замером файла. Тип координат - `ksPoint3DTypeEnum` (проба - прямоугольные `ksPParamCoord`). Формат: см. выше; кодировка не описана, измерены ASCII и UTF-8 (с BOM и без), CRLF и LF, пустая последняя строка. | Типы и члены есть | **входит** |
 | `SM-22.derived` | `IDerivedPattern`; `IFeaturePatterns.Add(o3d_derivPartArray=41)`; `MasterPattern`, `OrientBySample`, `SampleExemplar`, `AllowNesting`, `AllowDeleted` | `iderivedpattern*.html` (7 страниц), `glava_56_massiv_po_obrazcu.html` | Только массив КОМПОНЕНТОВ сборки по образцу; другого `o3d`-типа у интерфейса нет. Ассоциативен с мастер-массивом: правка шага мастер-массива перемещает копии. | Типы и члены есть | **входит** (только сборка) |
-| `SM-10.full_fillet` | `IFullFillet`, `IFullFillets`; `IModelContainer.FullFillets.Add()`; `Side1Faces`, `Side2Faces`, `CenterFaces`, `Tangent` | `ifullfillet*.html`, `ifullfillets*.html`, `imodelcontainer_fullfillets.html`, `cm_3d_full_fillet.html` | Три группы граней; `Tangent` - по касательным граням; после `Update()` нужен `IModelObject::Update`/перестроение. Радиус в интерфейсе не задаётся - он следует из геометрии. | Типы и члены есть | **входит** |
-| `SM-09.fillet.variable_radius` | `IFillet`; `IModelContainer.Fillets.Add()`; `VariableRadiusOn`, `VariableRadiusBuildingType`, `VariableRadiusCount`, `VariableRadius`, `VariableRadiusPosition`, `VariableRadiusPositionLenght`, `VariableRadiusEdge`, `VariableRadiusCurve`, `AddVariableRadius`, `VariableRadiusDelete`, `VariableRadiusClear` | `ifillet_variableradius*.html`, `ifillet_addvariableradius.html`, `ifillet_variableradiusclear/delete.html`, `ksvariableradiusbuildingtypeenum.html` | `AddVariableRadius(PointObject, Radius, Position, PositionType)`: `PositionType=true` - величина, `false` - проценты длины; фиксирующий объект - вершина ребра. Способы: по точкам (`ksVariableRadiusByPoints=1`), по кривой (`ByCurve=2`), выкл. (`Off=0`). | Типы и члены есть | **входит** |
+| `SM-10.full_fillet` | `IFullFillet`, `IFullFillets`; `IModelContainer.FullFillets.Add()`; `Side1Faces`, `Side2Faces`, `CenterFaces`, `Tangent` | `ifullfillet*.html`, `ifullfillets*.html`, `imodelcontainer_fullfillets.html`, `cm_3d_full_fillet.html` | Три группы граней; `Tangent` - по касательным граням; после `Update()` нужен `IModelObject::Update`/перестроение. Радиус в интерфейсе не задаётся - он следует из геометрии. Реализовано: ровно по одной грани в каждой группе; наборы граней и `Tangent` не входят (замер 2). | Типы и члены есть | **входит** |
+| `SM-09.fillet.variable_radius` | `IFillet`; `IModelContainer.Fillets.Add()`; `VariableRadiusOn`, `VariableRadiusBuildingType`, `VariableRadiusCount`, `VariableRadius`, `VariableRadiusPosition`, `VariableRadiusPositionLenght`, `VariableRadiusEdge`, `VariableRadiusCurve`, `AddVariableRadius`, `VariableRadiusDelete`, `VariableRadiusClear` | `ifillet_variableradius*.html`, `ifillet_addvariableradius.html`, `ifillet_variableradiusclear/delete.html`, `ksvariableradiusbuildingtypeenum.html` | `AddVariableRadius(PointObject, Radius, Position, PositionType)`: `PositionType=true` - величина, `false` - проценты длины; фиксирующий объект - вершина ребра. Способы: по точкам (`ksVariableRadiusByPoints=1`), по кривой (`ByCurve=2`), выкл. (`Off=0`). Реализовано: одно прямое ребро, обе крайние точки (0% и 100%) обязательны; несколько рёбер и дуга не входят. | Типы и члены есть | **входит** |
 | `SM-06.element` | `IPipeElement`, `IPipeElements`; `IModelContainer.PipeElements.Add()`; `Trajectory`, `Diameter`, `Diameter2`, `BuildingType`, `WallDirection`, `WallThickness`, `DiameterBaseObject`, `OperationResult`, `GetPathLength` | `ipipeelement*.html`, `ipipeelements*.html`, `imodelcontainer_pipeelements.html`, `pipe_*.html`, `cm_base_pipe_solid.html`, `kspipebuildingtypeenum.html`, `kspipewalldirectionenum.html`, `ksoperationresultenum.html` | Траектория - пространственная кривая, линия эскиза, ребро или цепочка; режимы `ksPipeWithTwoDiameters=0` и `ksPipeWithWallThickness=1`; `OperationResult`: объединение/новое тело/вычитание/пересечение. | **Типов и членов нет** в `Interop.KompasAPI7.dll` v24 и v25 (файлы совпали); установленный `kAPI7.tlb` v24 и v25 объявляет `IPipeElement`, `IPipeElements` и `IModelContainer.PipeElements` (slot 39) | **входит**; нужен типизированный двойник из TLB |
 | `SM-25.remove_body_surface` | `IBodySurfaceRemovers`, `IBodySurfaceRemover`; `ISurfaceContainer.BodySurfaceRemovers` | `docs-wire-20261028-e5/ibodysurfaceremover*`, `ibodysurfaceremovers*`, `isurfacecontainer_bodysurfaceremovers.html`; также `dep0-docs/ksapi_ibodysurfaceremover*` | Удаляемые тела/поверхности через `DeletingObjects`. | **Типов и члена нет** в interop v24 и v25; установленный `kAPI7.tlb` v24 и v25 их объявляет (IID `852D67AA-...`, `7C51DD59-...`, член `ISurfaceContainer.BodySurfaceRemovers` slot 27) | **не входит в блок**: по критерию наряда типов в interop v24 нет; позднее связывание не исследовалось |
 
@@ -51,7 +51,8 @@
 Прибор - `scripts/probes/part-ops/` (один процесс на группу, `--only=<группа>`; в одном прогоне
 без `--only` группы идут последовательно, каждая на свежем документе). Шесть групп: `points`,
 `table`, `derived`, `full-fillet`, `variable-radius`, `pipe`. Полные результаты и логи -
-`docs/acceptance/evidence/20261222-part-ops-b6d2fe23/`.
+`docs/acceptance/evidence/20261222-part-ops-b6d2fe23/`. Расширенные замеры `PART_FILLET_EXT`
+(derived, full-fillet, variable-radius, v24 и v25) - `docs/acceptance/evidence/20261223-part-fillet-b9202ae9/`.
 
 Постановки и посчитанные заранее ожидания:
 
@@ -131,6 +132,15 @@
     экземпляр - ядро ПРИНИМАЕТ (`Update=true`) и создаёт дубликаты поверх уже стоящих экземпляров
     (копия A в (20,0,0) дала новые в (40,0,0) и (60,0,0); исходный A - копии в (20,0,0) и
     (40,0,0)); поэтому такие входы инструмент отвергает до изменения модели.
+  - **Принадлежность к экземплярам (поправка `PART_FILLET_EXT`, v24 и v25)**: у экземпляров
+    мастера `IPart7.Owner.OwnerFeature` указывает на конкретный `IFeaturePattern.Exemplar[i,j]`
+    (тип 549), у исходного объекта и у отдельной вставки того же файла владелец - сама сборка
+    (`OwnerFeature` не совпадает с `Exemplar`). В замере `PartsEx(all)=4`, `PartsEx(unique)=1`,
+    `IsInitialObject` истинно только у исходного; отдельная вставка жива и не дублируется.
+    Поэтому отдельная вставка того же файла принимается, а настоящий экземпляр отвергается; равенство
+    «компонентов той же модели столько же, сколько экземпляров мастера» - лишь дополнительный
+    признак, а не доказательство. Если владелец не читается или `Exemplar` не сопоставлены, исходник
+    принимается с предупреждением, а сверка мест и ориентаций уходит в `unverified_aspects`.
   - `IFeaturePattern.Exemplar[i,j]` у мастера отдаёт объект `o3d_ArrayExemplar` (549), а не `IPart7`;
     его `Part` - исходная деталь без размещения экземпляра, поэтому для ожидаемых мест он не
     используется - места считаются по матрицам компонентов мастера.
@@ -148,6 +158,33 @@
   подтверждённой). Прямая запись `set_VariableRadius(1,4)` на том же признаке не применяется
   (read_back остаётся 6); `Radius1` 2→3 читается назад. Save/reopen сохранил оба радиуса.
   Негодный вход - пустой `BaseObjects`: `Update=true`, объём не изменился.
+- **full-fillet, расширенные замеры `PART_FILLET_EXT` (v24 и v25)**: клин-трапеция 0..100,
+  высота 10 (V=20000, 6 граней): полное скругление построено, радиус 13.5147, ось
+  (86.485, 13.515, 0), направление (0,0,1), V=18994.874. Перестановка боковых граней дала те же
+  радиус и объём; ось читается из (86.485, 13.515, 10) с направлением (0,0,-1) на обеих версиях
+  (та же прямая, обратное направление). `Tangent=true` на бруске без касательного продолжения:
+  `Update=true`, V=29678.097, 6 граней, одна цилиндрическая грань r=5 - как при `false`; группа
+  из двух центральных граней (оба торца): `Update=false`, V=30000, 6 граней, цилиндров нет.
+  Негодные входы (пустая группа, повтор, смежные боковые, центральная не смежна с боковой, грани
+  разных тел): `Update=false`, объём, грани и число тел не изменились. Правка опоры - глубина
+  бруска 10→20 с перестроением: радиус 5→10, V=29678.097→58712.389, граней 6, полных скруглений 1.
+  Ожидания (радиус 5, V=29678.097; после правки радиус 10, V=58712.389) совпали на v24 и v25.
+- **variable-radius, расширенные замеры `PART_FILLET_EXT` (v24 и v25)**: на бруске 40×30×20
+  (ребро 20) `Position` 0% и 100% нормализуются к концам; 0% - первая вершина `vertices_mm`,
+  100% - вторая. На противоположно направленном ребре радиусы остаются у названных вершин.
+  Если задан `PointObject`, он сильнее `Position`: конфликтующие `Position=100/0` перечитаны как
+  0/100, радиусы 2/6 остались у вершин. Точки 0/50/100 с радиусами 2/4/6: пять сечений
+  1.996/2.994/3.992/4.99/5.988, линейный закон с максимальным отклонением 0 мм; новая грань -
+  конус, промежуточная точка создаётся как `Points3D`; читаются 3 точки и radii 2/4/6. Базовые
+  два радиуса 2/6: сечения 1.985/3.969/5.954; объём 23927.259 на v24 и 23927.214 на v25
+  (разница 0.045); аналитическая оценка 23925.605 не подтверждена (разница 1.654/1.609) и в
+  замер не входит. Базовый сценарий выбрал на v24 и v25 разные первые вертикальные рёбра
+  (координаты отличаются), явные сценарии направления и сечения совпали. Негодный вход: радиус
+  100 - `Update=false`, модель не изменилась; повтор позиции, позиция вне 0..100 и одна точка -
+  `Update=true`, число точек 1, модель изменилась; пустые рёбра - `Update=true`, модель не
+  изменилась; несколько рёбер и дуговое ребро - `Update=true`, 2 точки, модель изменилась.
+  Поэтому инструмент отвергает до вызова повтор, выход за 0..100, одну точку, пустые рёбра,
+  несколько рёбер и дугу; обе крайние точки обязательны.
 - **pipe**: траектория - ребро эскиза (`ISketch.get_Edges(ksSketchEdgesFromCurves2D)`,
   одна линия или дуга).
   - Прямая 100 мм, `Diameter=10`, `Diameter2=6`, `OperationResult=1` (новое тело): ожидание
@@ -316,8 +353,10 @@ History: `PART_PATTERN_TABLE_REPORT_20261222.md`; `scripts/probes/part-ops/PartO
 `источников × (экземпляров мастера - 1)`, начала и оси всего состава компонентов против
 ожидания от мастера (матрицы мастера и правило `#probes`). Исходный компонент остаётся; копии
 получают относительную трансформацию небазовых экземпляров мастера. Ориентация копий
-`OrientBySample` читается обратно; с умолчательным образцом false и true дают одинаковое
-размещение (измерено на обеих версиях). `SampleExemplar` в инструмент не входит: на v24 запись
+`OrientBySample` читается обратно; при создании именованная проверка `orient_by_sample_read_back`
+сверяет прочитанное с запрошенным (не задано - false), а не прочитанное уходит в
+`unverified_aspects` (`orient_by_sample_not_read`). С умолчательным образцом false и true дают
+одинаковое размещение (измерено на обеих версиях). `SampleExemplar` в инструмент не входит: на v24 запись
 не применилась, на v25 свойство читается компонентом, но размещение не изменилось; расхождение
 названо в описании. `AllowNesting` и `AllowDeleted` только читаются: справка не описывает, что
 они разрешают; запись не входит.
@@ -326,9 +365,12 @@ History: `PART_PATTERN_TABLE_REPORT_20261222.md`; `scripts/probes/part-ops/PartO
 вложенный компонент (`CAPABILITY_UNAVAILABLE` по общему маршруту компонентов), ссылка не на
 компонент, `master_pattern_ref` не на массив компонентов, неизмеренный тип мастера (сетка 39,
 круговой 38 и вдоль кривой 40 приняты; другой производный 41 - `CAPABILITY_UNAVAILABLE`), а
-также исходник, который сам является экземпляром мастера: его исходный объект
-(`IsInitialObject`) или компонент той же модели, что у исходника мастера (иначе ядро создаёт
-дубликаты). Отказ после создания признака называет признак, `feature_ref`, остаток (счётчики
+также исходник, принадлежность которого к экземплярам мастера доказана: исходный объект
+(`IsInitialObject`), компонент, у которого владелец `IPart7.Owner.OwnerFeature` совпал с
+`IFeaturePattern.Exemplar`, или компонент той же модели, которого ровно столько же, сколько
+экземпляров мастера. Отдельная вставка того же файла с владельцем-сборкой принимается: замер
+`#probes` показал, что это не экземпляр мастера. Если владелец не прочитан, исходник принимается
+с предупреждением, а сверка мест и ориентаций не проводится. Отказ после создания признака называет признак, `feature_ref`, остаток (счётчики
 признаков до/после, `pattern_left_in_tree`) и `partial_effects`; если счётчики не прочитаны, так и
 сказано. Копии, совпавшие по положению с уже стоявшими компонентами, дают предупреждение с
 числом совпадений (`warnings`).
@@ -344,9 +386,11 @@ History: `PART_PATTERN_TABLE_REPORT_20261222.md`; `scripts/probes/part-ops/PartO
 `ReadPattern`, `DerivedPatternProof.cs` (матрицы, ожидаемые места, сверка поз и совпадений);
 описание и схемы - `ToolCatalog.cs`, `schemas/kompas_pattern_derived.json`; строка матрицы
 `SM-22.derived.orient_by_sample`; профиль `part-ops-v1.json` (режим `mcp_verified`, остальные
-режимы SM-22 в каталоге не подняты); группа приёмки `part_pattern_derived` (`PD.00`-`PD.08`, флаг
-`--part-pattern-derived-only`). Модульные тесты: `PatternDerivedTests`,
-`PatternTableValidationTests` (политика файла таблицы и текст отказа после создания признака).
+режимы SM-22 в каталоге не подняты); группа приёмки `part_pattern_derived` (`PD.00`-`PD.11`, флаг
+`--part-pattern-derived-only`, в том числе `PD.09` отдельная вставка того же файла, `PD.10` настоящий
+экземпляр мастера, `PD.11` `orient_by_sample` не задан). Модульные тесты: `PatternDerivedTests`,
+`FilletExtTests` (решение о принадлежности исходника), `PatternTableValidationTests` (политика файла
+таблицы и текст отказа после создания признака).
 Попутно по наряду: путь файла таблицы из МОДЕЛИ проверяется корнями чтения и записи, переданными
 в Worker отдельно (`--read-roots`; политика восстановления контрольных точек не расширена), вне
 корней файл не трогается (`table_file_exists` и точки null, причина в `table_file_read_failure` и
@@ -356,6 +400,83 @@ History: `PART_PATTERN_TABLE_REPORT_20261222.md`; `scripts/probes/part-ops/PartO
 на v24 - PASS 42 / FAIL 0; полные прогоны v24 и v25 и их каталоги - в
 `PART_PATTERN_DERIVED_REPORT_20261222.md`.
 History: `PART_PATTERN_DERIVED_REPORT_20261222.md`; `scripts/probes/part-ops/PartOpsProbe.Derived.cs`.
+
+## <a id="fillet-ext-implemented"></a>Реализация `kompas_full_fillet` и переменного радиуса (SM-10, SM-09, `PART_FILLET_EXT`)
+
+Наряд `PART_FILLET_EXT` (23.12.2026, база `b9202ae9`). Число прямых инструментов не изменилось:
+`kompas_full_fillet` доступен через `kompas_run`, `kompas_fillet` получил необязательное поле
+`variable_radius`. `radius_mm` перестал быть обязательным: действует ровно одно из двух
+(`radius_mm` или `variable_radius`); прежний вызов с одним `radius_mm` идёт прежней веткой
+(`PF.00`). Обе правки по `kompas_pattern_derived` - отдельная вставка того же файла и чтение
+`orient_by_sample` - описаны в `#derived-implemented`; их замеры в `#probes`.
+
+**Полное скругление.** Маршрут: `IModelContainer.FullFillets.Add()` → `QI(IFullFillet)` →
+`Side1Faces`/`Side2Faces`/`CenterFaces` (по одной грани в группе) → `Tangent=false` → `Update()` →
+`IModelObject.Update()`/перестроение. Маршрута API5 нет; это документированный API7-маршрут
+(`IFullFillet`, тип `o3d_FullFillet=618`). Радиус не входит ни во вход, ни в признак: он следует из
+геометрии и измеряется на новой цилиндрической грани, смежной обеим боковым. Успех доказывается:
+три группы читаются с признака, центральной грани в теле нет, новая цилиндрическая грань есть,
+она смежна обеим боковым, измеренный радиус отдан, объём изменился. `Tangent` и наборы из
+нескольких граней не входят: замер 2 дал `Tangent=true` = `false` и `Update=false` для группы из
+двух центральных граней. До мутации отвергаются пустая группа, повтор ссылки, несколько граней в
+группе, разные тела, смежные боковые, центральная не смежная с боковой и повторы между группами.
+Правка опоры (глубина бруска 10→20) проверена: радиус следует за толщиной, 5→10. Правка самого
+признака не входит: `kompas_update_feature` отвечает `CAPABILITY_UNAVAILABLE` с советом удалить и
+создать заново; текст и `details.family=full_fillet` согласованы. `kompas_get_feature` читает
+семейство `full_fillet`: три группы, измеренный радиус, `Tangent`. Чтение также работает после
+save/reopen (тип 618 сохраняется).
+
+**Переменный радиус.** Маршрут: `IModelContainer.Fillets.Add()` → `IFillet` → `BaseObjects` (ровно
+одно прямое ребро) → `VariableRadiusOn=true`, `VariableRadiusBuildingType=ksVariableRadiusByPoints`
+→ `AddVariableRadius(PointObject, radius, position, PositionType=false)` → `Update()` →
+перестроение. Форма точек выбрана после замера 5: `variable_radius` - массив
+`{position_percent, radius_mm}`; 0% - первая вершина `vertices_mm` ребра, 100% - вторая, обе крайние
+точки обязательны, промежуточные задаются процентами. Так клиент не обязан знать координаты, а
+координаты каждой точки возвращаются в `variable_radius_points[].point_mm`. `Position` и
+`PointObject` измерены: вершина сильнее противоречащего процента; поэтому инструмент сам создаёт
+вершины/точки и читает обратно. Промежуточные точки создаются модельными `Points3D` и остаются в
+дереве; их ссылки - `created_point_refs`. Успех доказывается: точки читаются с признака (число,
+радиусы, позиции), новая криволинейная грань есть, радиусы на обоих концах измерены по геометрии
+и стоят у своих вершин, объём изменился; линейный закон между соседними точками проверяется с
+допуском 0.2 мм. Неподтверждённый закон - в `unverified_aspects`. Входит только одно прямое ребро:
+несколько рёбер и дуговое ребро отвергаются до мутации (ядро их принимает - замер 7). Одна точка,
+повтор позиции, позиция вне 0..100, отсутствие любого из концов, оба поля одновременно и ни одного
+поля отвергаются до изменения модели. Ответ ядра `Update=true` без изменения модели - отказ.
+Правка `radius_mm`/`edge_refs` на переменном радиусе не входит: `kompas_update_feature` отвечает
+`CAPABILITY_UNAVAILABLE` до записи; обычное скругление рядом правится прежним маршрутом (`VR.07`).
+Правка опоры (глубина бруска 20→30) с перестроением проверена (`VR.11`).
+
+**Замеры семи пунктов.** Клин (радиус 13.5147, ось), перестановка боковых, `Tangent` и группа из
+двух граней, негодные входы, правка опоры, направление ребра и привязка `Position`/`PointObject`,
+три точки 0/50/100 и пять сечений, негодный вход переменного радиуса - в `#probes`; v24 и v25
+совпали по радиусу, оси, сечениям и линейному закону. Отличия названы: базовый сценарий
+переменного радиуса выбрал на версиях разные первые вертикальные рёбра, а объём двухточечного
+скругления отличается на 0.045 мм³ (23927.259→23927.214); аналитическая формула объёма не
+подтверждена и в инструмент не входит. Дуговое ребро и несколько рёбер ядро принимает, но в
+инструмент не входят.
+
+**Каталог, профиль, матрица.** Профиль `part-ops-v1.json`: `SM-10.full_fillet.mode_recheck_after_edit`
+и `SM-09.fillet.variable_radius` подняты до `mcp_verified`; `SM-10.full_fillet.mode_tangent_continue`
+и `SM-10.full_fillet.mode_face_sets` не подняты. В каталоге подняты семейства и операции SM-10,
+`SM-10.full_fillet` и режим `recheck_after_edit`; у SM-09 поднят режим `variable_radius`, остальные
+режимы не менялись. В `matrix.json` добавлены строки
+`SM-10.full_fillet.mode_recheck_after_edit` и `SM-09.fillet.variable_radius`. Приёмка - группа
+`part_fillet` (`--part-fillet-only`): `PF.00`, `FF.01`-`FF.09`, `VR.01`-`VR.11`; входит в `--all`.
+Модульные тесты: `FilletExtTests` (проверка входа, «ровно одно из двух», тексты отказа, описания,
+решение о принадлежности исходника).
+
+**Контракт.** Добавлен инструмент `kompas_full_fillet`; `kompas_fillet.radius_mm` стал
+необязательным, добавлено `variable_radius`; в ответе филета - `created_point_refs`,
+`variable_radius_on`, `variable_radius_building_type`, `variable_radius_count`,
+`variable_radius_points`; в `kompas_get_feature` - `full_fillet`. `contract-diff.py` называет
+ослабление обязательности `radius_mm` ломкой; это осознанное расширение контракта (новое
+необязательное поле и взаимоисключающая пара), прежние клиенты не затронуты. Схемы - `schemas/`
+(`--emit-schemas`, 148 входов), список - `docs/TOOLS.md` (`update-tool-listing.py`).
+Реализация - `Api5Session.FilletExt.cs`, `Api5Session.Features.cs`, `Api5Session.Geometry.cs`,
+`Api7Bridge.cs`; описание - `ToolCatalog.cs`; приёмка - `scripts/mcp-smoke.py`. Полные прогоны v24 и
+v25 - в отчёте `PART_FILLET_EXT_REPORT_20261223.md`.
+History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsProbe.Fillet.cs`;
+`docs/acceptance/evidence/20261223-part-fillet-b9202ae9/`.
 
 ## <a id="catalog"></a>Сверка каталога и страж
 

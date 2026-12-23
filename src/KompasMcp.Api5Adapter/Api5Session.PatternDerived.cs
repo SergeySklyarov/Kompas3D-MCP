@@ -45,7 +45,9 @@ public partial class Api5Session
         var beforeView = ReadComponents(top);
         var (sources, _, sourcePlacements) = ResolveComponentSources(
             document, top, command.SourceRefs);
-        RejectMasterInstanceSources(document, liveMaster, command.SourceRefs, before);
+        var identityWarnings = new List<string>();
+        var identityUnverified = RejectMasterInstanceSources(
+            document, liveMaster, command.SourceRefs, before, identityWarnings);
 
         var (masterCount1, masterCount2) = Api7Pattern.ExemplarCounts(liveMaster);
         int? masterTotal = masterCount1 is int c1 && masterCount2 is int c2 ? c1 * c2 : null;
@@ -120,7 +122,26 @@ public partial class Api5Session
                 Expected: command.SourceRefs.Count.ToString(CultureInfo.InvariantCulture)));
         }
 
+        var requestedOrient = command.OrientBySample ?? false;
+        checks.Add(new NamedCheck(
+            "orient_by_sample_read_back",
+            readout.OrientBySample == requestedOrient,
+            Observed: readout.OrientBySample?.ToString() ?? "не прочитано",
+            Expected: requestedOrient.ToString()));
+
         var unverified = new List<string>();
+        if (readout.OrientBySample is null)
+        {
+            unverified.Add("orient_by_sample_not_read — запрошенное значение не прочитано с "
+                + "IDerivedPattern.OrientBySample; равенство запросу не проверено");
+        }
+        if (identityUnverified)
+        {
+            unverified.Add("master_instance_identity_unverified — принадлежность исходника к экземплярам "
+                + "мастера не проверена: владелец компонента (IFeature7.OwnerFeature) не прочитан или не "
+                + "сопоставлен с IFeaturePattern.Exemplar, поэтому сверка мест копий не проводится");
+        }
+
         if (masterTotal is not null && masterCount1 is not null && masterCount2 is not null)
         {
             checks.Add(new NamedCheck(
@@ -157,7 +178,7 @@ public partial class Api5Session
         IReadOnlyList<double[]> copyOrigins = expectedCopies.Count == 0
             ? Array.Empty<double[]>()
             : expectedCopies.Select(DerivedPatternProof.Origin).ToArray();
-        if (copyGap is null && expectedCopies.Count > 0
+        if (!identityUnverified && copyGap is null && expectedCopies.Count > 0
             && beforeView.Unread is null && afterView.Unread is null)
         {
             var expectedOrigins = beforeView.Origins.Concat(copyOrigins).ToArray();
@@ -174,7 +195,7 @@ public partial class Api5Session
                     ?? "ожидаемый набор начал не выведен"));
         }
 
-        if (copyGap is null && expectedCopies.Count > 0
+        if (!identityUnverified && copyGap is null && expectedCopies.Count > 0
             && before.Items.All(item => item.Matrix is not null)
             && after.Items.All(item => item.Matrix is not null))
         {
@@ -192,7 +213,7 @@ public partial class Api5Session
                 + (copyGap ?? "матрицы компонентов не прочитаны полностью"));
         }
 
-        var warnings = new List<string>();
+        var warnings = identityWarnings;
         if (copyGap is null && copyOrigins.Count > 0 && beforeView.Unread is null)
         {
             var coincidences = DerivedPatternProof.CountCoincidences(copyOrigins, beforeView.Origins);
@@ -376,12 +397,16 @@ public partial class Api5Session
         return new DerivedView(count, items, unread);
     }
 
-    /// <summary>Reject a source that is a master exemplar or another instance of the master's source part.</summary>
-    /// <remarks>MEASURED: the kernel accepts such a source and places copies over the master's own
-    /// instances, producing silent duplicates. History: docs/decisions/part-ops.md#derived-implemented</remarks>
-    private void RejectMasterInstanceSources(
+    /// <summary>Reject a source that is a master exemplar or a proven instance of the master's source part.</summary>
+    /// <remarks>INVARIANT: a same-file component is not refused by file name alone. Proven evidence: the
+    /// initial object (<c>IsInitialObject</c>), file count equal to the master's instance count, or the
+    /// component owner's <c>OwnerFeature</c> matching one of <c>IFeaturePattern.Exemplar</c>. If the owner
+    /// cannot be matched, the component is accepted with a warning and placement comparison is marked
+    /// unperformed. MEASURED: the kernel accepts a proven instance as a source and duplicates it.
+    /// History: docs/decisions/part-ops.md#derived-implemented</remarks>
+    private bool RejectMasterInstanceSources(
         DocumentEntry document, IFeaturePattern master, IReadOnlyList<string> sourceRefs,
-        DerivedView before)
+        DerivedView before, List<string> warnings)
     {
         var initial = new List<DerivedComponent>();
         foreach (var item in before.Items)
@@ -410,6 +435,9 @@ public partial class Api5Session
             .Select(item => DerivedNormalisePath(item.FileName))
             .Where(file => !string.IsNullOrEmpty(file))
             .ToArray();
+        var (exemplarIds, exemplarNames, masterTotal, exemplarsComplete) =
+            ReadMasterExemplarIdentities(master);
+        var identityUnverified = false;
         foreach (var reference in sourceRefs)
         {
             var stored = References.Require(reference, document.Id, document.Revision);
@@ -434,21 +462,135 @@ public partial class Api5Session
             }
 
             var sourceFile = DerivedNormalisePath(DerivedSafeString(() => part.FileName));
-            if (!string.IsNullOrEmpty(sourceFile)
-                && initialFiles.Any(file => string.Equals(file, sourceFile, StringComparison.OrdinalIgnoreCase)))
+            if (string.IsNullOrEmpty(sourceFile)
+                || !initialFiles.Any(file => string.Equals(file, sourceFile, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var sameFileCount = before.Items.Count(item =>
+                string.Equals(DerivedNormalisePath(item.FileName), sourceFile, StringComparison.OrdinalIgnoreCase));
+            var ownerFeature = DerivedSafeFeature(() => part.Owner?.OwnerFeature);
+            var ownerId = ownerFeature is null ? null : ComIdentity.Of(ownerFeature);
+            var ownerName = DerivedSafeString(() => ownerFeature?.Name);
+            var ownerKnown = ownerFeature is not null;
+            var member = (ownerId is not null && exemplarIds.Contains(ownerId))
+                         || (ownerName is not null && exemplarNames.Contains(ownerName));
+            var decision = DecideDerivedSource(
+                isInitial: false, sameFile: true, sameFileCount, masterTotal,
+                ownerKnown, member, exemplarsComplete);
+            if (decision == DerivedSourceDecision.AllSameFile && masterTotal is int totalInstances)
             {
                 throw new KompasContractException(
                     ErrorCodes.InvalidArgument,
                     $"Исходник «{reference}» — компонент той же модели, что у исходника мастера "
-                    + $"({sourceFile}): он является экземпляром мастера, и копии легли бы поверх уже "
-                    + "стоящих экземпляров. Выберите другой компонент; признак не создавался.",
+                    + $"({sourceFile}): компонентов этой модели {sameFileCount}, а экземпляров мастера "
+                    + $"{totalInstances} — все они экземпляры мастера, копии легли бы поверх уже стоящих. "
+                    + "Выберите другой компонент; признак не создавался.",
                     RetryPolicy.Never,
                     details: new Dictionary<string, object?>
                     {
                         ["master_owner"] = SafeModelName(master),
                         ["source_file"] = sourceFile,
+                        ["same_file_components"] = sameFileCount,
+                        ["master_instances"] = totalInstances,
                     });
             }
+
+            if (decision == DerivedSourceDecision.MasterInstance)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    $"Исходник «{reference}» — экземпляр мастера: владелец компонента "
+                    + $"(IFeature7.OwnerFeature «{ownerName ?? "?"}») совпал с IFeaturePattern.Exemplar. "
+                    + "Копии легли бы поверх уже стоящих экземпляров. Выберите другой компонент; "
+                    + "признак не создавался.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["master_owner"] = SafeModelName(master),
+                        ["source_file"] = sourceFile,
+                        ["owner_feature"] = ownerName,
+                    });
+            }
+
+            if (decision == DerivedSourceDecision.Unverified)
+            {
+                identityUnverified = true;
+                warnings.Add("Исходник из той же модели, что мастер, но принадлежность к экземплярам "
+                    + "мастера не проверена: владелец компонента не прочитан или не сопоставлен с "
+                    + "IFeaturePattern.Exemplar. Копии могли лечь поверх уже стоящих экземпляров; "
+                    + "проверьте сборку на дубли.");
+            }
+        }
+
+        return identityUnverified;
+    }
+
+    /// <summary>Identity and names of the master's exemplars, plus its total instance count.</summary>
+    private (HashSet<string> Ids, HashSet<string> Names, int? Total, bool Complete)
+        ReadMasterExemplarIdentities(IFeaturePattern master)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (!DerivedSafeCounts(master, out var count1, out var count2))
+        {
+            return (ids, names, null, false);
+        }
+
+        var total = count1 * count2;
+        if (total <= 0)
+        {
+            return (ids, names, null, false);
+        }
+
+        if (total > 4096)
+        {
+            return (ids, names, total, false);
+        }
+
+        var complete = true;
+        for (var first = 1; first <= count1; first++)
+        {
+            for (var second = 1; second <= count2; second++)
+            {
+                var exemplar = DerivedSafeObject(() => master.Exemplar[first, second]);
+                if (exemplar is null)
+                {
+                    complete = false;
+                    continue;
+                }
+
+                if (ComIdentity.Of(exemplar) is { } id)
+                {
+                    ids.Add(id);
+                }
+                else
+                {
+                    complete = false;
+                }
+
+                if (DerivedSafeString(() => exemplar.Name) is { } name)
+                {
+                    names.Add(name);
+                }
+            }
+        }
+
+        return (ids, names, total, complete);
+    }
+
+    private static bool DerivedSafeCounts(IFeaturePattern pattern, out int count1, out int count2)
+    {
+        count1 = 0;
+        count2 = 0;
+        try
+        {
+            return pattern.GetExemplarsCounts(out count1, out count2);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return false;
         }
     }
 
@@ -488,8 +630,11 @@ public partial class Api5Session
             return (Array.Empty<double[]>(), "имя файла исходной детали мастера не прочитано");
         }
 
+        var (exemplarIds, exemplarNames, _, exemplarsComplete) = ReadMasterExemplarIdentities(master);
         var masterPoses = before.Items
             .Where(item => string.Equals(DerivedNormalisePath(item.FileName), baseFile, StringComparison.OrdinalIgnoreCase))
+            .Where(item => !exemplarsComplete || ReferenceEquals(item, baseItem)
+                           || HasMasterInstanceOwner(item, exemplarIds, exemplarNames))
             .Select(item => item.Matrix)
             .ToList();
         if (masterPoses.Any(pose => pose is null))
@@ -673,6 +818,77 @@ public partial class Api5Session
         {
             return null;
         }
+    }
+
+    private static IFeature7? DerivedSafeFeature(Func<IFeature7?> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The source-component decision for the derived pattern, pure for tests.</summary>
+    internal enum DerivedSourceDecision
+    {
+        Accept,
+        InitialObject,
+        AllSameFile,
+        MasterInstance,
+        Unverified,
+    }
+
+    /// <summary>Decide whether a candidate source is proven a master instance or accepted with a warning.</summary>
+    /// <remarks>INVARIANT: same file alone is not proof. Proof is the initial object, the exact same-file count,
+    /// or the owner feature matching an exemplar; an unread owner accepts with a warning.
+    /// History: docs/decisions/part-ops.md#derived-implemented</remarks>
+    internal static DerivedSourceDecision DecideDerivedSource(
+        bool isInitial, bool sameFile, int sameFileCount, int? masterTotal,
+        bool ownerKnown, bool ownerMatches, bool exemplarsComplete)
+    {
+        if (isInitial)
+        {
+            return DerivedSourceDecision.InitialObject;
+        }
+
+        if (!sameFile)
+        {
+            return DerivedSourceDecision.Accept;
+        }
+
+        if (masterTotal is int total && sameFileCount == total)
+        {
+            return DerivedSourceDecision.AllSameFile;
+        }
+
+        if (ownerMatches)
+        {
+            return DerivedSourceDecision.MasterInstance;
+        }
+
+        return !ownerKnown || !exemplarsComplete
+            ? DerivedSourceDecision.Unverified
+            : DerivedSourceDecision.Accept;
+    }
+
+    /// <summary>Whether the component's owner feature is one of the master's own exemplars.</summary>
+    private static bool HasMasterInstanceOwner(
+        DerivedComponent item, IReadOnlySet<string> exemplarIds, IReadOnlySet<string> exemplarNames)
+    {
+        if (item.Part is not IPart7 part)
+        {
+            return false;
+        }
+
+        var ownerFeature = DerivedSafeFeature(() => part.Owner?.OwnerFeature);
+        var ownerId = ownerFeature is null ? null : ComIdentity.Of(ownerFeature);
+        var ownerName = DerivedSafeString(() => ownerFeature?.Name);
+        return (ownerId is not null && exemplarIds.Contains(ownerId))
+               || (ownerName is not null && exemplarNames.Contains(ownerName));
     }
 
     private static string DerivedNum(int? value) =>

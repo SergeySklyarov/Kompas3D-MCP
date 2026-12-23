@@ -110,6 +110,12 @@
             "null"
           ]
         },
+        "full_fillet": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "hole": {
           "type": [
             "object",

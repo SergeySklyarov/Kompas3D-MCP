@@ -80,7 +80,7 @@
       "family": "SM-10",
       "queue": "PART_FILLET_EXT",
       "priority": "practical_required",
-      "current_level": "documented",
+      "current_level": "mcp_verified",
       "required_actions": [
         "create",
         "read",
@@ -89,7 +89,7 @@
         "negative_tests",
         "geometry_validation"
       ],
-      "gap": "Не начат. План: kompas_full_fillet по IFullFillet (три группы граней, Tangent), проверка результата после правки опор; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "gap": "kompas_full_fillet: полное скругление по трём группам граней (по одной в каждой; наборы граней и Tangent не входят — замер: Tangent=true дал тот же результат, что false, группа из двух центральных граней дала Update=false); радиус следует из геометрии и измеряется на новой цилиндрической грани; группы, исчезновение центральной грани и объём доказываются чтением; правка опоры — через правку выдавливания и перестроение; правка самого признака не входит (kompas_update_feature отказывает), чтение — kompas_get_feature, семейство full_fillet (docs/decisions/part-ops.md#fillet-ext-implemented).",
       "depends_on": []
     },
     {
@@ -98,7 +98,7 @@
       "family": "SM-09",
       "queue": "PART_FILLET_EXT",
       "priority": "practical_required",
-      "current_level": "documented",
+      "current_level": "mcp_verified",
       "required_actions": [
         "create",
         "read",
@@ -107,7 +107,7 @@
         "negative_tests",
         "geometry_validation"
       ],
-      "gap": "Не начат. План: API7-ветка kompas_fillet (variable_radius), AddVariableRadius и BuildingType=ByPoints; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "gap": "kompas_fillet: переменный радиус на одном прямом ребре через API7 IFillet; variable_radius — точки {position_percent, radius_mm}, 0% — первая вершина ребра, 100% — вторая, обе крайние обязательны; радиусы читаются с признака и измеряются по геометрии у вершин, закон между точками проверяется линейно; промежуточные точки создают модельные Points3D (created_point_refs); несколько рёбер, дуговое ребро и правка переменного радиуса не входят (отказы до мутации); обычное скругление рядом правится как раньше (docs/decisions/part-ops.md#fillet-ext-implemented).",
       "depends_on": []
     },
     {

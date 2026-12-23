@@ -186,15 +186,13 @@
 ### профиль part-ops-v1 — Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент
 
 - **обязательных_режимов:** 7
-- **режимов_закрыто:** 3
+- **режимов_закрыто:** 5
 - **общих_зависимостей:** 0
 - **зависимостей_закрыто:** 0
 - **профиль_закрыт:** нет
-- **готовность_процента:** 42.9%
-- **по_очередям:** PART_FILLET_EXT 0/2; PART_PATTERN_DERIVED 1/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 0/2
+- **готовность_процента:** 71.4%
+- **по_очередям:** PART_FILLET_EXT 2/2; PART_PATTERN_DERIVED 1/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 0/2
 - **открытые_режимы:**
-  - `SM-10.full_fillet.mode_recheck_after_edit`
-  - `SM-09.fillet.variable_radius`
   - `SM-06.element.mode_two_diameters`
   - `SM-06.element.mode_cut`
 - **открытые_зависимости:** []
@@ -324,18 +322,18 @@
 - **строк_каталога:** 413
 - **строк_каталога_с_маршрутом:** 409
 - **строк_без_маршрута:** 4
-- **строк_полностью_закрыто:** 220
-- **строк_с_каким_либо_прогрессом:** 252
+- **строк_полностью_закрыто:** 222
+- **строк_с_каким_либо_прогрессом:** 254
 - **семейств_в_каталоге:** 49
-- **семейств_без_строк:** 8
+- **семейств_без_строк:** 6
 - **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3253
-- **действий_verified:** 1510
-- **покрытие_действий:** 46.4%
-- **распределение_статусов:** {'not_started': 1741, 'verified': 1510, 'not_applicable': 877, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 32, 'mcp_verified': 134, 'documented': 10, 'mcp_implemented': 3}
-- **уровни_каталога_режимов:** {'mcp_verified': 104, 'documented': 17, 'runtime_verified': 25, 'metadata_found': 63, 'mcp_implemented': 1, 'не указан': 35}
+- **применимых_действий:** 3247
+- **действий_verified:** 1524
+- **покрытие_действий:** 46.9%
+- **распределение_статусов:** {'not_started': 1721, 'verified': 1524, 'not_applicable': 883, 'implemented': 2}
+- **уровни_каталога_операций:** {'metadata_found': 31, 'mcp_verified': 135, 'documented': 10, 'mcp_implemented': 3}
+- **уровни_каталога_режимов:** {'mcp_verified': 106, 'documented': 15, 'runtime_verified': 25, 'metadata_found': 63, 'mcp_implemented': 1, 'не указан': 35}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
 ## Метрика 1 — обязательные режимы профиля `assemblies-minimal-v1`
@@ -652,8 +650,8 @@
 | `SM-21.points.source.sketch_points` | SM-21 | practical_required | PART_PATTERN_POINTS | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PP.00, PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.09 |
 | `SM-18.table` | SM-18 | practical_required | PART_PATTERN_TABLE | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PT.00, PT.01, PT.02, PT.03, PT.04, PT.05, PT.06, PT.07, PT.08 |
 | `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PD.00, PD.01, PD.02, PD.03, PD.04, PD.05, PD.06, PD.07, PD.08 |
-| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | FF.01, FF.02, FF.03, FF.04, FF.05, FF.06, FF.07, FF.08, FF.09 |
+| `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PF.00, VR.01, VR.02, VR.03, VR.04, VR.05, VR.06, VR.07, VR.08, VR.09, VR.10, VR.11 |
 | `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 
@@ -867,7 +865,7 @@
 | `SM-09.fillet.change_radius_in_place` | SM-09 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | FL04 — правка радиуса R3 -> R5 применена и подтверждена измерением объёма (geometry_checked), FL04r — запись в определение API5 не применяется: поля чужого семейства отвергнуты, маршрут API5 зафиксирован как нерабочий, FL04p — правка R5 пережила save→close→reopen и на открытом признаке применена R7 (79579.38040025899), FL09 — мёртвая ссылка на ребро отвергнута без мутации, FL08 — радиус 0 отвергнут до обращения к геометрии, F08.23.discover, F08.23.create, F08.23.read, F08.23.edit, F08.23.rebuild, F08.23.save_reopen, F08.23.suppress_restore, F08.23.delete_dependencies, F08.23.negative_tests, F08.23.geometry_validation |
 | `SM-09.fillet.change_edge_set` | SM-09 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | FL02, FL03, FL05, FL06, FL10, FL10s, FL10b, FL10n, FL10r, FL10p, FL10x, FL20, FL21, FL22, FL23, FL24, FL25, FL26, FL27, FL01, FL01v, FL07, FL07e, FL08, FL09, F08.24.discover, F08.24.create, F08.24.read, F08.24.edit, F08.24.rebuild, F08.24.save_reopen, F08.24.suppress_restore, F08.24.delete_dependencies, F08.24.negative_tests, F08.24.geometry_validation |
 | `SM-09.fillet.tangent_chain` | SM-09 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PF.00, VR.01, VR.02, VR.03, VR.04, VR.05, VR.06, VR.07, VR.08, VR.09, VR.10, VR.11 |
 | `SM-08.thread.mode_outer_by_edge` | SM-08 | practical_required | E3 | mcp_verified | OK | OK | OK | OK | н/п | OK | OK | OK | OK | OK | TH-01.discovery, TH-02.setup_document, TH-02.setup_cylinder, TH-02.create_outer, TH-02.geometry_unchanged, TH-02.tree_object, TH-06.read_feature, TH-06.list_features, TH-07.edit, TH-07.geometry_unchanged, TH-07.base_refused, TH-08.save_reopen, TH-09.suppress_restore, TH-09.delete, TH-10.idempotency, TH-10.operation_id_conflict, TH-10.revision_conflict, TH-11.refusals |
 | `SM-08.thread.mode_inner_by_face` | SM-08 | practical_required | E3 | mcp_verified | OK | OK | OK | OK | н/п | OK | OK | OK | OK | OK | TH-04.create_inner, TH-04.geometry_unchanged, TH-06.read_feature, TH-11.refusals |
 | `SM-08.thread.mode_auto` | SM-08 | practical_required | E3 | mcp_verified | OK | OK | OK | OK | н/п | OK | OK | OK | OK | OK | TH-03.auto_diameter, TH-04.create_inner, TH-07.edit, TH-11.refusals |
@@ -918,7 +916,7 @@
 | `SM-06.element.mode_closed_path` | SM-06 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-10.full_fillet.mode_tangent_continue` | SM-10 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-10.full_fillet.mode_face_sets` | SM-10 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | documented | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | FF.01, FF.02, FF.03, FF.04, FF.05, FF.06, FF.07, FF.08, FF.09 |
 | `SM-11.chamfer.mode_two_distances` | SM-11 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | CH02, CH03, CH03v, CH04, CH05, CH06, CH07, CH08, CH09, CH10, CH11, CH12, CH15, CH16, CH16b, CH17, CH19, CH19p, CH20, CH21, F08.25.discover, F08.25.create, F08.25.read, F08.25.edit, F08.25.rebuild, F08.25.save_reopen, F08.25.suppress_restore, F08.25.delete_dependencies, F08.25.negative_tests, F08.25.geometry_validation, CH31, CH31v |
 | `SM-11.chamfer.mode_distance_angle` | SM-11 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | CH13, CH14, CH16b, CH18, CH18v, CH22, CH23, CH23r, CH24, CH24b, CH25, CH25r, CH26, CH27, F08.26.discover, F08.26.create, F08.26.read, F08.26.edit, F08.26.rebuild, F08.26.save_reopen, F08.26.suppress_restore, F08.26.delete_dependencies, F08.26.negative_tests, F08.26.geometry_validation |
 | `SM-11.chamfer.mode_direction` | SM-11 | practical_required | B1 | mcp_verified | OK | OK | OK | OK | OK | OK | OK | OK | OK | OK | CH04, CH16b, CH17, CH17e, CH17s, CH17d, CH28, F08.27.discover, F08.27.create, F08.27.read, F08.27.edit, F08.27.rebuild, F08.27.save_reopen, F08.27.suppress_restore, F08.27.delete_dependencies, F08.27.negative_tests, F08.27.geometry_validation |
@@ -1434,6 +1432,12 @@
   - Границы: измерено только для одиночного тела, пластина 100×80×10, четыре вертикальных угловых ребра на основной XY; при радиусе r один угол снимает (1−π/4)·r²·10. Опыты H-2 воспроизведены 4/4 прогонов, все 14 шагов PASS.
   - СОЗДАНИЕ СКРУГЛЕНИЯ НА Г-ОБРАЗНОЙ ПЛАСТИНЕ: ложный успех исправлен, второй вид назван и НЕ закрыт (наряд FL25_FALSE_SUCCESS, 13.10.2026). Строка FL25 падала не на расширении, а на ПОДГОТОВКЕ: kompas_fillet на одном выпуклом вертикальном ребре Г-пластины отвечал status=succeeded, error=null, уровень call_returned, ревизия 5→6 - а тело не менялось. Прибор тогда не сохранял полный ответ, и разбор начинался с повторного прогона; теперь при отказе строки прибор сохраняет полные ответы вызовов её окна рядом с отчётом (<отчёт>.failures.json). Снимок назвал причину: отметка сверки перестроения rebuild_repeated с числами «было 67980.6858, стало 68000, перестроений 2», то есть Create() скругление ПРИМЕНИЛ, а контрольное перестроение сверки SettleAfterMutation его СНЯЛО. Признак оставался в дереве, тело его не удерживало - тот же класс, что у kompas_extrude, где он отвергается NO_GEOMETRY_CHANGE. ИСПРАВЛЕНО: измеренный ноль-результат (объём И топология прочитаны, ни один не сдвинулся) теперь отказ NO_GEOMETRY_CHANGE с details.code=fillet_not_applied, partial_effects=true и feature_ref признака для kompas_delete_feature, и стоит он ДО сравнения с заявленным ожиданием; правило живёт в чистой функции BodyChangePolicy.Unchanged. Правило заявленного ожидания не менялось. Приёмка: группа --fillet-only на Release-сборке чистого коммита, 50 повторов подряд - 50 PASS в каждом, 0 FAIL; полный --all на Release - 0 актуальных FAIL. НЕ ЗАКРЫТО и названо: второй вид того же корня - перестроение не снимает скругление, а ПЕРЕНОСИТ его на ВХОДЯЩИЙ угол (объём 67980.6858 → 68019.3142, граней 8 → 9). Тело при этом меняется, поэтому правилом Unchanged он не ловится, и вызов по-прежнему отвечает call_returned с проваленным volume_delta. Критерий для него у скругления уже измерен и ДРУГОЙ - СОСТАВ набора рёбер, а не объём (docs/04 §4.5.1: на входящем углу скругление материал добавляет); перенос этого критерия на СОЗДАНИЕ признака требует отдельного измерения (какой ссылкой IFillet.BaseObjects отвечает сразу после создания) и решения заказчика. Частота: до правки отказ подготовки воспроизведён 2 раза в 20 повторах в «холодной» фазе; после правки в 50 повторах не воспроизведён.
   - ДОПОЛНЕНО 13.10.2026 (наряд FILLET_REBUILD_STABILITY): вид B, названный выше как НЕ закрытый, закрыт проверкой ПРИЛЕГАНИЯ поверхности к запрошенному ребру — см. ограничение строки SM-09.fillet.constant_radius_body_edges. Само расширение набора (1→2) этим не меняется: оно по-прежнему не выражено контрактом, и строка FL25 по-прежнему принимает честный отказ как PASS.
+- `SM-09.fillet.variable_radius` — закрыт целиком
+  - Только одно прямое ребро: несколько рёбер и дуговое ребро отвергаются до мутации (дуговое ядро принимает, но режим не входит).
+  - Точки 0% и 100% обязательны; одна точка, повтор позиции, позиция вне 0..100, оба поля radius_mm+variable_radius и ни одного из них отвергаются до мутации.
+  - Сам признак не правится: kompas_update_feature отказывает для radius_mm и edge_refs; обычное скругление рядом правится как раньше (VR.07).
+  - Промежуточные точки создают модельные Points3D и остаются в дереве; ссылки возвращаются в created_point_refs.
+  - Закон радиуса между соседними точками проверяется линейным приближением с допуском 0.2 мм; неподтверждённый закон уходит в unverified_aspects.
 - `SM-08.thread.mode_outer_by_edge` — закрыт целиком
   - Обозначение, а не геометрия: винтовая поверхность не строится, объём тела и число граней не меняются - это ОЖИДАЕМЫЙ исход, а не отсутствие эффекта. В ответе и в описании инструмента сказано прямо, в unverified_aspects это не спрятано.
   - Вид базового объекта читается ненадёжно: у обозначения, созданного по ребру, kompas_get_feature отвечает base_kind = face, тогда как ответ создания берёт вид базы из запроса. Измерено на живом признаке, причина не установлена - отчёт наряда, раздел о чтении базы.
@@ -1497,6 +1501,15 @@
   - замкнутость (closed) правимым параметром не объявлена: её запись на построенном признаке принимается (Update = true) и не применяется — читается обратно false, объём не меняется (шаг B5.13); замкнутость задаётся при создании
   - непараллельные плоскости сечений отвергаются ИМЕНОВАННЫМ кодом non_parallel_section_planes на обеих сторонах — и при создании, и при правке, — ДО записи; нечитаемые плоскости называются числом sections_unreadable, а не считаются параллельными по умолчанию
   - вход «набор сечений» живёт в ДВУХ хранилищах (определение API5 и ILoft), и это не деталь реализации, а измеренная причина отказа: пока определения не читали, правка набора применяется записью только в ILoft (16114.285825712945 → 48000), а ПОСЛЕ одного чтения ksBaseLoftDefinition.Sketchs() — того самого члена, которым читает kompas_get_feature, — та же запись отменяется первым же обновлением (прочитано сечений 3, объём остаётся 16114.285825712945); запись в оба хранилища отмену снимает (сечений 2, объём 48000). Измерено 20.09.2026 пробой, шаг B5.21, на признаке, созданном на трёх сечениях и сводимом к двум; на приёмке та же правка даёт 17114.28571301057 → 49000
+- `SM-06.element.mode_two_diameters` — не закрыт
+  - разрыв цикла: Не начат. План: типизированный двойник IPipeElement/IPipeElements/IModelContainer.PipeElements из установленной TLB, kompas_pipe_element, траектория-ребро; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.
+- `SM-06.element.mode_cut` — не закрыт
+  - разрыв цикла: Не начат. План: OperationResult=Cut в том же kompas_pipe_element; режимы стенки, DiameterBaseObject, пересечение и замкнутая траектория не входят.
+- `SM-10.full_fillet.mode_recheck_after_edit` — закрыт целиком
+  - Наборы из нескольких граней не входят: измеренная попытка с двумя центральными гранями дала Update=false; Tangent=true дал тот же результат, что false, поэтому поле tangent не введено.
+  - Только одно тело: грани разных тел, смежные боковые и центральная, не смежная с боковой, отвергаются до мутации.
+  - Сам признак не правится: kompas_update_feature отвечает CAPABILITY_UNAVAILABLE; правка опоры (глубины выдавливания) с перестроением проверена, радиус следует за толщиной.
+  - Радиус не входной, а измеряется на новой цилиндрической грани; на измеренных постановках это цилиндр.
 - `SM-11.chamfer.mode_two_distances` — закрыт целиком
   - transfer задаётся на весь признак, а не на ребро: на замкнутом контуре «первая грань» чередуется, поэтому при d1≠d2 распределение катетов по рёбрам поштучно не управляется (F.4: transfer=false → x[720,740] y[940,960], transfer=true → x[740,760] y[920,940])
   - НОЛЬ-РЕЗУЛЬТАТ ОТВЕРГАЕТСЯ, И ПРИЛЕГАНИЕ ПРОВЕРЯЕТСЯ (наряд FILLET_REBUILD_STABILITY, 13.10.2026). Фаска на ВХОДЯЩЕМ ребре Г-пластины при одном и том же входе дала два разных исхода: один раз тело не изменилось вовсе (V = 68000, Create() = true, признак в дереве), другой раз построилась и материал ДОБАВИЛА (V = 68020). Молчаливый успех на первом исходе теперь невозможен: NO_GEOMETRY_CHANGE с details.code = chamfer_not_applied. Перенос на другое ребро — GEOMETRY_FAILED с details.code = chamfer_on_other_edge: новая грань обязана быть параллельна запрошенному ребру и отсекать обе смежные грани на заданные катеты. Знак объёма не утверждается (на входящем ребре материал добавляется); заявленное ожидание expected_volume_delta_mm3 допускает отрицательное значение. Строки CH29 (выпуклый угол, V = 67980) и CH30 (входящий, V = 68020) группы --chamfer-only.
@@ -2311,6 +2324,6 @@
 
 ## Семьи без строк матрицы (инвентаризация не завершена)
 
-`SM-06`, `SM-10`, `SM-20`, `SM-25`, `SM-26`, `SM-27`, `SM-28`, `SM-29`
+`SM-20`, `SM-25`, `SM-26`, `SM-27`, `SM-28`, `SM-29`
 
 Полнота инвентаризации не является полнотой реализации (docs/05 §8), а закрытый профиль не является полным P6 (план §1).

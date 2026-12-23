@@ -19214,11 +19214,349 @@
           }
         ]
       }
+    },
+    {
+      "operation_id": "SM-10.full_fillet.mode_recheck_after_edit",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_FILLET_EXT",
+      "context": "part",
+      "catalog_ref": "SM-10",
+      "catalog_refs": [
+        "SM-10.full_fillet.mode_recheck_after_edit"
+      ],
+      "parameters_schema": "schemas/kompas_full_fillet.json",
+      "adapter_route": "API7: IModelContainer.FullFillets.Add() -> IFullFillet -> Side1Faces/Side2Faces/CenterFaces (по одной грани, один документ, одно тело) -> Update() -> RebuildModel + RebuildDocument; подтверждение - семейство full_fillet и тип 618, три группы читаются с признака, центральной грани в теле нет, новая цилиндрическая грань смежна обеим боковым, радиус измерен по геометрии и отдан, объём изменился; правка опоры - kompas_update_feature выдавливания + перестроение; отказы до мутации",
+      "actions": {
+        "discover": "verified",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "verified",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "verified"
+      },
+      "tests": [
+        "FF.01",
+        "FF.02",
+        "FF.03",
+        "FF.04",
+        "FF.05",
+        "FF.06",
+        "FF.07",
+        "FF.08",
+        "FF.09"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/decisions/part-ops.md#fillet-ext-implemented",
+        "docs/decisions/part-ops.md#probes"
+      ],
+      "limitations": [
+        "Наборы из нескольких граней не входят: измеренная попытка с двумя центральными гранями дала Update=false; Tangent=true дал тот же результат, что false, поэтому поле tangent не введено.",
+        "Только одно тело: грани разных тел, смежные боковые и центральная, не смежная с боковой, отвергаются до мутации.",
+        "Сам признак не правится: kompas_update_feature отвечает CAPABILITY_UNAVAILABLE; правка опоры (глубины выдавливания) с перестроением проверена, радиус следует за толщиной.",
+        "Радиус не входной, а измеряется на новой цилиндрической грани; на измеренных постановках это цилиндр."
+      ],
+      "depends_on": [],
+      "catalog_level": "mcp_verified",
+      "not_applicable_reasons": {
+        "edit": "Полное скругление не правится: у IFullFillet нет правки параметров; правка опоры входит в rebuild и проверена FF.04.",
+        "suppress_restore": "Подавление и восстановление полного скругления в наряд не входит.",
+        "delete_dependencies": "Удаление признака общим kompas_delete_feature в наряд не входит; отказ после создания называет feature_ref для ручного удаления."
+      },
+      "discover_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_features",
+            "require_args": [
+              "document_id"
+            ]
+          },
+          {
+            "tool": "kompas_get_feature"
+          }
+        ],
+        "note": "действие discover находит признак полного скругления в дереве; чтение - kompas_get_feature"
+      },
+      "create_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_full_fillet",
+            "require_args": [
+              "document_id",
+              "expected_revision",
+              "side1_face_refs",
+              "side2_face_refs",
+              "center_face_refs"
+            ]
+          }
+        ]
+      },
+      "read_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_get_feature"
+          }
+        ]
+      },
+      "rebuild_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_rebuild"
+          }
+        ]
+      },
+      "save_reopen_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_save_document"
+          },
+          {
+            "tool": "kompas_open_document"
+          }
+        ]
+      },
+      "negative_tests_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_full_fillet"
+          },
+          {
+            "tool": "kompas_update_feature"
+          }
+        ]
+      },
+      "geometry_validation_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_read_topology"
+          },
+          {
+            "tool": "kompas_measure"
+          },
+          {
+            "tool": "kompas_get_feature"
+          }
+        ]
+      }
+    },
+    {
+      "operation_id": "SM-09.fillet.variable_radius",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_FILLET_EXT",
+      "context": "part",
+      "catalog_ref": "SM-09",
+      "catalog_refs": [
+        "SM-09.fillet.variable_radius"
+      ],
+      "parameters_schema": "schemas/kompas_fillet.json",
+      "adapter_route": "API7: IModelContainer.Fillets.Add() -> IFillet -> BaseObjects (одно прямое ребро) -> Radius1, VariableRadiusOn=true, VariableRadiusBuildingType=ksVariableRadiusByPoints -> AddVariableRadius(vertex/point, radius, position) -> Update() -> RebuildModel + RebuildDocument; подтверждение - точки читаются с признака (число, радиусы, позиции), новая криволинейная грань, радиусы на концах измерены по геометрии и сопоставлены с вершинами, объём изменился, линейный закон между соседними точками; промежуточные точки - модельные Points3D (created_point_refs); отказы до мутации; обычное скругление рядом правится прежним маршрутом",
+      "actions": {
+        "discover": "verified",
+        "create": "verified",
+        "read": "verified",
+        "edit": "not_applicable",
+        "rebuild": "verified",
+        "save_reopen": "verified",
+        "suppress_restore": "not_applicable",
+        "delete_dependencies": "not_applicable",
+        "negative_tests": "verified",
+        "geometry_validation": "verified"
+      },
+      "tests": [
+        "PF.00",
+        "VR.01",
+        "VR.02",
+        "VR.03",
+        "VR.04",
+        "VR.05",
+        "VR.06",
+        "VR.07",
+        "VR.08",
+        "VR.09",
+        "VR.10",
+        "VR.11"
+      ],
+      "evidence": [
+        "scripts/mcp-smoke.py",
+        "docs/decisions/part-ops.md#fillet-ext-implemented",
+        "docs/decisions/part-ops.md#probes"
+      ],
+      "limitations": [
+        "Только одно прямое ребро: несколько рёбер и дуговое ребро отвергаются до мутации (дуговое ядро принимает, но режим не входит).",
+        "Точки 0% и 100% обязательны; одна точка, повтор позиции, позиция вне 0..100, оба поля radius_mm+variable_radius и ни одного из них отвергаются до мутации.",
+        "Сам признак не правится: kompas_update_feature отказывает для radius_mm и edge_refs; обычное скругление рядом правится как раньше (VR.07).",
+        "Промежуточные точки создают модельные Points3D и остаются в дереве; ссылки возвращаются в created_point_refs.",
+        "Закон радиуса между соседними точками проверяется линейным приближением с допуском 0.2 мм; неподтверждённый закон уходит в unverified_aspects."
+      ],
+      "depends_on": [],
+      "catalog_level": "mcp_verified",
+      "not_applicable_reasons": {
+        "edit": "Переменный радиус не правится: radius_mm и edge_refs отвергаются до мутации (VR.05).",
+        "suppress_restore": "Подавление и восстановление переменного радиуса в наряд не входит.",
+        "delete_dependencies": "Удаление признака общим kompas_delete_feature в наряд не входит; отказ после создания называет feature_ref для ручного удаления."
+      },
+      "discover_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_list_features",
+            "require_args": [
+              "document_id"
+            ]
+          },
+          {
+            "tool": "kompas_get_feature"
+          }
+        ],
+        "note": "действие discover находит признак скругления в дереве; чтение - kompas_get_feature"
+      },
+      "create_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_fillet",
+            "require_args": [
+              "edge_refs",
+              "expected_revision",
+              "variable_radius"
+            ]
+          }
+        ]
+      },
+      "read_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_get_feature"
+          }
+        ]
+      },
+      "rebuild_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_rebuild"
+          }
+        ]
+      },
+      "save_reopen_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_save_document"
+          },
+          {
+            "tool": "kompas_open_document"
+          }
+        ]
+      },
+      "negative_tests_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_fillet"
+          },
+          {
+            "tool": "kompas_update_feature"
+          }
+        ]
+      },
+      "geometry_validation_route": {
+        "mode": "any",
+        "routes": [
+          {
+            "tool": "kompas_read_topology"
+          },
+          {
+            "tool": "kompas_measure"
+          },
+          {
+            "tool": "kompas_get_feature"
+          }
+        ]
+      }
+    },
+    {
+      "operation_id": "SM-06.element.mode_two_diameters",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_PIPE_ELEMENT",
+      "context": "part",
+      "catalog_ref": "SM-06",
+      "catalog_level": "metadata_found",
+      "parameters_schema": null,
+      "adapter_route": null,
+      "actions": {
+        "discover": "not_started",
+        "create": "not_started",
+        "read": "not_started",
+        "edit": "not_started",
+        "rebuild": "not_started",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_started",
+        "delete_dependencies": "not_started",
+        "negative_tests": "not_started",
+        "geometry_validation": "not_started"
+      },
+      "tests": [],
+      "evidence": [
+        "coverage/solid-v24/catalog.json#SM-06.element.mode_two_diameters"
+      ],
+      "limitations": [
+        "разрыв цикла: Не начат. План: типизированный двойник IPipeElement/IPipeElements/IModelContainer.PipeElements из установленной TLB, kompas_pipe_element, траектория-ребро; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes."
+      ],
+      "depends_on": []
+    },
+    {
+      "operation_id": "SM-06.element.mode_cut",
+      "kind": "profile_mode",
+      "profile": "part-ops-v1",
+      "priority": "practical_required",
+      "queue": "PART_PIPE_ELEMENT",
+      "context": "part",
+      "catalog_ref": "SM-06",
+      "catalog_level": "metadata_found",
+      "parameters_schema": null,
+      "adapter_route": null,
+      "actions": {
+        "discover": "not_started",
+        "create": "not_started",
+        "read": "not_started",
+        "edit": "not_started",
+        "rebuild": "not_started",
+        "save_reopen": "not_started",
+        "suppress_restore": "not_started",
+        "delete_dependencies": "not_started",
+        "negative_tests": "not_started",
+        "geometry_validation": "not_started"
+      },
+      "tests": [],
+      "evidence": [
+        "coverage/solid-v24/catalog.json#SM-06.element.mode_cut"
+      ],
+      "limitations": [
+        "разрыв цикла: Не начат. План: OperationResult=Cut в том же kompas_pipe_element; режимы стенки, DiameterBaseObject, пересечение и замкнутая траектория не входят."
+      ],
+      "depends_on": []
     }
   ],
   "pending_families": [
-    "SM-06",
-    "SM-10",
     "SM-20",
     "SM-25",
     "SM-26",

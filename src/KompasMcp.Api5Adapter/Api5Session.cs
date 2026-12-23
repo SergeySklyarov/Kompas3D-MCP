@@ -3316,6 +3316,10 @@ public static class KompasObjectTypes
     public const int CutLoft = 32;
     public const int Fillet = 34;
 
+    /// <summary><c>o3d_FullFillet</c> — the tree number of a finished full fillet created through
+    /// <c>IModelContainer.FullFillets</c> (MEASURED 618, <c>ksObj3dTypeEnum.o3d_FullFillet</c>).</summary>
+    public const int FullFillet = 618;
+
     /// <summary><c>o3d_DraftFromEdges</c> — the type a finished draft-from-a-base-line feature is seen
     /// under in the API5 tree.</summary>
     /// <remarks>MEASURED: the tree shows 644 for a feature created through API7

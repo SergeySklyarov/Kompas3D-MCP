@@ -65,16 +65,24 @@ internal sealed partial class PartOpsProbe : IDisposable
             if (only is null or "derived")
             {
                 DerivedMeasurementsScenario();
+                DerivedSameFileScenario();
             }
 
             if (only is null or "full-fillet")
             {
                 FullFilletScenario();
+                FullFilletWedgeScenario();
+                FullFilletTangentGroupScenario();
+                FullFilletInvalidScenario();
+                FullFilletEditSupportScenario();
             }
 
             if (only is null or "variable-radius")
             {
                 VariableRadiusScenario();
+                VariableRadiusDirectionScenario();
+                VariableRadiusSectionsScenario();
+                VariableRadiusInvalidScenario();
             }
 
             if (only is null or "pipe")

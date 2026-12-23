@@ -509,6 +509,7 @@ public sealed partial class CommandDispatcher
             WorkerCommands.SketchStatus => _sta.Run(() => SketchStatus(request), "sketch.status", cancellationToken),
             WorkerCommands.Extrude => _sta.Run(() => Extrude(request), "feat.extrude", cancellationToken),
             WorkerCommands.Fillet => _sta.Run(() => Fillet(request), "feat.fillet", cancellationToken),
+            WorkerCommands.FullFillet => _sta.Run(() => FullFillet(request), "feat.full_fillet", cancellationToken),
             WorkerCommands.Chamfer => _sta.Run(() => Chamfer(request), "feat.chamfer", cancellationToken),
             WorkerCommands.Hole => _sta.Run(() => Hole(request), "feat.hole", cancellationToken),
             WorkerCommands.Rotated => _sta.Run(() => Rotated(request), "feat.rotated", cancellationToken),
@@ -1379,6 +1380,21 @@ public sealed partial class CommandDispatcher
         var document = _session.DocumentForReference(command.EdgeRefs[0]);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.Fillet(command), document);
+    }
+
+    private object? FullFillet(IpcFrame request)
+    {
+        var command = Argument<FullFilletCommand>(request);
+        if (string.IsNullOrWhiteSpace(command.DocumentId))
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "document_id обязателен для полного скругления.");
+        }
+
+        var document = _session.RequireDocument(command.DocumentId);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.FullFillet(command), document);
     }
 
     private object? Chamfer(IpcFrame request)

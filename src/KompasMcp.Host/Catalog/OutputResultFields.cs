@@ -495,7 +495,19 @@ public static class OutputResultFields
                 ("control_copy_path", "string"), ("document_id", "string"), ("edge_count", "integer"),
                 ("edge_unwrap_route", "string"), ("feature_ref", "object"), ("radius_read_back_mm", "number"),
                 ("revision", "integer"), ("verification", "object"), ("volume_mm3", "number"),
-                ("warnings", "")
+                ("warnings", ""), ("created_point_refs", "array"), ("variable_radius_on", "boolean"),
+                ("variable_radius_building_type", "string"), ("variable_radius_count", "integer"),
+                ("variable_radius_points", "array")
+            },
+            ["kompas_full_fillet"] = new[]
+            {
+                ("body_refs", "array"), ("body_count", "integer"), ("center_face_count", "integer"),
+                ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
+                ("control_copy_made", "boolean"), ("control_copy_path", "string"), ("document_id", "string"),
+                ("feature_ref", "object"), ("radius_mm", "number"), ("revision", "integer"),
+                ("side1_face_count", "integer"), ("side2_face_count", "integer"),
+                ("tangent_read_back", "boolean"), ("verification", "object"), ("volume_mm3", "number"),
+                ("warnings", "array")
             },
             ["kompas_finish_sketch"] = new[]
             {
@@ -1053,7 +1065,8 @@ public static class OutputResultFields
             {
             ("chamfer", "object"), ("definition_interface", "string"), ("direction_type", "integer"),
                 ("draft", "object"), ("entity_type_name", "integer"), ("excluded", "boolean"),
-                ("family", "string"), ("feature_ref", "object"), ("fillet", "object"), ("hole", "object"),
+                ("family", "string"), ("feature_ref", "object"), ("fillet", "object"),
+                ("full_fillet", "object"), ("hole", "object"),
                 ("is_roll_backed", "boolean"), ("is_valid", "boolean"), ("loft", "object"),
                 ("material_toward", "string"), ("material_toward_sketch_normal", "array"),
                 ("material_toward_source", "string"), ("name", "string"), ("object_error", "integer"),

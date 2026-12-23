@@ -33,6 +33,21 @@
   0.24); разбор `DEBT_REVIEW_0_23_0` (22.12.2026) завёл строки 167-169 (открыто 4); наряд
   `DEBT_INSTRUMENTS_TIME_0_24` 22.12.2026 закрыл 167 и 168 (коммит `a93deb57`), открыто 2 - 97 и 169;
   наряд `DEBT_CATALOG_NEXT_STEP_0_24` 22.12.2026 закрыл 169 (коммит `61049e54`), открыто 1 - 97.
+- **PART_PIPE_ELEMENT (23.12.2026).** Коммит `05aa3335`: `kompas_pipe_element` через `kompas_run` —
+  типизированный двойник `IPipeElement`/`IPipeElements`/`IModelContainer.PipeElements` из TLB v24/v25,
+  режимы `new_body`/`cut`/`union`, `path_ref` (линия, дуга, связная цепочка) или одно прямое ребро тела,
+  чтение семейства `pipe`, правка диаметров, удаление. Толщина стенки, `DiameterBaseObject`, пересечение,
+  замкнутая траектория, область по нескольким телам и замена траектории не входят. Операций 149, схем
+  149/152, профилей 25 (158/158; `acceptance-levels.py` — `COMPLETE`, `problems []`). Проверки: Release —
+  0 ошибок (15 предупреждений в нетронутых файлах), тесты 2680/2680, `--self-test` 158/0,
+  `--part-pipe-only` v24 — PASS 56 / FAIL 0; полные `--all` на чистом коммите `05aa3335` (Release):
+  v24 (`24.0.7.0`, run `20261223-141909`) — PASS 2598 / NAMED 10 / UNKNOWN 3 / FAIL 0; v25
+  (`25.0.5.0`, run `20261223-145502`) — PASS 2598 / NAMED 11 / UNKNOWN 3 / FAIL 0. В ходе частичного
+  `part_fillet` v24 был разовый `FF.10` (`object_error=36`, признак оставлен, `partial_effects=true`,
+  вход годный) — класс «Отказ ядра КОМПАС»; в зачётных полных прогонах его нет. Стенд возвращён на v24.
+  Новых строк долга нет; открыта одна — 97. Детали — `PART_PIPE_ELEMENT_REPORT_20261223.md`,
+  доказательства — `docs/acceptance/evidence/20261223-part-pipe-05aa3335/`. `docs/STATUS.md` после записи —
+  ниже 100 КБ.
 - **Версия:** `<Version>0.23.0</Version>` в `Directory.Build.props`; номер нигде больше не пишется.
 - **Последний выпуск:** `v0.23.0` -
   <https://github.com/SergeySklyarov/Kompas3D-MCP/releases/tag/v0.23.0>, тег на `fc656b16` (коммит

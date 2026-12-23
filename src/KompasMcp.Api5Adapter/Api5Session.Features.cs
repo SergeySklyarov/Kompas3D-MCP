@@ -167,7 +167,7 @@ public partial class Api5Session
                                             : family == PipeFamily
                                                 ? pipe?.OuterDiameterMm is not null
                                                   && pipe.InnerDiameterMm is not null
-                                                  && pipe.PathLengthMm is not null
+                                                  && pipe.PathLengthMm is > 0d
                                             : sides.Count > 0;
         if (solidFamily is not null)
         {

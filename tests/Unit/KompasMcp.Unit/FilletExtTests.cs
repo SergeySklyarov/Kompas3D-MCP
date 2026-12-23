@@ -3,6 +3,7 @@ using KompasMcp.Api5Adapter;
 using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
+using KompasMcp.Domain.Geometry;
 using KompasMcp.Host.Catalog;
 using Xunit;
 
@@ -304,6 +305,68 @@ public class FilletExtTests
     }
 
     [Fact]
+    public void PipeVolume_UsesChainToleranceOnlyForItsOwnCalculation()
+    {
+        const double expected = 1000;
+        const double measured = 1003;
+        var ownChain = Api5Session.EvaluatePipeVolume(
+            expected, measured, ownCalculation: true, edgeCount: 3);
+        Assert.Equal(DeclaredExpectationVerdict.Confirmed, ownChain.Verdict);
+        Assert.Equal(5d, ownChain.ToleranceMm3);
+        Assert.True(ownChain.IsConfirmed);
+
+        var ownEdge = Api5Session.EvaluatePipeVolume(
+            expected, measured, ownCalculation: true, edgeCount: 1);
+        Assert.Equal(DeclaredExpectationVerdict.NotConfirmed, ownEdge.Verdict);
+
+        var declaredChain = Api5Session.EvaluatePipeVolume(
+            expected, measured, ownCalculation: false, edgeCount: 3);
+        Assert.Equal(DeclaredExpectationVerdict.NotConfirmed, declaredChain.Verdict);
+        Assert.Equal(DeclaredExpectation.Tolerance(expected), declaredChain.ToleranceMm3);
+
+        var unreadEdges = Api5Session.EvaluatePipeVolume(
+            expected, measured, ownCalculation: true, edgeCount: null);
+        Assert.Equal(DeclaredExpectationVerdict.Unverifiable, unreadEdges.Verdict);
+        Assert.Contains("pipe_trajectory_edges_not_read", unreadEdges.Reason, StringComparison.Ordinal);
+
+        var exact = Api5Session.EvaluatePipeVolume(
+            expected, measuredMm3: 1000.0001, ownCalculation: true, edgeCount: null);
+        Assert.Equal(DeclaredExpectationVerdict.Confirmed, exact.Verdict);
+
+        var unread = Api5Session.EvaluatePipeVolume(
+            expected, measuredMm3: null, ownCalculation: true, edgeCount: 1);
+        Assert.Equal(DeclaredExpectationVerdict.Unverifiable, unread.Verdict);
+    }
+
+    [Fact]
+    public void PipeVolumeLevel_LowersOnMismatchAndOnGap()
+    {
+        var confirmed = Api5Session.EvaluatePipeVolume(
+            1000, 1003, ownCalculation: true, edgeCount: 3);
+        var mismatched = Api5Session.EvaluatePipeVolume(
+            1000, 1003, ownCalculation: true, edgeCount: 1);
+        var unverifiable = Api5Session.EvaluatePipeVolume(
+            1000, 1003, ownCalculation: true, edgeCount: null);
+
+        Assert.Equal(VerificationLevel.GeometryChecked,
+            Api5Session.PipeVolumeLevel(VerificationLevel.GeometryChecked, confirmed));
+        Assert.Equal(VerificationLevel.StructureChecked,
+            Api5Session.PipeVolumeLevel(VerificationLevel.GeometryChecked, mismatched));
+        Assert.Equal(VerificationLevel.StructureChecked,
+            Api5Session.PipeVolumeLevel(VerificationLevel.GeometryChecked, unverifiable));
+        Assert.Equal(VerificationLevel.CallReturned,
+            Api5Session.PipeVolumeLevel(VerificationLevel.CallReturned, mismatched));
+    }
+
+    [Fact]
+    public void PipeRevisionOutcome_NamesThreeOutcomes()
+    {
+        Assert.Equal("поднята здесь", Api5Session.PipeRevisionOutcomeText(true, false));
+        Assert.Equal("поднята раньше", Api5Session.PipeRevisionOutcomeText(false, true));
+        Assert.Equal("не поднималась", Api5Session.PipeRevisionOutcomeText(false, false));
+    }
+
+    [Fact]
     public void PipeTrajectoryEdit_IsRefusedWithAdviceToRecreate()
     {
         var refusal = Api5Session.PipeTrajectoryEditRefusal();
@@ -330,6 +393,14 @@ public class FilletExtTests
         Assert.Contains("union", pipe, StringComparison.Ordinal);
         Assert.Contains("толщину стенки", pipe, StringComparison.Ordinal);
         Assert.Contains("kompas_delete_feature", pipe, StringComparison.Ordinal);
+        Assert.Contains("ЦЕПОЧКА ИЗ НЕСКОЛЬКИХ РЁБЕР", pipe, StringComparison.Ordinal);
+        Assert.Contains("v24", pipe, StringComparison.Ordinal);
+        Assert.Contains("v25", pipe, StringComparison.Ordinal);
+        Assert.Contains("может остаться без траектории", pipe, StringComparison.Ordinal);
+        Assert.Contains("исход нестабилен", pipe, StringComparison.Ordinal);
+        Assert.Contains("стержень", pipe, StringComparison.Ordinal);
+        Assert.Contains("обычного отверстия", pipe, StringComparison.Ordinal);
+        Assert.Contains("число кусков не заявляется", pipe, StringComparison.Ordinal);
     }
 
     [Fact]

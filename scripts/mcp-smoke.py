@@ -77988,15 +77988,45 @@ def part_pipe_checks(client, rep, app_id, workdir):
         if skerr:
             rep.add("PP.13.chain", "связная цепочка линия-дуга-линия", "FAIL", skerr)
         else:
+            chain_length = 50 + 25 * math.pi + 50
+            expected_chain = math.pi / 4 * (10 * 10 - 6 * 6) * chain_length
             env, code, res = make_pipe(doc, rev, {
                 "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
                 "operation": "new_body"})
-            rep.add("PP.13.chain", "связная цепочка линия-дуга-линия",
+            warnings = res.get("warnings") or env.get("warnings") or []
+            rep.add("PP.13.chain", "связная цепочка линия-дуга-линия: объём, уровень, без "
+                    "ложного предупреждения",
                     "PASS" if code is None and res.get("body_count_after") == 1
-                    and near(res.get("path_length_mm"), 50 + 25 * math.pi + 50, 0.01)
+                    and near(res.get("path_length_mm"), chain_length, 0.01)
+                    and near(res.get("volume_after_mm3"), expected_chain,
+                             expected_chain * 0.005 + 0.1)
+                    and level_of(env) == "geometry_checked"
+                    and not warnings
                     and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
                     and near((res.get("measured_inner_diameters_mm") or [0])[0], 6, 0.01)
-                    else "FAIL", pipe_row(env, res) + f" err={skerr}")
+                    else "FAIL", pipe_row(env, res) + f" err={skerr} "
+                    f"warnings={warnings} expected={expected_chain:.3f}")
+            chain_feature = ref_id(res.get("feature_ref"))
+            rev = rev_of(env, rev)
+            if code is None and chain_feature:
+                env, edit_code = call("kompas_update_feature", {
+                    "feature_ref": chain_feature, "expected_revision": rev,
+                    "outer_diameter_mm": 12})
+                edit_res = result(env)
+                edited_chain = math.pi / 4 * (12 * 12 - 6 * 6) * chain_length
+                edit_warnings = edit_res.get("warnings") or env.get("warnings") or []
+                rep.add("PP.13.chain_edit",
+                        "правка диаметра цепочки 10→12: объём, уровень, без предупреждения",
+                        "PASS" if edit_code is None
+                        and near(edit_res.get("volume_after_mm3"), edited_chain,
+                                 edited_chain * 0.005 + 0.1)
+                        and level_of(env) == "geometry_checked"
+                        and not edit_warnings
+                        and near((edit_res.get("pipe_read_back") or {}).get(
+                            "outer_diameter_mm"), 12, 0.001) else "FAIL",
+                        f"err={edit_code} level={level_of(env)} "
+                        f"V={edit_res.get('volume_after_mm3')} expected={edited_chain:.3f} "
+                        f"warnings={edit_warnings} read_back={edit_res.get('pipe_read_back')}")
             close(doc)
 
     # ── refusals that must not change the model ─────────────────────────────────────────────
@@ -78108,6 +78138,260 @@ def part_pipe_checks(client, rep, app_id, workdir):
             rep.add("PP.16.trajectory_replacement", "замена траектории трубчатого элемента отвергается",
                     "FAIL", f"create_err={code} err={lineerr}/{seconderr}")
         close(doc)
+
+    # ── wrong expected volume lowers the level and warns ─────────────────────────────────────
+    doc, rev, err = new_doc("PP-wrong-volume")
+    if err:
+        rep.add("PP.17.wrong_volume", "неверный expected_volume_mm3 на прямой трубе", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-wrong-line", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        if skerr:
+            rep.add("PP.17.wrong_volume", "неверный expected_volume_mm3 на прямой трубе",
+                    "FAIL", skerr)
+        else:
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "new_body", "expected_volume_mm3": 1000})
+            warnings = res.get("warnings") or env.get("warnings") or []
+            volume_check = {row.get("name"): row.get("passed")
+                            for row in ((res.get("verification") or {}).get("checks") or [])}.get(
+                                "volume_matches_calculation")
+            rep.add("PP.17.wrong_volume",
+                    "неверный expected_volume_mm3 на прямой трубе: создание успешно, уровень не выше "
+                    "structure_checked, предупреждение есть",
+                    "PASS" if code is None and level_of(env) == "structure_checked"
+                    and warnings and volume_check is False
+                    and res.get("feature_ref") is not None else "FAIL",
+                    pipe_row(env, res) + f" warnings={warnings} "
+                    f"volume_check={volume_check} err={code}")
+            close(doc)
+
+    # ── editing a tube on an arc cannot grow past the arc radius ────────────────────────────
+    doc, rev, err = new_doc("PP-arc-edit-refusal")
+    if err:
+        rep.add("PP.18.arc_edit_refusal", "правка диаметра на дуге R50 до Ø120", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-arc-edit-path", "xy", 0,
+            [{"kind": "arc", "center_mm": [0, 50], "radius_mm": 50,
+              "start_deg": -90, "sweep_deg": 90}])
+        if skerr:
+            rep.add("PP.18.arc_edit_refusal", "правка диаметра на дуге R50 до Ø120", "FAIL", skerr)
+        else:
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "operation": "new_body"})
+            feature = ref_id(res.get("feature_ref"))
+            rev = rev_of(env, rev)
+            before = snapshot(doc)
+            if code is None and feature:
+                env, ucode = call("kompas_update_feature", {
+                    "feature_ref": feature, "expected_revision": rev, "outer_diameter_mm": 120})
+                after = snapshot(doc)
+                rep.add("PP.18.arc_edit_refusal",
+                        "правка диаметра на дуге R50 до Ø120: отказ, модель неизменна",
+                        "PASS" if ucode == "INVALID_ARGUMENT" and before == after else "FAIL",
+                        f"err={ucode} state={before}→{after}")
+            else:
+                rep.add("PP.18.arc_edit_refusal",
+                        "правка диаметра на дуге R50 до Ø120: отказ, модель неизменна",
+                        "FAIL", f"create_err={code} err={skerr}")
+            close(doc)
+
+    doc, rev, err = new_doc("PP-arc-cut-edit-refusal")
+    if err:
+        rep.add("PP.19.arc_cut_edit_refusal", "правка диаметра выреза на дуге R50 до Ø120",
+                "FAIL", err)
+    else:
+        rev, body, berr = build_box(doc, rev, 200, 200, 40, "PP-arc-cut-edit")
+        if berr:
+            rep.add("PP.19.arc_cut_edit_refusal", "правка диаметра выреза на дуге R50 до Ø120",
+                    "FAIL", berr)
+        else:
+            rev, sk, skerr = mk_sketch(
+                doc, rev, "PP-arc-cut-edit-path", "xy", 0,
+                [{"kind": "arc", "center_mm": [0, 50], "radius_mm": 50,
+                  "start_deg": -90, "sweep_deg": 90}])
+            if skerr:
+                rep.add("PP.19.arc_cut_edit_refusal",
+                        "правка диаметра выреза на дуге R50 до Ø120", "FAIL", skerr)
+            else:
+                env, code, res = make_pipe(doc, rev, {
+                    "path_ref": sk, "outer_diameter_mm": 10, "operation": "cut"})
+                feature = ref_id(res.get("feature_ref"))
+                rev = rev_of(env, rev)
+                before = snapshot(doc)
+                if code is None and feature:
+                    env, ucode = call("kompas_update_feature", {
+                        "feature_ref": feature, "expected_revision": rev, "outer_diameter_mm": 120})
+                    after = snapshot(doc)
+                    rep.add("PP.19.arc_cut_edit_refusal",
+                            "правка диаметра выреза на дуге R50 до Ø120: отказ, модель неизменна",
+                            "PASS" if ucode == "INVALID_ARGUMENT" and before == after else "FAIL",
+                            f"err={ucode} state={before}→{after}")
+                else:
+                    rep.add("PP.19.arc_cut_edit_refusal",
+                            "правка диаметра выреза на дуге R50 до Ø120: отказ, модель неизменна",
+                            "FAIL", f"create_err={code} err={skerr}")
+                close(doc)
+
+    # ── positive row for a straight body edge as the trajectory ─────────────────────────────
+    doc, rev, err = new_doc("PP-body-edge")
+    if err:
+        rep.add("PP.20.body_edge", "создание по прямому ребру тела", "FAIL", err)
+    else:
+        rev, body, berr = build_box(doc, rev, 100, 60, 40, "PP-body-edge")
+        if berr:
+            rep.add("PP.20.body_edge", "создание по прямому ребру тела", "FAIL", berr)
+        else:
+            straight = [row for row in edges(doc, body)
+                        if row.get("curve_type") == "line"
+                        and near(row.get("length_mm"), 100, 0.01)]
+            edge_ref = (straight[0].get("edge_ref") if straight else None)
+            if not edge_ref:
+                rep.add("PP.20.body_edge", "создание по прямому ребру тела", "FAIL",
+                        f"ребро 100 мм не найдено: {edges(doc, body)}")
+            else:
+                expected = 240000 + math.pi / 4 * (10 * 10 - 6 * 6) * 100
+                env, code, res = make_pipe(doc, rev, {
+                    "edge_refs": [edge_ref], "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                    "operation": "new_body", "expected_volume_mm3": expected})
+                rep.add("PP.20.body_edge",
+                        "создание по одному прямому ребру тела: объём, число тел, диаметры",
+                        "PASS" if code is None
+                        and near(res.get("volume_after_mm3"), expected, 0.1)
+                        and res.get("body_count_after") == 2
+                        and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
+                        and near((res.get("measured_inner_diameters_mm") or [0])[0], 6, 0.01)
+                        and near(res.get("path_length_mm"), 100, 0.01) else "FAIL",
+                        pipe_row(env, res) + f" err={code} expected={expected:.3f}")
+                close(doc)
+
+    # ── editing the trajectory sketch through the product on both versions ───────────────────
+    version = rep.context.get("kompas_connect_version") or ""
+    doc, rev, err = new_doc("PP-sketch-edit")
+    if err:
+        rep.add("PP.21.sketch_edit", "правка эскиза траектории инструментом MCP", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-sketch-edit-line", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        if skerr:
+            rep.add("PP.21.sketch_edit", "правка эскиза траектории инструментом MCP",
+                    "FAIL", skerr)
+        else:
+            expected100 = math.pi / 4 * (10 * 10 - 6 * 6) * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "new_body", "expected_volume_mm3": expected100})
+            feature = ref_id(res.get("feature_ref"))
+            rev = rev_of(env, rev)
+            if code is not None or not feature:
+                rep.add("PP.21.sketch_edit", "правка эскиза траектории инструментом MCP",
+                        "FAIL", f"create_err={code} err={skerr}")
+            else:
+                env, edit_code = call("kompas_edit_sketch", {
+                    "sketch_ref": sk, "expected_revision": rev, "mode": "replace",
+                    "entities": [{"kind": "line", "start_mm": [0, 0], "end_mm": [150, 0]}]})
+                rev = rev_of(env, rev)
+                feature_now = find_feature(doc, 673)
+                feature_after, fcode = read_feature(feature_now)
+                pipe_after = feature_after.get("pipe") or {}
+                checks_after = {row.get("name"): row.get("passed")
+                                for row in ((feature_after.get("verification") or {}).get(
+                                    "checks") or [])}
+                notes_after = (feature_after.get("verification") or {}).get(
+                    "unverified_aspects") or []
+                if version.startswith(("24.", "25.")):
+                    expected150 = math.pi / 4 * (10 * 10 - 6 * 6) * 150
+                    ok = (edit_code is None and fcode is None
+                          and feature_after.get("family") == "pipe"
+                          and near(pipe_after.get("path_length_mm"), 150, 0.01)
+                          and near(volume(body_ref(doc)), expected150, 0.1)
+                          and checks_after.get("pipe_params_read") is True)
+                else:
+                    ok = False
+                rep.add("PP.21.sketch_edit",
+                        "правка эскиза траектории инструментом MCP (replace): обе версии "
+                        "перестраивают трубу по новому эскизу",
+                        "PASS" if ok else "FAIL",
+                        f"version={version} edit_err={edit_code} read_err={fcode} "
+                        f"pipe={pipe_after} params_read={checks_after.get('pipe_params_read')} "
+                        f"unverified={notes_after} V={volume(body_ref(doc))}")
+            close(doc)
+
+    # ── replacing the trajectory via address delete + append on both versions ───────────────
+    version = rep.context.get("kompas_connect_version") or ""
+    doc, rev, err = new_doc("PP-sketch-address-rewrite")
+    if err:
+        rep.add("PP.22.sketch_address_rewrite", "замена линии адресным удалением и добавлением",
+                "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-sketch-address-line", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        if skerr:
+            rep.add("PP.22.sketch_address_rewrite", "замена линии адресным удалением и добавлением",
+                    "FAIL", skerr)
+        else:
+            expected100 = math.pi / 4 * (10 * 10 - 6 * 6) * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "new_body", "expected_volume_mm3": expected100})
+            feature = ref_id(res.get("feature_ref"))
+            rev = rev_of(env, rev)
+            if code is not None or not feature:
+                rep.add("PP.22.sketch_address_rewrite",
+                        "замена линии адресным удалением и добавлением", "FAIL",
+                        f"create_err={code} err={skerr}")
+            else:
+                env, lcode = call("kompas_list_sketch_entities", {
+                    "sketch_ref": sk, "limit": 20})
+                listing = result(env)
+                rows = listing.get("rows") or []
+                address = rows[0].get("address") if rows else None
+                env, dcode = call("kompas_edit_sketch_entity", {
+                    "sketch_ref": sk, "expected_revision": rev,
+                    "address": address, "action": "delete"})
+                rev = rev_of(env, rev)
+                env, acode = call("kompas_edit_sketch", {
+                    "sketch_ref": sk, "expected_revision": rev, "mode": "append",
+                    "entities": [{"kind": "line", "start_mm": [0, 0], "end_mm": [150, 0]}]})
+                rev = rev_of(env, rev)
+                feature_now = find_feature(doc, 673)
+                feature_after, fcode = read_feature(feature_now)
+                pipe_after = feature_after.get("pipe") or {}
+                checks_after = {row.get("name"): row.get("passed")
+                                for row in ((feature_after.get("verification") or {}).get(
+                                    "checks") or [])}
+                notes_after = (feature_after.get("verification") or {}).get(
+                    "unverified_aspects") or []
+                path_after_edit = pipe_after.get("path_length_mm")
+                if version.startswith(("24.", "25.")) and path_after_edit is not None:
+                    rebuilt_expected = (math.pi / 4 * (10 * 10 - 6 * 6) * path_after_edit)
+                    ok = (dcode is None and acode is None and fcode is None
+                          and feature_after.get("family") == "pipe"
+                          and ((
+                              near(path_after_edit, 0, 0.01)
+                              and checks_after.get("pipe_params_read") is False
+                              and any("траектория потеряна" in str(item)
+                                      for item in notes_after))
+                           or (
+                              path_after_edit > 0
+                              and checks_after.get("pipe_params_read") is True
+                              and near(volume(body_ref(doc)), rebuilt_expected, 0.1))))
+                else:
+                    ok = False
+                rep.add("PP.22.sketch_address_rewrite",
+                        "замена линии траектории адресным удалением и добавлением: потеря названа "
+                        "или перестроение подтверждено (исход на обеих версиях нестабилен)",
+                        "PASS" if ok else "FAIL",
+                        f"version={version} address={address} list_err={lcode} "
+                        f"delete_err={dcode} append_err={acode} read_err={fcode} "
+                        f"pipe={pipe_after} params_read={checks_after.get('pipe_params_read')} "
+                        f"unverified={notes_after} V={volume(body_ref(doc))}")
+            close(doc)
 
 
 EXTRA_GROUP_CHECKS = {

@@ -27,6 +27,64 @@ public partial class Api5Session
     private const double PipeVolumeRelativeTolerance = 0.005;
     private const double PipeVertexToleranceMm = 1e-4;
 
+    /// <summary>Verifies the tube's own or the client's volume expectation with the matching tolerance.</summary>
+    /// <remarks>INVARIANT: 0.5% belongs ONLY to the tool's own calculation on a multi-edge chain; a
+    /// client-declared expectation is compared by DeclaredExpectation's project tolerance. MEASURED: the
+    /// kernel builds a chain approximately, so its own calculation needs the wider tolerance.
+    /// History: docs/decisions/part-ops.md#pipe-element</remarks>
+    internal static DeclaredExpectationOutcome EvaluatePipeVolume(
+        double expectedMm3, double? measuredMm3, bool ownCalculation, int? edgeCount,
+        Func<double?>? rereadMm3 = null)
+    {
+        if (!ownCalculation)
+        {
+            return DeclaredExpectation.Evaluate(expectedMm3, measuredMm3, rereadMm3);
+        }
+
+        if (measuredMm3 is not double measured)
+        {
+            return new DeclaredExpectationOutcome(
+                DeclaredExpectationVerdict.Unverifiable, expectedMm3, null,
+                DeclaredExpectation.Tolerance(expectedMm3));
+        }
+
+        var strict = DeclaredExpectation.Tolerance(expectedMm3);
+        if (Math.Abs(measured - expectedMm3) <= strict)
+        {
+            return new DeclaredExpectationOutcome(
+                DeclaredExpectationVerdict.Confirmed, expectedMm3, measured, strict);
+        }
+
+        if (edgeCount is null)
+        {
+            return new DeclaredExpectationOutcome(
+                DeclaredExpectationVerdict.Unverifiable, expectedMm3, measured, strict,
+                "pipe_trajectory_edges_not_read — число рёбер траектории не прочитано: допуск "
+                + "собственного расчёта на цепочке выбрать нечем, поэтому расхождение не считается "
+                + "несовпадением");
+        }
+
+        var tolerance = edgeCount > 1 ? Math.Abs(expectedMm3) * PipeVolumeRelativeTolerance : strict;
+        return Math.Abs(measured - expectedMm3) <= tolerance
+            ? new DeclaredExpectationOutcome(
+                DeclaredExpectationVerdict.Confirmed, expectedMm3, measured, tolerance)
+            : new DeclaredExpectationOutcome(
+                DeclaredExpectationVerdict.NotConfirmed, expectedMm3, measured, tolerance);
+    }
+
+    /// <summary>Lowers a tube level when its volume expectation was not confirmed.</summary>
+    internal static VerificationLevel PipeVolumeLevel(
+        VerificationLevel level, DeclaredExpectationOutcome outcome) =>
+        outcome.IsUnverifiable && level > VerificationLevel.StructureChecked
+            ? VerificationLevel.StructureChecked
+            : DeclaredExpectation.CapLevel(level, outcome);
+
+    /// <summary>Names which of the three revision outcomes a failed tube mutation reached.</summary>
+    internal static string PipeRevisionOutcomeText(bool bumpedHere, bool bumpedEarlier) =>
+        bumpedHere ? "поднята здесь"
+        : bumpedEarlier ? "поднята раньше"
+        : "не поднималась";
+
     /// <summary>The documented pipe page carries no lower version; v24 is the measured baseline.</summary>
     internal static bool PipeElementAvailable(string? applicationVersion) =>
         InterferenceRules.MajorVersion(applicationVersion) is { } major && major >= 24;
@@ -162,6 +220,124 @@ public partial class Api5Session
     private sealed record PipePathSegment(double[] Start, double[] End);
 
     private sealed record PipePartState(double? Volume, int BodyCount, int FaceCount);
+
+    private sealed record PipeExistingTrajectory(
+        int? EdgeCount, IReadOnlyList<double> ArcRadiiMm, bool RadiiUnread, string? Note);
+
+    /// <summary>Reads the trajectory of an existing tube before its diameters are changed.</summary>
+    private static PipeExistingTrajectory ReadPipeTrajectory(IPipeElementTwin pipe)
+    {
+        object? raw;
+        try
+        {
+            raw = pipe.get_Trajectory();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return new PipeExistingTrajectory(null, Array.Empty<double>(), true,
+                "get_Trajectory не прочитан (" + ex.GetType().Name + ")");
+        }
+
+        if (raw is null)
+        {
+            return new PipeExistingTrajectory(null, Array.Empty<double>(), true,
+                "get_Trajectory вернул null");
+        }
+
+        var items = PipeItems(raw);
+        if (items.Count == 0)
+        {
+            return new PipeExistingTrajectory(null, Array.Empty<double>(), true, "траектория пуста");
+        }
+
+        var radii = new List<double>();
+        var unread = false;
+        foreach (var item in items)
+        {
+            if (item is not IEdge edge)
+            {
+                // A single body edge is stored as a model object; creation accepted only a straight one.
+                if (!(items.Count == 1 && raw is not Array && raw is IModelObject))
+                {
+                    unread = true;
+                }
+
+                continue;
+            }
+
+            try
+            {
+                if (edge.IsCircle)
+                {
+                    unread = true;
+                }
+                else if (edge.IsArc)
+                {
+                    var radius = PipeArcRadius(edge);
+                    if (radius is double value)
+                    {
+                        radii.Add(value);
+                    }
+                    else
+                    {
+                        unread = true;
+                    }
+                }
+                else if (!edge.IsStraight)
+                {
+                    unread = true;
+                }
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                unread = true;
+            }
+        }
+
+        return new PipeExistingTrajectory(items.Count, radii, unread, null);
+    }
+
+    /// <summary>Refuses a diameter increase that would make the tube self-intersect on an arc.</summary>
+    private static void EnsurePipeDiameterFitsTrajectory(
+        double newOuterMm, PipeExistingTrajectory trajectory)
+    {
+        if (trajectory.EdgeCount is null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "Траектория существующего трубчатого элемента не прочитана: проверить "
+                + "самопересечение при увеличении наружного диаметра нечем. Признак не изменён.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?> { ["failure"] = trajectory.Note });
+        }
+
+        if (trajectory.RadiiUnread)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "Радиус дуги траектории существующего трубчатого элемента не прочитан: проверить "
+                + "самопересечение при увеличении наружного диаметра нечем. Признак не изменён.",
+                RetryPolicy.Never);
+        }
+
+        var tubeRadius = newOuterMm / 2d;
+        foreach (var arcRadius in trajectory.ArcRadiiMm)
+        {
+            if (tubeRadius > arcRadius + 1e-6)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.InvalidArgument,
+                    "Радиус трубы больше радиуса дуги траектории: труба самопересекается. "
+                    + "Признак не изменён.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["tube_radius_mm"] = tubeRadius,
+                        ["arc_radius_mm"] = arcRadius,
+                    });
+            }
+        }
+    }
 
     /// <summary>Build the tube element by its sketch or one straight body edge.</summary>
     public PipeElementResult PipeElement(PipeElementCommand command)
@@ -377,13 +553,16 @@ public partial class Api5Session
             }
 
             var singleEdge = trajectory.EdgeCount == 1;
-            var expectedAfter = command.ExpectedVolumeMm3;
-            if (expectedAfter is null && command.Operation == PipeElementOperation.NewBody
+            var clientExpected = command.ExpectedVolumeMm3;
+            double? ownExpected = null;
+            if (clientExpected is null && command.Operation == PipeElementOperation.NewBody
                 && volumeBefore is double beforeVolume)
             {
                 var measuredPath = pathLength ?? trajectory.LengthMm;
-                expectedAfter = beforeVolume + PipeElementExpectedVolume(outer, inner, measuredPath);
+                ownExpected = beforeVolume + PipeElementExpectedVolume(outer, inner, measuredPath);
             }
+
+            var expectedAfter = clientExpected ?? ownExpected;
 
             var checks = new List<NamedCheck>
             {
@@ -449,23 +628,34 @@ public partial class Api5Session
                         : "объём вырос (добавление материала)"));
             }
 
-            var declared = DeclaredExpectation.Evaluate(expectedAfter, volumeAfter,
-                () => PipePartStateOf(document).Volume);
-            if (declared.IsDeclared)
+            var checksBeforeVolume = checks.Count;
+            DeclaredExpectationOutcome? volumeVerdict = null;
+            if (clientExpected is double declaredExpected)
             {
-                var tolerance = command.Operation == PipeElementOperation.NewBody && !singleEdge
-                    ? Math.Abs(expectedAfter ?? 0d) * PipeVolumeRelativeTolerance
-                    : DeclaredExpectation.Tolerance(expectedAfter ?? 0d);
-                var confirmed = volumeAfter is double measured
-                    && Math.Abs(measured - (expectedAfter ?? 0d)) <= Math.Max(tolerance, 1e-3);
-                checks.Add(new NamedCheck("volume_matches_calculation", confirmed,
-                    Observed: Num(volumeAfter),
-                    Expected: Num(expectedAfter) + " (допуск " + Num(tolerance) + ")"));
-                if (!confirmed)
+                volumeVerdict = EvaluatePipeVolume(declaredExpected, volumeAfter,
+                    ownCalculation: false, edgeCount: null,
+                    rereadMm3: () => PipePartStateOf(document).Volume);
+            }
+            else if (ownExpected is double own)
+            {
+                volumeVerdict = EvaluatePipeVolume(own, volumeAfter,
+                    ownCalculation: true, edgeCount: trajectory.EdgeCount);
+            }
+
+            if (volumeVerdict is { } verdict)
+            {
+                if (verdict.IsConfirmed || verdict.IsNotConfirmed)
                 {
-                    unverified.Add("volume_calculation_not_confirmed — ожидалось "
-                        + Num(expectedAfter) + ", измерено " + Num(volumeAfter)
-                        + "; это проверка с предупреждением, а не отказ");
+                    checks.Add(DeclaredExpectation.Check("volume_matches_calculation", verdict));
+                }
+
+                if (verdict.IsNotConfirmed)
+                {
+                    unverified.Add(DeclaredExpectation.NotConfirmedReason("объём после операции", verdict));
+                }
+                else if (verdict.IsUnverifiable)
+                {
+                    unverified.Add(DeclaredExpectation.UnverifiableReason("объём после операции", verdict));
                 }
             }
             else
@@ -478,10 +668,13 @@ public partial class Api5Session
             unverified.Add("dependent_features_not_enumerated — сохранность зависимых признаков "
                 + "здесь не проверяется");
 
-            var geometryConfirmed = checks.All(check => check.Passed || check.Name == "volume_matches_calculation");
-            if (checks.Any(check => !check.Passed && check.Name != "volume_matches_calculation"))
+            var geometryLevel = checks.Take(checksBeforeVolume).All(check => check.Passed)
+                                && volumeDelta is not null
+                ? VerificationLevel.GeometryChecked
+                : VerificationLevel.CallReturned;
+            if (volumeVerdict is { } verdictForLevel)
             {
-                geometryConfirmed = false;
+                geometryLevel = PipeVolumeLevel(geometryLevel, verdictForLevel);
             }
 
             var notes = new List<string>
@@ -493,8 +686,9 @@ public partial class Api5Session
             };
             if (!singleEdge && command.Operation == PipeElementOperation.NewBody)
             {
-                notes.Add("На цепочке из нескольких рёбер объём отличается от площади кольца на длину "
-                    + "до 0.5% (измерено на v24 и v25); численное совпадение проверено с этим допуском");
+                notes.Add("На цепочке из нескольких рёбер ядро строит трубу приближённо: собственный "
+                    + "расчёт объёма сверяется с допуском 0.5% (измерено на v24 и v25), а "
+                    + "expected_volume_mm3, заданный клиентом, — общим допуском проекта");
             }
             if (command.EdgeRefs is { Count: 1 })
             {
@@ -522,13 +716,13 @@ public partial class Api5Session
                 faces.OuterDiameters,
                 faces.InnerDiameters,
                 new VerificationDto(
-                    geometryConfirmed && volumeDelta is not null
-                        ? VerificationLevel.GeometryChecked
-                        : VerificationLevel.CallReturned,
+                    geometryLevel,
                     checks,
                     unverified),
                 notes,
-                Warnings: DeclaredExpectation.Warnings(declared));
+                Warnings: volumeVerdict is { } warningVerdict
+                    ? DeclaredExpectation.Warnings(warningVerdict)
+                    : null);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
@@ -1137,6 +1331,17 @@ public partial class Api5Session
                 + ", building=" + PipeBuildingTypeName(building) + ", result=" + PipeOperationResultName(result)
                 + ", path=" + Num(path);
         }
+        else if (path is <= 0d)
+        {
+            var state = PipePartStateOf(document);
+            var material = state.Volume is double volume && volume <= 1e-9
+                ? "материала нет"
+                : "объём " + Num(state.Volume) + " мм³";
+            note = (note is null ? string.Empty : note + "; ")
+                + "траектория потеряна: длина траектории " + Num(path) + " мм, " + material
+                + ", тел " + state.BodyCount
+                + "; удалите признак и создайте заново или не правьте траекторию удалением и добавлением";
+        }
 
         return new PipeDto(
             outer,
@@ -1319,6 +1524,12 @@ public partial class Api5Session
 
         var changed = Math.Abs(newOuter - currentOuter.Value) > 1e-9
                       || Math.Abs(newInner - currentInner.Value) > 1e-9;
+        var trajectoryRead = ReadPipeTrajectory(pipe);
+        if (changed && newOuter > currentOuter.Value + 1e-9)
+        {
+            EnsurePipeDiameterFitsTrajectory(newOuter, trajectoryRead);
+        }
+
         var resultBefore = SafeInt(() => (int)pipe.get_OperationResult());
         var pathBefore = SafeDouble(() => pipe.GetPathLength(ksLengthUnitsEnum.ksLUnMM));
         var facesBefore = ReadBodyFaceOccurrences(document);
@@ -1349,8 +1560,9 @@ public partial class Api5Session
             var pathAfter = SafeDouble(() => pipe.GetPathLength(ksLengthUnitsEnum.ksLUnMM));
             var modelAfter = PipePartStateOf(document);
             var facesAfter = ReadBodyFaceOccurrences(document);
+            // A diameter edit changes the SAME faces, not new ones: measure all faces after the rebuild.
             var faces = changed
-                ? PipeFaceDiameters(facesBefore, facesAfter, newOuter, newInner)
+                ? PipeFaceDiameters(Array.Empty<BodyFaceOccurrence>(), facesAfter, newOuter, newInner)
                 : new PipeFaceReading(Array.Empty<double>(), Array.Empty<double>(), false, false, true, 0);
             var volumeDelta = modelBefore.Volume is double before && modelAfter.Volume is double after
                 ? after - before
@@ -1428,26 +1640,55 @@ public partial class Api5Session
                     Expected: "объём изменился"));
             }
 
-            double? expectedAfter = command.ExpectedVolumeMm3;
-            if (expectedAfter is null && changed && resultBefore == (int)ksOperationResultEnum.ksOperationNewBody
+            double? ownExpected = null;
+            if (command.ExpectedVolumeMm3 is null && changed
+                && resultBefore == (int)ksOperationResultEnum.ksOperationNewBody
                 && modelBefore.Volume is double beforeVolume && pathAfter is double pathLength)
             {
                 var oldArea = PipeElementArea(currentOuter.Value, currentInner.Value);
                 var newArea = PipeElementArea(newOuter, newInner);
-                expectedAfter = beforeVolume + (newArea - oldArea) * pathLength;
+                ownExpected = beforeVolume + (newArea - oldArea) * pathLength;
             }
 
-            var declared = DeclaredExpectation.Evaluate(expectedAfter, modelAfter.Volume,
-                () => PipePartStateOf(document).Volume);
-            if (declared.IsDeclared)
+            var checksBeforeVolume = checks.Count;
+            DeclaredExpectationOutcome? volumeVerdict = null;
+            if (command.ExpectedVolumeMm3 is double declaredExpected)
             {
-                checks.Add(new NamedCheck("volume_matches_calculation", declared.IsConfirmed,
-                    Observed: Num(modelAfter.Volume),
-                    Expected: Num(expectedAfter)));
-                if (declared.IsNotConfirmed)
+                volumeVerdict = EvaluatePipeVolume(declaredExpected, modelAfter.Volume,
+                    ownCalculation: false, edgeCount: null,
+                    rereadMm3: () => PipePartStateOf(document).Volume);
+            }
+            else if (ownExpected is double own)
+            {
+                volumeVerdict = EvaluatePipeVolume(own, modelAfter.Volume,
+                    ownCalculation: true, edgeCount: trajectoryRead.EdgeCount);
+            }
+
+            if (volumeVerdict is { } verdict)
+            {
+                if (verdict.IsConfirmed || verdict.IsNotConfirmed)
                 {
-                    unverified.Add("volume_calculation_not_confirmed — ожидалось "
-                        + Num(expectedAfter) + ", измерено " + Num(modelAfter.Volume));
+                    var check = DeclaredExpectation.Check("volume_matches_calculation", verdict);
+                    if (ownExpected is not null && trajectoryRead.EdgeCount is > 1
+                        && command.ExpectedVolumeMm3 is null)
+                    {
+                        check = check with
+                        {
+                            Expected = (check.Expected ?? string.Empty)
+                                + " (цепочка строится ядром приближённо)",
+                        };
+                    }
+
+                    checks.Add(check);
+                }
+
+                if (verdict.IsNotConfirmed)
+                {
+                    unverified.Add(DeclaredExpectation.NotConfirmedReason("объём после правки", verdict));
+                }
+                else if (verdict.IsUnverifiable)
+                {
+                    unverified.Add(DeclaredExpectation.UnverifiableReason("объём после правки", verdict));
                 }
             }
             else
@@ -1464,9 +1705,15 @@ public partial class Api5Session
                     + "проверялась, потому что её не должно было появиться");
             }
 
-            var geometryConfirmed = checks.All(check => check.Passed)
-                                    && (changed ? volumeDelta is not null && moved : true)
-                                    && (declared.IsDeclared ? declared.IsConfirmed : true);
+            var geometryLevel = checks.Take(checksBeforeVolume).All(check => check.Passed)
+                                && (changed ? volumeDelta is not null && moved : true)
+                ? VerificationLevel.GeometryChecked
+                : VerificationLevel.CallReturned;
+            if (volumeVerdict is { } verdictForLevel)
+            {
+                geometryLevel = PipeVolumeLevel(geometryLevel, verdictForLevel);
+            }
+
             return new UpdateFeatureResult(
                 ToDto(References.Require(command.FeatureRef, document.Id, document.Revision), stateBefore.Name),
                 PipeFamily,
@@ -1477,10 +1724,12 @@ public partial class Api5Session
                 null,
                 null,
                 new VerificationDto(
-                    geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
+                    geometryLevel,
                     checks,
                     unverified),
-                Warnings: DeclaredExpectation.Warnings(declared),
+                Warnings: volumeVerdict is { } warningVerdict
+                    ? DeclaredExpectation.Warnings(warningVerdict)
+                    : null,
                 PipeReadBack: new PipeDto(
                     outerAfter,
                     innerAfter,
@@ -1506,6 +1755,7 @@ public partial class Api5Session
     {
         SettleAfterMutation(document);
         var revisionBefore = document.Revision;
+        var revisionMovedBeforeHandler = !FailureNeedsRevisionBump(revisionAtStart, revisionBefore);
         var entity = (pipeName is null ? null
                          : FindUniqueTreeEntity(document, pipeName, KompasObjectTypes.PipeElement))
                      ?? FindNewTreeFeature(document, KompasObjectTypes.PipeElement, beforeTree)
@@ -1528,6 +1778,7 @@ public partial class Api5Session
             bumped = true;
         }
 
+        var revisionOutcome = PipeRevisionOutcomeText(bumped, revisionMovedBeforeHandler);
         var featureRef = entity is null
             ? null
             : References.Register("feature", document.Id, document.Revision, entity).Id;
@@ -1554,9 +1805,11 @@ public partial class Api5Session
             ["bodies_after"] = stateAfter.BodyCount,
             ["faces_before"] = facesBefore,
             ["faces_after"] = facesAfter,
+            ["revision_at_start"] = revisionAtStart,
             ["revision_before"] = revisionBefore,
             ["revision_after"] = document.Revision,
             ["revision_bumped"] = bumped,
+            ["revision_outcome"] = revisionOutcome,
             ["partial_effects"] = true,
             ["response_says_partial"] = true,
         };
@@ -1583,8 +1836,8 @@ public partial class Api5Session
             + "→" + stateAfter.BodyCount + ", объём " + Num(volumeBefore) + "→"
             + Num(stateAfter.Volume) + ", трубок " + pipesBefore + "→"
             + (pipesAfter?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано")
-            + ". Ревизия " + revisionBefore + "→" + document.Revision
-            + (bumped ? " (поднята)." : " (уже была поднята)."),
+            + ". Ревизия " + revisionAtStart + "→" + document.Revision
+            + " (" + revisionOutcome + ").",
             RetryPolicy.ReacquireContext,
             partialEffects: true,
             details: details);

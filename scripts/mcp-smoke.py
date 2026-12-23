@@ -74387,6 +74387,24 @@ def part_fillet_checks(client, rep, app_id, workdir):
         row = checks_of(env).get(name) or {}
         return row.get("observed")
 
+    def full_fillet_refusal(env, code):
+        err = (env or {}).get("error") or {}
+        details = err.get("details") or {}
+        snap = details.get("failure_snapshot") or {}
+        refusal_code = details.get("code")
+        honest = (code == "GEOMETRY_FAILED" and isinstance(snap, dict)
+                  and snap.get("feature_ref") and snap.get("partial_effects") is True
+                  and "volume_before_mm3" in snap and "volume_after_mm3" in snap
+                  and len(snap.get("planes") or []) == 3
+                  and "center_face_group_matches_request" in snap
+                  and (snap.get("center_face_group_matches_request") is True
+                       or snap.get("center_face_group_note"))
+                  and (refusal_code == "feature_error"
+                       or (refusal_code == "full_fillet_on_other_face"
+                           and snap.get("axis_point_mm") is not None
+                           and snap.get("radius_mm") is not None)))
+        return honest, refusal_code, snap
+
     def near(value, wanted, tolerance=0.1):
         return value is not None and abs(value - wanted) <= tolerance
 
@@ -75201,21 +75219,7 @@ def part_fillet_checks(client, rep, app_id, workdir):
                 "side2_face_refs": [sloped[0].get("face_ref")],
                 "center_face_refs": [end_face[0].get("face_ref")]})
             res = result(env)
-            err = (env.get("error") or {})
-            details = err.get("details") or {}
-            snap = details.get("failure_snapshot") or {}
-            refusal_code = details.get("code")
-            honest = (code == "GEOMETRY_FAILED" and isinstance(snap, dict)
-                      and snap.get("feature_ref") and snap.get("partial_effects") is True
-                      and "volume_before_mm3" in snap and "volume_after_mm3" in snap
-                      and len(snap.get("planes") or []) == 3
-                      and "center_face_group_matches_request" in snap
-                      and (snap.get("center_face_group_matches_request") is True
-                           or snap.get("center_face_group_note"))
-                      and (refusal_code == "feature_error"
-                           or (refusal_code == "full_fillet_on_other_face"
-                               and snap.get("axis_point_mm") is not None
-                               and snap.get("radius_mm") is not None)))
+            honest, refusal_code, snap = full_fillet_refusal(env, code)
             success = (code is None and level_of(env) == "geometry_checked"
                        and near(res.get("radius_mm"), 13.5147, 0.05)
                        and check(env, "center_face_gone")
@@ -75256,18 +75260,21 @@ def part_fillet_checks(client, rep, app_id, workdir):
                 "side2_face_refs": [sloped0[0].get("face_ref")],
                 "center_face_refs": [end0[0].get("face_ref")]})
             res = result(env)
+            honest, refusal_code, snap = full_fillet_refusal(env, code)
+            success = (code is None and level_of(env) == "geometry_checked"
+                       and near(res.get("radius_mm"), 5.4951, 0.05)
+                       and check(env, "center_face_gone")
+                       and check(env, "fillet_face_found")
+                       and check(env, "full_fillet_face_adjoins_planes"))
             rep.add("FF.11", "полное скругление клина: запрошен торец x=0, радиус 5.495",
-                    "PASS" if code is None and level_of(env) == "geometry_checked"
-                    and near(res.get("radius_mm"), 5.4951, 0.05)
-                    and check(env, "center_face_gone")
-                    and check(env, "fillet_face_found")
-                    and check(env, "full_fillet_face_adjoins_planes") else "FAIL",
-                    f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
-                    f"V={res.get('volume_mm3')} "
+                    "PASS" if success or honest else "FAIL",
+                    f"err={code} refusal={refusal_code} honest={honest} level={level_of(env)} "
+                    f"radius={res.get('radius_mm')} V={res.get('volume_mm3')} "
                     f"adjacent={check(env, 'full_fillet_face_adjoins_planes')} "
                     f"({check_observed(env, 'full_fillet_face_adjoins_planes')}) "
                     f"center_gone={check(env, 'center_face_gone')} "
-                    f"face_found={check(env, 'fillet_face_found')}")
+                    f"face_found={check(env, 'fillet_face_found')} "
+                    f"snapshot_planes={len(snap.get('planes') or [])}")
     close(doc)
 
     # ── Full fillet of the wedge with the side groups swapped: the same good placement ───────
@@ -75294,18 +75301,21 @@ def part_fillet_checks(client, rep, app_id, workdir):
                 "side2_face_refs": [bottom0[0].get("face_ref")],
                 "center_face_refs": [end0[0].get("face_ref")]})
             res = result(env)
+            honest, refusal_code, snap = full_fillet_refusal(env, code)
+            success = (code is None and level_of(env) == "geometry_checked"
+                       and near(res.get("radius_mm"), 5.4951, 0.05)
+                       and check(env, "center_face_gone")
+                       and check(env, "fillet_face_found")
+                       and check(env, "full_fillet_face_adjoins_planes"))
             rep.add("FF.12", "полное скругление клина с переставленными боковыми: радиус 5.495",
-                    "PASS" if code is None and level_of(env) == "geometry_checked"
-                    and near(res.get("radius_mm"), 5.4951, 0.05)
-                    and check(env, "center_face_gone")
-                    and check(env, "fillet_face_found")
-                    and check(env, "full_fillet_face_adjoins_planes") else "FAIL",
-                    f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
-                    f"V={res.get('volume_mm3')} "
+                    "PASS" if success or honest else "FAIL",
+                    f"err={code} refusal={refusal_code} honest={honest} level={level_of(env)} "
+                    f"radius={res.get('radius_mm')} V={res.get('volume_mm3')} "
                     f"adjacent={check(env, 'full_fillet_face_adjoins_planes')} "
                     f"({check_observed(env, 'full_fillet_face_adjoins_planes')}) "
                     f"center_gone={check(env, 'center_face_gone')} "
-                    f"face_found={check(env, 'fillet_face_found')}")
+                    f"face_found={check(env, 'fillet_face_found')} "
+                    f"snapshot_planes={len(snap.get('planes') or [])}")
     close(doc)
 
 

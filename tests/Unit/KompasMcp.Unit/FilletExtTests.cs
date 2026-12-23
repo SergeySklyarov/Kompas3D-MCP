@@ -367,6 +367,21 @@ public class FilletExtTests
     }
 
     [Fact]
+    public void PipeDiameterGrowth_IsRefusedWhenTrajectoryStraightnessIsUnconfirmed()
+    {
+        var unconfirmed = new Api5Session.PipeExistingTrajectory(
+            1, Array.Empty<double>(), RadiiUnread: false, StraightUnconfirmed: true, Note: null);
+        var refusal = Assert.Throws<KompasContractException>(() =>
+            Api5Session.EnsurePipeDiameterFitsTrajectory(12, unconfirmed));
+        Assert.Equal(ErrorCodes.CapabilityUnavailable, refusal.Code);
+        Assert.Contains("Прямизна", refusal.Message, StringComparison.Ordinal);
+
+        var straight = new Api5Session.PipeExistingTrajectory(
+            1, Array.Empty<double>(), RadiiUnread: false, StraightUnconfirmed: false, Note: null);
+        Api5Session.EnsurePipeDiameterFitsTrajectory(12, straight);
+    }
+
+    [Fact]
     public void PipeTrajectoryEdit_IsRefusedWithAdviceToRecreate()
     {
         var refusal = Api5Session.PipeTrajectoryEditRefusal();

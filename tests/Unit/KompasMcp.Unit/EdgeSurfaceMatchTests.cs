@@ -301,4 +301,38 @@ public class EdgeSurfaceMatchTests
         Assert.False(unread.Adjoins);
         Assert.Equal("not_read", unread.Code);
     }
+
+    [Fact]
+    public void FullFilletAxis_IsCheckedAgainstAllThreeRequestedPlanes()
+    {
+        // Wedge (0,0)-(100,0)-(100,30)-(0,10), extruded in z: the two side planes and both end planes.
+        const double radiusAtX0 = 5.495097567963924;
+        const double radiusAtX100 = 13.514707296108227;
+        var bottom = new[] { 0d, 0d, 0d };
+        var bottomNormal = new[] { 0d, 1d, 0d };
+        var sloped = new[] { 0d, 10d, 0d };
+        var slopedNormal = new[] { -0.2d, 1d, 0d };
+        var end100 = new[] { 100d, 0d, 0d };
+        var end0 = new[] { 0d, 0d, 0d };
+        var endNormal = new[] { 1d, 0d, 0d };
+        var zAxis = new[] { 0d, 0d, 1d };
+
+        var atX100 = new IReadOnlyList<double>[] { bottom, sloped, end100 };
+        var atX0 = new IReadOnlyList<double>[] { bottom, sloped, end0 };
+        var normals = new IReadOnlyList<double>[] { bottomNormal, slopedNormal, endNormal };
+
+        // The kernel built the circle tangent to x=0 (radius 5.495098) while x=100 was requested.
+        var wrongEnd = EdgeSurfaceMatch.FullFilletAxisAgainstPlanes(
+            new[] { radiusAtX0, radiusAtX0, 0d }, zAxis, radiusAtX0, atX100, normals);
+        Assert.False(wrongEnd.Adjoins);
+        Assert.Equal("wrong_distance", wrongEnd.Code);
+
+        var sameEnd = EdgeSurfaceMatch.FullFilletAxisAgainstPlanes(
+            new[] { radiusAtX0, radiusAtX0, 0d }, zAxis, radiusAtX0, atX0, normals);
+        Assert.True(sameEnd.Adjoins);
+
+        var askedX100 = EdgeSurfaceMatch.FullFilletAxisAgainstPlanes(
+            new[] { 100d - radiusAtX100, radiusAtX100, 0d }, zAxis, radiusAtX100, atX100, normals);
+        Assert.True(askedX100.Adjoins);
+    }
 }

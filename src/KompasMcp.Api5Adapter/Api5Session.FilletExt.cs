@@ -587,6 +587,14 @@ public partial class Api5Session
         var side1 = RequireFace(document, command.Side1FaceRefs[0], "side1_face_refs");
         var side2 = RequireFace(document, command.Side2FaceRefs[0], "side2_face_refs");
         var center = RequireFace(document, command.CenterFaceRefs[0], "center_face_refs");
+        // INVARIANT: the three planes are read BEFORE the mutation: after the full fillet the requested
+        // centre face is consumed, and a wrong-end build can only be told apart by its old plane.
+        var requestedFaces = new List<FullFilletRequestedFace>
+        {
+            new("side1", command.Side1FaceRefs[0], PlanarPlacementOf(side1)),
+            new("side2", command.Side2FaceRefs[0], PlanarPlacementOf(side2)),
+            new("center", command.CenterFaceRefs[0], PlanarPlacementOf(center)),
+        };
         var faces = ReadBodyFaceOccurrences(document);
         var beforeIdentity = faces
             .Where(face => face.Identity is not null)
@@ -743,16 +751,13 @@ public partial class Api5Session
                              ?? FindUniqueTreeEntity(document, fullName);
             var featureReference = References.Register("feature", document.Id, document.Revision,
                 fullEntity ?? (object)full);
-            RequireNoApi7FeatureError(document, full, featureReference.Id, "Полное скругление");
 
             var group1 = ReadFaceGroup(document, bridge, full.Side1Faces);
             var group2 = ReadFaceGroup(document, bridge, full.Side2Faces);
             var groupCenter = ReadFaceGroup(document, bridge, full.CenterFaces);
+            var centerGroupMatchesRequest = centerId is not null && groupCenter.Faces.Count == 1
+                && string.Equals(ComIdentity.Of(groupCenter.Faces[0]), centerId, StringComparison.Ordinal);
             var afterFaces = ReadBodyFaceOccurrences(document);
-            var afterByIdentity = afterFaces
-                .Where(face => face.Identity is not null)
-                .ToDictionary(face => face.Identity!, face => face, StringComparer.Ordinal);
-            var centerGone = centerId is not null && !afterByIdentity.ContainsKey(centerId);
             var candidates = afterFaces
                 .Where(face => face.Identity is not null && !beforeIdentity.Contains(face.Identity))
                 .Where(face => FilletBool(() => face.Face.IsCylinder()))
@@ -763,8 +768,64 @@ public partial class Api5Session
             var radius = newFace is null
                 ? null
                 : (bridge.TransferTo7(newFace.Face) as IFace)?.Radius;
+            double[]? axisPoint = null;
+            double[]? axisDirection = null;
+            if (newFace is not null)
+            {
+                var geometry = CylinderGeometry(newFace.Face);
+                axisPoint = geometry.CenterMm;
+                axisDirection = geometry.AxisMm;
+            }
             var volumeAfter = ReadVolume(document);
             var bodiesAfter = CountBodies(document);
+            var objectError = ReadApi7FeatureError(full);
+            if (FeatureErrorRule.IsRefusal(objectError))
+            {
+                var snapshot = FullFilletRequestedSnapshot(
+                    FeatureErrorRule.DetailCode, document, revisionAtStart, fullName, featureReference.Id,
+                    command, requestedFaces, axisPoint, axisDirection, radius, volumeBefore, volumeAfter,
+                    bodiesBefore, bodiesAfter, objectError, null, centerGroupMatchesRequest, groupCenter);
+                RefuseFeatureError(document, objectError, featureReference.Id, "Полное скругление",
+                    extraDetails: new Dictionary<string, object?> { ["failure_snapshot"] = snapshot });
+            }
+
+            var centerPlane = requestedFaces.First(face => face.Role == "center").Plane;
+            FacePlacementMatch.Result? centerFaceGone = centerPlane is null
+                ? null
+                : FacePlacementMatch.RemovedFaceGone(centerPlane, PlanarFacePlacements(document));
+            var centerGone = centerFaceGone?.Verdict == FacePlacementMatch.Verdict.Confirmed;
+            EdgeSurfaceMatch.Result? placement = null;
+            if (requestedFaces.All(face => face.Plane is not null) && newFace is not null
+                && radius is > 0 && axisPoint is not null && axisDirection is not null)
+            {
+                placement = EdgeSurfaceMatch.FullFilletAxisAgainstPlanes(
+                    axisPoint, axisDirection, radius.Value,
+                    requestedFaces.Select(face => face.Plane!.Point).ToList(),
+                    requestedFaces.Select(face => face.Plane!.Normal).ToList());
+                if (placement.Value.Code is "wrong_distance" or "not_parallel")
+                {
+                    var snapshot = FullFilletRequestedSnapshot(
+                        "full_fillet_on_other_face", document, revisionAtStart, fullName,
+                        featureReference.Id, command, requestedFaces, axisPoint, axisDirection, radius,
+                        volumeBefore, volumeAfter, bodiesBefore, bodiesAfter, objectError, centerGone,
+                        centerGroupMatchesRequest, groupCenter);
+                    throw new KompasContractException(
+                        ErrorCodes.GeometryFailed,
+                        "Полное скругление построено НЕ на запрошенных гранях: " + placement.Value.Detail
+                        + " Признак создан и остался в дереве: удалите его вызовом kompas_delete_feature "
+                        + "по feature_ref " + featureReference.Id + " и повторите.",
+                        RetryPolicy.ReacquireContext,
+                        partialEffects: true,
+                        details: new Dictionary<string, object?>
+                        {
+                            ["code"] = "full_fillet_on_other_face",
+                            ["feature_ref"] = featureReference.Id,
+                            ["partial_effects"] = true,
+                            ["failure_snapshot"] = snapshot,
+                        });
+                }
+            }
+
             var volumeDelta = volumeBefore is double was && volumeAfter is double now ? now - was : (double?)null;
             var volumeMoved = BodyChangePolicy.VolumeMoved(volumeDelta, volumeBefore);
             if (BodyChangePolicy.MaterialUnchanged(volumeDelta, volumeBefore))
@@ -785,19 +846,26 @@ public partial class Api5Session
             }
 
             var tangentRead = DerivedSafeNullableBool(() => full.Tangent);
+            var planesRead = requestedFaces.All(face => face.Plane is not null);
+            var placementObserved = FullFilletPlacementObserved(requestedFaces, axisPoint, radius, placement);
             var checks = new List<NamedCheck>
             {
                 new("full_fillet_groups_read",
                     group1.Faces.Count == 1 && group2.Faces.Count == 1 && groupCenter.Faces.Count == 1,
                     Observed: "Side1=" + group1.Faces.Count + ", Side2=" + group2.Faces.Count
-                        + ", Center=" + groupCenter.Faces.Count,
+                        + ", Center=" + groupCenter.Faces.Count
+                        + ", CenterMatchesRequest=" + centerGroupMatchesRequest.ToString().ToLowerInvariant(),
                     Expected: "по одной грани в каждой из трёх групп"),
                 new("full_fillet_tangent_read", tangentRead == false,
                     Observed: tangentRead?.ToString() ?? "не прочитано",
                     Expected: "false"),
                 new("center_face_gone", centerGone,
-                    Observed: centerGone ? "центральной грани в теле нет" : "центральная грань осталась",
-                    Expected: "центральная грань исчезла"),
+                    Observed: centerFaceGone?.Detail ?? "плоскость центральной грани не прочитана",
+                    Expected: "в теле нет грани на плоскости запрошенной центральной грани"),
+                new("full_fillet_face_adjoins_planes", placement is { Adjoins: true },
+                    Observed: placementObserved,
+                    Expected: "ось новой цилиндрической грани отстоит от каждой из трёх запрошенных "
+                        + "граней на измеренный радиус"),
                 new("fillet_face_found", newFace is not null,
                     Observed: "подходящих цилиндрических граней: " + candidates.Count.ToString(CultureInfo.InvariantCulture),
                     Expected: "одна новая цилиндрическая грань, смежная с обеими боковыми"),
@@ -816,15 +884,41 @@ public partial class Api5Session
             {
                 "dependent_features_not_enumerated — сохранность зависимых признаков здесь не проверяется",
             };
-            if (!centerGone)
+            if (centerFaceGone is null)
             {
-                unverified.Add("center_face_not_removed — центральная грань осталась в теле");
+                unverified.Add("center_face_gone_not_checked — плоскость запрошенной центральной грани "
+                    + "не прочитана или грань не плоская");
+            }
+            else if (centerFaceGone.Value.Verdict == FacePlacementMatch.Verdict.Unverified)
+            {
+                unverified.Add("center_face_gone_not_checked — " + centerFaceGone.Value.Detail);
+            }
+            else if (!centerGone)
+            {
+                unverified.Add("center_face_not_removed — " + centerFaceGone.Value.Detail);
             }
 
             if (tangentRead is null)
             {
                 unverified.Add("full_fillet_tangent_not_read — значение Tangent признака не прочитано: "
                     + "подтверждённым его считать нельзя");
+            }
+
+            if (!planesRead)
+            {
+                unverified.Add("full_fillet_face_adjoins_planes_not_checked — плоскость запрошенной грани "
+                    + "не прочитана или грань не плоская: "
+                    + string.Join(", ", requestedFaces.Where(face => face.Plane is null)
+                        .Select(face => face.Role + "=" + face.Reference)));
+            }
+            else if (placement is null)
+            {
+                unverified.Add("full_fillet_face_adjoins_planes_not_checked — ось или радиус новой грани "
+                    + "не прочитаны: прилегание проверить нечем");
+            }
+            else if (!placement.Value.Adjoins)
+            {
+                unverified.Add("full_fillet_face_adjoins_planes_not_checked — " + placement.Value.Detail);
             }
 
             if (newFace is null)
@@ -839,6 +933,18 @@ public partial class Api5Session
             }
 
             var geometryConfirmed = checks.All(check => check.Passed);
+            var geometryLevel = geometryConfirmed
+                ? VerificationLevel.GeometryChecked
+                : VerificationLevel.CallReturned;
+            var centerChecked = centerFaceGone?.Verdict is FacePlacementMatch.Verdict.Confirmed
+                or FacePlacementMatch.Verdict.Refused;
+            if (!planesRead || placement is not { Adjoins: true } || !centerChecked)
+            {
+                geometryLevel = geometryLevel > VerificationLevel.StructureChecked
+                    ? VerificationLevel.StructureChecked
+                    : geometryLevel;
+            }
+
             return new FullFilletResult(
                 ToDto(featureReference, "full fillet"),
                 group1.Faces.Count,
@@ -849,7 +955,7 @@ public partial class Api5Session
                 bodiesAfter,
                 volumeAfter,
                 new VerificationDto(
-                    geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
+                    geometryLevel,
                     checks,
                     unverified));
         }
@@ -1385,6 +1491,103 @@ public partial class Api5Session
               + (fullFilletsBefore?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано") + "→"
               + (after?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано") + ".";
         return new FailureRollback(partial, text);
+    }
+
+    private sealed record FullFilletRequestedFace(
+        string Role, string Reference, FacePlacementMatch.PlanarFace? Plane);
+
+    /// <summary>The failure snapshot shared by a full fillet's placement refusal and its feature error.</summary>
+    /// <remarks>INVARIANT: the three requested planes, the built axis and radius, the distances and the
+    /// read-back of the center group travel together, because a wrong-end build looks like success through
+    /// the radius and the volume alone. History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    private Dictionary<string, object?> FullFilletRequestedSnapshot(
+        string code, DocumentEntry document, long revisionAtStart, string? fullName, string? featureRefId,
+        FullFilletCommand command, IReadOnlyList<FullFilletRequestedFace> requestedFaces,
+        double[]? axisPoint, double[]? axisDirection, double? radius, double? volumeBefore,
+        double? volumeAfter, int bodiesBefore, int bodiesAfter, int? objectError, bool? centerGone,
+        bool centerGroupMatches, FaceGroupRead groupCenter)
+    {
+        var planes = new List<object?>();
+        foreach (var face in requestedFaces)
+        {
+            var entry = new Dictionary<string, object?>
+            {
+                ["role"] = face.Role,
+                ["face_ref"] = face.Reference,
+                ["plane_point_mm"] = face.Plane?.Point,
+                ["plane_normal"] = face.Plane?.Normal,
+                ["distance_to_axis_mm"] = null,
+                ["expected_mm"] = radius,
+            };
+            if (face.Plane is { } plane && axisPoint is not null
+                && EdgeSurfaceMatch.Unit(plane.Normal, out var normal))
+            {
+                entry["distance_to_axis_mm"] = Math.Abs(Dot(normal, Subtract(axisPoint, plane.Point.ToArray())));
+            }
+
+            planes.Add(entry);
+        }
+
+        return new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["feature_name"] = fullName,
+            ["feature_ref"] = featureRefId,
+            ["object_error"] = objectError,
+            ["side1_face_refs"] = command.Side1FaceRefs,
+            ["side2_face_refs"] = command.Side2FaceRefs,
+            ["center_face_refs"] = command.CenterFaceRefs,
+            ["planes"] = planes,
+            ["axis_point_mm"] = axisPoint,
+            ["axis_direction"] = axisDirection,
+            ["radius_mm"] = radius,
+            ["volume_before_mm3"] = volumeBefore,
+            ["volume_after_mm3"] = volumeAfter,
+            ["bodies_before"] = bodiesBefore,
+            ["bodies_after"] = bodiesAfter,
+            ["center_face_gone"] = centerGone,
+            ["center_face_group_count"] = groupCenter.Faces.Count,
+            ["center_face_group_matches_request"] = centerGroupMatches,
+            ["center_face_group_refs"] = groupCenter.Refs,
+            ["center_face_group_note"] = centerGroupMatches
+                ? null
+                : "группа CenterFaces после построения указывает на другую грань, а не на запрошенную",
+            ["revision_at_start"] = revisionAtStart,
+            ["revision_after"] = document.Revision,
+            ["partial_effects"] = true,
+            ["response_says_partial"] = true,
+        };
+    }
+
+    private static string FullFilletPlacementObserved(
+        IReadOnlyList<FullFilletRequestedFace> requestedFaces, double[]? axisPoint, double? radius,
+        EdgeSurfaceMatch.Result? placement)
+    {
+        if (placement is null)
+        {
+            return "прилегание не проверено: ось, радиус или плоскости запрошенных граней не прочитаны";
+        }
+
+        if (!placement.Value.Adjoins)
+        {
+            return placement.Value.Detail;
+        }
+
+        var distances = new List<string>();
+        foreach (var face in requestedFaces)
+        {
+            if (face.Plane is not { } plane || axisPoint is null
+                || !EdgeSurfaceMatch.Unit(plane.Normal, out var normal))
+            {
+                continue;
+            }
+
+            var distance = Math.Abs(Dot(normal, Subtract(axisPoint, plane.Point.ToArray())));
+            distances.Add(face.Role + "=" + distance.ToString("0.000000000", CultureInfo.InvariantCulture));
+        }
+
+        return "расстояния: " + string.Join(", ", distances) + "; радиус "
+            + (radius?.ToString("0.######", CultureInfo.InvariantCulture) ?? "не прочитан");
     }
 
     private Dictionary<string, object?> FullFilletFailureSnapshot(

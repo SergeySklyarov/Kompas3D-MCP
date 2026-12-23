@@ -221,11 +221,11 @@ public partial class Api5Session
 
     private sealed record PipePartState(double? Volume, int BodyCount, int FaceCount);
 
-    private sealed record PipeExistingTrajectory(
-        int? EdgeCount, IReadOnlyList<double> ArcRadiiMm, bool RadiiUnread, string? Note);
+    internal sealed record PipeExistingTrajectory(
+        int? EdgeCount, IReadOnlyList<double> ArcRadiiMm, bool RadiiUnread, bool StraightUnconfirmed, string? Note);
 
     /// <summary>Reads the trajectory of an existing tube before its diameters are changed.</summary>
-    private static PipeExistingTrajectory ReadPipeTrajectory(IPipeElementTwin pipe)
+    private PipeExistingTrajectory ReadPipeTrajectory(IPipeElementTwin pipe, Api7Bridge bridge)
     {
         object? raw;
         try
@@ -234,32 +234,35 @@ public partial class Api5Session
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            return new PipeExistingTrajectory(null, Array.Empty<double>(), true,
+            return new PipeExistingTrajectory(null, Array.Empty<double>(), true, false,
                 "get_Trajectory не прочитан (" + ex.GetType().Name + ")");
         }
 
         if (raw is null)
         {
-            return new PipeExistingTrajectory(null, Array.Empty<double>(), true,
+            return new PipeExistingTrajectory(null, Array.Empty<double>(), true, false,
                 "get_Trajectory вернул null");
         }
 
         var items = PipeItems(raw);
         if (items.Count == 0)
         {
-            return new PipeExistingTrajectory(null, Array.Empty<double>(), true, "траектория пуста");
+            return new PipeExistingTrajectory(null, Array.Empty<double>(), true, false, "траектория пуста");
         }
 
         var radii = new List<double>();
         var unread = false;
+        var straightUnconfirmed = false;
         foreach (var item in items)
         {
             if (item is not IEdge edge)
             {
-                // A single body edge is stored as a model object; creation accepted only a straight one.
-                if (!(items.Count == 1 && raw is not Array && raw is IModelObject))
+                // A single body edge is stored as a model object. Its straightness must be READ back:
+                // a human-made feature can carry an arc edge or a spatial curve there.
+                if (!(items.Count == 1 && raw is not Array && raw is IModelObject)
+                    || !PipeObjectIsStraightEdge(bridge, raw))
                 {
-                    unread = true;
+                    straightUnconfirmed = true;
                 }
 
                 continue;
@@ -294,11 +297,27 @@ public partial class Api5Session
             }
         }
 
-        return new PipeExistingTrajectory(items.Count, radii, unread, null);
+        return new PipeExistingTrajectory(items.Count, radii, unread, straightUnconfirmed, null);
+    }
+
+    /// <summary>Whether a trajectory held as a model object reads back as ONE STRAIGHT edge.</summary>
+    /// <remarks>INVARIANT: an unread object is not a straight edge. MEASURED: a body edge reaches
+    /// get_Trajectory as IModelObject and is transferred back to the API5 ksEdgeDefinition.
+    /// History: docs/decisions/part-ops.md#pipe-element</remarks>
+    private static bool PipeObjectIsStraightEdge(Api7Bridge bridge, object raw)
+    {
+        try
+        {
+            return bridge.TransferTo5(raw) is ksEdgeDefinition edge && edge.IsStraight();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Refuses a diameter increase that would make the tube self-intersect on an arc.</summary>
-    private static void EnsurePipeDiameterFitsTrajectory(
+    internal static void EnsurePipeDiameterFitsTrajectory(
         double newOuterMm, PipeExistingTrajectory trajectory)
     {
         if (trajectory.EdgeCount is null)
@@ -309,6 +328,16 @@ public partial class Api5Session
                 + "самопересечение при увеличении наружного диаметра нечем. Признак не изменён.",
                 RetryPolicy.Never,
                 details: new Dictionary<string, object?> { ["failure"] = trajectory.Note });
+        }
+
+        if (trajectory.StraightUnconfirmed)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "Прямизна траектории существующего трубчатого элемента не подтверждена чтением: "
+                + "при увеличении наружного диаметра самопересечение не проверить. Признак не изменён.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?> { ["straightness"] = "unconfirmed" });
         }
 
         if (trajectory.RadiiUnread)
@@ -1181,6 +1210,48 @@ public partial class Api5Session
             newFaceCount);
     }
 
+    /// <summary>Every circular-edge diameter of the given faces, rounded and sorted, as one set.</summary>
+    /// <remarks>INVARIANT: an edit's confirmation is compared with this set taken BEFORE the edit: a
+    /// diameter that already existed then cannot prove that the edited face received it. History:
+    /// docs/decisions/part-ops.md#pipe-element</remarks>
+    private static double[] PipeBodyDiameters(IReadOnlyList<BodyFaceOccurrence> faces)
+    {
+        var radii = new List<double>();
+        foreach (var face in faces)
+        {
+            try
+            {
+                if (face.Face.EdgeCollection() is not ksEdgeCollection edges)
+                {
+                    continue;
+                }
+
+                for (var index = 0; index < edges.GetCount(); index++)
+                {
+                    if (AsInterface<ksEdgeDefinition>(edges.GetByIndex(index)) is not { } edge)
+                    {
+                        continue;
+                    }
+
+                    if (CircleEdgeParams(edge).RadiusMm is double radius && radius > 0)
+                    {
+                        radii.Add(radius);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                // A face whose edges cannot be walked contributes no diameter.
+            }
+        }
+
+        return radii
+            .Select(radius => Math.Round(radius * 2d, 6))
+            .Distinct()
+            .OrderBy(value => value)
+            .ToArray();
+    }
+
     private PipePartState PipePartStateOf(DocumentEntry document)
     {
         var snapshots = ReadBodySnapshots(document.PartNow());
@@ -1524,7 +1595,7 @@ public partial class Api5Session
 
         var changed = Math.Abs(newOuter - currentOuter.Value) > 1e-9
                       || Math.Abs(newInner - currentInner.Value) > 1e-9;
-        var trajectoryRead = ReadPipeTrajectory(pipe);
+        var trajectoryRead = ReadPipeTrajectory(pipe, bridge);
         if (changed && newOuter > currentOuter.Value + 1e-9)
         {
             EnsurePipeDiameterFitsTrajectory(newOuter, trajectoryRead);
@@ -1533,6 +1604,7 @@ public partial class Api5Session
         var resultBefore = SafeInt(() => (int)pipe.get_OperationResult());
         var pathBefore = SafeDouble(() => pipe.GetPathLength(ksLengthUnitsEnum.ksLUnMM));
         var facesBefore = ReadBodyFaceOccurrences(document);
+        var diametersBeforeEdit = PipeBodyDiameters(facesBefore);
         var modelBefore = PipePartStateOf(document);
         var pipesBefore = SafePipeCount(pipes);
         var beforeTree = TreeFeatureIdentities(document, KompasObjectTypes.PipeElement);
@@ -1594,6 +1666,24 @@ public partial class Api5Session
                     revisionAtStart);
             }
 
+            var preExistingDiameters = new List<string>();
+            if (changed)
+            {
+                if (Math.Abs(newOuter - currentOuter.Value) > 1e-9
+                    && diametersBeforeEdit.Any(diameter =>
+                        Math.Abs(diameter - newOuter) <= PipeDiameterToleranceMm))
+                {
+                    preExistingDiameters.Add("наружный " + Num(newOuter));
+                }
+
+                if (newInner > 0 && Math.Abs(newInner - currentInner.Value) > 1e-9
+                    && diametersBeforeEdit.Any(diameter =>
+                        Math.Abs(diameter - newInner) <= PipeDiameterToleranceMm))
+                {
+                    preExistingDiameters.Add("внутренний " + Num(newInner));
+                }
+            }
+
             var checks = new List<NamedCheck>
             {
                 new("pipe_diameters_read_back",
@@ -1617,7 +1707,7 @@ public partial class Api5Session
                     Expected: "правка не создала и не удалила признак"),
             };
 
-            if (changed)
+            if (changed && preExistingDiameters.Count == 0)
             {
                 checks.Add(new NamedCheck("pipe_face_diameters",
                     faces.OuterPresent && (newInner <= 0 ? faces.InnerAbsent : faces.InnerPresent),
@@ -1628,6 +1718,14 @@ public partial class Api5Session
             }
 
             var unverified = new List<string>();
+            if (preExistingDiameters.Count > 0)
+            {
+                unverified.Add("pipe_face_diameters_not_confirmed — диаметр "
+                    + string.Join(" и ", preExistingDiameters) + " уже был в модели до правки: "
+                    + "его появление после перестроения не доказывает, что новый диаметр получила "
+                    + "правленная грань");
+            }
+
             if (changed && volumeDelta is null)
             {
                 unverified.Add("volume_not_read — объём до или после правки не прочитан, изменение "
@@ -1712,6 +1810,11 @@ public partial class Api5Session
             if (volumeVerdict is { } verdictForLevel)
             {
                 geometryLevel = PipeVolumeLevel(geometryLevel, verdictForLevel);
+            }
+
+            if (preExistingDiameters.Count > 0 && geometryLevel > VerificationLevel.StructureChecked)
+            {
+                geometryLevel = VerificationLevel.StructureChecked;
             }
 
             return new UpdateFeatureResult(

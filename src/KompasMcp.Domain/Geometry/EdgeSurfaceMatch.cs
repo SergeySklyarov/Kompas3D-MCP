@@ -24,6 +24,12 @@ public static class EdgeSurfaceMatch
     /// the probe's measured maximum. History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
     public const double SectionPlacementToleranceMm = 0.01d;
 
+    /// <summary>How far a full fillet's cylinder axis may sit from the measured radius, in mm.</summary>
+    /// <remarks>MEASURED: the axis-to-plane distances of good full fillets agree with the measured radius
+    /// to better than 1e-9 mm on v24 and v25 for the bar, the wedge and swapped side faces; the band is
+    /// the plane-placement rounding band. History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    public const double FullFilletPlacementToleranceMm = 1e-4d;
+
     /// <summary>Where a produced surface ended up relative to the requested edge.</summary>
     /// <param name="Adjoins">True only when every check ran and passed.</param>
     /// <param name="Code">Null when <paramref name="Adjoins"/>; otherwise the reason, in the shape the
@@ -144,6 +150,66 @@ public static class EdgeSurfaceMatch
 
         return Result.Yes(radiusMm, radiusMm,
             "Центр сечения отстоит от обеих смежных граней на измеренный радиус.");
+    }
+
+    /// <summary>Whether a full fillet's cylinder axis sits at the measured radius from ALL THREE
+    /// requested face planes: the two side faces and the centre face.</summary>
+    /// <remarks>INVARIANT: the distance is taken to three planes, not to the two sides alone: on a wedge
+    /// the kernel can round the opposite end face, which is still tangent to both sides. The axis must be
+    /// parallel to every plane, or the surface cannot be tangent to it. History:
+    /// docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    public static Result FullFilletAxisAgainstPlanes(
+        IReadOnlyList<double> axisPoint,
+        IReadOnlyList<double> axisDirection,
+        double radiusMm,
+        IReadOnlyList<IReadOnlyList<double>> adjacentPlanePoints,
+        IReadOnlyList<IReadOnlyList<double>> adjacentPlaneNormals)
+    {
+        if (!(radiusMm > 0) || !double.IsFinite(radiusMm) || axisPoint.Count < 3)
+        {
+            return Result.No("not_read", null, null, "Ось или радиус новой грани не прочитаны.");
+        }
+
+        if (!Unit(axisDirection, out var axisUnit))
+        {
+            return Result.No("not_read", null, null, "Направление оси новой грани не прочитано.");
+        }
+
+        if (adjacentPlanePoints.Count != 3 || adjacentPlaneNormals.Count != 3)
+        {
+            return Result.No("no_adjacent_faces", null, null,
+                "Плоскостей запрошенных граней найдено " + adjacentPlanePoints.Count
+                + " вместо трёх: прилегание поверхности проверить нечем.");
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            if (!Unit(adjacentPlaneNormals[i], out var planeNormal))
+            {
+                return Result.No("not_read", null, null, "Нормаль запрошенной грани " + i + " не прочитана.");
+            }
+
+            if (Math.Abs(Dot(axisUnit, planeNormal)) > DirectionTolerance)
+            {
+                return Result.No("not_parallel", null, radiusMm,
+                    "Ось новой грани не параллельна запрошенной грани " + i
+                    + ": поверхность не может быть к ней касательной.");
+            }
+
+            var distance = Math.Abs(Dot(planeNormal, Subtract(axisPoint, adjacentPlanePoints[i])));
+            if (Math.Abs(distance - radiusMm) > FullFilletPlacementToleranceMm)
+            {
+                return Result.No("wrong_distance", distance, radiusMm,
+                    "Ось новой грани отстоит от запрошенной грани " + i + " на "
+                    + distance.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)
+                    + " мм вместо радиуса "
+                    + radiusMm.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)
+                    + " мм: скругление построено на другой грани.");
+            }
+        }
+
+        return Result.Yes(radiusMm, radiusMm,
+            "Ось новой грани отстоит от всех трёх запрошенных граней на измеренный радиус.");
     }
 
     /// <summary>Whether a planar face adjoins the straight edge <c>[edgeStart, edgeEnd]</c> as a chamfer of

@@ -74383,6 +74383,10 @@ def part_fillet_checks(client, rep, app_id, workdir):
         row = checks_of(env).get(name)
         return bool(row and row.get("passed"))
 
+    def check_observed(env, name):
+        row = checks_of(env).get(name) or {}
+        return row.get("observed")
+
     def near(value, wanted, tolerance=0.1):
         return value is not None and abs(value - wanted) <= tolerance
 
@@ -74569,10 +74573,14 @@ def part_fillet_checks(client, rep, app_id, workdir):
                     and near(res.get("radius_mm"), 5, 0.05)
                     and res.get("side1_face_count") == 1 and res.get("side2_face_count") == 1
                     and res.get("center_face_count") == 1
+                    and check(env, "full_fillet_face_adjoins_planes")
                     and near(res.get("volume_mm3"), expected_volume, 0.1) else "FAIL",
                     f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
                     f"groups={res.get('side1_face_count')}/{res.get('side2_face_count')}/"
-                    f"{res.get('center_face_count')} V={res.get('volume_mm3')} ожидание={expected_volume}")
+                    f"{res.get('center_face_count')} "
+                    f"adjacent={check(env, 'full_fillet_face_adjoins_planes')} "
+                    f"({check_observed(env, 'full_fillet_face_adjoins_planes')}) "
+                    f"V={res.get('volume_mm3')} ожидание={expected_volume}")
             after_faces = faces(doc, body)
             cylinders = [row for row in after_faces
                          if str(row.get("surface_type")) == "cylinder"
@@ -75193,13 +75201,110 @@ def part_fillet_checks(client, rep, app_id, workdir):
                 "side2_face_refs": [sloped[0].get("face_ref")],
                 "center_face_refs": [end_face[0].get("face_ref")]})
             res = result(env)
+            err = (env.get("error") or {})
+            details = err.get("details") or {}
+            snap = details.get("failure_snapshot") or {}
+            refusal_code = details.get("code")
+            honest = (code == "GEOMETRY_FAILED" and isinstance(snap, dict)
+                      and snap.get("feature_ref") and snap.get("partial_effects") is True
+                      and "volume_before_mm3" in snap and "volume_after_mm3" in snap
+                      and len(snap.get("planes") or []) == 3
+                      and "center_face_group_matches_request" in snap
+                      and (snap.get("center_face_group_matches_request") is True
+                           or snap.get("center_face_group_note"))
+                      and (refusal_code == "feature_error"
+                           or (refusal_code == "full_fillet_on_other_face"
+                               and snap.get("axis_point_mm") is not None
+                               and snap.get("radius_mm") is not None)))
+            success = (code is None and level_of(env) == "geometry_checked"
+                       and near(res.get("radius_mm"), 13.5147, 0.05)
+                       and check(env, "center_face_gone")
+                       and check(env, "fillet_face_found")
+                       and check(env, "full_fillet_face_adjoins_planes"))
             rep.add("FF.10", "полное скругление клина: радиус 13.5147",
+                    "PASS" if success or honest else "FAIL",
+                    f"err={code} refusal={refusal_code} honest={honest} level={level_of(env)} "
+                    f"radius={res.get('radius_mm')} V={res.get('volume_mm3')} "
+                    f"adjacent={check(env, 'full_fillet_face_adjoins_planes')} "
+                    f"({check_observed(env, 'full_fillet_face_adjoins_planes')}) "
+                    f"center_gone={check(env, 'center_face_gone')} "
+                    f"face_found={check(env, 'fillet_face_found')} "
+                    f"snapshot_planes={len(snap.get('planes') or [])} "
+                    f"snap_group_matches={snap.get('center_face_group_matches_request')} "
+                    f"snap_group_note={snap.get('center_face_group_note')}")
+    close(doc)
+
+    # ── Full fillet of the wedge on the other end: the correct end, radius 5.495 ──────────────
+    doc, rev, err = new_doc("FF-wedge-x0")
+    if not err:
+        rev, body, err = build_polyline_prism(doc, rev,
+            [[0, 0], [100, 0], [100, 30], [0, 10]], 10, "FF-wedge-x0")
+    if err:
+        rep.add("FF.11", "полное скругление клина: запрошен торец x=0, радиус 5.495", "FAIL", err)
+    else:
+        face_rows = faces(doc, body)
+        bottom0 = [row for row in face_rows if near(row.get("area_mm2"), 1000, 0.5)]
+        sloped0 = [row for row in face_rows if near(row.get("area_mm2"), 1019.804, 0.5)]
+        end0 = [row for row in face_rows if near(row.get("area_mm2"), 100, 0.5)]
+        if len(bottom0) != 1 or len(sloped0) != 1 or len(end0) != 1:
+            rep.add("FF.11", "полное скругление клина: запрошен торец x=0, радиус 5.495", "FAIL",
+                    f"грани не выбраны: bottom={len(bottom0)} sloped={len(sloped0)} end={len(end0)}")
+        else:
+            env, code = call("kompas_full_fillet", {
+                "document_id": doc, "expected_revision": rev,
+                "side1_face_refs": [bottom0[0].get("face_ref")],
+                "side2_face_refs": [sloped0[0].get("face_ref")],
+                "center_face_refs": [end0[0].get("face_ref")]})
+            res = result(env)
+            rep.add("FF.11", "полное скругление клина: запрошен торец x=0, радиус 5.495",
                     "PASS" if code is None and level_of(env) == "geometry_checked"
-                    and near(res.get("radius_mm"), 13.5147, 0.05)
+                    and near(res.get("radius_mm"), 5.4951, 0.05)
                     and check(env, "center_face_gone")
-                    and check(env, "fillet_face_found") else "FAIL",
+                    and check(env, "fillet_face_found")
+                    and check(env, "full_fillet_face_adjoins_planes") else "FAIL",
                     f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
-                    f"V={res.get('volume_mm3')} center_gone={check(env, 'center_face_gone')} "
+                    f"V={res.get('volume_mm3')} "
+                    f"adjacent={check(env, 'full_fillet_face_adjoins_planes')} "
+                    f"({check_observed(env, 'full_fillet_face_adjoins_planes')}) "
+                    f"center_gone={check(env, 'center_face_gone')} "
+                    f"face_found={check(env, 'fillet_face_found')}")
+    close(doc)
+
+    # ── Full fillet of the wedge with the side groups swapped: the same good placement ───────
+    doc, rev, err = new_doc("FF-wedge-swap")
+    if not err:
+        rev, body, err = build_polyline_prism(doc, rev,
+            [[0, 0], [100, 0], [100, 30], [0, 10]], 10, "FF-wedge-swap")
+    if err:
+        rep.add("FF.12", "полное скругление клина с переставленными боковыми: радиус 5.495",
+                "FAIL", err)
+    else:
+        face_rows = faces(doc, body)
+        bottom0 = [row for row in face_rows if near(row.get("area_mm2"), 1000, 0.5)]
+        sloped0 = [row for row in face_rows if near(row.get("area_mm2"), 1019.804, 0.5)]
+        end0 = [row for row in face_rows if near(row.get("area_mm2"), 100, 0.5)]
+        if len(bottom0) != 1 or len(sloped0) != 1 or len(end0) != 1:
+            rep.add("FF.12", "полное скругление клина с переставленными боковыми: радиус 5.495",
+                    "FAIL", f"грани не выбраны: bottom={len(bottom0)} sloped={len(sloped0)} "
+                    f"end={len(end0)}")
+        else:
+            env, code = call("kompas_full_fillet", {
+                "document_id": doc, "expected_revision": rev,
+                "side1_face_refs": [sloped0[0].get("face_ref")],
+                "side2_face_refs": [bottom0[0].get("face_ref")],
+                "center_face_refs": [end0[0].get("face_ref")]})
+            res = result(env)
+            rep.add("FF.12", "полное скругление клина с переставленными боковыми: радиус 5.495",
+                    "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and near(res.get("radius_mm"), 5.4951, 0.05)
+                    and check(env, "center_face_gone")
+                    and check(env, "fillet_face_found")
+                    and check(env, "full_fillet_face_adjoins_planes") else "FAIL",
+                    f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
+                    f"V={res.get('volume_mm3')} "
+                    f"adjacent={check(env, 'full_fillet_face_adjoins_planes')} "
+                    f"({check_observed(env, 'full_fillet_face_adjoins_planes')}) "
+                    f"center_gone={check(env, 'center_face_gone')} "
                     f"face_found={check(env, 'fillet_face_found')}")
     close(doc)
 
@@ -78319,6 +78424,69 @@ def part_pipe_checks(client, rep, app_id, workdir):
                         f"version={version} edit_err={edit_code} read_err={fcode} "
                         f"pipe={pipe_after} params_read={checks_after.get('pipe_params_read')} "
                         f"unverified={notes_after} V={volume(body_ref(doc))}")
+            close(doc)
+
+    # ── editing when the new diameter already exists on another face ─────────────────────────
+    doc, rev, err = new_doc("PP-existing-diameter")
+    if err:
+        rep.add("PP.23.preexisting_diameter",
+                "правка диаметра при уже существующем цилиндре нового диаметра: пробел назван",
+                "FAIL", err)
+    else:
+        rev, sk12, err12 = mk_sketch(
+            doc, rev, "PP-existing-12", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 60], "end_mm": [100, 60]}])
+        if err12:
+            rep.add("PP.23.preexisting_diameter",
+                    "правка диаметра при уже существующем цилиндре нового диаметра: пробел назван",
+                    "FAIL", err12)
+        else:
+            env, c12, r12 = make_pipe(doc, rev, {
+                "path_ref": sk12, "outer_diameter_mm": 12, "operation": "new_body"})
+            rev = rev_of(env, rev)
+            rev, sk10, err10 = mk_sketch(
+                doc, rev, "PP-existing-10", "xy", 0,
+                [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}]) if c12 is None \
+                else (rev, None, c12)
+            if c12 is not None or err10:
+                rep.add("PP.23.preexisting_diameter",
+                        "правка диаметра при уже существующем цилиндре нового диаметра: пробел назван",
+                        "FAIL", f"create12={c12} sketch10={err10}")
+            else:
+                env, c10, r10 = make_pipe(doc, rev, {
+                    "path_ref": sk10, "outer_diameter_mm": 10, "operation": "new_body"})
+                feature = ref_id(r10.get("feature_ref"))
+                rev = rev_of(env, rev)
+                before_diameters = sorted({
+                    round(float(row.get("radius_mm")) * 2, 4)
+                    for body in bodies(doc)
+                    for row in faces(doc, body.get("body_ref"))
+                    if row.get("radius_mm")})
+                if c10 is not None or not feature:
+                    rep.add("PP.23.preexisting_diameter",
+                            "правка диаметра при уже существующем цилиндре нового диаметра: пробел назван",
+                            "FAIL", f"create10={c10}")
+                else:
+                    env, ucode = call("kompas_update_feature", {
+                        "feature_ref": feature, "expected_revision": rev, "outer_diameter_mm": 12})
+                    updated = result(env)
+                    verification = updated.get("verification") or {}
+                    notes = verification.get("unverified_aspects") or []
+                    face_checks = {row.get("name"): row.get("passed")
+                                   for row in verification.get("checks") or []}
+                    expected = 2 * math.pi / 4 * 12 * 12 * 100
+                    rep.add("PP.23.preexisting_diameter",
+                            "правка диаметра при уже существующем цилиндре нового диаметра: "
+                            "подтверждение гранями названо пробелом",
+                            "PASS" if ucode is None and 12.0 in before_diameters
+                            and any(str(item).startswith("pipe_face_diameters_not_confirmed")
+                                    for item in notes)
+                            and face_checks.get("pipe_face_diameters") is not True
+                            and level_of(env) != "geometry_checked"
+                            and near(updated.get("volume_after_mm3"), expected, 0.2) else "FAIL",
+                            f"err={ucode} before_diameters={before_diameters} "
+                            f"level={level_of(env)} face_check={face_checks.get('pipe_face_diameters')} "
+                            f"unverified={notes} V={updated.get('volume_after_mm3')} expected={expected}")
             close(doc)
 
     # ── replacing the trajectory via address delete + append on both versions ───────────────

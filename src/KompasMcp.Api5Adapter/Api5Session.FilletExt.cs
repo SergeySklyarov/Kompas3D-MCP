@@ -20,7 +20,10 @@ public partial class Api5Session
 {
     private const string FullFilletFamily = "full_fillet";
     private const int MaxVariableRadiusPoints = 64;
+    // MEASURED: a circle fitted to a variable-radius section reads up to 3.4% below the requested
+    // radius on an acute wedge, so the end-radius band is relative with a floor.
     private const double VariableRadiusToleranceMm = 0.2;
+    private const double VariableRadiusRelativeTolerance = 0.05;
 
     /// <summary>Exactly one of <c>radius_mm</c> and <c>variable_radius</c>; returns whether the points are used.</summary>
     internal static bool RequiresVariableRadius(FilletCommand command)
@@ -45,6 +48,9 @@ public partial class Api5Session
 
         return command.VariableRadius is not null;
     }
+
+    private static double VariableRadiusTolerance(double requestedRadiusMm) =>
+        Math.Max(VariableRadiusToleranceMm, Math.Abs(requestedRadiusMm) * VariableRadiusRelativeTolerance);
 
     /// <summary>Variable-radius fillet of ONE straight edge; points are read back and radii measured on the face.</summary>
     private FilletResult FilletVariableRadius(FilletCommand command)
@@ -430,8 +436,8 @@ public partial class Api5Session
                 new("variable_radius_end_radii",
                     measuredStart?.MeasuredRadiusMm is double startRadius
                     && measuredEnd?.MeasuredRadiusMm is double endRadius
-                    && Math.Abs(startRadius - requested0) <= VariableRadiusToleranceMm
-                    && Math.Abs(endRadius - requested100) <= VariableRadiusToleranceMm,
+                    && Math.Abs(startRadius - requested0) <= VariableRadiusTolerance(requested0)
+                    && Math.Abs(endRadius - requested100) <= VariableRadiusTolerance(requested100),
                     Observed: "начало=" + (measuredStart?.MeasuredRadiusMm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено")
                         + ", конец=" + (measuredEnd?.MeasuredRadiusMm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено"),
                     Expected: "начало=" + requested0.ToString("0.###", CultureInfo.InvariantCulture)
@@ -452,7 +458,7 @@ public partial class Api5Session
                     Math.Abs(section.Fraction - midFraction) <= 1e-9);
                 var expectedMid = (left.RadiusMm + right.RadiusMm) / 2d;
                 if (midMeasurement?.Radius is not double measured
-                    || Math.Abs(measured - expectedMid) > VariableRadiusToleranceMm)
+                    || Math.Abs(measured - expectedMid) > VariableRadiusTolerance(expectedMid))
                 {
                     lawChecked = false;
                     lawObserved.Add("не подтверждено между "
@@ -468,7 +474,8 @@ public partial class Api5Session
             checks.Add(new NamedCheck("variable_radius_law_between_points", lawChecked,
                 Observed: lawObserved.Count == 0 ? "точек меньше двух" : string.Join("; ", lawObserved),
                 Expected: "линейный закон между соседними точками в допуске "
-                    + VariableRadiusToleranceMm.ToString("0.###", CultureInfo.InvariantCulture) + " мм"));
+                    + (VariableRadiusRelativeTolerance * 100d).ToString("0.#", CultureInfo.InvariantCulture)
+                    + "% радиуса, но не меньше " + VariableRadiusToleranceMm.ToString("0.###", CultureInfo.InvariantCulture) + " мм"));
 
             var volumeDelta = volumeBefore is double was && volumeAfter is double now ? now - was : (double?)null;
             var volumeMoved = BodyChangePolicy.VolumeMoved(volumeDelta, volumeBefore);

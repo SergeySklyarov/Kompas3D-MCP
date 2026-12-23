@@ -6,7 +6,8 @@ using Xunit;
 
 namespace KompasMcp.Unit;
 
-/// <summary>Input validation, refusal text, descriptions and the same-file source decision for PART_FILLET_EXT.</summary>
+/// <summary>Input validation, refusal text, descriptions and the same-file source decision for
+/// PART_FILLET_EXT.</summary>
 /// <remarks>History: docs/decisions/part-ops.md#fillet-ext-implemented,
 /// docs/decisions/part-ops.md#derived-implemented</remarks>
 public class FilletExtTests

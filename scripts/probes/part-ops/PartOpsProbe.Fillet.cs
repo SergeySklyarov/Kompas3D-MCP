@@ -560,6 +560,40 @@ internal sealed partial class PartOpsProbe
         return string.Join("; ", rows);
     }
 
+    private List<(double[] Point, double[] Normal)> PlanesThroughEdge(double[] start, double[] end)
+    {
+        var found = new List<(double[] Point, double[] Normal)>();
+        var part = _doc5?.GetPart(-1) as ksPart;
+        if ((part?.BodyCollection() as ksBodyCollection)?.GetByIndex(0) is not ksBody body
+            || body.FaceCollection() is not ksFaceCollection faces)
+        {
+            return found;
+        }
+
+        for (var i = 0; i < faces.GetCount(); i++)
+        {
+            if (faces.GetByIndex(i) is not ksFaceDefinition face
+                || face.GetSurface() is not ksSurface surface
+                || surface.GetSurfaceParam() is not ksPlaneParam plane
+                || plane.GetPlacement() is not ksPlacement placement
+                || !placement.GetOrigin(out var px, out var py, out var pz)
+                || !placement.GetVector(2, out var nx, out var ny, out var nz))
+            {
+                continue;
+            }
+
+            var normal = Unit([nx, ny, nz]);
+            var point = new[] { px, py, pz };
+            if (Math.Abs(Dot(normal, Subtract(start, point))) <= 1e-6
+                && Math.Abs(Dot(normal, Subtract(end, point))) <= 1e-6)
+            {
+                found.Add((point, normal));
+            }
+        }
+
+        return found;
+    }
+
     private List<SectionMeasurement> MeasureSections(IFace face, double[] start, double[] end,
         double[]? fractions = null)
     {
@@ -1477,6 +1511,9 @@ internal sealed partial class PartOpsProbe
         var startVertex = ToModelObject(edge.GetVertex(true));
         var endVertex = ToModelObject(edge.GetVertex(false));
         var edgeModel = ToModelObject(edge.GetEntity());
+        var planes = start is null || end is null
+            ? new List<(double[] Point, double[] Normal)>()
+            : PlanesThroughEdge(start, end);
         var fillet = (top as IModelContainer)?.Fillets?.Add();
         if (start is null || end is null || startVertex is null || endVertex is null || edgeModel is null
             || fillet is null)
@@ -1500,6 +1537,22 @@ internal sealed partial class PartOpsProbe
         var face = Faces7().FirstOrDefault(candidate => !SafeBool(() => candidate.IsPlanar));
         var sections = face is null ? [] : MeasureSections(face, start, end);
         var radii = sections.Select(section => section.Radius).ToArray();
+        var deviationText = "не измерено";
+        double? maxDeviation = null;
+        if (planes.Count == 2 && sections.Count > 0
+            && sections.All(section => section.Center is not null && section.Radius is not null))
+        {
+            maxDeviation = sections.Max(section => planes.Max(plane =>
+                Math.Abs(Math.Abs(Dot(plane.Normal, Subtract(section.Center!, plane.Point)))
+                    - section.Radius!.Value)));
+            deviationText = maxDeviation.Value.ToString("0.######", CultureInfo.InvariantCulture) + " мм";
+        }
+
+        Record(id + ".adjacency",
+            "центр каждого сечения отстоит от обеих смежных граней на измеренный радиус",
+            $"planes={planes.Count}, sections={sections.Count}, max_deviation={deviationText}",
+            planes.Count == 2 && maxDeviation is not null && maxDeviation <= 0.01 ? "PASS" : "FAIL",
+            "центр сечения, смежные плоскости, измеренный радиус");
         var positionRule = swapPositions
             ? (radii.Length == 3 && radii[0] is double r0 && radii[2] is double r2
                 ? (Near(r2, 2, 0.1) && Near(r0, 6, 0.1)

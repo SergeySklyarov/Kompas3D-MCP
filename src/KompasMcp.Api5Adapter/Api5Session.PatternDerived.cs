@@ -808,6 +808,21 @@ public partial class Api5Session
         }
     }
 
+    /// <summary>Boolean read that keeps "not read" apart from false.</summary>
+    /// <remarks>INVARIANT: an unread flag is null, never false — a check that compared false would pass
+    /// on an unreadable member. History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    internal static bool? DerivedSafeNullableBool(Func<bool> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return null;
+        }
+    }
+
     private static IModelObject? DerivedSafeObject(Func<IModelObject?> read)
     {
         try

@@ -18,6 +18,12 @@ public static class EdgeSurfaceMatch
     /// <summary>Angular band for "parallel" and "perpendicular", as the cosine's distance from 0 or 1.</summary>
     public const double DirectionTolerance = 1e-6d;
 
+    /// <summary>How far a fitted section centre may sit from the radius it also fitted, in mm.</summary>
+    /// <remarks>MEASURED: the maximum deviation of a fitted centre from both adjacent planes minus the
+    /// fitted radius on a variable-radius fillet is below the probe's printed resolution; the band holds
+    /// the probe's measured maximum. History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    public const double SectionPlacementToleranceMm = 0.01d;
+
     /// <summary>Where a produced surface ended up relative to the requested edge.</summary>
     /// <param name="Adjoins">True only when every check ran and passed.</param>
     /// <param name="Code">Null when <paramref name="Adjoins"/>; otherwise the reason, in the shape the
@@ -93,6 +99,51 @@ public static class EdgeSurfaceMatch
         }
 
         return Result.Yes(radiusMm, radiusMm, "Ось цилиндра параллельна ребру и отстоит от обеих смежных граней на радиус.");
+    }
+
+    /// <summary>Whether one measured cross-section of a variable-radius fillet adjoins the requested
+    /// straight edge: its centre lies at the measured radius from BOTH planes that meet at the edge.</summary>
+    /// <remarks>INVARIANT: the section is tested at its own radius, because the radius changes along the
+    /// edge; a constant-radius placement rule would accept a fillet built on a parallel foreign edge.</remarks>
+    public static Result VariableRadiusSectionAgainstEdge(
+        IReadOnlyList<double> sectionCenter,
+        double radiusMm,
+        IReadOnlyList<IReadOnlyList<double>> adjacentPlanePoints,
+        IReadOnlyList<IReadOnlyList<double>> adjacentPlaneNormals)
+    {
+        if (!(radiusMm > 0) || !double.IsFinite(radiusMm) || sectionCenter.Count < 3)
+        {
+            return Result.No("not_read", null, null, "Сечение не прочитано: радиус или центр не определены.");
+        }
+
+        if (adjacentPlanePoints.Count != 2 || adjacentPlaneNormals.Count != 2)
+        {
+            return Result.No("no_adjacent_faces", null, null,
+                "Граней, содержащих запрошенное ребро, найдено " + adjacentPlanePoints.Count
+                + " вместо двух: прилегание поверхности проверить нечем.");
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            if (!Unit(adjacentPlaneNormals[i], out var planeNormal))
+            {
+                return Result.No("not_read", null, null, "Нормаль смежной грани " + i + " не прочитана.");
+            }
+
+            var distance = Math.Abs(Dot(planeNormal, Subtract(sectionCenter, adjacentPlanePoints[i])));
+            if (Math.Abs(distance - radiusMm) > SectionPlacementToleranceMm)
+            {
+                return Result.No("wrong_distance", distance, radiusMm,
+                    "Центр сечения отстоит от смежной грани " + i + " на "
+                    + distance.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)
+                    + " мм вместо радиуса " + radiusMm.ToString("0.######",
+                        System.Globalization.CultureInfo.InvariantCulture)
+                    + " мм: скругление прилегает не к запрошенному ребру.");
+            }
+        }
+
+        return Result.Yes(radiusMm, radiusMm,
+            "Центр сечения отстоит от обеих смежных граней на измеренный радиус.");
     }
 
     /// <summary>Whether a planar face adjoins the straight edge <c>[edgeStart, edgeEnd]</c> as a chamfer of

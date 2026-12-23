@@ -241,4 +241,64 @@ public class EdgeSurfaceMatchTests
             new[] { 48d, -40d, 5d }, new[] { 1d, -1d, 0d },
             new[] { 46d, -40d, 5d }, new[] { 1d, -1d, 0d }));
     }
+
+    [Fact]
+    public void VariableRadiusSection_OnTheRequestedEdge_Adjoins()
+    {
+        // The R3 fillet at the requested corner: its section centre is 3 mm from both planes.
+        var result = EdgeSurfaceMatch.VariableRadiusSectionAgainstEdge(
+            new[] { 47d, -37d, 5d }, 3d, Planes, Normals);
+
+        Assert.True(result.Adjoins);
+    }
+
+    [Fact]
+    public void VariableRadiusSection_OnAParallelForeignEdge_IsNamed()
+    {
+        // A fillet built on a parallel edge of the same length: the centre is the right distance from
+        // one plane and far from the other — the volume and the radius alone would not notice.
+        var result = EdgeSurfaceMatch.VariableRadiusSectionAgainstEdge(
+            new[] { 47d, -3d, 5d }, 3d, Planes, Normals);
+
+        Assert.False(result.Adjoins);
+        Assert.Equal("wrong_distance", result.Code);
+    }
+
+    [Fact]
+    public void VariableRadiusSection_AtANonRightAngle_Adjoins()
+    {
+        // Two planes at 60 degrees: the centre on the bisector at 2r from the vertex is r from both.
+        const double radius = 2d;
+        var planes = new IReadOnlyList<double>[]
+        {
+            new[] { 0d, 0d, 0d },
+            new[] { 0d, 0d, 0d },
+        };
+        var normals = new IReadOnlyList<double>[]
+        {
+            new[] { 0d, 1d, 0d },
+            new[] { -Math.Sqrt(3d) / 2d, 0.5d, 0d },
+        };
+        var center = new[] { radius * Math.Sqrt(3d), radius, 0d };
+
+        var result = EdgeSurfaceMatch.VariableRadiusSectionAgainstEdge(center, radius, planes, normals);
+
+        Assert.True(result.Adjoins);
+    }
+
+    [Fact]
+    public void VariableRadiusSection_WithAnUnreadPlaneOrRadius_IsNotChecked()
+    {
+        var onePlane = new IReadOnlyList<double>[] { new[] { 50d, 0d, 0d } };
+        var oneNormal = new IReadOnlyList<double>[] { new[] { 1d, 0d, 0d } };
+        var missing = EdgeSurfaceMatch.VariableRadiusSectionAgainstEdge(
+            new[] { 47d, -37d, 5d }, 3d, onePlane, oneNormal);
+        Assert.False(missing.Adjoins);
+        Assert.Equal("no_adjacent_faces", missing.Code);
+
+        var unread = EdgeSurfaceMatch.VariableRadiusSectionAgainstEdge(
+            new[] { 47d, -37d, 5d }, double.NaN, Planes, Normals);
+        Assert.False(unread.Adjoins);
+        Assert.Equal("not_read", unread.Code);
+    }
 }

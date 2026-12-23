@@ -88,6 +88,11 @@ public partial class Api5Session
                 RetryPolicy.Never);
         }
 
+        // The edge itself is consumed by the fillet; its line and the two planes that meet there are
+        // taken BEFORE the mutation, because the placement is checked against them afterwards.
+        var adjacentPlanes = PlanesThrough(
+            PlanarFaces(document).Select(item => item.Shape).ToList(), start, end);
+
         var bridge = BridgeFor(document);
         var container = bridge.ContainerFor(document.Document3D, document.Id, document.Revision);
         if (container is null)
@@ -135,16 +140,22 @@ public partial class Api5Session
             : Array.Empty<string>();
         if (pointFailure is not null)
         {
+            var partialPoints = VariableRadiusFailurePartial(createdPoints.Count > 0, false);
+            if (partialPoints)
+            {
+                BumpRevision(document, "fillet.variable_radius.failure");
+            }
+
             var details = VariableRadiusFailureSnapshot(
                 "variable_radius_points_not_created", pointFailure, document, container, null,
-                edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, false,
+                edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, partialPoints,
                 beforeFilletTree);
             AddKompasFailure(details, ReadKompasFailure(document));
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 "Точки переменного радиуса не созданы: " + pointFailure + ". " + PointsStateText(createdPointRefs),
                 RetryPolicy.ReacquireContext,
-                partialEffects: createdPoints.Count > 0,
+                partialEffects: partialPoints,
                 details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
         }
 
@@ -170,263 +181,391 @@ public partial class Api5Session
 
         if (pointObjects.Any(point => point is null))
         {
+            var partialMap = VariableRadiusFailurePartial(createdPoints.Count > 0, false);
+            if (partialMap)
+            {
+                BumpRevision(document, "fillet.variable_radius.failure");
+            }
+
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
-                "Точки переменного радиуса не сопоставились с запрошенными позициями. Признак не создавался.",
+                "Точки переменного радиуса не сопоставились с запрошенными позициями. Признак не создавался."
+                + PointsStateText(createdPointRefs),
                 RetryPolicy.ReacquireContext,
-                partialEffects: createdPoints.Count > 0,
+                partialEffects: partialMap,
                 details: new Dictionary<string, object?>
                 {
                     ["failure_snapshot"] = VariableRadiusFailureSnapshot(
                         "variable_radius_points_not_mapped", "точка не сопоставлена", document, container, null,
-                        edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, false,
+                        edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, partialMap,
                         beforeFilletTree),
                 });
         }
 
-        ClearKompasResult(document);
-        var fillet = container.Fillets?.Add();
-        if (fillet is null)
+        string? filletName = null;
+        try
         {
-            throw new KompasContractException(
-                ErrorCodes.GeometryFailed,
-                "IModelContainer.Fillets.Add() не отдал IFillet: признак не создавался. "
-                + PointsStateText(createdPointRefs),
-                RetryPolicy.ReacquireContext,
-                partialEffects: createdPoints.Count > 0,
-                details: new Dictionary<string, object?>
-                {
-                    ["failure_snapshot"] = VariableRadiusFailureSnapshot(
-                        "variable_radius_add_failed", "Fillets.Add() → null", document, container, null,
-                        edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, false,
-                        beforeFilletTree),
-                });
-        }
-
-        var filletName = SafeModelName(fillet);
-        var added = new List<bool>(requested.Count);
-        fillet.BaseObjects = new object[] { edge7 };
-        fillet.Radius1 = requested[0].RadiusMm;
-        fillet.VariableRadiusOn = true;
-        fillet.VariableRadiusBuildingType = ksVariableRadiusBuildingTypeEnum.ksVariableRadiusByPoints;
-        for (var index = 0; index < requested.Count; index++)
-        {
-            var point = requested[index];
-            added.Add(SafeAddVariableRadius(fillet, pointObjects[index]!, point.RadiusMm,
-                point.PositionPercent));
-        }
-
-        var updated = FilletBool(() => fillet.Update());
-        if (!updated || added.Any(ok => !ok))
-        {
-            var rollback = SettleVariableRadiusFailure(document, container, fillet, filletName, filletsBefore,
-                beforeFilletTree);
-            var details = VariableRadiusFailureSnapshot(
-                "variable_radius_not_built", "Update() вернул false или AddVariableRadius отверг точку",
-                document, container, fillet, edgeReference, filletsBefore, createdPointRefs,
-                volumeBefore, bodiesBefore, rollback.PartialEffects, beforeFilletTree);
-            details["api7_failure"] = ReadKompasFailure(document);
-            details["added"] = added;
-            AddKompasFailure(details, ReadKompasFailure(document));
-            throw new KompasContractException(
-                ErrorCodes.GeometryFailed,
-                "Скругление с переменным радиусом не построено. " + rollback.Text
-                + PointsStateText(createdPointRefs),
-                RetryPolicy.ReacquireContext,
-                partialEffects: rollback.PartialEffects || createdPoints.Count > 0,
-                details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
-        }
-
-        RebuildApi7AndSettle(container, document);
-        BumpRevision(document, "fillet.variable_radius");
-        var filletEntity = FindNewTreeFeature(document, KompasObjectTypes.Fillet, beforeFilletTree)
-                           ?? FindUniqueTreeEntity(document, filletName, KompasObjectTypes.Fillet)
-                           ?? FindUniqueTreeEntity(document, filletName);
-        var featureReference = References.Register("feature", document.Id, document.Revision,
-            filletEntity ?? (object)fillet);
-        RequireNoApi7FeatureError(document, fillet, featureReference.Id, "Скругление с переменным радиусом");
-
-        var indexOfFillet = FindFilletIndex(container, fillet);
-        var readout = indexOfFillet is int foundFilletIndex ? Api7Fillet.Read(container, foundFilletIndex) : null;
-        var afterFaces = ReadBodyFaceOccurrences(document);
-        var newFaces = afterFaces
-            .Where(face => face.Identity is not null && !beforeIdentity.Contains(face.Identity))
-            .Where(face => FilletBool(() => face.Face.IsNurbsSurface()) || FilletBool(() => face.Face.IsCylinder())
-                           || FilletBool(() => face.Face.IsCone()) || FilletBool(() => face.Face.IsSwept())
-                           || FilletBool(() => face.Face.IsRevolved()))
-            .ToList();
-        var face = newFaces.Count == 1
-            ? bridge.TransferTo7(newFaces[0].Face) as IFace
-            : null;
-        var requestedFractions = requested
-            .Select(point => point.PositionPercent / 100d)
-            .Concat(requested.Zip(requested.Skip(1),
-                    (left, right) => (left.PositionPercent + right.PositionPercent) / 200d))
-            .ToArray();
-        var sections = face is null
-            ? new List<SectionMeasurement>()
-            : MeasureSections(face, start, end, requestedFractions);
-        var pointResults = new List<FilletVariablePointDto>(requested.Count);
-        for (var index = 0; index < requested.Count; index++)
-        {
-            var measurement = sections.Count > index ? sections[index] : null;
-            pointResults.Add(new FilletVariablePointDto(
-                requested[index].PositionPercent,
-                requested[index].RadiusMm,
-                PointOnEdge(start, end, requested[index].PositionPercent / 100d),
-                measurement?.Radius,
-                measurement?.Residual));
-        }
-
-        var volumeAfter = ReadVolume(document);
-        var bodiesAfter = CountBodies(document);
-        var measuredStart = pointResults.FirstOrDefault(point => Math.Abs(point.PositionPercent) <= 1e-6);
-        var measuredEnd = pointResults.FirstOrDefault(point => Math.Abs(point.PositionPercent - 100) <= 1e-6);
-        var requested0 = requested[0].RadiusMm;
-        var requested100 = requested[^1].RadiusMm;
-        var checks = new List<NamedCheck>
-        {
-            new("variable_radius_points_read",
-                readout?.VariableRadiusCount == requested.Count
-                && readout.VariableRadiusPoints is { } points
-                && requested.All(want => points.Any(have =>
-                    Math.Abs(have.PositionPercent - want.PositionPercent) <= 1e-6
-                    && Math.Abs(have.RadiusMm - want.RadiusMm) <= 1e-6)),
-                Observed: readout?.VariableRadiusCount?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано",
-                Expected: requested.Count.ToString(CultureInfo.InvariantCulture) + " точек"),
-            new("variable_radius_on", readout?.VariableRadiusOn == true,
-                Observed: readout?.VariableRadiusOn?.ToString() ?? "не прочитано",
-                Expected: "true"),
-            new("variable_radius_building_type",
-                string.Equals(readout?.VariableRadiusBuildingType,
-                    nameof(ksVariableRadiusBuildingTypeEnum.ksVariableRadiusByPoints), StringComparison.Ordinal),
-                Observed: readout?.VariableRadiusBuildingType ?? "не прочитано",
-                Expected: nameof(ksVariableRadiusBuildingTypeEnum.ksVariableRadiusByPoints)),
-            new("variable_radius_face_found",
-                face is not null,
-                Observed: newFaces.Count.ToString(CultureInfo.InvariantCulture) + " новых криволинейных граней",
-                Expected: "одна новая криволинейная грань"),
-            new("variable_radius_end_radii",
-                measuredStart?.MeasuredRadiusMm is double startRadius
-                && measuredEnd?.MeasuredRadiusMm is double endRadius
-                && Math.Abs(startRadius - requested0) <= VariableRadiusToleranceMm
-                && Math.Abs(endRadius - requested100) <= VariableRadiusToleranceMm,
-                Observed: "начало=" + (measuredStart?.MeasuredRadiusMm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено")
-                    + ", конец=" + (measuredEnd?.MeasuredRadiusMm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено"),
-                Expected: "начало=" + requested0.ToString("0.###", CultureInfo.InvariantCulture)
-                    + ", конец=" + requested100.ToString("0.###", CultureInfo.InvariantCulture)),
-            new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                Observed: bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
-                    + bodiesAfter.ToString(CultureInfo.InvariantCulture),
-                Expected: "число тел не изменилось"),
-        };
-        var lawChecked = true;
-        var lawObserved = new List<string>();
-        for (var index = 0; index < requested.Count - 1; index++)
-        {
-            var left = requested[index];
-            var right = requested[index + 1];
-            var midFraction = (left.PositionPercent + right.PositionPercent) / 200d;
-            var midMeasurement = sections.FirstOrDefault(section =>
-                Math.Abs(section.Fraction - midFraction) <= 1e-9);
-            var expectedMid = (left.RadiusMm + right.RadiusMm) / 2d;
-            if (midMeasurement?.Radius is not double measured
-                || Math.Abs(measured - expectedMid) > VariableRadiusToleranceMm)
+            ClearKompasResult(document);
+            var fillet = container.Fillets?.Add();
+            if (fillet is null)
             {
-                lawChecked = false;
-                lawObserved.Add("не подтверждено между "
-                    + left.PositionPercent.ToString("0.###", CultureInfo.InvariantCulture) + "% и "
-                    + right.PositionPercent.ToString("0.###", CultureInfo.InvariantCulture) + "%");
-                continue;
+                var partialAdd = VariableRadiusFailurePartial(createdPoints.Count > 0, false);
+                if (partialAdd)
+                {
+                    BumpRevision(document, "fillet.variable_radius.failure");
+                }
+
+                throw new KompasContractException(
+                    ErrorCodes.GeometryFailed,
+                    "IModelContainer.Fillets.Add() не отдал IFillet: признак не создавался. "
+                    + PointsStateText(createdPointRefs),
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: partialAdd,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["failure_snapshot"] = VariableRadiusFailureSnapshot(
+                            "variable_radius_add_failed", "Fillets.Add() → null", document, container, null,
+                            edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore,
+                            partialAdd, beforeFilletTree),
+                    });
             }
 
-            lawObserved.Add(measured.ToString("0.###", CultureInfo.InvariantCulture) + "≈"
-                + expectedMid.ToString("0.###", CultureInfo.InvariantCulture));
-        }
+            filletName = SafeModelName(fillet);
+            var added = new List<bool>(requested.Count);
+            fillet.BaseObjects = new object[] { edge7 };
+            fillet.Radius1 = requested[0].RadiusMm;
+            fillet.VariableRadiusOn = true;
+            fillet.VariableRadiusBuildingType = ksVariableRadiusBuildingTypeEnum.ksVariableRadiusByPoints;
+            for (var index = 0; index < requested.Count; index++)
+            {
+                var point = requested[index];
+                added.Add(SafeAddVariableRadius(fillet, pointObjects[index]!, point.RadiusMm,
+                    point.PositionPercent));
+            }
 
-        checks.Add(new NamedCheck("variable_radius_law_between_points", lawChecked,
-            Observed: lawObserved.Count == 0 ? "точек меньше двух" : string.Join("; ", lawObserved),
-            Expected: "линейный закон между соседними точками в допуске "
-                + VariableRadiusToleranceMm.ToString("0.###", CultureInfo.InvariantCulture) + " мм"));
+            var updated = FilletBool(() => fillet.Update());
+            if (!updated || added.Any(ok => !ok))
+            {
+                var rollback = SettleVariableRadiusFailure(document, container, fillet, filletName, filletsBefore,
+                    beforeFilletTree);
+                var partialNotBuilt = VariableRadiusFailurePartial(createdPoints.Count > 0, rollback.PartialEffects);
+                var details = VariableRadiusFailureSnapshot(
+                    "variable_radius_not_built", "Update() вернул false или AddVariableRadius отверг точку",
+                    document, container, fillet, edgeReference, filletsBefore, createdPointRefs,
+                    volumeBefore, bodiesBefore, partialNotBuilt, beforeFilletTree);
+                details["api7_failure"] = ReadKompasFailure(document);
+                details["added"] = added;
+                AddKompasFailure(details, ReadKompasFailure(document));
+                throw new KompasContractException(
+                    ErrorCodes.GeometryFailed,
+                    "Скругление с переменным радиусом не построено. " + rollback.Text
+                    + PointsStateText(createdPointRefs),
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: partialNotBuilt,
+                    details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
+            }
 
-        var volumeDelta = volumeBefore is double was && volumeAfter is double now ? now - was : (double?)null;
-        var volumeMoved = BodyChangePolicy.VolumeMoved(volumeDelta, volumeBefore);
-        if (BodyChangePolicy.MaterialUnchanged(volumeDelta, volumeBefore))
-        {
-            var details = VariableRadiusFailureSnapshot(
-                "variable_radius_not_applied", "объём не изменился", document, container, fillet,
-                edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, true,
-                beforeFilletTree);
-            throw new KompasContractException(
-                ErrorCodes.NoGeometryChange,
-                "Скругление с переменным радиусом создано, но тело не изменилось объёмом "
-                + volumeBefore?.ToString("0.###", CultureInfo.InvariantCulture) + "→"
-                + volumeAfter?.ToString("0.###", CultureInfo.InvariantCulture)
-                + ". Признак остался в дереве: feature_ref " + featureReference.Id + ". Удалите его и повторите "
-                + "вызов. Точки: " + PointsStateText(createdPointRefs),
-                RetryPolicy.ReacquireContext,
-                partialEffects: true,
-                details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
-        }
+            RebuildApi7AndSettle(container, document);
+            BumpRevision(document, "fillet.variable_radius");
+            var filletEntity = FindNewTreeFeature(document, KompasObjectTypes.Fillet, beforeFilletTree)
+                               ?? FindUniqueTreeEntity(document, filletName, KompasObjectTypes.Fillet)
+                               ?? FindUniqueTreeEntity(document, filletName);
+            var featureReference = References.Register("feature", document.Id, document.Revision,
+                filletEntity ?? (object)fillet);
+            RequireNoApi7FeatureError(document, fillet, featureReference.Id, "Скругление с переменным радиусом",
+                extraDetails: new Dictionary<string, object?>
+                {
+                    ["created_points"] = createdPointRefs.Length,
+                    ["created_point_refs"] = createdPointRefs,
+                },
+                messageSuffix: PointsStateText(createdPointRefs));
 
-        checks.Add(new NamedCheck("volume_changed", volumeMoved,
-            Observed: (volumeDelta?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не прочитано"),
-            Expected: "объём изменился"));
-        var declared = DeclaredExpectation.Evaluate(
-            command.ExpectedVolumeDeltaMm3, volumeBefore is double vb && volumeAfter is double va ? vb - va : null,
-            () => ReReadDelta(volumeBefore, document));
-        if (declared.IsDeclared)
-        {
-            DeclaredExpectation.AddIfDeclared(checks, "volume_delta", declared);
-        }
+            var indexOfFillet = FindFilletIndex(container, fillet);
+            var readout = indexOfFillet is int foundFilletIndex ? Api7Fillet.Read(container, foundFilletIndex) : null;
+            var afterFaces = ReadBodyFaceOccurrences(document);
+            var newFaces = afterFaces
+                .Where(face => face.Identity is not null && !beforeIdentity.Contains(face.Identity))
+                .Where(face => FilletBool(() => face.Face.IsNurbsSurface()) || FilletBool(() => face.Face.IsCylinder())
+                               || FilletBool(() => face.Face.IsCone()) || FilletBool(() => face.Face.IsSwept())
+                               || FilletBool(() => face.Face.IsRevolved()))
+                .ToList();
+            var face = newFaces.Count == 1
+                ? bridge.TransferTo7(newFaces[0].Face) as IFace
+                : null;
+            var requestedFractions = requested
+                .Select(point => point.PositionPercent / 100d)
+                .Concat(requested.Zip(requested.Skip(1),
+                        (left, right) => (left.PositionPercent + right.PositionPercent) / 200d))
+                .ToArray();
+            var sections = face is null
+                ? new List<SectionMeasurement>()
+                : MeasureSections(face, start, end, requestedFractions);
+            var placementPlanePoints = adjacentPlanes.Select(plane => (IReadOnlyList<double>)plane.Point).ToList();
+            var placementPlaneNormals = adjacentPlanes.Select(plane => (IReadOnlyList<double>)plane.Direction).ToList();
+            var placementChecked = sections.Count > 0;
+            var placementObserved = new List<string>();
+            if (sections.Count == 0)
+            {
+                placementObserved.Add(face is null
+                    ? "новая грань не найдена"
+                    : "сечения новой грани не измерены");
+            }
 
-        var unverified = new List<string>
-        {
-            "dependent_features_not_enumerated — сохранность зависимых признаков здесь не проверяется",
-        };
-        if (!lawChecked)
-        {
-            unverified.Add("variable_radius_law_between_points_not_checked — закон радиуса между "
-                + "соседними точками не подтверждён измерением: " + string.Join("; ", lawObserved));
-        }
+            foreach (var section in sections)
+            {
+                if (section.Center is null || section.Radius is not double sectionRadius)
+                {
+                    placementChecked = false;
+                    placementObserved.Add("сечение " + section.Fraction.ToString("0.###", CultureInfo.InvariantCulture)
+                        + " не прочитано");
+                    continue;
+                }
 
-        if (volumeBefore is not double || volumeAfter is not double)
-        {
-            unverified.Add("volume_delta_not_computable — объём до или после не прочитан");
-        }
-        else if (declared.IsUnverifiable)
-        {
-            unverified.Add(DeclaredExpectation.UnverifiableReason("объём после скругления", declared));
-        }
-        else if (declared.IsNotConfirmed)
-        {
-            unverified.Add(DeclaredExpectation.NotConfirmedReason("объём после скругления", declared));
-        }
-        else if (!declared.IsDeclared)
-        {
-            unverified.Add("expected_volume_delta_not_supplied — аналитическое ожидание дельты не "
-                + "задавал вызывающий, численного доказательства нет");
-        }
+                var placement = EdgeSurfaceMatch.VariableRadiusSectionAgainstEdge(
+                    section.Center, sectionRadius, placementPlanePoints, placementPlaneNormals);
+                if (placement.Adjoins)
+                {
+                    continue;
+                }
 
-        var geometryConfirmed = checks.All(check => check.Passed || check.Name == "volume_delta");
-        var pointRefs = createdPointRefs.Length > 0 ? createdPointRefs : null;
-        return new FilletResult(
-            ToDto(featureReference, "fillet variable radius"),
-            1,
-            readout?.RadiusMm,
-            bodiesAfter,
-            volumeAfter,
-            new VerificationDto(
-                geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
-                checks,
-                unverified),
-            unwrapped.Route,
-            DeclaredExpectation.Warnings(declared),
-            readout?.VariableRadiusOn,
-            readout?.VariableRadiusBuildingType,
-            readout?.VariableRadiusCount,
-            pointResults,
-            pointRefs);
+                if (placement.Code == "wrong_distance")
+                {
+                    var placementSnapshot = VariableRadiusFailureSnapshot(
+                        "fillet_on_other_edge", "сечение " + section.Fraction.ToString("0.###", CultureInfo.InvariantCulture)
+                        + "%: " + placement.Detail, document, container, fillet, edgeReference, filletsBefore,
+                        createdPointRefs, volumeBefore, bodiesBefore, true, beforeFilletTree);
+                    placementSnapshot["requested_edge_start_mm"] = start;
+                    placementSnapshot["requested_edge_end_mm"] = end;
+                    placementSnapshot["section_fraction"] = section.Fraction;
+                    placementSnapshot["surface_center_mm"] = section.Center;
+                    placementSnapshot["surface_radius_mm"] = section.Radius;
+                    placementSnapshot["nearest_measured_mm"] = placement.MeasuredMm;
+                    placementSnapshot["expected_mm"] = placement.ExpectedMm;
+                    placementSnapshot["adjacent_planes"] = adjacentPlanes
+                        .Select(plane => (object?)new Dictionary<string, object?>
+                        {
+                            ["point_mm"] = plane.Point,
+                            ["normal"] = plane.Direction,
+                        })
+                        .ToList();
+                    placementSnapshot["surface_sections"] = sections
+                        .Select(measured => (object?)new Dictionary<string, object?>
+                        {
+                            ["fraction"] = measured.Fraction,
+                            ["center_mm"] = measured.Center,
+                            ["radius_mm"] = measured.Radius,
+                            ["point_count"] = measured.PointCount,
+                            ["residual_mm"] = measured.Residual,
+                        })
+                        .ToList();
+                    AddKompasFailure(placementSnapshot, ReadKompasFailure(document));
+                    throw new KompasContractException(
+                        ErrorCodes.GeometryFailed,
+                        "Скругление с переменным радиусом не прилегает к запрошенному ребру "
+                        + edgeReference + ": " + placement.Detail + " Поверхность находится в центре ("
+                        + string.Join(", ", section.Center.Select(coordinate => coordinate.ToString(
+                            "0.###", CultureInfo.InvariantCulture))) + ") с радиусом "
+                        + sectionRadius.ToString("0.###", CultureInfo.InvariantCulture) + " мм. Признак создан и "
+                        + "остался в дереве: удалите его вызовом kompas_delete_feature по feature_ref "
+                        + featureReference.Id + " и повторите." + PointsStateText(createdPointRefs),
+                        RetryPolicy.ReacquireContext,
+                        partialEffects: true,
+                        details: new Dictionary<string, object?>
+                        {
+                            ["code"] = "fillet_on_other_edge",
+                            ["failure_snapshot"] = placementSnapshot,
+                        });
+                }
+
+                placementChecked = false;
+                placementObserved.Add(placement.Detail);
+            }
+
+            var pointResults = new List<FilletVariablePointDto>(requested.Count);
+            for (var index = 0; index < requested.Count; index++)
+            {
+                var measurement = sections.Count > index ? sections[index] : null;
+                pointResults.Add(new FilletVariablePointDto(
+                    requested[index].PositionPercent,
+                    requested[index].RadiusMm,
+                    PointOnEdge(start, end, requested[index].PositionPercent / 100d),
+                    measurement?.Radius,
+                    measurement?.Residual));
+            }
+
+            var volumeAfter = ReadVolume(document);
+            var bodiesAfter = CountBodies(document);
+            var measuredStart = pointResults.FirstOrDefault(point => Math.Abs(point.PositionPercent) <= 1e-6);
+            var measuredEnd = pointResults.FirstOrDefault(point => Math.Abs(point.PositionPercent - 100) <= 1e-6);
+            var requested0 = requested[0].RadiusMm;
+            var requested100 = requested[^1].RadiusMm;
+            var checks = new List<NamedCheck>
+            {
+                new("variable_radius_points_read",
+                    readout?.VariableRadiusCount == requested.Count
+                    && readout.VariableRadiusPoints is { } points
+                    && requested.All(want => points.Any(have =>
+                        Math.Abs(have.PositionPercent - want.PositionPercent) <= 1e-6
+                        && Math.Abs(have.RadiusMm - want.RadiusMm) <= 1e-6)),
+                    Observed: readout?.VariableRadiusCount?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано",
+                    Expected: requested.Count.ToString(CultureInfo.InvariantCulture) + " точек"),
+                new("variable_radius_on", readout?.VariableRadiusOn == true,
+                    Observed: readout?.VariableRadiusOn?.ToString() ?? "не прочитано",
+                    Expected: "true"),
+                new("variable_radius_building_type",
+                    string.Equals(readout?.VariableRadiusBuildingType,
+                        nameof(ksVariableRadiusBuildingTypeEnum.ksVariableRadiusByPoints), StringComparison.Ordinal),
+                    Observed: readout?.VariableRadiusBuildingType ?? "не прочитано",
+                    Expected: nameof(ksVariableRadiusBuildingTypeEnum.ksVariableRadiusByPoints)),
+                new("variable_radius_face_found",
+                    face is not null,
+                    Observed: newFaces.Count.ToString(CultureInfo.InvariantCulture) + " новых криволинейных граней",
+                    Expected: "одна новая криволинейная грань"),
+                new("variable_radius_face_adjoins_edge",
+                    placementChecked,
+                    Observed: placementChecked
+                        ? "сечений проверено: " + sections.Count.ToString(CultureInfo.InvariantCulture)
+                        : string.Join("; ", placementObserved),
+                    Expected: "центр каждого сечения отстоит от обеих смежных граней на измеренный радиус"),
+                new("variable_radius_end_radii",
+                    measuredStart?.MeasuredRadiusMm is double startRadius
+                    && measuredEnd?.MeasuredRadiusMm is double endRadius
+                    && Math.Abs(startRadius - requested0) <= VariableRadiusToleranceMm
+                    && Math.Abs(endRadius - requested100) <= VariableRadiusToleranceMm,
+                    Observed: "начало=" + (measuredStart?.MeasuredRadiusMm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено")
+                        + ", конец=" + (measuredEnd?.MeasuredRadiusMm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено"),
+                    Expected: "начало=" + requested0.ToString("0.###", CultureInfo.InvariantCulture)
+                        + ", конец=" + requested100.ToString("0.###", CultureInfo.InvariantCulture)),
+                new("body_count_unchanged", bodiesAfter == bodiesBefore,
+                    Observed: bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
+                        + bodiesAfter.ToString(CultureInfo.InvariantCulture),
+                    Expected: "число тел не изменилось"),
+            };
+            var lawChecked = true;
+            var lawObserved = new List<string>();
+            for (var index = 0; index < requested.Count - 1; index++)
+            {
+                var left = requested[index];
+                var right = requested[index + 1];
+                var midFraction = (left.PositionPercent + right.PositionPercent) / 200d;
+                var midMeasurement = sections.FirstOrDefault(section =>
+                    Math.Abs(section.Fraction - midFraction) <= 1e-9);
+                var expectedMid = (left.RadiusMm + right.RadiusMm) / 2d;
+                if (midMeasurement?.Radius is not double measured
+                    || Math.Abs(measured - expectedMid) > VariableRadiusToleranceMm)
+                {
+                    lawChecked = false;
+                    lawObserved.Add("не подтверждено между "
+                        + left.PositionPercent.ToString("0.###", CultureInfo.InvariantCulture) + "% и "
+                        + right.PositionPercent.ToString("0.###", CultureInfo.InvariantCulture) + "%");
+                    continue;
+                }
+
+                lawObserved.Add(measured.ToString("0.###", CultureInfo.InvariantCulture) + "≈"
+                    + expectedMid.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+
+            checks.Add(new NamedCheck("variable_radius_law_between_points", lawChecked,
+                Observed: lawObserved.Count == 0 ? "точек меньше двух" : string.Join("; ", lawObserved),
+                Expected: "линейный закон между соседними точками в допуске "
+                    + VariableRadiusToleranceMm.ToString("0.###", CultureInfo.InvariantCulture) + " мм"));
+
+            var volumeDelta = volumeBefore is double was && volumeAfter is double now ? now - was : (double?)null;
+            var volumeMoved = BodyChangePolicy.VolumeMoved(volumeDelta, volumeBefore);
+            if (BodyChangePolicy.MaterialUnchanged(volumeDelta, volumeBefore))
+            {
+                var details = VariableRadiusFailureSnapshot(
+                    "variable_radius_not_applied", "объём не изменился", document, container, fillet,
+                    edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, true,
+                    beforeFilletTree);
+                throw new KompasContractException(
+                    ErrorCodes.NoGeometryChange,
+                    "Скругление с переменным радиусом создано, но тело не изменилось объёмом "
+                    + volumeBefore?.ToString("0.###", CultureInfo.InvariantCulture) + "→"
+                    + volumeAfter?.ToString("0.###", CultureInfo.InvariantCulture)
+                    + ". Признак остался в дереве: feature_ref " + featureReference.Id + ". Удалите его и повторите "
+                    + "вызов. Точки: " + PointsStateText(createdPointRefs),
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: true,
+                    details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
+            }
+
+            checks.Add(new NamedCheck("volume_changed", volumeMoved,
+                Observed: (volumeDelta?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не прочитано"),
+                Expected: "объём изменился"));
+            var declared = DeclaredExpectation.Evaluate(
+                command.ExpectedVolumeDeltaMm3, volumeBefore is double vb && volumeAfter is double va ? vb - va : null,
+                () => ReReadDelta(volumeBefore, document));
+            if (declared.IsDeclared)
+            {
+                DeclaredExpectation.AddIfDeclared(checks, "volume_delta", declared);
+            }
+
+            var unverified = new List<string>
+            {
+                "dependent_features_not_enumerated — сохранность зависимых признаков здесь не проверяется",
+            };
+            if (face is null)
+            {
+                unverified.Add("variable_radius_face_not_identified — новая криволинейная грань не найдена "
+                    + "однозначно: новых граней " + newFaces.Count.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (!placementChecked)
+            {
+                unverified.Add("variable_radius_face_adjacency_not_checked — прилегание новой грани к "
+                    + "запрошенному ребру не проверено: " + string.Join("; ", placementObserved));
+            }
+
+            if (!lawChecked)
+            {
+                unverified.Add("variable_radius_law_between_points_not_checked — закон радиуса между "
+                    + "соседними точками не подтверждён измерением: " + string.Join("; ", lawObserved));
+            }
+
+            if (volumeBefore is not double || volumeAfter is not double)
+            {
+                unverified.Add("volume_delta_not_computable — объём до или после не прочитан");
+            }
+            else if (declared.IsUnverifiable)
+            {
+                unverified.Add(DeclaredExpectation.UnverifiableReason("объём после скругления", declared));
+            }
+            else if (declared.IsNotConfirmed)
+            {
+                unverified.Add(DeclaredExpectation.NotConfirmedReason("объём после скругления", declared));
+            }
+            else if (!declared.IsDeclared)
+            {
+                unverified.Add("expected_volume_delta_not_supplied — аналитическое ожидание дельты не "
+                    + "задавал вызывающий, численного доказательства нет");
+            }
+
+            var geometryConfirmed = checks.All(check => check.Passed || check.Name == "volume_delta");
+            var pointRefs = createdPointRefs.Length > 0 ? createdPointRefs : null;
+            return new FilletResult(
+                ToDto(featureReference, "fillet variable radius"),
+                1,
+                readout?.RadiusMm,
+                bodiesAfter,
+                volumeAfter,
+                new VerificationDto(
+                    geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
+                    checks,
+                    unverified),
+                unwrapped.Route,
+                DeclaredExpectation.Warnings(declared),
+                readout?.VariableRadiusOn,
+                readout?.VariableRadiusBuildingType,
+                readout?.VariableRadiusCount,
+                pointResults,
+                pointRefs);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            throw NameFilletAfterComFailure(document, filletName, KompasObjectTypes.Fillet, beforeFilletTree,
+                createdPointRefs, ex, "Скругление с переменным радиусом");
+        }
     }
 
     /// <summary>Full fillet from three face groups (one face each, same body, valid chain).</summary>
@@ -548,151 +687,172 @@ public partial class Api5Session
         var bodiesBefore = CountBodies(document);
         var filletsBefore = container.FullFillets?.Count;
         var beforeFullTree = TreeFeatureIdentities(document, KompasObjectTypes.FullFillet);
-        ClearKompasResult(document);
-        var full = container.FullFillets?.Add();
-        if (full is null)
+        string? fullName = null;
+        try
         {
-            throw new KompasContractException(
-                ErrorCodes.GeometryFailed,
-                "IModelContainer.FullFillets.Add() не отдал IFullFillet: признак не создавался.",
-                RetryPolicy.ReacquireContext);
+            ClearKompasResult(document);
+            var full = container.FullFillets?.Add();
+            if (full is null)
+            {
+                throw new KompasContractException(
+                    ErrorCodes.GeometryFailed,
+                    "IModelContainer.FullFillets.Add() не отдал IFullFillet: признак не создавался.",
+                    RetryPolicy.ReacquireContext);
+            }
+
+            fullName = SafeModelName(full);
+            full.Side1Faces = new object[] { side1Seven };
+            full.Side2Faces = new object[] { side2Seven };
+            full.CenterFaces = new object[] { centerSeven };
+            full.Tangent = false;
+            var updated = FilletBool(() => full.Update());
+            if (!updated)
+            {
+                var rollback = SettleFullFilletFailure(document, container, full, fullName, filletsBefore,
+                    beforeFullTree);
+                var details = FullFilletFailureSnapshot(
+                    "full_fillet_not_built", "Update() вернул false", document, container, full, fullName,
+                    filletsBefore, volumeBefore, bodiesBefore, rollback.PartialEffects, beforeFullTree);
+                details["side1_face_count"] = command.Side1FaceRefs.Count;
+                details["side2_face_count"] = command.Side2FaceRefs.Count;
+                details["center_face_count"] = command.CenterFaceRefs.Count;
+                AddKompasFailure(details, ReadKompasFailure(document));
+                throw new KompasContractException(
+                    ErrorCodes.GeometryFailed,
+                    "Полное скругление не построено. " + rollback.Text,
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: rollback.PartialEffects,
+                    details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
+            }
+
+            RebuildApi7AndSettle(container, document);
+            BumpRevision(document, "full_fillet");
+            var fullEntity = FindNewTreeFeature(document, KompasObjectTypes.FullFillet, beforeFullTree)
+                             ?? FindUniqueTreeEntity(document, fullName, KompasObjectTypes.FullFillet)
+                             ?? FindUniqueTreeEntity(document, fullName);
+            var featureReference = References.Register("feature", document.Id, document.Revision,
+                fullEntity ?? (object)full);
+            RequireNoApi7FeatureError(document, full, featureReference.Id, "Полное скругление");
+
+            var group1 = ReadFaceGroup(document, bridge, full.Side1Faces);
+            var group2 = ReadFaceGroup(document, bridge, full.Side2Faces);
+            var groupCenter = ReadFaceGroup(document, bridge, full.CenterFaces);
+            var afterFaces = ReadBodyFaceOccurrences(document);
+            var afterByIdentity = afterFaces
+                .Where(face => face.Identity is not null)
+                .ToDictionary(face => face.Identity!, face => face, StringComparer.Ordinal);
+            var centerGone = centerId is not null && !afterByIdentity.ContainsKey(centerId);
+            var candidates = afterFaces
+                .Where(face => face.Identity is not null && !beforeIdentity.Contains(face.Identity))
+                .Where(face => FilletBool(() => face.Face.IsCylinder()))
+                .Where(face => group1.Faces.Any(side => FacesAdjacentQuiet(face.Face, side, out _)))
+                .Where(face => group2.Faces.Any(side => FacesAdjacentQuiet(face.Face, side, out _)))
+                .ToList();
+            var newFace = candidates.Count == 1 ? candidates[0] : (BodyFaceOccurrence?)null;
+            var radius = newFace is null
+                ? null
+                : (bridge.TransferTo7(newFace.Face) as IFace)?.Radius;
+            var volumeAfter = ReadVolume(document);
+            var bodiesAfter = CountBodies(document);
+            var volumeDelta = volumeBefore is double was && volumeAfter is double now ? now - was : (double?)null;
+            var volumeMoved = BodyChangePolicy.VolumeMoved(volumeDelta, volumeBefore);
+            if (BodyChangePolicy.MaterialUnchanged(volumeDelta, volumeBefore))
+            {
+                var details = FullFilletFailureSnapshot(
+                    "full_fillet_not_applied", "объём не изменился", document, container, full, fullName,
+                    filletsBefore, volumeBefore, bodiesBefore, true, beforeFullTree);
+                throw new KompasContractException(
+                    ErrorCodes.NoGeometryChange,
+                    "Полное скругление построено, но тело не изменилось объёмом "
+                    + volumeBefore?.ToString("0.###", CultureInfo.InvariantCulture) + "→"
+                    + volumeAfter?.ToString("0.###", CultureInfo.InvariantCulture)
+                    + ". Признак остался в дереве: feature_ref " + featureReference.Id
+                    + ". Удалите его и повторите вызов.",
+                    RetryPolicy.ReacquireContext,
+                    partialEffects: true,
+                    details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
+            }
+
+            var tangentRead = DerivedSafeNullableBool(() => full.Tangent);
+            var checks = new List<NamedCheck>
+            {
+                new("full_fillet_groups_read",
+                    group1.Faces.Count == 1 && group2.Faces.Count == 1 && groupCenter.Faces.Count == 1,
+                    Observed: "Side1=" + group1.Faces.Count + ", Side2=" + group2.Faces.Count
+                        + ", Center=" + groupCenter.Faces.Count,
+                    Expected: "по одной грани в каждой из трёх групп"),
+                new("full_fillet_tangent_read", tangentRead == false,
+                    Observed: tangentRead?.ToString() ?? "не прочитано",
+                    Expected: "false"),
+                new("center_face_gone", centerGone,
+                    Observed: centerGone ? "центральной грани в теле нет" : "центральная грань осталась",
+                    Expected: "центральная грань исчезла"),
+                new("fillet_face_found", newFace is not null,
+                    Observed: "подходящих цилиндрических граней: " + candidates.Count.ToString(CultureInfo.InvariantCulture),
+                    Expected: "одна новая цилиндрическая грань, смежная с обеими боковыми"),
+                new("fillet_radius_measured", radius is > 0,
+                    Observed: radius?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено",
+                    Expected: "радиус новой грани измерен"),
+                new("body_count_unchanged", bodiesAfter == bodiesBefore,
+                    Observed: bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
+                        + bodiesAfter.ToString(CultureInfo.InvariantCulture),
+                    Expected: "число тел не изменилось"),
+                new("volume_changed", volumeMoved,
+                    Observed: volumeDelta?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не прочитано",
+                    Expected: "объём изменился"),
+            };
+            var unverified = new List<string>
+            {
+                "dependent_features_not_enumerated — сохранность зависимых признаков здесь не проверяется",
+            };
+            if (!centerGone)
+            {
+                unverified.Add("center_face_not_removed — центральная грань осталась в теле");
+            }
+
+            if (tangentRead is null)
+            {
+                unverified.Add("full_fillet_tangent_not_read — значение Tangent признака не прочитано: "
+                    + "подтверждённым его считать нельзя");
+            }
+
+            if (newFace is null)
+            {
+                unverified.Add("fillet_face_not_identified — новая цилиндрическая грань, смежная с обеими "
+                    + "боковыми, не найдена однозначно");
+            }
+
+            if (radius is null)
+            {
+                unverified.Add("fillet_radius_not_measured — радиус новой грани не прочитан");
+            }
+
+            var geometryConfirmed = checks.All(check => check.Passed);
+            return new FullFilletResult(
+                ToDto(featureReference, "full fillet"),
+                group1.Faces.Count,
+                group2.Faces.Count,
+                groupCenter.Faces.Count,
+                tangentRead,
+                radius,
+                bodiesAfter,
+                volumeAfter,
+                new VerificationDto(
+                    geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
+                    checks,
+                    unverified));
         }
-
-        var fullName = SafeModelName(full);
-        full.Side1Faces = new object[] { side1Seven };
-        full.Side2Faces = new object[] { side2Seven };
-        full.CenterFaces = new object[] { centerSeven };
-        full.Tangent = false;
-        var updated = FilletBool(() => full.Update());
-        if (!updated)
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            var rollback = SettleFullFilletFailure(document, container, full, fullName, filletsBefore,
-                beforeFullTree);
-            var details = FullFilletFailureSnapshot(
-                "full_fillet_not_built", "Update() вернул false", document, container, full, fullName,
-                filletsBefore, volumeBefore, bodiesBefore, rollback.PartialEffects, beforeFullTree);
-            details["side1_face_count"] = command.Side1FaceRefs.Count;
-            details["side2_face_count"] = command.Side2FaceRefs.Count;
-            details["center_face_count"] = command.CenterFaceRefs.Count;
-            AddKompasFailure(details, ReadKompasFailure(document));
-            throw new KompasContractException(
-                ErrorCodes.GeometryFailed,
-                "Полное скругление не построено. " + rollback.Text,
-                RetryPolicy.ReacquireContext,
-                partialEffects: rollback.PartialEffects,
-                details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
+            throw NameFilletAfterComFailure(document, fullName, KompasObjectTypes.FullFillet, beforeFullTree,
+                Array.Empty<string>(), ex, "Полное скругление");
         }
-
-        RebuildApi7AndSettle(container, document);
-        BumpRevision(document, "full_fillet");
-        var fullEntity = FindNewTreeFeature(document, KompasObjectTypes.FullFillet, beforeFullTree)
-                         ?? FindUniqueTreeEntity(document, fullName, KompasObjectTypes.FullFillet)
-                         ?? FindUniqueTreeEntity(document, fullName);
-        var featureReference = References.Register("feature", document.Id, document.Revision,
-            fullEntity ?? (object)full);
-        RequireNoApi7FeatureError(document, full, featureReference.Id, "Полное скругление");
-
-        var group1 = ReadFaceGroup(document, bridge, full.Side1Faces);
-        var group2 = ReadFaceGroup(document, bridge, full.Side2Faces);
-        var groupCenter = ReadFaceGroup(document, bridge, full.CenterFaces);
-        var afterFaces = ReadBodyFaceOccurrences(document);
-        var afterByIdentity = afterFaces
-            .Where(face => face.Identity is not null)
-            .ToDictionary(face => face.Identity!, face => face, StringComparer.Ordinal);
-        var centerGone = centerId is not null && !afterByIdentity.ContainsKey(centerId);
-        var candidates = afterFaces
-            .Where(face => face.Identity is not null && !beforeIdentity.Contains(face.Identity))
-            .Where(face => FilletBool(() => face.Face.IsCylinder()))
-            .Where(face => group1.Faces.Any(side => FacesAdjacentQuiet(face.Face, side, out _)))
-            .Where(face => group2.Faces.Any(side => FacesAdjacentQuiet(face.Face, side, out _)))
-            .ToList();
-        var newFace = candidates.Count == 1 ? candidates[0] : (BodyFaceOccurrence?)null;
-        var radius = newFace is null
-            ? null
-            : (bridge.TransferTo7(newFace.Face) as IFace)?.Radius;
-        var volumeAfter = ReadVolume(document);
-        var bodiesAfter = CountBodies(document);
-        var volumeDelta = volumeBefore is double was && volumeAfter is double now ? now - was : (double?)null;
-        var volumeMoved = BodyChangePolicy.VolumeMoved(volumeDelta, volumeBefore);
-        if (BodyChangePolicy.MaterialUnchanged(volumeDelta, volumeBefore))
-        {
-            var details = FullFilletFailureSnapshot(
-                "full_fillet_not_applied", "объём не изменился", document, container, full, fullName,
-                filletsBefore, volumeBefore, bodiesBefore, true, beforeFullTree);
-            throw new KompasContractException(
-                ErrorCodes.NoGeometryChange,
-                "Полное скругление построено, но тело не изменилось объёмом "
-                + volumeBefore?.ToString("0.###", CultureInfo.InvariantCulture) + "→"
-                + volumeAfter?.ToString("0.###", CultureInfo.InvariantCulture)
-                + ". Признак остался в дереве: feature_ref " + featureReference.Id
-                + ". Удалите его и повторите вызов.",
-                RetryPolicy.ReacquireContext,
-                partialEffects: true,
-                details: new Dictionary<string, object?> { ["failure_snapshot"] = details });
-        }
-
-        var checks = new List<NamedCheck>
-        {
-            new("full_fillet_groups_read",
-                group1.Faces.Count == 1 && group2.Faces.Count == 1 && groupCenter.Faces.Count == 1,
-                Observed: "Side1=" + group1.Faces.Count + ", Side2=" + group2.Faces.Count
-                    + ", Center=" + groupCenter.Faces.Count,
-                Expected: "по одной грани в каждой из трёх групп"),
-            new("full_fillet_tangent_read", FilletBool(() => full.Tangent) == false,
-                Observed: FilletBool(() => full.Tangent).ToString(),
-                Expected: "false"),
-            new("center_face_gone", centerGone,
-                Observed: centerGone ? "центральной грани в теле нет" : "центральная грань осталась",
-                Expected: "центральная грань исчезла"),
-            new("fillet_face_found", newFace is not null,
-                Observed: "подходящих цилиндрических граней: " + candidates.Count.ToString(CultureInfo.InvariantCulture),
-                Expected: "одна новая цилиндрическая грань, смежная с обеими боковыми"),
-            new("fillet_radius_measured", radius is > 0,
-                Observed: radius?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не измерено",
-                Expected: "радиус новой грани измерен"),
-            new("body_count_unchanged", bodiesAfter == bodiesBefore,
-                Observed: bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
-                    + bodiesAfter.ToString(CultureInfo.InvariantCulture),
-                Expected: "число тел не изменилось"),
-            new("volume_changed", volumeMoved,
-                Observed: volumeDelta?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не прочитано",
-                Expected: "объём изменился"),
-        };
-        var unverified = new List<string>
-        {
-            "dependent_features_not_enumerated — сохранность зависимых признаков здесь не проверяется",
-        };
-        if (!centerGone)
-        {
-            unverified.Add("center_face_not_removed — центральная грань осталась в теле");
-        }
-
-        if (newFace is null)
-        {
-            unverified.Add("fillet_face_not_identified — новая цилиндрическая грань, смежная с обеими "
-                + "боковыми, не найдена однозначно");
-        }
-
-        if (radius is null)
-        {
-            unverified.Add("fillet_radius_not_measured — радиус новой грани не прочитан");
-        }
-
-        var geometryConfirmed = checks.All(check => check.Passed);
-        return new FullFilletResult(
-            ToDto(featureReference, "full fillet"),
-            group1.Faces.Count,
-            group2.Faces.Count,
-            groupCenter.Faces.Count,
-            FilletBool(() => full.Tangent),
-            radius,
-            bodiesAfter,
-            volumeAfter,
-            new VerificationDto(
-                geometryConfirmed ? VerificationLevel.GeometryChecked : VerificationLevel.CallReturned,
-                checks,
-                unverified));
     }
+
+    /// <summary>Whether a variable-radius failure left something in the model: created points or the
+    /// feature. Both the refusal and its snapshot must read the same answer.</summary>
+    internal static bool VariableRadiusFailurePartial(bool pointsCreated, bool rollbackPartial) =>
+        pointsCreated || rollbackPartial;
 
     /// <summary>The named refusal for editing a variable-radius fillet.</summary>
     internal static KompasContractException VariableRadiusEditRefusal() => new(
@@ -1096,6 +1256,42 @@ public partial class Api5Session
 
     private sealed record FailureRollback(bool PartialEffects, string Text);
 
+    /// <summary>A COM exception after the feature object exists still names the feature and the points.</summary>
+    /// <remarks>INVARIANT: an exception out of a property assignment, rebuild or measurement must not lose
+    /// what already stayed in the tree — the client needs the feature reference and the point references.
+    /// History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    private KompasContractException NameFilletAfterComFailure(
+        DocumentEntry document, string? featureName, int featureType, IReadOnlySet<string> beforeTree,
+        IReadOnlyList<string> createdPointRefs, Exception failure, string operation)
+    {
+        var entity = (featureName is null ? null : FindUniqueTreeEntity(document, featureName, featureType))
+                     ?? FindUniqueTreeEntity(document, featureName)
+                     ?? FindNewTreeFeature(document, featureType, beforeTree);
+        string? featureRef = entity is null
+            ? null
+            : References.Register("feature", document.Id, document.Revision, entity).Id;
+        var details = new Dictionary<string, object?>
+        {
+            ["exception_type"] = failure.GetType().Name,
+            ["feature_name"] = featureName,
+            ["feature_ref"] = featureRef,
+            ["created_points"] = createdPointRefs.Count,
+            ["created_point_refs"] = createdPointRefs,
+        };
+        var featureText = featureRef is null
+            ? " Признак в дереве не найден."
+            : " Признак остался в дереве: feature_ref " + featureRef
+              + ", удалите его вызовом kompas_delete_feature.";
+        return new KompasContractException(
+            ErrorCodes.GeometryFailed,
+            operation + ": вызов API7 после создания признака прервался ("
+            + failure.GetType().Name + ": " + failure.Message + ")." + featureText
+            + PointsStateText(createdPointRefs) + " Признак и точки могли остаться в дереве.",
+            RetryPolicy.ReacquireContext,
+            partialEffects: true,
+            details: details);
+    }
+
     private FailureRollback SettleVariableRadiusFailure(
         DocumentEntry document, IModelContainer container, IFillet fillet, string? filletName,
         int? filletsBefore, IReadOnlySet<string> beforeTree)
@@ -1227,7 +1423,7 @@ public partial class Api5Session
         };
     }
 
-    private static string PointsStateText(IReadOnlyList<string> refs) =>
+    internal static string PointsStateText(IReadOnlyList<string> refs) =>
         refs.Count == 0
             ? string.Empty
             : " Созданные точки остались в дереве (" + refs.Count + "): " + string.Join(", ", refs) + ".";
@@ -1616,7 +1812,7 @@ public partial class Api5Session
             group1.References,
             group2.References,
             groupCenter.References,
-            DerivedSafeBool(() => fullFillet.Tangent),
+            DerivedSafeNullableBool(() => fullFillet.Tangent),
             radius);
     }
 

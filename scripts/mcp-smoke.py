@@ -74426,6 +74426,21 @@ def part_fillet_checks(client, rep, app_id, workdir):
         vs = row.get("vertices_mm") or []
         return (vs[0], vs[1]) if len(vs) >= 2 else (None, None)
 
+    def vertex_pair(start, end):
+        a = tuple(round(float(value), 6) for value in start)
+        b = tuple(round(float(value), 6) for value in end)
+        return tuple(sorted((a, b)))
+
+    def vertical_pairs(rows, length):
+        pairs = set()
+        for row in rows:
+            if pick_vertical_edge([row], length) is None:
+                continue
+            start, end = edge_vertices(row)
+            if start is not None and end is not None:
+                pairs.add(vertex_pair(start, end))
+        return pairs
+
     def points_of(env):
         res = result(env)
         rows = res.get("variable_radius_points") or []
@@ -74718,11 +74733,13 @@ def part_fillet_checks(client, rep, app_id, workdir):
     else:
         edge_rows = edges(doc, body)
         edge = pick_vertical_edge(edge_rows, 20)
+        before_vertical = vertical_pairs(edge_rows, 20)
         if edge is None:
             rep.add("VR.01", "переменный радиус: две точки, радиусы 2/6 измерены у вершин",
                     "FAIL", "прямое ребро длиной 20 не найдено")
         else:
             start, end = edge_vertices(edge)
+            requested_pair = vertex_pair(start, end)
             env, code = call("kompas_fillet", {
                 "edge_refs": [edge.get("edge_ref")], "expected_revision": rev,
                 "variable_radius": [
@@ -74732,8 +74749,12 @@ def part_fillet_checks(client, rep, app_id, workdir):
             points = points_of(env)
             start_point, end_point = endpoint_radii(points)
             res = result(env)
+            after_vertical = vertical_pairs(edges(doc, body), 20)
             rep.add("VR.01", "переменный радиус: две точки, радиусы 2/6 измерены у вершин",
                     "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and check(env, "variable_radius_face_adjoins_edge")
+                    and requested_pair in before_vertical and requested_pair not in after_vertical
+                    and before_vertical - {requested_pair} <= after_vertical
                     and len(points) == 2 and res.get("variable_radius_count") == 2
                     and start_point and end_point
                     and near(start_point.get("measured_radius_mm"), 2, 0.2)
@@ -74742,7 +74763,10 @@ def part_fillet_checks(client, rep, app_id, workdir):
                     and near(start_point["point_mm"][2], start[2], 0.001)
                     and near(end_point["point_mm"][2], end[2], 0.001) else "FAIL",
                     f"err={code} level={level_of(env)} count={res.get('variable_radius_count')} "
-                    f"start={start_point} end={end_point} V={res.get('volume_mm3')}")
+                    f"start={start_point} end={end_point} V={res.get('volume_mm3')} "
+                    f"adjacency={check(env, 'variable_radius_face_adjoins_edge')} "
+                    f"vertical={len(before_vertical)}→{len(after_vertical)} "
+                    f"requested_gone={requested_pair not in after_vertical}")
             after_faces = faces(doc, body)
             curved = [row for row in after_faces if str(row.get("surface_type")) != "plane"]
             rep.add("VR.02", "топология: новая криволинейная грань, объём изменился",
@@ -74813,11 +74837,15 @@ def part_fillet_checks(client, rep, app_id, workdir):
         rep.add("VR.06", "переменный радиус с точкой 50%: три точки и линейный закон",
                 "FAIL", err)
     else:
-        edge = pick_vertical_edge(edges(doc, body), 20)
+        edge_rows = edges(doc, body)
+        edge = pick_vertical_edge(edge_rows, 20)
+        before_vertical = vertical_pairs(edge_rows, 20)
         if edge is None:
             rep.add("VR.06", "переменный радиус с точкой 50%: три точки и линейный закон",
                     "FAIL", "ребро не найдено")
         else:
+            start, end = edge_vertices(edge)
+            requested_pair = vertex_pair(start, end)
             env, code = call("kompas_fillet", {
                 "edge_refs": [edge.get("edge_ref")], "expected_revision": rev,
                 "variable_radius": [
@@ -74825,15 +74853,22 @@ def part_fillet_checks(client, rep, app_id, workdir):
                     {"position_percent": 50, "radius_mm": 4},
                     {"position_percent": 100, "radius_mm": 6}]})
             points = points_of(env)
+            after_vertical = vertical_pairs(edges(doc, body), 20)
             mid = next((row for row in points if abs(row.get("position_percent", -1) - 50) <= 1e-6), None)
             rep.add("VR.06", "переменный радиус с точкой 50%: три точки и линейный закон",
                     "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and check(env, "variable_radius_face_adjoins_edge")
+                    and requested_pair in before_vertical and requested_pair not in after_vertical
+                    and before_vertical - {requested_pair} <= after_vertical
                     and len(points) == 3 and mid is not None
                     and near(mid.get("measured_radius_mm"), 4, 0.2)
                     and check(env, "variable_radius_law_between_points")
                     and len(result(env).get("created_point_refs") or []) >= 1 else "FAIL",
                     f"err={code} level={level_of(env)} points={len(points)} mid={mid} "
                     f"law={check(env, 'variable_radius_law_between_points')} "
+                    f"adjacency={check(env, 'variable_radius_face_adjoins_edge')} "
+                    f"vertical={len(before_vertical)}→{len(after_vertical)} "
+                    f"requested_gone={requested_pair not in after_vertical} "
                     f"created={result(env).get('created_point_refs')}")
     close(doc)
 
@@ -74868,9 +74903,10 @@ def part_fillet_checks(client, rep, app_id, workdir):
             ordinary_env, ordinary_code = call("kompas_fillet", {
                 "edge_refs": [second.get("edge_ref")] if second else [],
                 "expected_revision": rev,
-                "radius_mm": 3}) if second else ({}, "no_second_edge")
+                "radius_mm": 2}) if second else ({}, "no_second_edge")
             revision_after_ordinary = rev_of(ordinary_env, rev)
             ordinary_ref = ref_id(result(ordinary_env).get("feature_ref"))
+            ordinary_create_radius = result(ordinary_env).get("radius_read_back_mm")
             ordinary_update, ordinary_update_code = call("kompas_update_feature", {
                 "feature_ref": ordinary_ref, "expected_revision": revision_after_ordinary,
                 "radius_mm": 4}) if ordinary_ref else ({}, "no_ordinary_ref")
@@ -74882,10 +74918,12 @@ def part_fillet_checks(client, rep, app_id, workdir):
             after = snapshot(doc)
             rep.add("VR.07", "обычное скругление рядом с переменным создаётся и правится",
                     "PASS" if code is None and ordinary_code is None and ordinary_update_code is None
-                    and ordinary_ref and ordinary_update_result.get("radius_read_back_mm") is not None
+                    and ordinary_ref and near(ordinary_create_radius, 2, 1e-6)
+                    and ordinary_update_result.get("radius_read_back_mm") is not None
                     and near(ordinary_update_result.get("radius_read_back_mm"), 4, 1e-6)
                     and refusal_code == "CAPABILITY_UNAVAILABLE" and before == after else "FAIL",
                     f"var={code} ordinary={ordinary_code} update={ordinary_update_code} "
+                    f"ordinary_created={ordinary_create_radius} "
                     f"ordinary_radius={ordinary_update_result.get('radius_read_back_mm')} "
                     f"refusal={refusal_code} state={before}→{after}")
     close(doc)
@@ -74950,18 +74988,25 @@ def part_fillet_checks(client, rep, app_id, workdir):
             "edge_refs": [edge.get("edge_ref")] if edge else [],
             "expected_revision": rev,
             "variable_radius": [{"position_percent": 0, "radius_mm": 100},
+                                {"position_percent": 50, "radius_mm": 100},
                                 {"position_percent": 100, "radius_mm": 100}]}) if edge else ({}, "no_edge")
         after = snapshot(doc)
         details = ((env.get("error") or {}).get("details") or {})
         snap = details.get("failure_snapshot") or {}
         partial = (env.get("error") or {}).get("partial_effects")
+        message = ((env.get("error") or {}).get("message") or "")
+        point_refs = snap.get("created_point_refs") if isinstance(snap, dict) else None
         rep.add("VR.09", "радиус больше допустимого: отказ ядра назван, остаток назван",
                 "PASS" if code == "GEOMETRY_FAILED" and isinstance(snap, dict)
                 and "fillets_before" in snap and "fillets_after" in snap
-                and "created_point_refs" in snap and partial is not None
+                and "created_point_refs" in snap and partial is True
+                and snap.get("partial_effects") is True
+                and isinstance(point_refs, list) and len(point_refs) >= 1
+                and all(ref in message for ref in point_refs)
                 and after["volume"] == before["volume"] else "FAIL",
-                f"err={code} partial={partial} snapshot_keys={sorted(snap.keys())} "
-                f"state={before}→{after} msg={((env.get('error') or {}).get('message') or '')[:100]}")
+                f"err={code} partial={partial} snap_partial={snap.get('partial_effects')} "
+                f"point_refs={point_refs} snapshot_keys={sorted(snap.keys())} "
+                f"state={before}→{after} msg={message[:160]}")
     close(doc)
 
     # ── Arc edge: measured separately and not included in variable radius ─────────────────────
@@ -75039,6 +75084,86 @@ def part_fillet_checks(client, rep, app_id, workdir):
                 f"create={code} update={update_code} read={after_code} "
                 f"V={before_volume}→{after_volume} count={fillet_after.get('variable_radius_count')} "
                 f"points={fillet_after.get('variable_radius_points')}")
+    close(doc)
+
+    # ── Variable radius on an edge whose adjacent faces are not at a right angle ──────────────
+    doc, rev, err = new_doc("VR-wedge")
+    if not err:
+        rev, body, err = build_polyline_prism(doc, rev, [[0, 0], [40, 0], [0, 30]], 20, "VR-wedge")
+    if err:
+        rep.add("VR.12", "переменный радиус на ребре клина (смежные грани не под 90°): прилегание",
+                "FAIL", err)
+    else:
+        edge_rows = edges(doc, body)
+        before_vertical = vertical_pairs(edge_rows, 20)
+        wedge_edge = None
+        for row in edge_rows:
+            row_start, row_end = edge_vertices(row)
+            if pick_vertical_edge([row], 20) is None or row_start is None or row_end is None:
+                continue
+            if any(abs(point[0] - 40) <= 1e-3 or abs(point[1] - 30) <= 1e-3
+                   for point in (row_start, row_end)):
+                wedge_edge = row
+                break
+        if wedge_edge is None:
+            rep.add("VR.12", "переменный радиус на ребре клина (смежные грани не под 90°): прилегание",
+                    "FAIL", "вертикальное ребро клина не найдено")
+        else:
+            start, end = edge_vertices(wedge_edge)
+            requested_pair = vertex_pair(start, end)
+            env, code = call("kompas_fillet", {
+                "edge_refs": [wedge_edge.get("edge_ref")], "expected_revision": rev,
+                "variable_radius": [{"position_percent": 0, "radius_mm": 2},
+                                    {"position_percent": 100, "radius_mm": 6}]})
+            points = points_of(env)
+            start_point, end_point = endpoint_radii(points)
+            after_vertical = vertical_pairs(edges(doc, body), 20)
+            rep.add("VR.12", "переменный радиус на ребре клина (смежные грани не под 90°): прилегание",
+                    "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and check(env, "variable_radius_face_adjoins_edge")
+                    and requested_pair in before_vertical and requested_pair not in after_vertical
+                    and before_vertical - {requested_pair} <= after_vertical
+                    and start_point and end_point
+                    and near(start_point.get("measured_radius_mm"), 2, 0.2)
+                    and near(end_point.get("measured_radius_mm"), 6, 0.2) else "FAIL",
+                    f"err={code} level={level_of(env)} "
+                    f"adjacency={check(env, 'variable_radius_face_adjoins_edge')} "
+                    f"start={start_point} end={end_point} "
+                    f"vertical={len(before_vertical)}→{len(after_vertical)} "
+                    f"requested_gone={requested_pair not in after_vertical}")
+    close(doc)
+
+    # ── Full fillet of a wedge: radius follows from the non-parallel sides ─────────────────────
+    doc, rev, err = new_doc("FF-wedge")
+    if not err:
+        rev, body, err = build_polyline_prism(doc, rev,
+            [[0, 0], [100, 0], [100, 30], [0, 10]], 10, "FF-wedge")
+    if err:
+        rep.add("FF.10", "полное скругление клина: радиус 13.5147", "FAIL", err)
+    else:
+        face_rows = faces(doc, body)
+        bottom = [row for row in face_rows if near(row.get("area_mm2"), 1000, 0.5)]
+        sloped = [row for row in face_rows if near(row.get("area_mm2"), 1019.804, 0.5)]
+        end_face = [row for row in face_rows if near(row.get("area_mm2"), 300, 0.5)]
+        if len(bottom) != 1 or len(sloped) != 1 or len(end_face) != 1:
+            rep.add("FF.10", "полное скругление клина: радиус 13.5147", "FAIL",
+                    f"грани не выбраны: bottom={len(bottom)} sloped={len(sloped)} "
+                    f"end={len(end_face)}")
+        else:
+            env, code = call("kompas_full_fillet", {
+                "document_id": doc, "expected_revision": rev,
+                "side1_face_refs": [bottom[0].get("face_ref")],
+                "side2_face_refs": [sloped[0].get("face_ref")],
+                "center_face_refs": [end_face[0].get("face_ref")]})
+            res = result(env)
+            rep.add("FF.10", "полное скругление клина: радиус 13.5147",
+                    "PASS" if code is None and level_of(env) == "geometry_checked"
+                    and near(res.get("radius_mm"), 13.5147, 0.05)
+                    and check(env, "center_face_gone")
+                    and check(env, "fillet_face_found") else "FAIL",
+                    f"err={code} level={level_of(env)} radius={res.get('radius_mm')} "
+                    f"V={res.get('volume_mm3')} center_gone={check(env, 'center_face_gone')} "
+                    f"face_found={check(env, 'fillet_face_found')}")
     close(doc)
 
 

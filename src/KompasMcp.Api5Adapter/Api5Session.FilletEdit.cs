@@ -192,33 +192,79 @@ public partial class Api5Session
                 RetryPolicy.ReacquireContext);
         }
 
-        var matches = Api7Fillet.FindIndexesByIdenticalRadius(container, radiusNow);
-        if (matches.Count != 1)
+        // Identify by the feature's OWN inputs first: a variable-radius fillet beside an ordinary one can
+        // share its Radius1 (the first point), so radius alone cannot say which feature was requested.
+        var ownRefs = new List<int>();
+        if (currentSource?.array() is ksEntityCollection ownArray)
         {
-            throw new KompasContractException(
-                ErrorCodes.CapabilityUnavailable,
-                matches.Count == 0
-                    ? "Скругление с радиусом " + radiusNow.ToString("0.####",
-                        System.Globalization.CultureInfo.InvariantCulture) +
-                      " мм не найдено в IModelContainer.Fillets: сопоставить признак API5 с IFillet " +
-                      "нечем, а записать радиус в чужой признак нельзя. Признак не изменён."
-                    : "Скруглению с радиусом " + radiusNow.ToString("0.####",
-                        System.Globalization.CultureInfo.InvariantCulture) +
-                      " мм отвечает " + matches.Count.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture) +
-                      " признаков API7 — сопоставление неоднозначно, и записывать радиус «в первый " +
-                      "попавшийся» означало бы изменить не тот признак. Признак не изменён.",
-                RetryPolicy.Never,
-                details: new Dictionary<string, object?>
+            for (var i = 0; i < ownArray.GetCount(); i++)
+            {
+                if (ownArray.GetByIndex(i) is ksEntity ownEdge
+                    && ReferenceOfApi7(bridge, ownEdge) is int ownReference)
                 {
-                    ["radius_mm"] = radiusNow,
-                    ["api7_matches"] = matches.Count,
-                });
+                    ownRefs.Add(ownReference);
+                }
+            }
+
+            if (ownRefs.Count == 0 || ownRefs.Count != ownArray.GetCount())
+            {
+                ownRefs.Clear();
+            }
         }
 
-        var index = matches[0];
+        var candidates = new List<RadiusEditCandidate>();
+        if (ownRefs.Count > 0
+            && Api7Fillet.FindIndexByInputReferences(container, ownRefs) is int byInputs)
+        {
+            candidates.Add(new RadiusEditCandidate(byInputs, Api7Fillet.Read(container, byInputs)));
+        }
+        else
+        {
+            foreach (var match in Api7Fillet.FindIndexesByIdenticalRadius(container, radiusNow))
+            {
+                candidates.Add(new RadiusEditCandidate(match, Api7Fillet.Read(container, match)));
+            }
+        }
 
-        var written = Api7Fillet.TryWriteRadius(container, index, requested, null, null);
+        var (index, decision) = DecideRadiusEdit(candidates);
+        if (decision != RadiusEditDecision.Selected || index is not int owner)
+        {
+            throw decision switch
+            {
+                RadiusEditDecision.UnreadKind => new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Вид скругления не прочитан (VariableRadiusOn): записать Radius1 в признак, "
+                    + "о котором неизвестно, постоянный он или переменный, нельзя — переменный радиус "
+                    + "разрушился бы молча. Признак не изменён.",
+                    RetryPolicy.Never),
+                RadiusEditDecision.VariableRadius => VariableRadiusEditRefusal(),
+                RadiusEditDecision.Ambiguous => new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Скруглению с радиусом " + radiusNow.ToString("0.####",
+                        System.Globalization.CultureInfo.InvariantCulture) +
+                    " мм отвечает " + candidates.Count.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture) +
+                    " обычных признаков API7 — сопоставление неоднозначно, и записывать радиус «в первый " +
+                    "попавшийся» означало бы изменить не тот признак. Признак не изменён.",
+                    RetryPolicy.Never,
+                    details: new Dictionary<string, object?>
+                    {
+                        ["radius_mm"] = radiusNow,
+                        ["api7_matches"] = candidates.Count,
+                    }),
+                _ => new KompasContractException(
+                    ErrorCodes.CapabilityUnavailable,
+                    "Скругление с радиусом " + radiusNow.ToString("0.####",
+                        System.Globalization.CultureInfo.InvariantCulture) +
+                    " мм не найдено в IModelContainer.Fillets: сопоставить признак API5 с IFillet " +
+                    "нечем, а записать радиус в чужой признак нельзя. Признак не изменён.",
+                    RetryPolicy.Never),
+            };
+        }
+
+        var matchIndex = owner;
+
+        var written = Api7Fillet.TryWriteRadius(container, matchIndex, requested, null, null);
         if (!written.Written)
         {
             throw new KompasContractException(
@@ -235,7 +281,7 @@ public partial class Api5Session
         RebuildApi7AndSettle(container, document);
         BumpRevision(document, "fillet.update.radius");
 
-        var after = Api7Fillet.Read(container, index);
+        var after = Api7Fillet.Read(container, matchIndex);
         var volumeAfter = ReadVolume(document);
         var featuresAfter = CountFeatures(document);
         var stateAfter = ReadFeatureState(entity);
@@ -259,7 +305,7 @@ public partial class Api5Session
         var checks = new List<NamedCheck>
         {
             new("api7_write_applied", true,
-                Observed: $"IFillet[{index}] Radius1={requested.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} (было {radiusNow.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)})",
+                Observed: $"IFillet[{matchIndex}] Radius1={requested.Value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} (было {radiusNow.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)})",
                 Expected: "запись принята и подтверждена перестроением"),
             new("radius_read_back", api7RadiusStored,
                 Observed: $"IFillet.Radius1={after?.RadiusMm?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не читается"}",
@@ -1201,5 +1247,68 @@ public partial class Api5Session
         {
             return "недоступен";
         }
+    }
+
+    internal enum RadiusEditDecision
+    {
+        Selected,
+        None,
+        Ambiguous,
+        UnreadKind,
+        VariableRadius,
+    }
+
+    internal sealed record RadiusEditCandidate(int Index, FilletReadDto? Read);
+
+    private enum RadiusEditKind
+    {
+        Ordinary,
+        VariableRadius,
+        Unread,
+    }
+
+    /// <summary>Choose the one IFillet a radius edit may write to, without touching the model.</summary>
+    /// <remarks>INVARIANT: a variable-radius feature is never a radius-edit target, and an unread
+    /// <c>VariableRadiusOn</c> is a refusal rather than an ordinary match. History:
+    /// docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    internal static (int? Index, RadiusEditDecision Decision) DecideRadiusEdit(
+        IReadOnlyList<RadiusEditCandidate> candidates)
+    {
+        if (candidates.Count == 0)
+        {
+            return (null, RadiusEditDecision.None);
+        }
+
+        if (candidates.Any(candidate => RadiusEditKindOf(candidate.Read) == RadiusEditKind.Unread))
+        {
+            return (null, RadiusEditDecision.UnreadKind);
+        }
+
+        var ordinary = candidates
+            .Where(candidate => RadiusEditKindOf(candidate.Read) == RadiusEditKind.Ordinary)
+            .ToList();
+        if (ordinary.Count == 1)
+        {
+            return (ordinary[0].Index, RadiusEditDecision.Selected);
+        }
+
+        return ordinary.Count > 1
+            ? (null, RadiusEditDecision.Ambiguous)
+            : (null, RadiusEditDecision.VariableRadius);
+    }
+
+    private static RadiusEditKind RadiusEditKindOf(FilletReadDto? read)
+    {
+        if (read is null)
+        {
+            return RadiusEditKind.Unread;
+        }
+
+        if (read.VariableRadiusOn == true || read.VariableRadiusCount is > 0)
+        {
+            return RadiusEditKind.VariableRadius;
+        }
+
+        return read.VariableRadiusOn == false ? RadiusEditKind.Ordinary : RadiusEditKind.Unread;
     }
 }

@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using KompasMcp.Api5Adapter;
+using KompasMcp.Api5Adapter.Api7;
 using KompasMcp.Contracts;
 using KompasMcp.Contracts.Ipc;
 using KompasMcp.Host.Catalog;
@@ -144,6 +146,71 @@ public class FilletExtTests
         Assert.Equal(Api5Session.DerivedSourceDecision.Unverified, Api5Session.DecideDerivedSource(
             isInitial: false, sameFile: true, sameFileCount: 4, masterTotal: 3,
             ownerKnown: false, ownerMatches: false, exemplarsComplete: true));
+    }
+
+    private static FilletReadDto Read(bool? variableRadiusOn, int? variableRadiusCount = null) => new(
+        2d, null, null, null, 1, null, Array.Empty<string>(), variableRadiusOn, null, variableRadiusCount);
+
+    [Fact]
+    public void RadiusEdit_PicksTheOrdinaryFilletBesideAVariableOneOfTheSameRadius()
+    {
+        var (ordinaryIndex, ordinaryDecision) = Api5Session.DecideRadiusEdit(
+        [
+            new Api5Session.RadiusEditCandidate(0, Read(variableRadiusOn: false, variableRadiusCount: 0)),
+            new Api5Session.RadiusEditCandidate(1, Read(variableRadiusOn: true, variableRadiusCount: 2)),
+        ]);
+        Assert.Equal(0, ordinaryIndex);
+        Assert.Equal(Api5Session.RadiusEditDecision.Selected, ordinaryDecision);
+
+        var (unreadIndex, unreadDecision) = Api5Session.DecideRadiusEdit(
+        [
+            new Api5Session.RadiusEditCandidate(0, Read(variableRadiusOn: false)),
+            new Api5Session.RadiusEditCandidate(1, null),
+        ]);
+        Assert.Null(unreadIndex);
+        Assert.Equal(Api5Session.RadiusEditDecision.UnreadKind, unreadDecision);
+
+        var (variableIndex, variableDecision) = Api5Session.DecideRadiusEdit(
+        [
+            new Api5Session.RadiusEditCandidate(0, Read(variableRadiusOn: true, variableRadiusCount: 2)),
+        ]);
+        Assert.Null(variableIndex);
+        Assert.Equal(Api5Session.RadiusEditDecision.VariableRadius, variableDecision);
+
+        var (ambiguousIndex, ambiguousDecision) = Api5Session.DecideRadiusEdit(
+        [
+            new Api5Session.RadiusEditCandidate(0, Read(variableRadiusOn: false)),
+            new Api5Session.RadiusEditCandidate(1, Read(variableRadiusOn: false)),
+        ]);
+        Assert.Null(ambiguousIndex);
+        Assert.Equal(Api5Session.RadiusEditDecision.Ambiguous, ambiguousDecision);
+
+        var (noneIndex, noneDecision) = Api5Session.DecideRadiusEdit(Array.Empty<Api5Session.RadiusEditCandidate>());
+        Assert.Null(noneIndex);
+        Assert.Equal(Api5Session.RadiusEditDecision.None, noneDecision);
+    }
+
+    [Fact]
+    public void TangentRead_KeepsNotReadApartFromFalse()
+    {
+        Assert.Null(Api5Session.DerivedSafeNullableBool(
+            () => throw new COMException("not read")));
+        Assert.False(Api5Session.DerivedSafeNullableBool(() => false));
+        Assert.True(Api5Session.DerivedSafeNullableBool(() => true));
+    }
+
+    [Fact]
+    public void VariableRadiusFailure_FlagsAndNamesTheCreatedPoints()
+    {
+        Assert.True(Api5Session.VariableRadiusFailurePartial(pointsCreated: true, rollbackPartial: false));
+        Assert.True(Api5Session.VariableRadiusFailurePartial(pointsCreated: false, rollbackPartial: true));
+        Assert.False(Api5Session.VariableRadiusFailurePartial(pointsCreated: false, rollbackPartial: false));
+
+        var text = Api5Session.PointsStateText(new[] { "point:a", "point:b" });
+        Assert.Contains("point:a", text, StringComparison.Ordinal);
+        Assert.Contains("point:b", text, StringComparison.Ordinal);
+        Assert.Contains("2", text, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, Api5Session.PointsStateText(Array.Empty<string>()));
     }
 
     [Fact]

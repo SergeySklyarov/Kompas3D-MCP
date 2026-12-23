@@ -181,6 +181,7 @@ public static class WorkerCommandTable
         Cad(WorkerCommands.Extrude, WorkerAction.ModelMutation);
         Cad(WorkerCommands.Fillet, WorkerAction.ModelMutation);
         Cad(WorkerCommands.FullFillet, WorkerAction.ModelMutation);
+        Cad(WorkerCommands.PipeElement, WorkerAction.ModelMutation, 240_000);
         Cad(WorkerCommands.Chamfer, WorkerAction.ModelMutation);
         // A native hole takes the API7 route (bridge + TransferInterface + RebuildModel): longer than a
         // pure API5 mutation, so the budget is above the default, not guessed.

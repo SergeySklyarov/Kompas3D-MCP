@@ -31,6 +31,8 @@ public partial class Api5Session
         // Full fillet has no API5 definition: its tree number 618 is the measured family marker.
         // History: docs/decisions/part-ops.md#fillet-ext-implemented
         var isFullFillet = entity.type == KompasObjectTypes.FullFillet;
+        // A tube element has no API5 definition either; its tree number is 673.
+        var isPipe = entity.type == KompasObjectTypes.PipeElement;
         // A thread designation (SM-08) is recognised by the TREE NUMBER 58 (o3d_thread): the API5 tree
         // element carries no definition, and the parameters live on the API7 IThread object matched by
         // name through the IThreads collection.
@@ -62,6 +64,7 @@ public partial class Api5Session
                      ?? (isRotated ? RotationFamily : null)
                      ?? (isHole ? HoleFamily : null)
                      ?? (isFullFillet ? FullFilletFamily : null)
+                     ?? (isPipe ? PipeFamily : null)
                      ?? solidFamily;
 
         IReadOnlyList<FeatureSideDto> sides = Array.Empty<FeatureSideDto>();
@@ -95,6 +98,8 @@ public partial class Api5Session
         var fillet = definition is ksFilletDefinition ? ReadFillet(document, definition) : null;
         string? fullFilletNote = null;
         var fullFillet = isFullFillet ? ReadFullFilletFeature(document, entity, out fullFilletNote) : null;
+        string? pipeNote = null;
+        var pipe = isPipe ? ReadPipeFeature(document, entity, out pipeNote) : null;
         // A hole comes entirely from API7: the API5 definition does not physically store its mode
         // numbers.
         var hole = isHole ? ReadHoleFeature(document) : null;
@@ -159,6 +164,10 @@ public partial class Api5Session
                                             : family == ThreadFamily
                                                 ? thread?.NominalDiameterMm is not null
                                                   && thread.PitchMm is not null
+                                            : family == PipeFamily
+                                                ? pipe?.OuterDiameterMm is not null
+                                                  && pipe.InnerDiameterMm is not null
+                                                  && pipe.PathLengthMm is not null
                                             : sides.Count > 0;
         if (solidFamily is not null)
         {
@@ -180,6 +189,7 @@ public partial class Api5Session
                     ChamferFamily => "chamfer_params_read",
                     FilletFamily => "fillet_params_read",
                     FullFilletFamily => "full_fillet_params_read",
+                    PipeFamily => "pipe_params_read",
                     RotationFamily => "rotation_params_read",
                     HoleFamily => "hole_params_read",
                     BooleanFamily or SplitFamily or CutByPlaneFamily or RepositionFamily => "solid_params_read",
@@ -205,6 +215,12 @@ public partial class Api5Session
                           + $"Side2={fullFillet.Side2FaceRefs?.Count ?? 0}, "
                           + $"Center={fullFillet.CenterFaceRefs?.Count ?? 0}, "
                           + $"радиус={fullFillet.RadiusMm?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не измерен"}",
+                    PipeFamily => pipe is null
+                        ? "IPipeElement не прочитан"
+                        : $"D1={pipe.OuterDiameterMm?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не прочитано"} "
+                          + $"D2={pipe.InnerDiameterMm?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не прочитано"} "
+                          + $"режим={pipe.BuildingType ?? "не прочитано"} результат={pipe.OperationResult ?? "не прочитано"} "
+                          + $"длина={pipe.PathLengthMm?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "не прочитано"}",
                     RotationFamily => rotated is null
                         ? "IRotated не сопоставлен (0 или больше одного кандидата)"
                         : $"угол={rotated.AngleDeg:0.####} направление={rotated.Direction ?? "не прочитано"} ось={rotated.AxisState ?? "не прочитано"} тип={rotated.OperationType ?? "не прочитано"}",
@@ -322,6 +338,10 @@ public partial class Api5Session
             unverified.Add("full_fillet_radius_not_read — радиус полного скругления не измерен: "
                 + "новая цилиндрическая грань не найдена или не читается");
         }
+        else if (family == PipeFamily && pipeNote is not null)
+        {
+            unverified.Add("pipe_params_not_read — " + pipeNote);
+        }
         else if (family == HoleFamily && hole?.DepthMm is null && hole is not null
                  && hole.DepthType != "ksDTReachThrough")
         {
@@ -361,6 +381,7 @@ public partial class Api5Session
             MaterialTowardSketchNormal = materialTowardNormal,
             Rib = rib,
             FullFillet = fullFillet,
+            Pipe = pipe,
         };
     }
 
@@ -462,12 +483,14 @@ public partial class Api5Session
         var threadRequested = command.NominalDiameterMm is not null || command.PitchMm is not null
                               || command.LengthMm is not null || command.AutoDiameter is not null
                               || command.AutoLength is not null || command.LeftHand is not null;
+        var pipeRequested = command.OuterDiameterMm is not null || command.InnerDiameterMm is not null
+                            || command.PathRef is not null;
 
         if (command.DepthMm is null && command.EndCondition is null && command.SketchRef is null
             && !chamferRequested && !filletRequested && !rotationRequested && !repositionRequested
             && !splitRequested && !cutRequested && !booleanRequested && !patternRequested
             && !sweepRequested && !loftRequested && !shellRequested && !holeRequested
-            && !threadRequested
+            && !threadRequested && !pipeRequested
             && command.DraftAngleDeg is null && command.Symmetric is null
             && command.Side is null && command.SegmentIndex is null
             && command.BaseFaceRef is null && command.BasePlane is null && command.Reverse is null
@@ -504,6 +527,25 @@ public partial class Api5Session
         var volumeBefore = ReadVolume(document);
         var featuresBefore = CountFeatures(document);
         var stateBefore = ReadFeatureState(entity);
+
+        if (entity.type != KompasObjectTypes.PipeElement && pipeRequested)
+        {
+            throw new KompasContractException(
+                ErrorCodes.InvalidArgument,
+                "Поля outer_diameter_mm, inner_diameter_mm и path_ref принадлежат трубчатому "
+                + "элементу, а признак — другого семейства. Признак не изменён.",
+                RetryPolicy.Never,
+                details: new Dictionary<string, object?>
+                {
+                    ["entity_type"] = entity.type,
+                    ["pipe_fields"] = new[] { "outer_diameter_mm", "inner_diameter_mm", "path_ref" },
+                });
+        }
+
+        if (entity.type == KompasObjectTypes.PipeElement)
+        {
+            return UpdatePipeElement(document, entity, command, featuresBefore, stateBefore);
+        }
 
         // A pattern is the ninth editable family B4 (order §7: action edit). The branch stands BEFORE
         // the API5 definition read: a pattern feature has no API5 definition at all.
@@ -998,7 +1040,9 @@ public partial class Api5Session
         ThreadDto? ThreadReadBack = null,
         /// <summary>Non-fatal findings the caller must not miss — a declared expectation that did
         /// not hold is the one this release publishes.</summary>
-        IReadOnlyList<string>? Warnings = null);
+        IReadOnlyList<string>? Warnings = null,
+        /// <summary>Tube parameters read back after a diameter edit. Trailing: only for <c>family = "pipe"</c>.</summary>
+        PipeDto? PipeReadBack = null);
 
     private (DocumentEntry Document, ksEntity Entity) RequireFeatureEntity(string featureRef)
     {

@@ -187,6 +187,12 @@
             "array",
             "null"
           ]
+        },
+        "pipe_read_back": {
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

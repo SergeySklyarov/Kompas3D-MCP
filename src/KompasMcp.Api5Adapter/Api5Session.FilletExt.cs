@@ -66,6 +66,7 @@ public partial class Api5Session
         }
 
         var document = RequireDocument(anchor.DocumentId);
+        var revisionAtStart = document.Revision;
         var stored = References.Require(edgeReference, document.Id, document.Revision);
         if (AsInterface<ksEdgeDefinition>(stored.Payload) is not { } edge)
         {
@@ -337,12 +338,14 @@ public partial class Api5Session
                 if (placement.Code == "wrong_distance")
                 {
                     var placementSnapshot = VariableRadiusFailureSnapshot(
-                        "fillet_on_other_edge", "сечение " + section.Fraction.ToString("0.###", CultureInfo.InvariantCulture)
+                        "fillet_on_other_edge", "сечение " + (section.Fraction * 100d)
+                        .ToString("0.###", CultureInfo.InvariantCulture)
                         + "%: " + placement.Detail, document, container, fillet, edgeReference, filletsBefore,
                         createdPointRefs, volumeBefore, bodiesBefore, true, beforeFilletTree);
                     placementSnapshot["requested_edge_start_mm"] = start;
                     placementSnapshot["requested_edge_end_mm"] = end;
                     placementSnapshot["section_fraction"] = section.Fraction;
+                    placementSnapshot["section_percent"] = section.Fraction * 100d;
                     placementSnapshot["surface_center_mm"] = section.Center;
                     placementSnapshot["surface_radius_mm"] = section.Radius;
                     placementSnapshot["nearest_measured_mm"] = placement.MeasuredMm;
@@ -571,7 +574,7 @@ public partial class Api5Session
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
             throw NameFilletAfterComFailure(document, filletName, KompasObjectTypes.Fillet, beforeFilletTree,
-                createdPointRefs, ex, "Скругление с переменным радиусом");
+                createdPointRefs, ex, "Скругление с переменным радиусом", revisionAtStart);
         }
     }
 
@@ -580,6 +583,7 @@ public partial class Api5Session
     {
         ValidateFullFilletCommand(command);
         var document = RequireDocument(command.DocumentId);
+        var revisionAtStart = document.Revision;
         var side1 = RequireFace(document, command.Side1FaceRefs[0], "side1_face_refs");
         var side2 = RequireFace(document, command.Side2FaceRefs[0], "side2_face_refs");
         var center = RequireFace(document, command.CenterFaceRefs[0], "center_face_refs");
@@ -852,7 +856,7 @@ public partial class Api5Session
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
             throw NameFilletAfterComFailure(document, fullName, KompasObjectTypes.FullFillet, beforeFullTree,
-                Array.Empty<string>(), ex, "Полное скругление");
+                Array.Empty<string>(), ex, "Полное скругление", revisionAtStart);
         }
     }
 
@@ -1269,8 +1273,17 @@ public partial class Api5Session
     /// History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
     private KompasContractException NameFilletAfterComFailure(
         DocumentEntry document, string? featureName, int featureType, IReadOnlySet<string> beforeTree,
-        IReadOnlyList<string> createdPointRefs, Exception failure, string operation)
+        IReadOnlyList<string> createdPointRefs, Exception failure, string operation, long revisionAtStart)
     {
+        var revisionBefore = document.Revision;
+        var bumped = FailureNeedsRevisionBump(revisionAtStart, revisionBefore);
+        if (bumped)
+        {
+            BumpRevision(document, featureType == KompasObjectTypes.FullFillet
+                ? "full_fillet.failure"
+                : "fillet.variable_radius.failure");
+        }
+
         var entity = (featureName is null ? null : FindUniqueTreeEntity(document, featureName, featureType))
                      ?? FindUniqueTreeEntity(document, featureName)
                      ?? FindNewTreeFeature(document, featureType, beforeTree);
@@ -1279,12 +1292,24 @@ public partial class Api5Session
             : References.Register("feature", document.Id, document.Revision, entity).Id;
         var details = new Dictionary<string, object?>
         {
+            ["code"] = "api7_com_failure",
+            ["operation"] = operation,
             ["exception_type"] = failure.GetType().Name,
+            ["exception_message"] = failure.Message,
             ["feature_name"] = featureName,
             ["feature_ref"] = featureRef,
+            ["revision_before"] = revisionBefore,
+            ["revision_after"] = document.Revision,
+            ["revision_bumped"] = bumped,
             ["created_points"] = createdPointRefs.Count,
             ["created_point_refs"] = createdPointRefs,
         };
+        var snapshot = new Dictionary<string, object?>(details)
+        {
+            ["partial_effects"] = true,
+            ["response_says_partial"] = true,
+        };
+        details["failure_snapshot"] = snapshot;
         var featureText = featureRef is null
             ? " Признак в дереве не найден."
             : " Признак остался в дереве: feature_ref " + featureRef
@@ -1293,11 +1318,20 @@ public partial class Api5Session
             ErrorCodes.GeometryFailed,
             operation + ": вызов API7 после создания признака прервался ("
             + failure.GetType().Name + ": " + failure.Message + ")." + featureText
-            + PointsStateText(createdPointRefs) + " Признак и точки могли остаться в дереве.",
+            + PointsStateText(createdPointRefs) + " Ревизия: " + revisionBefore + " → "
+            + document.Revision + (bumped ? " (поднята на этом пути)." : " (уже была поднята).")
+            + " Признак и точки могли остаться в дереве.",
             RetryPolicy.ReacquireContext,
             partialEffects: true,
             details: details);
     }
+
+    /// <summary>Whether a COM failure after a feature was created still needs its own revision bump.</summary>
+    /// <remarks>INVARIANT: a second bump would not name a changed model, so the revision moves only when
+    /// the normal creation path had not already moved it.
+    /// History: docs/decisions/part-ops.md#fillet-ext-implemented</remarks>
+    internal static bool FailureNeedsRevisionBump(long revisionAtStart, long revisionNow) =>
+        revisionAtStart == revisionNow;
 
     private FailureRollback SettleVariableRadiusFailure(
         DocumentEntry document, IModelContainer container, IFillet fillet, string? filletName,

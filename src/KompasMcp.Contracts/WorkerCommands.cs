@@ -115,6 +115,9 @@ public static class WorkerCommands
     /// <summary>Full fillet by three face groups (SM-10, profile part-ops-v1).</summary>
     public const string FullFillet = "feat.full_fillet";
 
+    /// <summary>Tube element by a sketch or one body edge (SM-06, profile part-ops-v1).</summary>
+    public const string PipeElement = "feat.pipe_element";
+
     /// <summary>Chamfer by explicit edge references (docs/05 SM-11). MEASURED: in API5 this is
     /// <c>NewEntity(o3d_chamfer=33)</c> + <c>ksChamferDefinition.SetChamferParam</c>; the «расстояние и угол» mode is
     /// API7 only (<c>IChamfer.Angle</c>).
@@ -2601,6 +2604,17 @@ public sealed record FullFilletDto(
     bool? Tangent,
     double? RadiusMm);
 
+/// <summary>Parameters of a tube element read from the feature itself.</summary>
+/// <remarks>Every field is nullable: an empty number means "not read", never zero. The route is
+/// the typed twin of <c>IPipeElement</c>; the shipped interop declares no pipe type at all.
+/// History: docs/decisions/part-ops.md#pipe-element</remarks>
+public sealed record PipeDto(
+    double? OuterDiameterMm,
+    double? InnerDiameterMm,
+    string? BuildingType,
+    string? OperationResult,
+    double? PathLengthMm);
+
 /// <summary>Support of a B3 feature, read FROM THE MODEL: a point, a unit normal, and — separately — the three
 /// construction points the normal is derived from.</summary> <remarks>The three points are published deliberately: the
 /// normal is a DERIVED quantity (a cross product), and a reader is entitled to see what it was derived from rather than
@@ -2738,7 +2752,11 @@ public sealed record FeatureReadDto(
     /// <summary>Full-fillet parameters. Trailing: only for <c>family = "full_fillet"</c>. The tree number is
     /// 618 (<c>o3d_FullFillet</c>) and the parameters live in API7. History:
     /// docs/decisions/part-ops.md#fillet-ext-implemented</summary>
-    FullFilletDto? FullFillet = null);
+    FullFilletDto? FullFillet = null,
+    /// <summary>Tube-element parameters. Trailing: only for <c>family = "pipe"</c>. The tree number is
+    /// 673 (<c>o3d_PipeElement</c>) and the parameters live in the typed API7 twin. History:
+    /// docs/decisions/part-ops.md#pipe-element</summary>
+    PipeDto? Pipe = null);
 
 public sealed record GetFeatureCommand
 {
@@ -3197,6 +3215,20 @@ public sealed record UpdateFeatureCommand
 
     /// <summary>Border a thread ends at — refused by name, as <see cref="InitialBorderRef"/>.</summary>
     public string? FinalBorderRef { get; init; }
+
+    /// <summary>New outer diameter of a tube element (family=<c>pipe</c>), mm. A separate field, not
+    /// <see cref="DiameterMm"/>: that one is the pilot of a hole and has its own modes.</summary>
+    /// <remarks>MEASURED: changing it on a built tube changes the volume; the value is read back and
+    /// compared. History: docs/decisions/part-ops.md#pipe-element</remarks>
+    public double? OuterDiameterMm { get; init; }
+
+    /// <summary>New inner diameter of a tube element (family=<c>pipe</c>), mm. Zero means solid; the
+    /// value is written together with the retained outer diameter, so "changed both" is visible.</summary>
+    public double? InnerDiameterMm { get; init; }
+
+    /// <summary>Trajectory sketch offered to an update of a tube element. DECLARED and REFUSED: replacing
+    /// the trajectory is not supported, and the caller is told to delete and recreate the feature.</summary>
+    public string? PathRef { get; init; }
 }
 
 /// <summary>Suppress or restore a feature. Route MEASURED: <c>ksFeature.excluded = true</c> removes the extrusion body
@@ -4344,6 +4376,71 @@ public sealed record SweepResult(
     int BodyCount,
     double? VolumeMm3,
     BoundingBoxDto? BoundsMm,
+    VerificationDto Verification,
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<string>? Warnings = null);
+
+/// <summary>What a tube-element operation does to material.</summary>
+public enum PipeElementOperation
+{
+    /// <summary>Adds a separate body (<c>ksOperationNewBody</c>).</summary>
+    NewBody,
+
+    /// <summary>Removes material from the part (<c>ksOperationCut</c>).</summary>
+    Cut,
+
+    /// <summary>Joins the tube with existing material (<c>ksOperationUnion</c>).</summary>
+    Union,
+}
+
+/// <summary>Tube element by a sketch trajectory or one straight body edge (SM-06).</summary>
+/// <remarks>ROUTE: <c>IModelContainer.PipeElements.Add()</c> through the typed twin of the installed
+/// <c>kAPI7.tlb</c>; the API5 tree number of the finished feature is 673. The shipped interop declares
+/// neither the pipe collection nor its interfaces. Success is read from the feature and measured on
+/// geometry, never inferred from <c>Update()=true</c>. History: docs/decisions/part-ops.md#pipe-element</remarks>
+public sealed record PipeElementCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    /// <summary>Sketch trajectory. Exactly one of <see cref="PathRef"/> and <see cref="EdgeRefs"/>.</summary>
+    public string? PathRef { get; init; }
+
+    /// <summary>One straight edge of the body. Confirmed by the twin measurement for a new body only.</summary>
+    public IReadOnlyList<string>? EdgeRefs { get; init; }
+
+    public required double OuterDiameterMm { get; init; }
+
+    /// <summary>Inner diameter; null or zero means a solid tube.</summary>
+    public double? InnerDiameterMm { get; init; }
+
+    public required PipeElementOperation Operation { get; init; }
+
+    public double? ExpectedVolumeMm3 { get; init; }
+}
+
+/// <summary>The tube element read from the model, its geometry checks and the measured state change.</summary>
+public sealed record PipeElementResult(
+    ReferenceDto FeatureRef,
+    string Operation,
+    string BuildingType,
+    string OperationResult,
+    double OuterDiameterMm,
+    double InnerDiameterMm,
+    double PathLengthMm,
+    double? ExpectedVolumeMm3,
+    double? VolumeBeforeMm3,
+    double? VolumeAfterMm3,
+    double? VolumeDeltaMm3,
+    int BodyCountBefore,
+    int BodyCountAfter,
+    int FaceCountBefore,
+    int FaceCountAfter,
+    int PipeCountBefore,
+    int PipeCountAfter,
+    IReadOnlyList<double> MeasuredOuterDiametersMm,
+    IReadOnlyList<double> MeasuredInnerDiametersMm,
     VerificationDto Verification,
     IReadOnlyList<string> Notes,
     IReadOnlyList<string>? Warnings = null);

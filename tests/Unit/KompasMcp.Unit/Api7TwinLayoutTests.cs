@@ -20,6 +20,9 @@ public sealed class Api7TwinLayoutTests
     private const string Part7Iid = "fa4a5fde-a08c-4f5a-8c04-98395ba44307";
     private const string Measurement3DIid = "f59ff609-45c2-4afb-b3c4-08184b9900ff";
     private const string Document2D1Iid = "fb57f1c4-44fe-4c73-9b15-87241e8735b5";
+    private const string ModelContainerIid = "2c6e8a0f-edc8-413c-9304-9278817b915b";
+    private const string PipeElementsIid = "b93d1aa5-844b-47dc-8b0e-45151e589042";
+    private const string PipeElementIid = "9ee80be7-b6e3-4e06-89f1-07feba4f0144";
 
     /// <summary>Every member of <c>IPart7Twin</c> in declaration order, which IS its vtable order.</summary>
     private static readonly string[] Part7Members =
@@ -107,6 +110,49 @@ public sealed class Api7TwinLayoutTests
         ("GetMinPoint1", 25), ("GetMinPoint2", 26),
     };
 
+    private static readonly string[] ModelContainerMembers =
+    {
+        "get_Objects", "get_Sketchs", "get_Extrusions", "get_Points3D", "get_FeaturePatterns",
+        "get_SurfaceThickenings", "get_Rotateds", "get_Scalings3D", "get_BilletsObsoletes",
+        "get_CopiesGeometry", "get_CollectionsGeometry", "get_UserObjects", "get_Holes3D",
+        "get_Chamfers", "get_Fillets", "get_Inclines", "get_Ribs", "get_Shells", "get_Booleans",
+        "get_Cuts", "get_Lofts", "get_Evolutions", "get_UnionsComponents", "get_MoldCavities",
+        "get_MacroObjects3D", "get_BodyRepositions", "AddObject", "get_FullFillets",
+        "get_WireFrames3D", "get_SplitSolids", "get_DraftsFromEdges", "get_ElementaryBodies",
+        "get_PipeElements",
+    };
+
+    private static readonly (string Member, int Slot)[] ModelContainerUsed = { ("get_PipeElements", 39) };
+
+    private static readonly string[] PipeElementsMembers =
+    {
+        "get_Parent", "get_Application", "get_Type", "get_Reference", "get__NewEnum", "get_Count",
+        "get_Item", "get_PipeElement", "Add",
+    };
+
+    private static readonly (string Member, int Slot)[] PipeElementsUsed =
+    {
+        ("get_Count", 12), ("get_PipeElement", 14), ("Add", 15),
+    };
+
+    private static readonly string[] PipeElementMembers =
+    {
+        "get_Parent", "get_Application", "get_Type", "get_Reference", "get_Name", "set_Name",
+        "set_Hidden", "get_Hidden", "Update", "get_Valid", "get_Part", "get_ModelObjectType",
+        "get_Owner", "set_OperationResult", "get_OperationResult", "set_Trajectory", "get_Trajectory",
+        "set_Diameter", "get_Diameter", "set_DiameterBaseObject", "get_DiameterBaseObject",
+        "get_BuildingType", "set_BuildingType", "set_WallDirection", "get_WallDirection",
+        "set_WallThickness", "get_WallThickness", "set_Diameter2", "get_Diameter2", "GetPathLength",
+    };
+
+    private static readonly (string Member, int Slot)[] PipeElementUsed =
+    {
+        ("get_Name", 11), ("Update", 15), ("set_OperationResult", 20), ("get_OperationResult", 21),
+        ("set_Trajectory", 22), ("get_Trajectory", 23), ("set_Diameter", 24), ("get_Diameter", 25),
+        ("get_BuildingType", 28), ("set_BuildingType", 29), ("set_Diameter2", 34),
+        ("get_Diameter2", 35), ("GetPathLength", 36),
+    };
+
     [Fact]
     public void Part7Twin_DeclaresTheMeasuredLayout()
     {
@@ -129,6 +175,30 @@ public sealed class Api7TwinLayoutTests
         var type = Twin("IKompasDocument2D1Twin");
 
         AssertLayout(type, "Document2D1Iid", Document2D1Iid, Document2D1Members, Document2D1Used);
+    }
+
+    [Fact]
+    public void ModelContainerTwin_DeclaresTheMeasuredLayout()
+    {
+        var type = Twin("IModelContainerTwin");
+
+        AssertLayout(type, "ModelContainerIid", ModelContainerIid, ModelContainerMembers, ModelContainerUsed);
+    }
+
+    [Fact]
+    public void PipeElementsTwin_DeclaresTheMeasuredLayout()
+    {
+        var type = Twin("IPipeElementsTwin");
+
+        AssertLayout(type, "PipeElementsIid", PipeElementsIid, PipeElementsMembers, PipeElementsUsed);
+    }
+
+    [Fact]
+    public void PipeElementTwin_DeclaresTheMeasuredLayout()
+    {
+        var type = Twin("IPipeElementTwin");
+
+        AssertLayout(type, "PipeElementIid", PipeElementIid, PipeElementMembers, PipeElementUsed);
     }
 
     /// <summary>The twin's identity, its member ORDER and the slots of the members actually called.</summary>

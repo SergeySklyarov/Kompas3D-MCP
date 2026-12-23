@@ -186,15 +186,13 @@
 ### профиль part-ops-v1 — Операции детали: массивы по точкам и по таблице, массив по образцу, полное скругление, переменный радиус и трубчатый элемент
 
 - **обязательных_режимов:** 7
-- **режимов_закрыто:** 5
+- **режимов_закрыто:** 7
 - **общих_зависимостей:** 0
 - **зависимостей_закрыто:** 0
-- **профиль_закрыт:** нет
-- **готовность_процента:** 71.4%
-- **по_очередям:** PART_FILLET_EXT 2/2; PART_PATTERN_DERIVED 1/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 0/2
-- **открытые_режимы:**
-  - `SM-06.element.mode_two_diameters`
-  - `SM-06.element.mode_cut`
+- **профиль_закрыт:** да
+- **готовность_процента:** 100.0%
+- **по_очередям:** PART_FILLET_EXT 2/2; PART_PATTERN_DERIVED 1/1; PART_PATTERN_POINTS 1/1; PART_PATTERN_TABLE 1/1; PART_PIPE_ELEMENT 2/2
+- **открытые_режимы:** []
 - **открытые_зависимости:** []
 
 ### профиль rib-v1 — Рёбра жёсткости: ребро по разомкнутой цепочке эскиза
@@ -322,18 +320,18 @@
 - **строк_каталога:** 413
 - **строк_каталога_с_маршрутом:** 409
 - **строк_без_маршрута:** 4
-- **строк_полностью_закрыто:** 222
-- **строк_с_каким_либо_прогрессом:** 254
+- **строк_полностью_закрыто:** 224
+- **строк_с_каким_либо_прогрессом:** 256
 - **семейств_в_каталоге:** 49
 - **семейств_без_строк:** 6
 - **операций:** 179
 - **режимов_и_вариантов:** 245
-- **применимых_действий:** 3247
-- **действий_verified:** 1524
-- **покрытие_действий:** 46.9%
-- **распределение_статусов:** {'not_started': 1721, 'verified': 1524, 'not_applicable': 883, 'implemented': 2}
-- **уровни_каталога_операций:** {'metadata_found': 31, 'mcp_verified': 135, 'documented': 10, 'mcp_implemented': 3}
-- **уровни_каталога_режимов:** {'mcp_verified': 106, 'documented': 15, 'runtime_verified': 25, 'metadata_found': 63, 'mcp_implemented': 1, 'не указан': 35}
+- **применимых_действий:** 3245
+- **действий_verified:** 1542
+- **покрытие_действий:** 47.5%
+- **распределение_статусов:** {'not_started': 1701, 'verified': 1542, 'not_applicable': 885, 'implemented': 2}
+- **уровни_каталога_операций:** {'metadata_found': 30, 'mcp_verified': 136, 'documented': 10, 'mcp_implemented': 3}
+- **уровни_каталога_режимов:** {'mcp_verified': 108, 'documented': 15, 'runtime_verified': 25, 'metadata_found': 61, 'mcp_implemented': 1, 'не указан': 35}
 - **осторожно:** проценты двух метрик не сводятся к одному числу; доля verified-действий — по строкам каталога, а прогресс выпуска — по фиксированному составу профиля. «начато» не означает «пригодно»
 
 ## Метрика 1 — обязательные режимы профиля `assemblies-minimal-v1`
@@ -652,8 +650,8 @@
 | `SM-22.derived.orient_by_sample` | SM-22 | practical_required | PART_PATTERN_DERIVED | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PD.00, PD.01, PD.02, PD.03, PD.04, PD.05, PD.06, PD.07, PD.08 |
 | `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | practical_required | PART_FILLET_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | FF.01, FF.02, FF.03, FF.04, FF.05, FF.06, FF.07, FF.08, FF.09 |
 | `SM-09.fillet.variable_radius` | SM-09 | practical_required | PART_FILLET_EXT | mcp_verified | OK | OK | OK | н/п | OK | OK | н/п | н/п | OK | OK | PF.00, VR.01, VR.02, VR.03, VR.04, VR.05, VR.06, VR.07, VR.08, VR.09, VR.10, VR.11 |
-| `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.11, PP.12, PP.13, PP.14, PP.15, PP.16 |
+| `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | PP.09, PP.09.read, PP.09.edit, PP.09.rebuild, PP.09.save_reopen, PP.09.delete, PP.10, PP.14, PP.15 |
 
 ### Общие зависимости профиля `part-ops-v1`
 
@@ -907,11 +905,11 @@
 | `SM-05.boss` | SM-05 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-05.cut` | SM-05 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-05.surface` | SM-05 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_two_diameters` | SM-06 | practical_required | PART_PIPE_ELEMENT | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | PP.01, PP.02, PP.03, PP.04, PP.05, PP.06, PP.07, PP.08, PP.11, PP.12, PP.13, PP.14, PP.15, PP.16 |
 | `SM-06.element.mode_diameter_wall` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_wall_in_out` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_diameter_by_object` | SM-06 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
+| `SM-06.element.mode_cut` | SM-06 | practical_required | PART_PIPE_ELEMENT | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | PP.09, PP.09.read, PP.09.edit, PP.09.rebuild, PP.09.save_reopen, PP.09.delete, PP.10, PP.14, PP.15 |
 | `SM-06.element.mode_intersect` | SM-06 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-06.element.mode_closed_path` | SM-06 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-10.full_fillet.mode_tangent_continue` | SM-10 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -1501,10 +1499,15 @@
   - замкнутость (closed) правимым параметром не объявлена: её запись на построенном признаке принимается (Update = true) и не применяется — читается обратно false, объём не меняется (шаг B5.13); замкнутость задаётся при создании
   - непараллельные плоскости сечений отвергаются ИМЕНОВАННЫМ кодом non_parallel_section_planes на обеих сторонах — и при создании, и при правке, — ДО записи; нечитаемые плоскости называются числом sections_unreadable, а не считаются параллельными по умолчанию
   - вход «набор сечений» живёт в ДВУХ хранилищах (определение API5 и ILoft), и это не деталь реализации, а измеренная причина отказа: пока определения не читали, правка набора применяется записью только в ILoft (16114.285825712945 → 48000), а ПОСЛЕ одного чтения ksBaseLoftDefinition.Sketchs() — того самого члена, которым читает kompas_get_feature, — та же запись отменяется первым же обновлением (прочитано сечений 3, объём остаётся 16114.285825712945); запись в оба хранилища отмену снимает (сечений 2, объём 48000). Измерено 20.09.2026 пробой, шаг B5.21, на признаке, созданном на трёх сечениях и сводимом к двум; на приёмке та же правка даёт 17114.28571301057 → 49000
-- `SM-06.element.mode_two_diameters` — не закрыт
-  - разрыв цикла: Не начат. План: типизированный двойник IPipeElement/IPipeElements/IModelContainer.PipeElements из установленной TLB, kompas_pipe_element, траектория-ребро; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.
-- `SM-06.element.mode_cut` — не закрыт
-  - разрыв цикла: Не начат. План: OperationResult=Cut в том же kompas_pipe_element; режимы стенки, DiameterBaseObject, пересечение и замкнутая траектория не входят.
+- `SM-06.element.mode_two_diameters` — закрыт целиком
+  - Толщина стенки, DiameterBaseObject и пересечение не входят: режимы не измерялись.
+  - Замкнутая траектория, несколько несвязных кривых, разветвление и самопересечение отвергаются до изменения модели.
+  - Вырез и объединение поддержаны только для одного тела в детали; область по нескольким телам не входит.
+  - Ребро тела как траектория подтверждено только для new_body; замена траектории признака отвергается с советом удалить и создать заново.
+- `SM-06.element.mode_cut` — закрыт целиком
+  - Толщина стенки, DiameterBaseObject и пересечение не входят: режимы не измерялись.
+  - Ребро тела как траектория для cut не измерялось; вырез по нескольким телам не входит.
+  - Замкнутая траектория, несколько несвязных кривых, разветвление и самопересечение отвергаются до изменения модели.
 - `SM-10.full_fillet.mode_recheck_after_edit` — закрыт целиком
   - Наборы из нескольких граней не входят: измеренная попытка с двумя центральными гранями дала Update=false; Tangent=true дал тот же результат, что false, поэтому поле tangent не введено.
   - Только одно тело: грани разных тел, смежные боковые и центральная, не смежная с боковой, отвергаются до мутации.

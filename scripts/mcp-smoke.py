@@ -1132,7 +1132,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 148
+EXPECTED_TOOL_COUNT = 149
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -1313,6 +1313,11 @@ RUN_GROUPS = (
      "опоры, чтение, save_reopen, отказы) и переменный радиус на одном прямом ребре (точки 0/50/100, "
      "радиусы у вершин, закон, save_reopen, чтение, отказы до мутации) "
      "(наряд PART_FILLET_EXT, профиль part-ops-v1)"),
+    ("part_pipe", "part-pipe", "part-pipe-acceptance.json",
+     "Приёмка SM-06: трубчатый элемент через типизированный двойник — прямая и дуга с посчитанным "
+     "объёмом и измеренными диаметрами, сплошная, вырез, связная цепочка и объединение, чтение, "
+     "save_reopen, правка диаметров, отказы с неизменной моделью (наряд PART_PIPE_ELEMENT, "
+     "профиль part-ops-v1)"),
     ("asm_nested", "asm-nested", "asm-nested-acceptance.json",
      "Приёмка ASM-11/ASM-12: размещение и замена источника компонента ВНУТРИ подсборки - путь в ссылке, "
      "маршрут API7, сохранение верхней сборки с названным файлом подсборки, переоткрытие и каждый отказ "
@@ -1421,6 +1426,7 @@ ALL_GROUPS_EXTRA = (
     ("part_pattern_table", ["--part-pattern-table-only"]),
     ("part_pattern_derived", ["--part-pattern-derived-only"]),
     ("part_fillet", ["--part-fillet-only"]),
+    ("part_pipe", ["--part-pipe-only"]),
     ("asm_nested", ["--assembly-nested-only"]),
     ("mate", ["--mate-only"]),
     ("mate_ext", ["--mate-ext-only"]),
@@ -3202,6 +3208,8 @@ FLAGS = (
      "группа SM-22: массив компонентов по образцу (профиль part-ops-v1)"),
     ("--part-fillet-only", False,
      "группа SM-10/SM-09: полное скругление и переменный радиус (профиль part-ops-v1)"),
+    ("--part-pipe-only", False,
+     "группа SM-06: трубчатый элемент (профиль part-ops-v1)"),
     ("--assembly-nested-only", False,
      "группа ASM-11/12: размещение и замена источника вложенного компонента"),
     ("--mate-only", False, "группа MATE: сопряжения сборки"),
@@ -8199,6 +8207,13 @@ def interference_checks(client, rep, app_id, workdir):
                                "set_Object2": 14, "Calculate": 19, "get_Lmin": 20,
                                "get_IsAngleValid": 23, "get_Angle": 24, "GetMinPoint1": 25,
                                "GetMinPoint2": 26},
+        "IModelContainerTwin": {"get_PipeElements": 39},
+        "IPipeElementsTwin": {"get_Count": 12, "get_PipeElement": 14, "Add": 15},
+        "IPipeElementTwin": {"get_Name": 11, "Update": 15, "set_OperationResult": 20,
+                             "get_OperationResult": 21, "set_Trajectory": 22,
+                             "get_Trajectory": 23, "set_Diameter": 24, "get_Diameter": 25,
+                             "get_BuildingType": 28, "set_BuildingType": 29,
+                             "set_Diameter2": 34, "get_Diameter2": 35, "GetPathLength": 36},
     }
 
     def interop_scan():
@@ -8299,20 +8314,27 @@ def interference_checks(client, rep, app_id, workdir):
             return [f"сборка адаптера не найдена: {adapter}"], notes
 
         code, out, err = scan(["--tlb", tlb, "--type-members", "IPart7",
-                               "--type-members", "IMeasurement3D"])
+                               "--type-members", "IMeasurement3D", "--type-members", "IModelContainer",
+                               "--type-members", "IPipeElements", "--type-members", "IPipeElement"])
         if code != 0:
             return [f"чтение установленной библиотеки типов отказало (код {code}): {err.strip()}"], notes
         installed = parse_tlb(out)
 
         code, out, err = scan([adapter, "--type-members", "IPart7Twin",
-                               "--type-members", "IMeasurement3DTwin", "--order", "--csv",
+                               "--type-members", "IMeasurement3DTwin",
+                               "--type-members", "IModelContainerTwin",
+                               "--type-members", "IPipeElementsTwin",
+                               "--type-members", "IPipeElementTwin", "--order", "--csv",
                                "--com-slots", "--resolve", interop_dir])
         if code != 0:
             return [f"чтение раскладки двойника отказало (код {code}): {err.strip()}"], notes
         twin = parse_twin(out)
 
         for twin_name, tlb_name in (("IPart7Twin", "IPart7"),
-                                    ("IMeasurement3DTwin", "IMeasurement3D")):
+                                    ("IMeasurement3DTwin", "IMeasurement3D"),
+                                    ("IModelContainerTwin", "IModelContainer"),
+                                    ("IPipeElementsTwin", "IPipeElements"),
+                                    ("IPipeElementTwin", "IPipeElement")):
             if tlb_name not in installed:
                 problems.append(f"{tlb_name} отсутствует в установленной библиотеке типов")
                 continue
@@ -24083,6 +24105,7 @@ def main():
     part_pattern_derived_only = "--part-pattern-derived-only" in sys.argv
     # Group SM-10/SM-09 (full fillet and variable radius, profile part-ops-v1): its own branch.
     part_fillet_only = "--part-fillet-only" in sys.argv
+    part_pipe_only = "--part-pipe-only" in sys.argv
     # Группа ASM-11/ASM-12 (компонент ВНУТРИ подсборки): своя ветка по той же причине - клетка матрицы
     # находится по ИМЕНИ строки (`ASM.11.<действие>` / `ASM.12.<действие>`).
     assembly_nested_only = "--assembly-nested-only" in sys.argv
@@ -24314,6 +24337,7 @@ def main():
         "part_pattern_table": part_pattern_table_only,
         "part_pattern_derived": part_pattern_derived_only,
         "part_fillet": part_fillet_only,
+        "part_pipe": part_pipe_only,
         "asm_nested": assembly_nested_only,
         "mate": mate_only,
         "mate_ext": mate_ext_only,
@@ -25135,6 +25159,14 @@ def main():
 
         if part_fillet_only:
             part_fillet_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if part_pipe_only:
+            part_pipe_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -77463,6 +77495,621 @@ def semantic_reference_checks(client, rep, app_id, workdir):
     close(doc)
 
 
+def part_pipe_checks(client, rep, app_id, workdir):
+    """Acceptance of tube element (SM-06), profile part-ops-v1.
+
+    Covers the two-diameter mode and the cut mode: straight and arc with measured diameters and volume,
+    solid tube, chain, union, read, edit, rebuild, save/reopen, deletion, and refusals that leave the
+    model unchanged.
+    """
+    import math
+    import os
+    import uuid
+
+    def call(tool, payload, timeout=300):
+        payload = dict(payload)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return (env if isinstance(env, dict) else {}), error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def rev_of(env, fallback=1):
+        return (env or {}).get("revision_after") or fallback
+
+    def current_rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def new_doc(name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "part", "name": name})
+        res = result(env)
+        return res.get("document_id") or res.get("id") or env.get("document_id"), rev_of(env), code
+
+    def new_assembly(name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "assembly", "name": name})
+        res = result(env)
+        return res.get("document_id") or res.get("id") or env.get("document_id"), rev_of(env), code
+
+    def close(doc):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
+    def bodies(doc):
+        env, _code = call("kompas_list_bodies", {"document_id": doc})
+        rows = result(env)
+        return rows if isinstance(rows, list) else []
+
+    def body_ref(doc):
+        rows = bodies(doc)
+        return rows[0].get("body_ref") if rows else None
+
+    def volume(ref):
+        if not ref:
+            return None
+        env, _code = call("kompas_measure", {"target_ref": ref, "properties": ["volume"]})
+        return (result(env) or {}).get("volume_mm3")
+
+    def topology(doc, body, include):
+        env, code = call("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": include})
+        return result(env), code
+
+    def faces(doc, body):
+        res, _code = topology(doc, body, "faces")
+        rows = res.get("faces") or []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def edges(doc, body):
+        res, _code = topology(doc, body, "edges")
+        rows = res.get("edges") or []
+        return [row for row in rows if isinstance(row, dict)]
+
+    def feature_rows(doc):
+        env, _code = call("kompas_list_features", {"document_id": doc})
+        rows = result(env)
+        if isinstance(rows, dict):
+            rows = rows.get("features") or []
+        return [row for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)]
+
+    def ref_id(value):
+        if isinstance(value, dict):
+            return value.get("id")
+        return value
+
+    def find_feature(doc, kind, name=None):
+        for row in feature_rows(doc):
+            if str(row.get("type")) == str(kind) and (name is None or row.get("name") == name):
+                return ref_id(row.get("feature_ref") or row.get("ref"))
+        return None
+
+    def read_feature(ref):
+        if not ref:
+            return {}, "no_ref"
+        env, code = call("kompas_get_feature", {"feature_ref": ref})
+        return result(env), code
+
+    def level_of(env):
+        return ((result(env).get("verification") or {}).get("level")
+                or ((env or {}).get("verification") or {}).get("level"))
+
+    def near(value, wanted, tolerance=0.1):
+        return value is not None and abs(value - wanted) <= tolerance
+
+    def snapshot(doc):
+        rows = bodies(doc)
+        total_volume = 0.0
+        total_faces = 0
+        for row in rows:
+            value = volume(row.get("body_ref"))
+            if value is not None:
+                total_volume += value
+            total_faces += len(faces(doc, row.get("body_ref")))
+        return {
+            "rev": current_rev(doc),
+            "volume": round(total_volume, 4),
+            "faces": total_faces,
+            "features": len(feature_rows(doc)),
+            "bodies": len(rows),
+        }
+
+    def mk_sketch(doc, rev, name, plane, offset, entities):
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "plane": {"base": plane, "offset_mm": offset}, "name": name})
+        sketch = result(env).get("id")
+        rev = rev_of(env, rev)
+        if not sketch or code is not None:
+            return rev, None, code or "sketch"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev, "mode": "append",
+            "entities": entities})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sketch, "require_closed_profile": False})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        return rev, sketch, None
+
+    def build_box(doc, rev, length, depth, height, tag):
+        rev, sketch, err = mk_sketch(
+            doc, rev, tag + "_box", "xy", -height / 2,
+            [{"kind": "rectangle", "start_mm": [-length / 2, -depth / 2],
+              "width_mm": length, "height_mm": depth}])
+        if err:
+            return rev, None, err
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev, "operation": "base",
+            "depth_mm": height, "direction": "positive", "end_condition": "blind"},
+            timeout=240)
+        return rev_of(env, rev), body_ref(doc), code
+
+    def make_pipe(doc, rev, args):
+        payload = {"document_id": doc, "expected_revision": rev}
+        payload.update(args)
+        env, code = call("kompas_pipe_element", payload)
+        return env, code, result(env)
+
+    def pipe_row(env, res):
+        return " ".join([
+            f"code={error_code(env)}", f"level={level_of(env)}",
+            f"V={res.get('volume_after_mm3')}", f"expected={res.get('expected_volume_mm3')}",
+            f"bodies={res.get('body_count_before')}→{res.get('body_count_after')}",
+            f"path={res.get('path_length_mm')}",
+            f"outer={res.get('measured_outer_diameters_mm')}",
+            f"inner={res.get('measured_inner_diameters_mm')}",
+            f"pipe={res.get('outer_diameter_mm')}/{res.get('inner_diameter_mm')}",
+            f"building={res.get('building_type')} result={res.get('operation_result')}",
+        ])
+
+    # ── straight, read, edit, rebuild, save/reopen, delete ──────────────────────────────────
+    doc, rev, err = new_doc("PP-straight")
+    if err:
+        rep.add("PP.01.create", "прямая труба 100 мм Ø10/Ø6 создана через двойник", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-line", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        if skerr:
+            rep.add("PP.01.create", "прямая труба 100 мм Ø10/Ø6 создана через двойник", "FAIL", skerr)
+        else:
+            expected = math.pi / 4 * (10 * 10 - 6 * 6) * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "new_body", "expected_volume_mm3": expected})
+            feature_ref = ref_id(res.get("feature_ref"))
+            rep.add("PP.01.create",
+                    "прямая труба 100 мм Ø10/Ø6: измеренные диаметры, объём, одно тело",
+                    "PASS" if code is None and feature_ref is not None
+                    and near(res.get("volume_after_mm3"), expected, 0.1)
+                    and res.get("path_length_mm") == 100
+                    and res.get("building_type") == "two_diameters"
+                    and res.get("operation_result") == "new_body"
+                    and res.get("body_count_after") == 1
+                    and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
+                    and near((res.get("measured_inner_diameters_mm") or [0])[0], 6, 0.01) else "FAIL",
+                    pipe_row(env, res))
+            rev = rev_of(env, rev)
+            feature, fcode = read_feature(feature_ref)
+            pipe = feature.get("pipe") or {}
+            rep.add("PP.02.read",
+                    "kompas_get_feature читает семейство pipe: диаметры, режим, результат, длина",
+                    "PASS" if fcode is None and feature.get("family") == "pipe"
+                    and near(pipe.get("outer_diameter_mm"), 10, 0.001)
+                    and near(pipe.get("inner_diameter_mm"), 6, 0.001)
+                    and pipe.get("building_type") == "two_diameters"
+                    and pipe.get("operation_result") == "new_body"
+                    and near(pipe.get("path_length_mm"), 100, 0.01) else "FAIL",
+                    f"err={fcode} pipe={pipe}")
+
+            env, code = call("kompas_update_feature", {
+                "feature_ref": feature_ref,
+                "expected_revision": rev, "outer_diameter_mm": 12, "inner_diameter_mm": 6})
+            updated = result(env)
+            read_back = updated.get("pipe_read_back") or {}
+            edited_expected = math.pi / 4 * (12 * 12 - 6 * 6) * 100
+            rep.add("PP.03.edit_diameter",
+                    "правка диаметра 10→12: перечитано, объём и диаметры подтверждены",
+                    "PASS" if code is None
+                    and near(updated.get("volume_after_mm3"), edited_expected, 0.1)
+                    and near(read_back.get("outer_diameter_mm"), 12, 0.001)
+                    and near(read_back.get("inner_diameter_mm"), 6, 0.001)
+                    and near(read_back.get("path_length_mm"), 100, 0.01) else "FAIL",
+                    f"err={code} read_back={read_back} volume={updated.get('volume_after_mm3')}")
+            rev = rev_of(env, rev)
+
+            env, code = call("kompas_rebuild", {"document_id": doc})
+            rev = rev_of(env, rev)
+            feature_ref = find_feature(doc, 673)
+            feature2, fcode2 = read_feature(feature_ref)
+            rep.add("PP.04.rebuild",
+                    "перестроение документа сохраняет трубу и её параметры",
+                    "PASS" if code is None and fcode2 is None
+                    and feature2.get("family") == "pipe"
+                    and near((feature2.get("pipe") or {}).get("outer_diameter_mm"), 12, 0.001)
+                    and near((feature2.get("pipe") or {}).get("path_length_mm"), 100, 0.01)
+                    else "FAIL", f"err={code} read_err={fcode2} pipe={feature2.get('pipe')}")
+
+            path = os.path.join(workdir, "PP-straight.m3d")
+            clear_path(path)
+            env, save_code = call("kompas_save_document", {
+                "document_id": doc, "expected_revision": current_rev(doc),
+                "target_path": path})
+            env, close_code = call("kompas_close_document", {
+                "document_id": doc, "dirty_policy": "refuse"})
+            env, open_code = call("kompas_open_document", {
+                "application_id": app_id, "path": path, "access": "edit"}, timeout=300)
+            doc2 = (env.get("result") or {}).get("document_id") or env.get("document_id")
+            if doc2:
+                feature_ref2 = find_feature(doc2, 673)
+                feature3, fcode3 = read_feature(feature_ref2)
+                rep.add("PP.05.save_reopen",
+                        "труба переживает save→close→reopen: диаметры и объём прежние",
+                        "PASS" if save_code is None and close_code is None and open_code is None
+                        and fcode3 is None and feature3.get("family") == "pipe"
+                        and near((feature3.get("pipe") or {}).get("outer_diameter_mm"), 12, 0.001)
+                        and near((feature3.get("pipe") or {}).get("inner_diameter_mm"), 6, 0.001)
+                        and near(volume(body_ref(doc2)), edited_expected, 0.1) else "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} "
+                        f"read_err={fcode3} pipe={feature3.get('pipe')} V={volume(body_ref(doc2))}")
+                env, delete_code = call("kompas_delete_feature", {
+                    "feature_ref": feature_ref2, "expected_revision": current_rev(doc2),
+                    "confirm_dependents": True})
+                left = len(feature_rows(doc2))
+                rep.add("PP.06.delete",
+                        "удаление трубы существующим kompas_delete_feature убирает её и тело",
+                        "PASS" if delete_code is None and left == 0
+                        and len(bodies(doc2)) == 0 else "FAIL",
+                        f"err={delete_code} features={left} bodies={len(bodies(doc2))}")
+                close(doc2)
+            else:
+                rep.add("PP.05.save_reopen", "труба переживает save→close→reopen", "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} doc={doc2}")
+                rep.add("PP.06.delete", "удаление трубы", "FAIL", "документ не переоткрылся")
+            close(doc)
+
+    # ── arc and solid ─────────────────────────────────────────────────────────────────────────
+    doc, rev, err = new_doc("PP-arc")
+    if err:
+        rep.add("PP.07.arc", "дуга R50 90° Ø10/Ø6: объём и измеренные диаметры", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-arc-path", "xy", 0,
+            [{"kind": "arc", "center_mm": [0, 50], "radius_mm": 50,
+              "start_deg": -90, "sweep_deg": 90}])
+        if skerr:
+            rep.add("PP.07.arc", "дуга R50 90° Ø10/Ø6: объём и измеренные диаметры", "FAIL", skerr)
+        else:
+            expected = math.pi / 4 * (10 * 10 - 6 * 6) * 25 * math.pi
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "new_body", "expected_volume_mm3": expected})
+            rep.add("PP.07.arc", "дуга R50 90° Ø10/Ø6: объём и измеренные диаметры",
+                    "PASS" if code is None and near(res.get("volume_after_mm3"), expected, 0.1)
+                    and near(res.get("path_length_mm"), 25 * math.pi, 0.01)
+                    and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
+                    and near((res.get("measured_inner_diameters_mm") or [0])[0], 6, 0.01)
+                    and res.get("body_count_after") == 1 else "FAIL", pipe_row(env, res))
+            close(doc)
+
+    doc, rev, err = new_doc("PP-solid")
+    if err:
+        rep.add("PP.08.solid", "сплошная труба Ø10: объём и отсутствие внутреннего диаметра", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-solid-path", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        if skerr:
+            rep.add("PP.08.solid", "сплошная труба Ø10", "FAIL", skerr)
+        else:
+            expected = math.pi / 4 * 100 * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "operation": "new_body"})
+            rep.add("PP.08.solid", "сплошная труба Ø10: объём и отсутствие внутреннего диаметра",
+                    "PASS" if code is None and near(res.get("volume_after_mm3"), expected, 0.1)
+                    and near(res.get("inner_diameter_mm"), 0, 0.001)
+                    and res.get("measured_inner_diameters_mm") == []
+                    and res.get("body_count_after") == 1 else "FAIL", pipe_row(env, res))
+            close(doc)
+
+    # ── cut and union ─────────────────────────────────────────────────────────────────────────
+    doc, rev, err = new_doc("PP-cut")
+    if err:
+        rep.add("PP.09.cut", "вырез трубой Ø10 из бруска 100×60×40", "FAIL", err)
+    else:
+        rev, body, berr = build_box(doc, rev, 100, 60, 40, "PP-cut")
+        if berr:
+            rep.add("PP.09.cut", "вырез трубой Ø10 из бруска", "FAIL", berr)
+        else:
+            rev, sk, skerr = mk_sketch(
+                doc, rev, "PP-cut-path", "xy", 0,
+                [{"kind": "line", "start_mm": [-80, 0], "end_mm": [80, 0]}])
+            expected = 240000 - math.pi / 4 * 100 * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "operation": "cut",
+                "expected_volume_mm3": expected})
+            rep.add("PP.09.cut", "вырез трубой Ø10 из бруска 100×60×40",
+                    "PASS" if code is None and near(res.get("volume_after_mm3"), expected, 0.1)
+                    and res.get("body_count_after") == 1
+                    and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
+                    else "FAIL", pipe_row(env, res) + f" err={skerr}")
+            feature = ref_id(res.get("feature_ref"))
+            rev = rev_of(env, rev)
+            feature_row, fcode = read_feature(feature)
+            rep.add("PP.09.read", "чтение выреза: семейство pipe и результат cut",
+                    "PASS" if fcode is None and feature_row.get("family") == "pipe"
+                    and (feature_row.get("pipe") or {}).get("operation_result") == "cut" else "FAIL",
+                    f"err={fcode} pipe={feature_row.get('pipe')}")
+            env, edit_code = call("kompas_update_feature", {
+                "feature_ref": feature, "expected_revision": rev,
+                "outer_diameter_mm": 12})
+            edit_res = result(env)
+            edited_expected = 240000 - math.pi / 4 * 144 * 100
+            rep.add("PP.09.edit", "правка диаметра выреза 10→12: объём пересчитан",
+                    "PASS" if edit_code is None
+                    and near(edit_res.get("volume_after_mm3"), edited_expected, 0.1)
+                    and near((edit_res.get("pipe_read_back") or {}).get("outer_diameter_mm"), 12, 0.001)
+                    else "FAIL", f"err={edit_code} V={edit_res.get('volume_after_mm3')} "
+                    f"pipe={edit_res.get('pipe_read_back')}")
+            rev = rev_of(env, rev)
+            env, rb_code = call("kompas_rebuild", {"document_id": doc})
+            rev = rev_of(env, rev)
+            feature2 = find_feature(doc, 673)
+            feature_row2, fcode2 = read_feature(feature2)
+            rep.add("PP.09.rebuild", "перестроение выреза сохраняет трубу и объём",
+                    "PASS" if rb_code is None and fcode2 is None
+                    and feature_row2.get("family") == "pipe"
+                    and near((feature_row2.get("pipe") or {}).get("outer_diameter_mm"), 12, 0.001)
+                    and near(volume(body_ref(doc)), edited_expected, 0.1) else "FAIL",
+                    f"err={rb_code} read_err={fcode2} pipe={feature_row2.get('pipe')} "
+                    f"V={volume(body_ref(doc))}")
+            path = os.path.join(workdir, "PP-cut.m3d")
+            clear_path(path)
+            env, save_code = call("kompas_save_document", {
+                "document_id": doc, "expected_revision": current_rev(doc),
+                "target_path": path})
+            env, close_code = call("kompas_close_document", {
+                "document_id": doc, "dirty_policy": "refuse"})
+            env, open_code = call("kompas_open_document", {
+                "application_id": app_id, "path": path, "access": "edit"}, timeout=300)
+            doc2 = (env.get("result") or {}).get("document_id") or env.get("document_id")
+            if doc2:
+                feature3 = find_feature(doc2, 673)
+                feature_row3, fcode3 = read_feature(feature3)
+                rep.add("PP.09.save_reopen", "вырез переживает save→close→reopen",
+                        "PASS" if save_code is None and close_code is None and open_code is None
+                        and fcode3 is None and feature_row3.get("family") == "pipe"
+                        and (feature_row3.get("pipe") or {}).get("operation_result") == "cut"
+                        and near((feature_row3.get("pipe") or {}).get("outer_diameter_mm"), 12, 0.001)
+                        and near(volume(body_ref(doc2)), edited_expected, 0.1) else "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} "
+                        f"read_err={fcode3} pipe={feature_row3.get('pipe')} V={volume(body_ref(doc2))}")
+                before_features = len(feature_rows(doc2))
+                env, delete_code = call("kompas_delete_feature", {
+                    "feature_ref": feature3, "expected_revision": current_rev(doc2),
+                    "confirm_dependents": True})
+                after_features = len(feature_rows(doc2))
+                rep.add("PP.09.delete",
+                        "удаление выреза возвращает брусок и убирает признак",
+                        "PASS" if delete_code is None
+                        and after_features == before_features - 1
+                        and near(volume(body_ref(doc2)), 240000, 0.1) else "FAIL",
+                        f"err={delete_code} features={before_features}→{after_features} "
+                        f"V={volume(body_ref(doc2))}")
+                close(doc2)
+            else:
+                rep.add("PP.09.save_reopen", "вырез переживает save→close→reopen", "FAIL",
+                        f"save={save_code} close={close_code} open={open_code} doc={doc2}")
+            close(doc)
+
+    doc, rev, err = new_doc("PP-cut-hollow")
+    if err:
+        rep.add("PP.10.cut_hollow", "полый вырез Ø10/Ø6: стержень и объём", "FAIL", err)
+    else:
+        rev, body, berr = build_box(doc, rev, 100, 60, 40, "PP-cut-hollow")
+        if berr:
+            rep.add("PP.10.cut_hollow", "полый вырез Ø10/Ø6", "FAIL", berr)
+        else:
+            rev, sk, skerr = mk_sketch(
+                doc, rev, "PP-cut-hollow-path", "xy", 0,
+                [{"kind": "line", "start_mm": [-80, 0], "end_mm": [80, 0]}])
+            expected = 240000 - math.pi / 4 * (10 * 10 - 6 * 6) * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "cut", "expected_volume_mm3": expected})
+            rep.add("PP.10.cut_hollow", "полый вырез Ø10/Ø6: стержень и объём",
+                    "PASS" if code is None and near(res.get("volume_after_mm3"), expected, 0.1)
+                    and res.get("body_count_after") == 1
+                    and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
+                    and near((res.get("measured_inner_diameters_mm") or [0])[0], 6, 0.01)
+                    else "FAIL", pipe_row(env, res) + f" err={skerr}")
+            close(doc)
+
+    doc, rev, err = new_doc("PP-union")
+    if err:
+        rep.add("PP.11.union", "объединение с телом, которое труба пересекает", "FAIL", err)
+    else:
+        rev, body, berr = build_box(doc, rev, 100, 60, 40, "PP-union")
+        if berr:
+            rep.add("PP.11.union", "объединение с телом", "FAIL", berr)
+        else:
+            rev, sk, skerr = mk_sketch(
+                doc, rev, "PP-union-path", "xy", 0,
+                [{"kind": "line", "start_mm": [-80, 0], "end_mm": [80, 0]}])
+            expected = 240000 + math.pi / 4 * 100 * 160 - math.pi / 4 * 100 * 100
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "operation": "union",
+                "expected_volume_mm3": expected})
+            rep.add("PP.11.union", "объединение с телом, которое труба пересекает",
+                    "PASS" if code is None and near(res.get("volume_after_mm3"), expected, 0.1)
+                    and res.get("operation_result") == "union"
+                    and res.get("body_count_after") == 1 else "FAIL",
+                    pipe_row(env, res) + f" err={skerr}")
+            close(doc)
+
+    doc, rev, err = new_doc("PP-union-miss")
+    if err:
+        rep.add("PP.12.union_miss", "объединение с телом, которого труба не касается", "FAIL", err)
+    else:
+        rev, body, berr = build_box(doc, rev, 100, 60, 40, "PP-union-miss")
+        if berr:
+            rep.add("PP.12.union_miss", "объединение с телом", "FAIL", berr)
+        else:
+            rev, sk, skerr = mk_sketch(
+                doc, rev, "PP-union-miss-path", "xy", 0,
+                [{"kind": "line", "start_mm": [-80, 100], "end_mm": [80, 100]}])
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "operation": "union"})
+            rep.add("PP.12.union_miss", "объединение с телом, которого труба не касается",
+                    "PASS" if code is None and res.get("operation_result") == "union"
+                    and res.get("body_count_after") == 2
+                    and res.get("operation") == "union" else "FAIL",
+                    pipe_row(env, res) + f" err={skerr}")
+            close(doc)
+
+    # ── chain ─────────────────────────────────────────────────────────────────────────────────
+    doc, rev, err = new_doc("PP-chain")
+    if err:
+        rep.add("PP.13.chain", "связная цепочка линия-дуга-линия", "FAIL", err)
+    else:
+        rev, sk, skerr = mk_sketch(
+            doc, rev, "PP-chain-path", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [50, 0]},
+             {"kind": "arc", "center_mm": [50, 50], "radius_mm": 50,
+              "start_deg": -90, "sweep_deg": 90},
+             {"kind": "line", "start_mm": [100, 50], "end_mm": [150, 50]}])
+        if skerr:
+            rep.add("PP.13.chain", "связная цепочка линия-дуга-линия", "FAIL", skerr)
+        else:
+            env, code, res = make_pipe(doc, rev, {
+                "path_ref": sk, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+                "operation": "new_body"})
+            rep.add("PP.13.chain", "связная цепочка линия-дуга-линия",
+                    "PASS" if code is None and res.get("body_count_after") == 1
+                    and near(res.get("path_length_mm"), 50 + 25 * math.pi + 50, 0.01)
+                    and near((res.get("measured_outer_diameters_mm") or [0])[0], 10, 0.01)
+                    and near((res.get("measured_inner_diameters_mm") or [0])[0], 6, 0.01)
+                    else "FAIL", pipe_row(env, res) + f" err={skerr}")
+            close(doc)
+
+    # ── refusals that must not change the model ─────────────────────────────────────────────
+    doc, rev, err = new_doc("PP-refusals")
+    if err:
+        rep.add("PP.14.refusals", "отказы трубчатого элемента до изменения модели", "FAIL", err)
+    else:
+        rev, line, lineerr = mk_sketch(
+            doc, rev, "PP-ref-line", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        rev, rect, recterr = mk_sketch(
+            doc, rev, "PP-ref-rect", "xy", 20,
+            [{"kind": "rectangle", "start_mm": [0, 0], "width_mm": 100, "height_mm": 60}])
+        rev, broken, breakerr = mk_sketch(
+            doc, rev, "PP-ref-broken", "xy", 40,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [50, 0]},
+             {"kind": "line", "start_mm": [0, 20], "end_mm": [50, 20]}])
+        rev, arc, arcerr = mk_sketch(
+            doc, rev, "PP-ref-arc", "xy", 60,
+            [{"kind": "arc", "center_mm": [0, 50], "radius_mm": 50,
+              "start_deg": -90, "sweep_deg": 90}])
+        env, _empty_code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "plane": {"base": "xy", "offset_mm": 80}, "name": "PP-ref-empty"})
+        empty = result(env).get("id")
+        rev = rev_of(env, rev)
+
+        cases = [
+            ("outer_zero", {"path_ref": line, "outer_diameter_mm": 0,
+                            "operation": "new_body"}, "INVALID_ARGUMENT"),
+            ("inner_not_less", {"path_ref": line, "outer_diameter_mm": 10,
+                                "inner_diameter_mm": 10, "operation": "new_body"},
+             "INVALID_ARGUMENT"),
+            ("inner_negative", {"path_ref": line, "outer_diameter_mm": 10,
+                                "inner_diameter_mm": -2, "operation": "new_body"},
+             "INVALID_ARGUMENT"),
+            ("two_sources", {"path_ref": line, "edge_refs": ["edge:x"],
+                             "outer_diameter_mm": 10, "operation": "new_body"},
+             "INVALID_ARGUMENT"),
+            ("closed_contour", {"path_ref": rect, "outer_diameter_mm": 10,
+                                "operation": "new_body"}, "CAPABILITY_UNAVAILABLE"),
+            ("disconnected", {"path_ref": broken, "outer_diameter_mm": 10,
+                              "operation": "new_body"}, "INVALID_ARGUMENT"),
+            ("self_intersection", {"path_ref": arc, "outer_diameter_mm": 120,
+                                   "operation": "new_body"}, "INVALID_ARGUMENT"),
+            ("cut_without_body", {"path_ref": line, "outer_diameter_mm": 10,
+                                  "operation": "cut"}, "INVALID_ARGUMENT"),
+            ("edge_cut", {"edge_refs": ["edge:x"], "outer_diameter_mm": 10,
+                          "operation": "cut"}, "CAPABILITY_UNAVAILABLE"),
+        ]
+        if empty:
+            cases.append(("empty_path", {"path_ref": empty, "outer_diameter_mm": 10,
+                                          "operation": "new_body"}, "INVALID_ARGUMENT"))
+        if lineerr or recterr or breakerr or arcerr:
+            rep.add("PP.14.refusals", "отказы трубчатого элемента до изменения модели", "FAIL",
+                    f"sketches: {lineerr}/{recterr}/{breakerr}/{arcerr}")
+        else:
+            before = snapshot(doc)
+            outcomes = []
+            for case, payload, wanted in cases:
+                env, code, res = make_pipe(doc, current_rev(doc), payload)
+                after = snapshot(doc)
+                outcomes.append((case, code, before == after, wanted))
+            bad = [row for row in outcomes if row[1] != row[3] or not row[2]]
+            rep.add("PP.14.refusals", "отказы трубчатого элемента до изменения модели",
+                    "PASS" if not bad else "FAIL", f"cases={outcomes}")
+
+        assembly, arev, aerr = new_assembly("PP-ref-asm")
+        if assembly:
+            env, code, res = make_pipe(assembly, arev, {
+                "path_ref": "sketch:missing", "outer_diameter_mm": 10,
+                "operation": "new_body"})
+            rep.add("PP.15.non_part",
+                    "трубчатый элемент в сборке отвергается до изменения модели",
+                    "PASS" if code == "INVALID_ARGUMENT" and len(feature_rows(assembly)) == 0
+                    else "FAIL", f"err={code} features={len(feature_rows(assembly))}")
+            close(assembly)
+        close(doc)
+
+    # ── trajectory replacement refusal on an existing tube ───────────────────────────────────
+    doc, rev, err = new_doc("PP-trajectory-edit")
+    if err:
+        rep.add("PP.16.trajectory_replacement", "замена траектории трубчатого элемента отвергается",
+                "FAIL", err)
+    else:
+        rev, line, lineerr = mk_sketch(
+            doc, rev, "PP-edit-line", "xy", 0,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [100, 0]}])
+        rev, second, seconderr = mk_sketch(
+            doc, rev, "PP-edit-second", "xy", 20,
+            [{"kind": "line", "start_mm": [0, 0], "end_mm": [150, 0]}])
+        env, code, res = make_pipe(doc, rev, {
+            "path_ref": line, "outer_diameter_mm": 10, "inner_diameter_mm": 6,
+            "operation": "new_body"})
+        feature = find_feature(doc, 673)
+        before = snapshot(doc)
+        if code is None and feature:
+            for field, value in (("path_ref", second), ("sketch_ref", second),
+                                 ("edge_refs", ["edge:x"])):
+                env, ucode = call("kompas_update_feature", {
+                    "feature_ref": feature, "expected_revision": current_rev(doc),
+                    field: value})
+                after = snapshot(doc)
+                rep.add("PP.16.trajectory_replacement." + field,
+                        f"замена траектории через {field} отвергается без изменения модели",
+                        "PASS" if ucode == "CAPABILITY_UNAVAILABLE" and before == after
+                        else "FAIL", f"err={ucode} state={before}→{after}")
+        else:
+            rep.add("PP.16.trajectory_replacement", "замена траектории трубчатого элемента отвергается",
+                    "FAIL", f"create_err={code} err={lineerr}/{seconderr}")
+        close(doc)
+
+
 EXTRA_GROUP_CHECKS = {
     "assembly": lambda c, r, a, w, v, p: assembly_checks(c, r, a, w),
     "pattern_components": lambda c, r, a, w, v, p: pattern_components_checks(c, r, a, w),
@@ -77471,6 +78118,7 @@ EXTRA_GROUP_CHECKS = {
     "part_pattern_table": lambda c, r, a, w, v, p: part_pattern_table_checks(c, r, a, w),
     "part_pattern_derived": lambda c, r, a, w, v, p: part_pattern_derived_checks(c, r, a, w),
     "part_fillet": lambda c, r, a, w, v, p: part_fillet_checks(c, r, a, w),
+    "part_pipe": lambda c, r, a, w, v, p: part_pipe_checks(c, r, a, w),
     "asm_nested": lambda c, r, a, w, v, p: assembly_nested_checks(c, r, a, w),
     "mate": lambda c, r, a, w, v, p: mate_checks(c, r, a, w),
     "mate_ext": lambda c, r, a, w, v, p: mate_ext_checks(c, r, a, w),

@@ -116,7 +116,7 @@
       "family": "SM-06",
       "queue": "PART_PIPE_ELEMENT",
       "priority": "practical_required",
-      "current_level": "metadata_found",
+      "current_level": "mcp_verified",
       "required_actions": [
         "create",
         "read",
@@ -125,7 +125,7 @@
         "negative_tests",
         "geometry_validation"
       ],
-      "gap": "Не начат. План: типизированный двойник IPipeElement/IPipeElements/IModelContainer.PipeElements из установленной TLB, kompas_pipe_element, траектория-ребро; маршрут и пробы - docs/decisions/part-ops.md#routes и #probes.",
+      "gap": "kompas_pipe_element через kompas_run: типизированный двойник IPipeElement/IPipeElements/IModelContainer.PipeElements из установленной kAPI7.tlb (v24 и v25); траектория path_ref (линия, дуга, связная цепочка) или одно прямое ребро тела для new_body; диаметры, режим, результат и длина читаются с признака, наружный и внутренний диаметры новых граней измеряются по круговым рёбрам, объём нового тела сверен с площадью кольца на длину; правка диаметров, отказы до мутации, save/reopen, удаление и перестроение проверены; толщина стенки, DiameterBaseObject, пересечение, замкнутая траектория и область по нескольким телам не входят (docs/decisions/part-ops.md#pipe-element).",
       "depends_on": []
     },
     {
@@ -134,7 +134,7 @@
       "family": "SM-06",
       "queue": "PART_PIPE_ELEMENT",
       "priority": "practical_required",
-      "current_level": "metadata_found",
+      "current_level": "mcp_verified",
       "required_actions": [
         "create",
         "read",
@@ -143,7 +143,7 @@
         "negative_tests",
         "geometry_validation"
       ],
-      "gap": "Не начат. План: OperationResult=Cut в том же kompas_pipe_element; режимы стенки, DiameterBaseObject, пересечение и замкнутая траектория не входят.",
+      "gap": "kompas_pipe_element operation=cut: сплошной и полый вырез из единственного тела детали; объём снятого материала сверен с площадью кольца на длину пересечения, число тел прочитано; вырез без тела и по нескольким телам отвергается до изменения модели; режимы стенки, DiameterBaseObject, пересечение и замкнутая траектория не входят (docs/decisions/part-ops.md#pipe-element).",
       "depends_on": []
     }
   ],

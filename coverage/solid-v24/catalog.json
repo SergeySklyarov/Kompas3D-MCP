@@ -1874,23 +1874,23 @@
    "id": "SM-06",
    "title": "Трубчатый элемент / Вырезать трубчатым элементом",
    "classification": "solid",
-   "level": "metadata_found",
+   "level": "mcp_verified",
    "evidence": {
     "user_docs": "pipe_element.html + pipe_param.html + pipe_path.html + pipe_thickness.html + cm_base_pipe_solid.html («Результат: Объединение/Новое тело/Вычитание/Пересечение»)",
     "sdk_docs": "ipipeelement.html («KOMPAS v24» — новый интерфейс), imodelcontainer_pipeelements.html",
-    "metadata_api7": "Bin\\kAPI7.tlb: IPipeElement (iid 9EE80BE7, 17 членов), IPipeElements, IModelContainer.PipeElements dispid=10033 (объявление в TLB + live-подтверждение диспидов в env-passport.md)",
-    "wrapper_gap": "в prebuilt Libs\\PolynomLib\\Bin\\Client\\Interop.KompasAPI7.dll свойство PipeElements НЕ объявлено (измерено в env-passport A7.0). По правилам ADR-003 §4 это НЕ доказательство отсутствия в продукте: авторитетен установленный kAPI7.tlb. Дозволенный путь — tlbimp-генерация interop из установленного TLB (пример уже есть: scratch/apigen/Interop.KompasAPI7.tlbimp.dll, 2442 типа).",
-    "metadata_api5": "интерфейсов трубчатого элемента в kApi5.tlb не найдено (grep scratch/api5-index.txt); тип объекта o3d_PipeElement=673 присутствует в ksConstants3D.tlb",
-    "runtime": "не проверялось"
+    "metadata_api7": "Bin\\kAPI7.tlb v24 и v25: IPipeElement (iid 9EE80BE7), IPipeElements, IModelContainer.PipeElements dispid=10033; раскладка совпала на обеих версиях и сверена с установленным TLB (INT.13)",
+    "wrapper_gap": "в prebuilt Libs\\PolynomLib\\Bin\\Client\\Interop.KompasAPI7.dll свойство PipeElements НЕ объявлено (измерено в env-passport A7.0); типизированный двойник объявлен по установленному TLB, IDispatch в продукте не используется",
+    "metadata_api5": "интерфейсов трубчатого элемента в kApi5.tlb не найдено; тип объекта o3d_PipeElement=673 присутствует в ksConstants3D.tlb (измерен в дереве v24 и v25)",
+    "runtime": "PART_PIPE_ELEMENT: проба через типизированный двойник на v24 и v25 — прямая, дуга, связная цепочка, сплошная, вырез и полый вырез, объединение с пересекающим и непересекающимся телом, правка диаметров, save/reopen, отказы; принятая группа PP.01-PP.16"
    },
-   "route": "API7: IModelContainer.PipeElements.Add() → IPipeElement; вариант создания через API5 NewEntity(o3d_PipeElement) + TransferInterface — не доказан (OQ-A7)",
-   "mcp_support": "none",
-   "next_step": "проба A7: труба Ø10 по прямолинейной траектории 100 мм в новое тело, эталон V=π·25·100; режимы Диаметр/Диаметр2/Толщина",
+   "route": "API7: IModelContainer.PipeElements.Add() → IPipeElement (типизированный двойник установленного kAPI7.tlb) → Trajectory, Diameter, Diameter2, BuildingType, OperationResult → Update()",
+   "mcp_support": "kompas_pipe_element: режимы двух диаметров и выреза; траектория path_ref (линия/дуга/связная цепочка) или одно прямое ребро тела для new_body; чтение семейства pipe, правка диаметров, удаление общим kompas_delete_feature; толщина стенки, DiameterBaseObject, пересечение, замкнутая траектория и область по нескольким телам не входят",
+   "next_step": "Подтверждён группой part_pipe (PP.01-PP.16): создание, чтение, правка диаметров, перестроение, save/reopen, удаление и отказы до мутации на v24 и v25; траектория-ребро подтверждена только для new_body; замена траектории отвергается.",
    "operations": [
     {
      "id": "SM-06.element",
      "name": "Трубчатый элемент (родной)",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "source_user_docs": "cm_base_pipe_solid.html",
      "source_sdk": "ipipeelement.html",
      "api5": {
@@ -1966,7 +1966,7 @@
       {
        "id": "SM-06.element.mode_two_diameters",
        "name": "два диаметра (труба)",
-       "level": "metadata_found",
+       "level": "mcp_verified",
        "enum": "ksPipeWithTwoDiameters=0"
       },
       {
@@ -1990,7 +1990,7 @@
       {
        "id": "SM-06.element.mode_cut",
        "name": "вырезать трубчатым элементом (result=Cut)",
-       "level": "metadata_found",
+       "level": "mcp_verified",
        "enum": "ksOperationCut=2"
       },
       {
@@ -2011,12 +2011,21 @@
       "multibody": "Union/Cut — каталог UI «Область применения: Тела/Компоненты/…»; метаданные IPipeElement области применения не объявляют (OQ-A8)"
      },
      "lifecycle": {
-      "create": "маршрут идентифицирован (API7)",
-      "verified_actions": []
+      "create": "API7: IModelContainer.PipeElements.Add() → IPipeElement (типизированный двойник установленного kAPI7.tlb), проверено на v24 и v25",
+      "verified_actions": [
+       "create",
+       "read",
+       "edit",
+       "rebuild",
+       "save_reopen",
+       "delete",
+       "negative_tests",
+       "geometry_validation"
+      ]
      },
      "composition_vs_native": "sweep круга по траектории (IEvolution) НЕ закрывает семейство: нет родного признака трубы, режимов диаметра по объекту/двух диаметров и редактируемости (требование docs/05 §5 SM-06). Любая композиция маркируется alternative_of=SM-06.element",
-     "mcp_support": "none",
-     "next_step": "OQ-A7: подтверждение работоспособности PipeElements.Add на живом объекте (TLB-объявление ≠ гарантированный отклик; окончательное слово — IDispatch-проба)"
+     "mcp_support": "kompas_pipe_element: два диаметра и вырез; path_ref на эскиз или одно прямое ребро тела для new_body; чтение семейства pipe, правка диаметров, удаление общим kompas_delete_feature; толщина стенки, DiameterBaseObject, пересечение, замкнутая траектория и область по нескольким телам не входят",
+     "next_step": "Подтверждён нарядом PART_PIPE_ELEMENT (PP.01-PP.16, v24 и v25): прямая, дуга, цепочка, сплошная, вырез, полый вырез, объединение, чтение, правка диаметров, перестроение, save/reopen, удаление и отказы до мутации; замена траектории отвергается."
     }
    ],
    "inventory_sources": [

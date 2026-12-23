@@ -509,6 +509,21 @@ public static class OutputResultFields
                 ("tangent_read_back", "boolean"), ("verification", "object"), ("volume_mm3", "number"),
                 ("warnings", "array")
             },
+            ["kompas_pipe_element"] = new[]
+            {
+                ("body_refs", "array"), ("body_count_after", "integer"), ("body_count_before", "integer"),
+                ("building_type", "string"), ("control_copy", "string"),
+                ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
+                ("control_copy_path", "string"), ("document_id", "string"), ("expected_volume_mm3", "number"),
+                ("face_count_after", "integer"), ("face_count_before", "integer"),
+                ("feature_ref", "object"), ("inner_diameter_mm", "number"),
+                ("measured_inner_diameters_mm", "array"), ("measured_outer_diameters_mm", "array"),
+                ("notes", "array"), ("operation", "string"), ("operation_result", "string"),
+                ("outer_diameter_mm", "number"), ("path_length_mm", "number"),
+                ("pipe_count_after", "integer"), ("pipe_count_before", "integer"),
+                ("revision", "integer"), ("verification", "object"), ("volume_after_mm3", "number"),
+                ("volume_before_mm3", "number"), ("volume_delta_mm3", "number"), ("warnings", "array")
+            },
             ["kompas_finish_sketch"] = new[]
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
@@ -987,7 +1002,7 @@ public static class OutputResultFields
                 ("feature_count", "integer"), ("feature_ref", "object"), ("radius_read_back_mm", "number"),
                 ("reverse_read_back", "boolean"), ("revision", "integer"), ("same_feature", "boolean"),
                 ("thread_read_back", "object"), ("verification", "object"), ("volume_after_mm3", "number"),
-                ("volume_before_mm3", "number"), ("warnings", "array")
+                ("volume_before_mm3", "number"), ("warnings", "array"), ("pipe_read_back", "object")
             },
             ["kompas_update_plane"] = new[]
             {
@@ -1070,7 +1085,7 @@ public static class OutputResultFields
                 ("is_roll_backed", "boolean"), ("is_valid", "boolean"), ("loft", "object"),
                 ("material_toward", "string"), ("material_toward_sketch_normal", "array"),
                 ("material_toward_source", "string"), ("name", "string"), ("object_error", "integer"),
-                ("owner_feature_name", "string"), ("rib", "object"), ("rotated", "object"),
+                ("owner_feature_name", "string"), ("pipe", "object"), ("rib", "object"), ("rotated", "object"),
                 ("shell", "object"), ("sides", "array"), ("sketch_ref", "string"), ("solid", "object"),
                 ("sweep", "object"), ("thin", "object"), ("thread", "object"), ("update_stamp", "integer"),
                 ("verification", "object")

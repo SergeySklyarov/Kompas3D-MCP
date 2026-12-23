@@ -201,6 +201,23 @@
     ядро не вернуло отказ).
   - `GetPathLength(1)` через `IDispatch` вернул `Boolean=True`, а не число (при TLB-сигнатуре
     `double`); это ограничение позднего связывания, для типизированного двойника не проверялось.
+  - **Типизированный двойник, v24 и v25 (PART_PIPE_ELEMENT, 23.12.2026).** IID и порядок слотов
+    `IPipeElement`/`IPipeElements`/`IModelContainer.PipeElements` совпали, дерево даёт тип 673;
+    `GetPathLength` возвращает число: 100 мм / 10 см / 0.1 м / 100 (документ) на прямой 100 мм.
+    Прямая 100 мм Ø10/Ø6: 5026.548, 4 грани, 1 тело; дуга R50 90°: 3947.842, длина 25π. Цепочка
+    линия-дуга-линия с касательными стыками: `Update=true`, 8971.256 при аналитике 8974.390 (разница
+    0.035%), 8 граней; обратный порядок массива рёбер дал тот же объём, один объект вместо массива —
+    длину 50. Излом 90° без сопряжения: 5022.588, 6 граней (аналитика 5026.548). Одно ребро тела:
+    `Update=true`, 2 тела, 245026.548, длина 100. Несколько несвязных кривых: `Update=false`, тел 0,
+    объём 0; замкнутый контур (100×60): `Update=true`, 16056.791 при аналитике 16084.954, длина 320,
+    в профиль не входит. `OperationResult`: 0 с пересекающим телом — 244712.389, тел 1; 0 с
+    непересекающимся — 252566.371, тел 2; 2 сплошной — 232146.018, тел 1; 2 полый Ø10/Ø6 — 234973.452,
+    тел 1 (стержень в канале). 2 без тела: `Update=true`, тел 0, признак 673 остаётся. Диаметры:
+    внутренний 0 — 7853.982, 3 грани; 10/10 — `Update=false`, тел 0; 10/12 — `Update=true`, 3455.752
+    (неверная геометрия); отрицательные наружный/внутренний — `Update=true`, объём 0/7853.982;
+    дуга R50 с Ø120 (самопересечение) — 891114.036 при аналитике 888264.6, отвергается. Правка
+    диаметра 10→12: 8482.300. Удаление/замена единственного ребра эскиза: v25 перестроил трубу
+    (150 мм, 12723.45), v24 оставил её без траектории (0, 0), поэтому замена траектории не входит.
 
 **Итог повторов.** v24 (финальный прогон): PASS 64 / MEASURED 4 / FAIL 0. v25 (финальный прогон):
 PASS 63 / MEASURED 4 / FAIL 1 - `points.orientation_normal` (`Update=false` с свободными точками).
@@ -217,7 +234,7 @@ PASS 63 / MEASURED 4 / FAIL 1 - `points.orientation_normal` (`Update=false` с �
 | Массив компонентов по образцу | новый `kompas_pattern_derived` | `FeaturePatterns.Add(41)` → `IDerivedPattern`; `MasterPattern` - ссылка на признак-массив; `AddInitialObjects` компонентов; `Update` | `SM-22.derived.orient_by_sample` | create/read/rebuild/save_reopen/negative/geometry_validation; только сборка; правка мастер-массива идёт существующей правкой массива |
 | Полное скругление | новый `kompas_full_fillet` | `FullFillets.Add()` → `IFullFillet`; три группы ссылок на грани, `Tangent`; `Update` | `SM-10.full_fillet.mode_recheck_after_edit` | create/read/rebuild/save_reopen/negative/geometry_validation; режимы с наборами граней и касательной цепочкой не входят до отдельной пробы |
 | Переменный радиус | расширение `kompas_fillet` (`variable_radius`), API7-ветка | `Fillets.Add()` → `IFillet`; `BaseObjects` - рёбра, `AddVariableRadius` на концах, `VariableRadiusOn`, `BuildingType=ByPoints`; `Update` | `SM-09.fillet.variable_radius` | create/read/rebuild/save_reopen/negative/geometry_validation; прямая правка `VariableRadius(i)` не подтверждена, правка радиуса в профиль не входит |
-| Трубчатый элемент | новый `kompas_pipe_element` | `IModelContainer.PipeElements.Add()` через типизированный двойник из TLB → `IPipeElement`; `Trajectory` (рёбра эскиза/тела), `Diameter`, `Diameter2`, `OperationResult`; `Update` | `SM-06.element.mode_two_diameters`, `SM-06.element.mode_cut` | create/read/rebuild/save_reopen/negative/geometry_validation; прямая/дуговая траектория; `Diameter2=0` - сплошная; режимы стенки, `DiameterBaseObject`, пересечение и замкнутая траектория в профиль не входят |
+| Трубчатый элемент | новый `kompas_pipe_element` | `IModelContainer.PipeElements.Add()` через типизированный двойник из TLB → `IPipeElement`; `Trajectory` (рёбра эскиза/одно прямое ребро тела), `Diameter`, `Diameter2`, `OperationResult`; `Update` | `SM-06.element.mode_two_diameters`, `SM-06.element.mode_cut` | create/read/edit/rebuild/save_reopen/delete/negative/geometry_validation; прямая/дуговая траектория и связная цепочка, `new_body`/`cut`/`union`; `Diameter2=0` - сплошная; режимы стенки, `DiameterBaseObject`, пересечение, замкнутая траектория, область по нескольким телам и замена траектории не входят |
 
 Обоснование новых имён - по `docs/decisions/contracts.md`: у point/table/derived разные источники
 входа и разные интерфейсы (`IPointDrivenPattern`, `ITablePattern`, `IDerivedPattern`), у полного
@@ -502,6 +519,45 @@ save/reopen (тип 618 сохраняется).
 v25 - в отчёте `PART_FILLET_EXT_REPORT_20261223.md`.
 History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsProbe.Fillet.cs`;
 `docs/acceptance/evidence/20261223-part-fillet-b9202ae9/`.
+
+## <a id="pipe-element"></a>Реализация `kompas_pipe_element` (SM-06, `PART_PIPE_ELEMENT`)
+
+Наряд `PART_PIPE_ELEMENT` (23.12.2026). Инструмент идёт через `kompas_run`; число прямых инструментов не
+изменилось. Маршрут: `IModelContainer.PipeElements.Add()` → `IPipeElement` через типизированный двойник
+установленного `kAPI7.tlb` → `Trajectory`, `Diameter`, `Diameter2`, `BuildingType=два диаметра`,
+`OperationResult` → `Update()`. Типы трубчатого элемента в поставляемом `Interop.KompasAPI7.dll` не
+объявлены; IID и порядок слотов сняты с TLB v24 и v25 и совпали (IID `IPipeElement` 9EE80BE7…,
+`IPipeElements` B93D1AA5…, `IModelContainer.PipeElements` слот 39). Двойник проверяется модульным
+тестом раскладки и живой строкой `INT.13.twin_layout`, а также общим `InteropScan`; `IDispatch` в
+продукте не используется.
+
+Что входит. Траектория — `path_ref` на эскиз (линия, дуга или одна связная незамкнутая цепочка линий и
+дуг) либо одно прямое ребро тела (`edge_refs`, подтверждено только для `operation=new_body`). Пустой
+эскиз, замкнутый контур, несколько несвязных кривых, разветвление, кривая не линия/дуга,
+самопересечение (радиус трубы больше радиуса дуги) и ребро не для нового тела отвергаются до изменения
+модели. Внутренний диаметр не задан или 0 — сплошная труба; отрицательный, равный наружному или
+больший наружного отвергается до COM. `operation`: `new_body`, `cut`, `union`; `cut` и `union` требуют
+ровно одно тело в детали. Успех доказывается чтением признака и геометрией: диаметры, режим, результат и
+длина траектории читаются с `IPipeElement`, наружный и внутренний диаметры новых граней измеряются по
+круговым рёбрам новых граней, число тел называется; объём нового тела сверяется с площадью кольца на
+длину траектории (для цепочки из нескольких рёбер — с измеренным допуском 0.5%), для `cut` и `union`
+без `expected_volume_mm3` подтверждаются число тел и направление изменения с именованным пробелом.
+Отказ после создания признака отдаёт `feature_ref`, счётчики трубок, тел, граней и признаков до/после,
+объём до/после, ревизию и `partial_effects`; COM-сбой поднимает ревизию до регистрации ссылки, если
+штатный путь её ещё не поднял.
+
+Правка: `kompas_update_feature` меняет только `outer_diameter_mm` и `inner_diameter_mm`, с
+перечитыванием и сверкой объёма и новых граней. Замена траектории (`path_ref`, `sketch_ref`,
+`edge_refs`) отвергается с советом удалить и создать заново: замер 6 на v24 и v25 дал расхождение —
+после замены геометрии эскиза v25 перестроил трубу (длина 150 мм, объём 12723.45), а v24 оставил трубу
+без траектории (длина 0, объём 0). Поэтому режим не входит в обе версии. Удаление — существующий
+`kompas_delete_feature`; чтение — `kompas_get_feature`, семейство `pipe` (поля `outer_diameter_mm`,
+`inner_diameter_mm`, `building_type`, `operation_result`, `path_length_mm`).
+
+Не входит: толщина стенки (`WallThickness`), `DiameterBaseObject`, пересечение, замкнутая траектория,
+область применения по нескольким телам, траектория из пространственной кривой/цепочки рёбер разного
+вида и правка траектории. Эти режимы в профиль `part-ops-v1` не поднимаются; `mode_two_diameters` и
+`mode_cut` закрыты профилем и матрицей. Приёмка — группа `part_pipe` (`PP.01`–`PP.16`).
 
 ## <a id="catalog"></a>Сверка каталога и страж
 

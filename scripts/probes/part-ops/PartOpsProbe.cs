@@ -88,6 +88,7 @@ internal sealed partial class PartOpsProbe : IDisposable
             if (only is null or "pipe")
             {
                 PipeScenario();
+                PipeTwinScenario();
             }
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException

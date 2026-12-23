@@ -1957,6 +1957,11 @@ public sealed partial class Api5Session
         new("symmetric", new[] { RibFamily }, c => c.Symmetric),
         new("side", new[] { RibFamily }, c => c.Side),
         new("segment_index", new[] { RibFamily }, c => c.SegmentIndex),
+        // Fields of the PIPE family (SM-06): the tube branch (tree number 673) reads the two diameters
+        // and refuses a trajectory replacement; other families reject them as foreign.
+        new("outer_diameter_mm", new[] { PipeFamily }, c => c.OuterDiameterMm),
+        new("inner_diameter_mm", new[] { PipeFamily }, c => c.InnerDiameterMm),
+        new("path_ref", new[] { PipeFamily }, c => c.PathRef),
     };
 
     /// <summary>Whether the caller declared an analytical geometry expectation — volume and/or bounding box.</summary>

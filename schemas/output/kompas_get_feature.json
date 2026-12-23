@@ -176,6 +176,12 @@
             "null"
           ]
         },
+        "pipe": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "rib": {
           "type": [
             "object",

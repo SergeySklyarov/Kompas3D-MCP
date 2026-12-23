@@ -3320,6 +3320,11 @@ public static class KompasObjectTypes
     /// <c>IModelContainer.FullFillets</c> (MEASURED 618, <c>ksObj3dTypeEnum.o3d_FullFillet</c>).</summary>
     public const int FullFillet = 618;
 
+    /// <summary><c>o3d_PipeElement</c> — the tree number of a finished tube element (MEASURED 673).</summary>
+    /// <remarks>MEASURED on v24 and v25 through the typed <c>PipeElements</c> twin; the finished feature
+    /// appears in the operation collection under this number. History: docs/decisions/part-ops.md#pipe-element</remarks>
+    public const int PipeElement = 673;
+
     /// <summary><c>o3d_DraftFromEdges</c> — the type a finished draft-from-a-base-line feature is seen
     /// under in the API5 tree.</summary>
     /// <remarks>MEASURED: the tree shows 644 for a feature created through API7

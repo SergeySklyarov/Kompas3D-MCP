@@ -82,6 +82,9 @@ public sealed class SolidFeatureClassificationTests
         ["symmetric"] = ["rib"],
         ["side"] = ["rib"],
         ["segment_index"] = ["rib"],
+        ["outer_diameter_mm"] = ["pipe"],
+        ["inner_diameter_mm"] = ["pipe"],
+        ["path_ref"] = ["pipe"],
     };
 
     /// <summary>Fields not belonging to the B3 families: extrusion, chamfer, fillet, rotation and the B5
@@ -131,6 +134,7 @@ public sealed class SolidFeatureClassificationTests
                      "Api5Session.SolidOps.cs", "Api5Session.PatternEdit.cs", "Api5Session.Hole.cs",
                      "Api5Session.DraftEdit.cs", "Api5Session.DraftFromEdgesEdit.cs",
                      "Api5Session.Thread.cs", "Api5Session.FeatureRead.B5.cs",
+                     "Api5Session.Pipe.cs",
                  })
         {
             foreach (Match match in Regex.Matches(
@@ -255,10 +259,11 @@ public sealed class SolidFeatureClassificationTests
             $"в ведомствах названы поля, которых в {nameof(UpdateFeatureCommand)} нет: "
             + string.Join(", ", phantom));
 
-        // INVARIANT: completeness also fixes the contract size — growth shows as this line failing; it is 56
+        // INVARIANT: completeness also fixes the contract size — growth shows as this line failing; it is 59
         // with the seven native-hole edit fields (the cone apex angle among them), the draft's two base
-        // forms, the base-line family's reverse, the eight fields of the thread designation and the rib's four.
-        Assert.Equal(56, properties.Count);
+        // forms, the base-line family's reverse, the eight fields of the thread designation, the rib's four
+        // and the three tube-element fields.
+        Assert.Equal(59, properties.Count);
     }
 
     [Fact]

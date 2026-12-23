@@ -200,6 +200,13 @@ public class FilletExtTests
     }
 
     [Fact]
+    public void ComFailureRevision_IsBumpedOnlyWhenTheNormalPathDidNotAlreadyMoveIt()
+    {
+        Assert.True(Api5Session.FailureNeedsRevisionBump(7, 7));
+        Assert.False(Api5Session.FailureNeedsRevisionBump(7, 8));
+    }
+
+    [Fact]
     public void VariableRadiusFailure_FlagsAndNamesTheCreatedPoints()
     {
         Assert.True(Api5Session.VariableRadiusFailurePartial(pointsCreated: true, rollbackPartial: false));
@@ -211,6 +218,118 @@ public class FilletExtTests
         Assert.Contains("point:b", text, StringComparison.Ordinal);
         Assert.Contains("2", text, StringComparison.Ordinal);
         Assert.Equal(string.Empty, Api5Session.PointsStateText(Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void PipeElement_InputRulesAndThreshold_AreHeldByTests()
+    {
+        Assert.False(Api5Session.PipeElementAvailable(null));
+        Assert.False(Api5Session.PipeElementAvailable("23.0.0.0"));
+        Assert.True(Api5Session.PipeElementAvailable("24.0.0.0"));
+        Assert.True(Api5Session.PipeElementAvailable("25.0.5.0"));
+
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidatePipeElementCommand(new PipeElementCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                PathRef = "sketch:a",
+                OuterDiameterMm = 10,
+                Operation = PipeElementOperation.NewBody,
+            } with { EdgeRefs = ["edge:a"] }));
+
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidatePipeElementCommand(new PipeElementCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                OuterDiameterMm = 10,
+                Operation = PipeElementOperation.NewBody,
+            }));
+
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidatePipeElementCommand(new PipeElementCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                PathRef = "sketch:a",
+                OuterDiameterMm = 0,
+                Operation = PipeElementOperation.NewBody,
+            }));
+
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidatePipeElementCommand(new PipeElementCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                PathRef = "sketch:a",
+                OuterDiameterMm = 10,
+                InnerDiameterMm = 10,
+                Operation = PipeElementOperation.NewBody,
+            }));
+
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidatePipeElementCommand(new PipeElementCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                EdgeRefs = ["edge:a"],
+                OuterDiameterMm = 10,
+                Operation = PipeElementOperation.Cut,
+            }));
+
+        Api5Session.ValidatePipeElementCommand(new PipeElementCommand
+        {
+            DocumentId = "doc",
+            ExpectedRevision = 1,
+            PathRef = "sketch:a",
+            OuterDiameterMm = 10,
+            InnerDiameterMm = 6,
+            Operation = PipeElementOperation.Cut,
+        });
+    }
+
+    [Fact]
+    public void PipeElement_VolumeIsAnnulusAreaTimesLength()
+    {
+        var area = Api5Session.PipeElementArea(10, 6);
+        Assert.Equal(Math.PI * 16, area, 9);
+        Assert.Equal(Math.PI * 16 * 25, Api5Session.PipeElementExpectedVolume(10, 6, 25), 9);
+        Assert.Equal(Math.PI * 25 * 100, Api5Session.PipeElementExpectedVolume(10, 0, 100), 9);
+        Assert.Equal("two_diameters", Api5Session.PipeBuildingTypeName(0));
+        Assert.Equal("wall_thickness", Api5Session.PipeBuildingTypeName(1));
+        Assert.Equal("not_read", Api5Session.PipeBuildingTypeName(null));
+        Assert.Equal("new_body", Api5Session.PipeOperationResultName(1));
+        Assert.Equal("cut", Api5Session.PipeOperationResultName(2));
+    }
+
+    [Fact]
+    public void PipeTrajectoryEdit_IsRefusedWithAdviceToRecreate()
+    {
+        var refusal = Api5Session.PipeTrajectoryEditRefusal();
+        Assert.Equal(ErrorCodes.CapabilityUnavailable, refusal.Code);
+        Assert.Contains("Траектория", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Удалите", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("создайте заново", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("v24", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("v25", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PipeDescription_ExplainsUseAndLimits()
+    {
+        var pipe = ToolCatalog.All.Single(tool => tool.Name == "kompas_pipe_element").Description;
+        Assert.Contains("Когда брать", pipe, StringComparison.Ordinal);
+        Assert.Contains("kompas_sweep", pipe, StringComparison.Ordinal);
+        Assert.Contains("path_ref", pipe, StringComparison.Ordinal);
+        Assert.Contains("edge_refs", pipe, StringComparison.Ordinal);
+        Assert.Contains("outer_diameter_mm", pipe, StringComparison.Ordinal);
+        Assert.Contains("inner_diameter_mm", pipe, StringComparison.Ordinal);
+        Assert.Contains("new_body", pipe, StringComparison.Ordinal);
+        Assert.Contains("cut", pipe, StringComparison.Ordinal);
+        Assert.Contains("union", pipe, StringComparison.Ordinal);
+        Assert.Contains("толщину стенки", pipe, StringComparison.Ordinal);
+        Assert.Contains("kompas_delete_feature", pipe, StringComparison.Ordinal);
     }
 
     [Fact]

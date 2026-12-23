@@ -28,6 +28,24 @@ internal static class Api7InteropTwin
     /// interface's own vtable, but not in the wrapper's declaration — which is why the member is reached
     /// through this twin rather than through <c>KompasAPI7.IKompasDocument2D1</c>.</remarks>
     public const string Document2D1Iid = "fb57f1c4-44fe-4c73-9b15-87241e8735b5";
+
+    /// <summary>The IID of <c>IModelContainer</c>; the shipped wrapper declares the same identity.</summary>
+    public const string ModelContainerIid = "2c6e8a0f-edc8-413c-9304-9278817b915b";
+
+    /// <summary>The IID of <c>IPipeElements</c>, taken from the installed TLB v24 and v25.</summary>
+    public const string PipeElementsIid = "b93d1aa5-844b-47dc-8b0e-45151e589042";
+
+    /// <summary>The IID of <c>IPipeElement</c>, taken from the installed TLB v24 and v25.</summary>
+    public const string PipeElementIid = "9ee80be7-b6e3-4e06-89f1-07feba4f0144";
+}
+
+/// <summary><c>ksPipeBuildingTypeEnum</c>, declared by the TLB but absent from the shipped wrapper.</summary>
+/// <remarks>DOC: <c>kspipebuildingtypeenum.html</c> — 0 two diameters, 1 diameter and wall thickness.
+/// History: docs/decisions/part-ops.md#pipe-element</remarks>
+internal enum ksPipeBuildingType
+{
+    ksPipeWithTwoDiameters = 0,
+    ksPipeWithWallThickness = 1,
 }
 
 
@@ -277,4 +295,107 @@ internal interface IMeasurement3DTwin
     double get_Angle();   // slot 17
     bool GetMinPoint1(ref double X, ref double Y, ref double Z);   // slot 18
     bool GetMinPoint2(ref double X, ref double Y, ref double Z);   // slot 19
+}
+
+
+/// <summary><c>IModelContainer</c> as the installed TLB declares it, up to <c>PipeElements</c>.</summary>
+/// <remarks>INVARIANT: flat vtable order. The shipped wrapper omits the pipe collection; the slots before it
+/// are declared so the calls reach the measured slot 39. History: docs/decisions/part-ops.md#pipe-element</remarks>
+[ComImport]
+[Guid(Api7InteropTwin.ModelContainerIid)]
+[InterfaceType(ComInterfaceType.InterfaceIsDual)]
+internal interface IModelContainerTwin
+{
+    object get_Objects(object Index);   // slot 7
+    object get_Sketchs();   // slot 8
+    object get_Extrusions();   // slot 9
+    object get_Points3D();   // slot 10
+    object get_FeaturePatterns();   // slot 11
+    object get_SurfaceThickenings();   // slot 12
+    object get_Rotateds();   // slot 13
+    object get_Scalings3D();   // slot 14
+    object get_BilletsObsoletes();   // slot 15
+    object get_CopiesGeometry();   // slot 16
+    object get_CollectionsGeometry();   // slot 17
+    object get_UserObjects();   // slot 18
+    object get_Holes3D();   // slot 19
+    object get_Chamfers();   // slot 20
+    object get_Fillets();   // slot 21
+    object get_Inclines();   // slot 22
+    object get_Ribs();   // slot 23
+    object get_Shells();   // slot 24
+    object get_Booleans();   // slot 25
+    object get_Cuts();   // slot 26
+    object get_Lofts();   // slot 27
+    object get_Evolutions();   // slot 28
+    object get_UnionsComponents();   // slot 29
+    object get_MoldCavities();   // slot 30
+    object get_MacroObjects3D();   // slot 31
+    object get_BodyRepositions();   // slot 32
+    object AddObject(object ObjectType);   // slot 33
+    object get_FullFillets();   // slot 34
+    object get_WireFrames3D();   // slot 35
+    object get_SplitSolids();   // slot 36
+    object get_DraftsFromEdges();   // slot 37
+    object get_ElementaryBodies();   // slot 38
+    IPipeElementsTwin get_PipeElements();   // slot 39
+}
+
+/// <summary><c>IPipeElements</c> as the installed TLB declares it.</summary>
+/// <remarks>INVARIANT: every member in library order; the used slots are <c>Add</c> and <c>PipeElement</c>.
+/// History: docs/decisions/part-ops.md#pipe-element</remarks>
+[ComImport]
+[Guid(Api7InteropTwin.PipeElementsIid)]
+[InterfaceType(ComInterfaceType.InterfaceIsDual)]
+internal interface IPipeElementsTwin
+{
+    object get_Parent();   // slot 7
+    object get_Application();   // slot 8
+    object get_Type();   // slot 9
+    int get_Reference();   // slot 10
+    object get__NewEnum();   // slot 11
+    int get_Count();   // slot 12
+    object get_Item(object Index);   // slot 13
+    IPipeElementTwin get_PipeElement(object Index);   // slot 14
+    IPipeElementTwin Add();   // slot 15
+}
+
+/// <summary><c>IPipeElement</c> as the installed TLB declares it, up to <c>GetPathLength</c>.</summary>
+/// <remarks>INVARIANT: flat vtable order with the property pairs in library order, not C# property order.
+/// The wrapper declares no pipe type at all. History: docs/decisions/part-ops.md#pipe-element</remarks>
+[ComImport]
+[Guid(Api7InteropTwin.PipeElementIid)]
+[InterfaceType(ComInterfaceType.InterfaceIsDual)]
+internal interface IPipeElementTwin
+{
+    object get_Parent();   // slot 7
+    object get_Application();   // slot 8
+    object get_Type();   // slot 9
+    int get_Reference();   // slot 10
+    string get_Name();   // slot 11
+    void set_Name(string PVal);   // slot 12
+    void set_Hidden(bool PVal);   // slot 13
+    bool get_Hidden();   // slot 14
+    bool Update();   // slot 15
+    bool get_Valid();   // slot 16
+    object get_Part();   // slot 17
+    object get_ModelObjectType();   // slot 18
+    object get_Owner();   // slot 19
+    void set_OperationResult(ksOperationResultEnum PVal);   // slot 20
+    ksOperationResultEnum get_OperationResult();   // slot 21
+    void set_Trajectory(object PVal);   // slot 22
+    object get_Trajectory();   // slot 23
+    void set_Diameter(double PVal);   // slot 24
+    double get_Diameter();   // slot 25
+    void set_DiameterBaseObject(object PVal);   // slot 26
+    object get_DiameterBaseObject();   // slot 27
+    ksPipeBuildingType get_BuildingType();   // slot 28
+    void set_BuildingType(ksPipeBuildingType PVal);   // slot 29
+    void set_WallDirection(int PVal);   // slot 30
+    int get_WallDirection();   // slot 31
+    void set_WallThickness(double PVal);   // slot 32
+    double get_WallThickness();   // slot 33
+    void set_Diameter2(double PVal);   // slot 34
+    double get_Diameter2();   // slot 35
+    double GetPathLength(ksLengthUnitsEnum Unit);   // slot 36
 }

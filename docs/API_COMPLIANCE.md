@@ -2,51 +2,51 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-20T14:01:38+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-24T12:24:54+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
-- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 191, маршрутов 922.
-- Измеряемая сборка: `release_build`; сборка дерева, коммит 642e668, дерево грязное; путь `src/KompasMcp.Host/bin/x64/Release/net10.0-windows`; `KompasMcp.Host.dll` sha256 `74bc19e24c8d9e29107e8afc4df1591cc475542fc417aeca5f882b9d465bb14b`.
+- Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 197, маршрутов 975.
+- Измеряемая сборка: `delivery`; поставка 0.24.0, коммит 91f7c77 из штампа сборки; путь `artifacts/publish-v0.24.0-91f7c779`; `KompasMcp.Host.dll` sha256 `b90ab51575415d2a18f1b41ac53e449151f4b5e5e2a8b40e880752a191fdb46e`.
 
 ## 2. Сверка полноты
 
 | Показатель | Значение |
 |---|---|
 | tools_on_wire | 14 |
-| schemas_on_disk | 144 |
+| schemas_on_disk | 149 |
 | tools_with_schema | 11 |
 | schemas_matching_wire_by_property_names | 11 |
 | schemas_matching_wire_by_shape | 11 |
-| matrix_rows | 253 |
+| matrix_rows | 260 |
 | catalog_modes_and_variants | 245 |
-| com_routes | 940 |
-| com_routes_confirmed_by_documentation | 922 |
-| com_routes_confirmed_over_wire | 922 |
+| com_routes | 1010 |
+| com_routes_confirmed_by_documentation | 975 |
+| com_routes_confirmed_over_wire | 975 |
 | com_routes_confirmed_from_mirror | 0 |
 | com_routes_unconfirmed | 0 |
 | com_routes_confirmed_by_name | 5 |
 | documentation_column_complete | True |
 | documentation_routes_unmeasured | 0 |
-| object_type_constants_checked | 12 |
-| object_type_constants_mismatched | 0 |
-| rows_claiming_verified | 249 |
+| object_type_constants_checked | 13 |
+| object_type_constants_mismatched | 1 |
+| rows_claiming_verified | 256 |
 | rows_verified_without_any_linked_row | 0 |
 | rows_verified_contradicted_by_fail | 0 |
-| rows_action_without_dedicated_row | 44 |
-| rows_actions_without_required_calls | 52 |
-| rows_status_lowered_by_unsupported_actions | 52 |
-| acceptance_rows | 2531 |
-| acceptance_calls_journal | 21742 |
-| acceptance_rows_with_call_window | 2531 |
+| rows_action_without_dedicated_row | 47 |
+| rows_actions_without_required_calls | 55 |
+| rows_status_lowered_by_unsupported_actions | 55 |
+| acceptance_rows | 2621 |
+| acceptance_calls_journal | 22928 |
+| acceptance_rows_with_call_window | 2621 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
 Инструментов без присутствия в записях покрытия: 3.
 Инструментов вне профилей по природе (названный класс): 7 - `kompas_acquire_session` (захват сеанса вторым клиентом - владение сеансом, а не режим); `kompas_capabilities` (что реально поддержано на этой установке - служебный отчёт); `kompas_connect` (подключение к уже запущенному КОМПАС - владение сеансом, а не режим); `kompas_disconnect` (отсоединение от КОМПАС - владение сеансом, а не режим); `kompas_health` (состояние сервера (в том числе разрыв связи) - служебный отчёт); `kompas_release_session` (освобождение сеанса - владение сеансом, а не режим); `kompas_session_status` (состояние сеанса и владельца - владение сеансом, а не режим).
 Классы присутствия: {'absent': 9, 'route_field': 5}.
-COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-twins': 18}.
+COM-маршрутов по сборкам: {'api7': 670, 'api5': 305, 'adapter-twins': 35}.
 
 ## 3. Инструменты
 
@@ -69,64 +69,64 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 
 ## 4. Режимы и варианты каталога
 
-Всего строк матрицы: 253.
+Всего строк матрицы: 260.
 
 | Операция | Семейство | Уровень каталога | Инструменты | Маршрут | Документация |
 |---|---|---|---|---|---|
 | `SM-02.base_extrusion.blind` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_baseExtrusion(24) + SetSideParam(etBlind=0) | Подтверждено |
-| `SM-02.cut_extrusion.through` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + chooseType=3 + ChooseBodies().Bo | Подтверждено |
-| `SM-09.fillet.constant_radius_body_edges` | SM-09 | mcp_verified | kompas_fillet | API5 o3d_fillet(34) + ksFilletDefinition{radius,tangent,arra | Подтверждено |
-| `SM-07.native_hole.through_cylindrical` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Подтверждено |
+| `SM-02.cut_extrusion.through` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + chooseType=3 + ChooseBodies().Bo | Не подтверждено |
+| `SM-09.fillet.constant_radius_body_edges` | SM-09 | mcp_verified | kompas_fillet | API5 o3d_fillet(34) + ksFilletDefinition{radius,tangent,arra | Не подтверждено |
+| `SM-07.native_hole.through_cylindrical` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Не подтверждено |
 | `SM-01.primitive_box` | SM-01 | metadata_found | - | API7 IModelContainer.ElementaryBodies (подтвердить типом уст | Не подтверждено |
-| `AUX-SKETCH.plane_and_profile_lifecycle` | AUX-SKETCH | mcp_verified | kompas_create_sketch, kompas_edit_sketch, kompas_finish_sketch, kompas_read_topology, kompas_set_sketch_plane | API5: GetDefaultEntity(1/2/3), NewEntity(o3d_planeOffset=14) | Подтверждено |
+| `AUX-SKETCH.plane_and_profile_lifecycle` | AUX-SKETCH | mcp_verified | kompas_create_sketch, kompas_edit_sketch, kompas_finish_sketch, kompas_read_topology, kompas_set_sketch_plane | API5: GetDefaultEntity(1/2/3), NewEntity(o3d_planeOffset=14) | Не подтверждено |
 | `SM-02.base_extrusion.additional_body` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_baseExtrusion(24) вторым независимым контуром; choo | Подтверждено |
 | `SM-02.base_extrusion.direction_negative` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_baseExtrusion(24) + directionType=1 (dtReverse) + S | Подтверждено |
-| `SM-02.boss_extrusion.blind` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_bossExtrusion(25) + chooseType=3 + ChooseBodies().B | Подтверждено |
-| `SM-02.boss_extrusion.explicit_target_body` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_bossExtrusion(25) + chooseType=3 + ChooseBodies().B | Подтверждено |
-| `SM-02.cut_extrusion.blind` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + chooseType=3 + ChooseBodies().Bo | Подтверждено |
-| `SM-02.cut_extrusion.explicit_target_body` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + chooseType=3 + ChooseBodies().Bo | Подтверждено |
+| `SM-02.boss_extrusion.blind` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_bossExtrusion(25) + chooseType=3 + ChooseBodies().B | Не подтверждено |
+| `SM-02.boss_extrusion.explicit_target_body` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_bossExtrusion(25) + chooseType=3 + ChooseBodies().B | Не подтверждено |
+| `SM-02.cut_extrusion.blind` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + chooseType=3 + ChooseBodies().Bo | Не подтверждено |
+| `SM-02.cut_extrusion.explicit_target_body` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + chooseType=3 + ChooseBodies().Bo | Не подтверждено |
 | `SM-02.cut_extrusion.direction_symmetric` | SM-02 | mcp_verified | kompas_extrude | API5 o3d_cutExtrusion(26) + directionType=2 (dtBoth) + два S | Подтверждено |
-| `SM-03.base_rotated.full_turn` | SM-03 | mcp_verified | kompas_rotated | API7 Api7Rotated.TryCreate: IModelContainer.Rotateds.Add(o3d | Подтверждено |
+| `SM-03.base_rotated.full_turn` | SM-03 | mcp_verified | kompas_rotated | API7 Api7Rotated.TryCreate: IModelContainer.Rotateds.Add(o3d | Не подтверждено |
 | `SM-03.base_rotated.partial_angle` | SM-03 | mcp_verified | kompas_rotated | тот же маршрут, что у полного оборота; угол пишется в Angle[ | Подтверждено |
-| `SM-03.base_rotated.axis_explicit` | SM-03 | mcp_verified | kompas_rotated | ось подаётся ДВУМЯ точками контракта (axis_point1_mm, axis_p | Подтверждено |
-| `SM-03.boss_rotated.full_turn` | SM-03 | mcp_verified | kompas_rotated | API7 Api7Rotated.TryCreate: IModelContainer.Rotateds.Add(o3d | Подтверждено |
-| `SM-03.cut_rotated.full_turn` | SM-03 | mcp_verified | kompas_rotated | API7 Api7Rotated.TryCreate: IModelContainer.Rotateds.Add(o3d | Подтверждено |
+| `SM-03.base_rotated.axis_explicit` | SM-03 | mcp_verified | kompas_rotated | ось подаётся ДВУМЯ точками контракта (axis_point1_mm, axis_p | Не подтверждено |
+| `SM-03.boss_rotated.full_turn` | SM-03 | mcp_verified | kompas_rotated | API7 Api7Rotated.TryCreate: IModelContainer.Rotateds.Add(o3d | Не подтверждено |
+| `SM-03.cut_rotated.full_turn` | SM-03 | mcp_verified | kompas_rotated | API7 Api7Rotated.TryCreate: IModelContainer.Rotateds.Add(o3d | Не подтверждено |
 | `SM-04.base.mode_orthogonal` | SM-04 | mcp_verified | kompas_sweep | тот же маршрут, что у SM-04.base.single_profile_flat_path; р | Не подтверждено |
 | `SM-04.boss` | SM-04 | metadata_found | - | - | Не подтверждено |
-| `SM-05.base.mode_couplings` | SM-05 | mcp_verified | kompas_loft | тот же маршрут API7; цепочки — ILoft.AddCoupling() → ICoupli | Подтверждено |
-| `SM-07.native_hole.blind_flat_bottom` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Подтверждено |
-| `SM-07.native_hole.blind_sphere` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Подтверждено |
-| `SM-07.native_hole.through_counterbore` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + ksHTCounterbore + DepthType=ksDTReachT | Подтверждено |
-| `SM-07.native_hole.through_countersink` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + ksHTCountersinking + DepthType=ksDTRea | Подтверждено |
-| `SM-07.native_hole.through_conic` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Подтверждено |
-| `SM-07.native_hole.through_counterdrill` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Подтверждено |
+| `SM-05.base.mode_couplings` | SM-05 | mcp_verified | kompas_loft | тот же маршрут API7; цепочки — ILoft.AddCoupling() → ICoupli | Не подтверждено |
+| `SM-07.native_hole.blind_flat_bottom` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Не подтверждено |
+| `SM-07.native_hole.blind_sphere` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Не подтверждено |
+| `SM-07.native_hole.through_counterbore` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + ksHTCounterbore + DepthType=ksDTReachT | Не подтверждено |
+| `SM-07.native_hole.through_countersink` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + ksHTCountersinking + DepthType=ksDTRea | Не подтверждено |
+| `SM-07.native_hole.through_conic` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Не подтверждено |
+| `SM-07.native_hole.through_counterdrill` | SM-07 | mcp_verified | kompas_hole | API7 IHoles3D.Add() + IHoleDisposal.BaseSurface(грань) + ksH | Не подтверждено |
 | `SM-07.native_hole.axis_by_face_normal` | SM-07 | mcp_verified | kompas_hole | IHoleDisposal.BaseSurface(перенесённая опорная грань) + IHol | Подтверждено |
-| `SM-07.native_hole.position_off_origin` | SM-07 | mcp_verified | kompas_hole | IHoleDisposal.Point3DParamSurface → IPoint3DParamSurface, Of | Подтверждено |
+| `SM-07.native_hole.position_off_origin` | SM-07 | mcp_verified | kompas_hole | IHoleDisposal.Point3DParamSurface → IPoint3DParamSurface, Of | Не подтверждено |
 | `SM-09.fillet.read_radius_back` | SM-09 | mcp_verified | kompas_get_feature | API7 IFillet.Radius1/Radius2/Tangent/BuildingType/BaseObject | Подтверждено |
-| `SM-09.fillet.change_radius_in_place` | SM-09 | mcp_verified | kompas_update_feature | API7 IFillet.Radius1 на живой модели: признак API5 сопоставл | Подтверждено |
-| `SM-09.fillet.change_edge_set` | SM-09 | mcp_verified | kompas_update_feature | API7: IModelContainer.Fillets[i] -> IFillet.BaseObjects (чте | Подтверждено |
-| `SM-11.chamfer.mode_two_distances` | SM-11 | mcp_verified | kompas_chamfer | API5 NewEntity(o3d_chamfer=33) + ksChamferDefinition.SetCham | Подтверждено |
-| `SM-11.chamfer.mode_distance_angle` | SM-11 | mcp_verified | kompas_chamfer | API7 IModelContainer.Chamfers.Add() + BaseObjects=object[] п | Подтверждено |
+| `SM-09.fillet.change_radius_in_place` | SM-09 | mcp_verified | kompas_update_feature | API7 IFillet.Radius1 на живой модели: признак API5 сопоставл | Не подтверждено |
+| `SM-09.fillet.change_edge_set` | SM-09 | mcp_verified | kompas_update_feature | API7: IModelContainer.Fillets[i] -> IFillet.BaseObjects (чте | Не подтверждено |
+| `SM-11.chamfer.mode_two_distances` | SM-11 | mcp_verified | kompas_chamfer | API5 NewEntity(o3d_chamfer=33) + ksChamferDefinition.SetCham | Не подтверждено |
+| `SM-11.chamfer.mode_distance_angle` | SM-11 | mcp_verified | kompas_chamfer | API7 IModelContainer.Chamfers.Add() + BaseObjects=object[] п | Не подтверждено |
 | `SM-11.chamfer.mode_direction` | SM-11 | mcp_verified | kompas_chamfer | API5 SetChamferParam(transfer=direction,…) и API7 IChamfer.D | Подтверждено |
-| `SM-13.shell.mode_remove_faces` | SM-13 | mcp_verified | kompas_read_topology, kompas_shell | API5: NewEntity(43 = o3d_shellOperation) → ksShellDefinition | Подтверждено |
+| `SM-13.shell.mode_remove_faces` | SM-13 | mcp_verified | kompas_read_topology, kompas_shell | API5: NewEntity(43 = o3d_shellOperation) → ksShellDefinition | Не подтверждено |
 | `SM-13.shell.mode_direction` | SM-13 | mcp_verified | kompas_shell | тот же маршрут API5; направление стенки — ksShellDefinition. | Подтверждено |
-| `SM-15.subtract` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Подтверждено |
-| `SM-15.intersect` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Подтверждено |
-| `SM-15.union.mode_save_tools` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Подтверждено |
-| `SM-15.union.mode_multi_tools` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Подтверждено |
-| `SM-16.split.mode_keep_parts` | SM-16 | mcp_verified | kompas_split | API7: container.SplitSolids.Add() → QI(ISplitSolid) → CutObj | Подтверждено |
-| `SM-16.cut_by_plane.mode_side_removed` | SM-16 | mcp_verified | kompas_cut_by_plane | API7: container.Cuts.Add() → QI(ICut) → BuildingType = ksCut | Подтверждено |
-| `SM-17.reposition.translate_by_vector` | SM-17 | mcp_verified | kompas_reposition | API7: container.BodyRepositions.Add() → QI(IBodyReposition)  | Подтверждено |
-| `SM-17.reposition.rotate_about_axis` | SM-17 | mcp_verified | kompas_reposition | API7: container.BodyRepositions.Add() → QI(IBodyReposition)  | Подтверждено |
-| `SM-18.grid.single_row` | SM-18 | mcp_verified | kompas_pattern_grid | API7 IModelContainer.FeaturePatterns.Add(o3d_meshCopy=35) →  | Подтверждено |
+| `SM-15.subtract` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Не подтверждено |
+| `SM-15.intersect` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Не подтверждено |
+| `SM-15.union.mode_save_tools` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Не подтверждено |
+| `SM-15.union.mode_multi_tools` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Не подтверждено |
+| `SM-16.split.mode_keep_parts` | SM-16 | mcp_verified | kompas_split | API7: container.SplitSolids.Add() → QI(ISplitSolid) → CutObj | Не подтверждено |
+| `SM-16.cut_by_plane.mode_side_removed` | SM-16 | mcp_verified | kompas_cut_by_plane | API7: container.Cuts.Add() → QI(ICut) → BuildingType = ksCut | Не подтверждено |
+| `SM-17.reposition.translate_by_vector` | SM-17 | mcp_verified | kompas_reposition | API7: container.BodyRepositions.Add() → QI(IBodyReposition)  | Не подтверждено |
+| `SM-17.reposition.rotate_about_axis` | SM-17 | mcp_verified | kompas_reposition | API7: container.BodyRepositions.Add() → QI(IBodyReposition)  | Не подтверждено |
+| `SM-18.grid.single_row` | SM-18 | mcp_verified | kompas_pattern_grid | API7 IModelContainer.FeaturePatterns.Add(o3d_meshCopy=35) →  | Не подтверждено |
 | `SM-18.grid.rectangular_grid` | SM-18 | mcp_verified | kompas_pattern_grid | то же, плюс второе направление: Axis2/Angle2, Count2/Step2.  | Подтверждено |
 | `SM-18.grid.operations` | SM-18 | mcp_verified | kompas_pattern_grid | то же, copy_kind=operations: копии наследуют область примене | Не подтверждено |
-| `SM-18.grid.bodies` | SM-18 | mcp_verified | kompas_pattern_grid | FeaturePatterns.Add(o3d_BodiesMeshCopy=528) → QI(ILinearPatt | Подтверждено |
-| `SM-19.circular.full_circle_no_duplicate` | SM-19 | mcp_verified | kompas_pattern_circular | FeaturePatterns.Add(o3d_circularCopy=36) → QI(ICircularPatte | Подтверждено |
+| `SM-18.grid.bodies` | SM-18 | mcp_verified | kompas_pattern_grid | FeaturePatterns.Add(o3d_BodiesMeshCopy=528) → QI(ILinearPatt | Не подтверждено |
+| `SM-19.circular.full_circle_no_duplicate` | SM-19 | mcp_verified | kompas_pattern_circular | FeaturePatterns.Add(o3d_circularCopy=36) → QI(ICircularPatte | Не подтверждено |
 | `SM-19.circular.angular_range` | SM-19 | mcp_verified | kompas_pattern_circular | то же; Count2 × Step2 < 360° даёт сектор, а не полный круг.  | Подтверждено |
 | `SM-19.circular.operations` | SM-19 | mcp_verified | kompas_pattern_circular | то же, copy_kind=operations. В дереве — тип 36. | Не подтверждено |
-| `SM-19.circular.bodies` | SM-19 | mcp_verified | kompas_pattern_circular | FeaturePatterns.Add(o3d_BodiesCircularCopy=529) → QI(ICircul | Подтверждено |
-| `SM-23.mirror_all.bodies_selection` | SM-23 | mcp_verified | kompas_pattern_mirror | FeaturePatterns.Add(o3d_mirrorAllOperation=49) → QI(IMirrorP | Подтверждено |
+| `SM-19.circular.bodies` | SM-19 | mcp_verified | kompas_pattern_circular | FeaturePatterns.Add(o3d_BodiesCircularCopy=529) → QI(ICircul | Не подтверждено |
+| `SM-23.mirror_all.bodies_selection` | SM-23 | mcp_verified | kompas_pattern_mirror | FeaturePatterns.Add(o3d_mirrorAllOperation=49) → QI(IMirrorP | Не подтверждено |
 | `SM-15.union.mode_save_base_copy` | SM-15 | metadata_found | - | - | Не подтверждено |
 | `dep.sketch.entities` | AUX-SKETCH | None | kompas_edit_sketch_entity, kompas_list_sketch_entities | в API5 перечисления объектов эскиза нет (P2.6), поэтому адре | Подтверждено |
 | `dep.refs.planes` | AUX-SKETCH | None | kompas_list_aux_geometry, kompas_update_plane | G07 (знаки XZ/YZ) через MCP не подтверждена ПОПРАВКА 21.09.2 | Подтверждено |
@@ -143,21 +143,21 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `dep.api7.in_same_adapter` | dep | None | - | Api7Bridge — единственная точка входа в API7 в src/: Applica | Подтверждено |
 | `dep.foundation` | dep | None | kompas_get_context | - | Подтверждено |
 | `dep.preserve_unknown` | SM-30 | None | - | - | Не подтверждено |
-| `SM-04.base.single_profile_flat_path` | SM-04 | mcp_verified | kompas_sweep | API5: NewEntity(45 = o3d_baseEvolution) → ksBaseEvolutionDef | Подтверждено |
-| `SM-05.base.parallel_sections_order` | SM-05 | mcp_verified | kompas_loft | API7: IModelContainer.Lofts.Add(o3d_bossLoft = 31) → ILoft.S | Подтверждено |
+| `SM-04.base.single_profile_flat_path` | SM-04 | mcp_verified | kompas_sweep | API5: NewEntity(45 = o3d_baseEvolution) → ksBaseEvolutionDef | Не подтверждено |
+| `SM-05.base.parallel_sections_order` | SM-05 | mcp_verified | kompas_loft | API7: IModelContainer.Lofts.Add(o3d_bossLoft = 31) → ILoft.S | Не подтверждено |
 | `SM-13.shell.uniform_thickness` | SM-13 | mcp_verified | kompas_shell | тот же маршрут API5; толщина — ksShellDefinition.thickness,  | Подтверждено |
-| `SM-14.rib.mode_side_positions` | SM-14 | mcp_verified | kompas_rib | API5: ksPart.NewEntity(44 = o3d_ribOperation) -> ksEntity::G | Подтверждено |
+| `SM-14.rib.mode_side_positions` | SM-14 | mcp_verified | kompas_rib | API5: ksPart.NewEntity(44 = o3d_ribOperation) -> ksEntity::G | Не подтверждено |
 | `SM-14.rib.mode_face_draft` | SM-14 | mcp_implemented | kompas_rib | тот же маршрут API5; угол - ksRibDefinition.angle в ГРАДУСАХ | Подтверждено |
 | `SM-14.rib.mode_symmetric_thickness` | SM-14 | mcp_implemented | kompas_rib, kompas_rib.symmetric | тот же маршрут API5; режим - SetThinParam(2, t, t) (dtBoth,  | Подтверждено |
-| `SM-15.union.explicit_target_and_tools` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Подтверждено |
-| `SM-16.split.plane_tool` | SM-16 | mcp_verified | kompas_split | API7: container.SplitSolids.Add() → QI(ISplitSolid) → CutObj | Подтверждено |
-| `SM-23.mirror_array.selected_operations` | SM-23 | mcp_verified | kompas_pattern_mirror | FeaturePatterns.Add(o3d_mirrorOperation=48) → QI(IMirrorPatt | Подтверждено |
+| `SM-15.union.explicit_target_and_tools` | SM-15 | mcp_verified | kompas_boolean | API7: IModelContainer (TransferInterface(document, ksAPI7Dua | Не подтверждено |
+| `SM-16.split.plane_tool` | SM-16 | mcp_verified | kompas_split | API7: container.SplitSolids.Add() → QI(ISplitSolid) → CutObj | Не подтверждено |
+| `SM-23.mirror_array.selected_operations` | SM-23 | mcp_verified | kompas_pattern_mirror | FeaturePatterns.Add(o3d_mirrorOperation=48) → QI(IMirrorPatt | Не подтверждено |
 | `AUX-IMAGE.raster_export` | AUX-IMAGE | mcp_verified | kompas_export_image | API5: ksDocument3D.RasterFormatParam() -> ksRasterFormatPara | Подтверждено |
 | `ASM-01.document.create_open` | ASM | mcp_verified | kompas_close_document, kompas_create_document, kompas_get_context, kompas_list_documents, kompas_open_document, kompas_save_document | kompas_create_document(kind=assembly) / kompas_open_document | Подтверждено |
 | `ASM-02.component.insert` | ASM | mcp_verified | kompas_insert_component, kompas_list_components, kompas_measure | kompas_insert_component: API7 IPart7.Parts → IParts7.AddFrom | Подтверждено |
 | `ASM-03.structure.read` | ASM | mcp_verified | kompas_check_component_links, kompas_list_components, kompas_open_document, kompas_save_document | kompas_list_components: API7 IAssemblyDocument.TopPart → IPa | Подтверждено |
 | `ASM-04.placement.set_read` | ASM | mcp_verified | kompas_list_components, kompas_list_documents, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_component_placement | kompas_set_component_placement: API5 ksDocument3D.DefaultPla | Подтверждено |
-| `ASM-05.component.replace` | ASM | mcp_verified | kompas_list_components, kompas_list_documents, kompas_measure, kompas_open_document, kompas_replace_component, kompas_save_document | kompas_replace_component: ksPart.fileName (kspart_setfilenam | Подтверждено |
+| `ASM-05.component.replace` | ASM | mcp_verified | kompas_list_components, kompas_list_documents, kompas_measure, kompas_open_document, kompas_replace_component, kompas_save_document | kompas_replace_component: ksPart.fileName (kspart_setfilenam | Не подтверждено |
 | `ASM-06.links.check` | ASM | mcp_verified | kompas_check_component_links, kompas_open_document, kompas_save_document | kompas_check_component_links: API7 IPart7.FileName + IPart7. | Подтверждено |
 | `ASM-07.save_reopen` | ASM | mcp_verified | kompas_close_document, kompas_get_context, kompas_list_documents, kompas_measure, kompas_open_document, kompas_save_document | kompas_save_document / kompas_open_document / kompas_close_d | Подтверждено |
 | `dep.assembly.document_lifecycle` | ASM | mcp_verified | kompas_create_document, kompas_get_context, kompas_list_components, kompas_list_documents | kompas_list_components: API7 IAssemblyDocument.TopPart → IPa | Подтверждено |
@@ -165,14 +165,14 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `dep.assembly.component_address` | ASM | mcp_verified | kompas_list_components, kompas_list_documents, kompas_measure, kompas_open_document, kompas_save_document | kompas_list_components: API7 IAssemblyDocument.TopPart → IPa | Подтверждено |
 | `dep.assembly.revisions` | ASM | mcp_verified | kompas_get_context, kompas_list_components, kompas_list_documents, kompas_open_document, kompas_save_document, kompas_set_component_placement | kompas_list_components: API7 IAssemblyDocument.TopPart → IPa | Подтверждено |
 | `dep.assembly.idempotency` | ASM | mcp_verified | kompas_insert_component, kompas_list_components, kompas_list_documents | kompas_list_components: API7 IAssemblyDocument.TopPart → IPa | Подтверждено |
-| `MATE-01.mate.create` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_measure | kompas_create_mate: IPart7.MateConstraints → IMateConstraint | Подтверждено |
+| `MATE-01.mate.create` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_measure | kompas_create_mate: IPart7.MateConstraints → IMateConstraint | Не подтверждено |
 | `MATE-02.mate.read` | MATE | mcp_verified | kompas_list_documents, kompas_list_mates | kompas_list_mates: ksDocument3D.MateConstraintCollection → G | Подтверждено |
-| `MATE-03.mate.param_edit` | MATE | mcp_verified | kompas_list_documents, kompas_list_mates, kompas_measure, kompas_set_mate_parameter | kompas_set_mate_parameter: IMateConstraint3D.ParamValue = …  | Подтверждено |
+| `MATE-03.mate.param_edit` | MATE | mcp_verified | kompas_list_documents, kompas_list_mates, kompas_measure, kompas_set_mate_parameter | kompas_set_mate_parameter: IMateConstraint3D.ParamValue = …  | Не подтверждено |
 | `MATE-04.mate.fixed` | MATE | mcp_verified | kompas_list_documents, kompas_list_mates, kompas_set_mate_fixed | kompas_set_mate_fixed: IMateConstraint3D.Fixed = ksMateFixed | Подтверждено |
 | `MATE-05.mate.delete` | MATE | mcp_verified | kompas_delete_mate, kompas_list_documents, kompas_list_mates | kompas_delete_mate: обычное сопряжение - ksDocument3D.Remove | Подтверждено |
-| `MATE-06.mate.placement_effect` | MATE | mcp_verified | kompas_list_components, kompas_list_documents, kompas_list_mates, kompas_measure, kompas_open_document, kompas_save_document | kompas_list_components: ksPlacement.GetMatrix3D по компонент | Подтверждено |
-| `MATE-07.mate.create_transmission` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_open_document, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=transmission: IPart7.Mat | Подтверждено |
-| `MATE-07.mate.create_transmission.rotation_rotation` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_open_document, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=transmission: IPart7.Mat | Подтверждено |
+| `MATE-06.mate.placement_effect` | MATE | mcp_verified | kompas_list_components, kompas_list_documents, kompas_list_mates, kompas_measure, kompas_open_document, kompas_save_document | kompas_list_components: ksPlacement.GetMatrix3D по компонент | Не подтверждено |
+| `MATE-07.mate.create_transmission` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_open_document, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=transmission: IPart7.Mat | Не подтверждено |
+| `MATE-07.mate.create_transmission.rotation_rotation` | MATE | mcp_verified | kompas_create_mate, kompas_list_documents, kompas_list_mates, kompas_open_document, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=transmission: IPart7.Mat | Не подтверждено |
 | `dep.mate.object_address` | dep | mcp_verified | kompas_list_documents, kompas_list_mates | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
 | `dep.mate.component_insert` | dep | mcp_verified | kompas_insert_component, kompas_list_mates, kompas_measure | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
 | `dep.mate.revisions` | dep | mcp_verified | kompas_list_mates, kompas_set_mate_parameter | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
@@ -180,8 +180,8 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `dep.mate.save_reopen` | dep | mcp_verified | kompas_list_mates | см. строки режимов MATE-01…MATE-06 | Не подтверждено |
 | `DRW-01.views.create_standard` | DRW | mcp_verified | kompas_create_drawing_views, kompas_edit_view, kompas_list_drawing_views, kompas_rebuild_drawing_views | kompas_create_drawing_views: API7 IDrawingDocument.ViewsAndL | Подтверждено |
 | `DRW-02.views.list` | DRW | mcp_verified | kompas_list_drawing_views | kompas_list_drawing_views: API7 IViews.View / ViewByNumber / | Подтверждено |
-| `DRW-03.dimension.add` | DRW | mcp_verified | kompas_add_dimension, kompas_list_dimensions | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Подтверждено |
-| `DRW-04.title_block.set` | DRW | mcp_verified | kompas_get_title_block, kompas_open_document, kompas_save_document, kompas_set_title_block | kompas_set_title_block: API7 ILayoutSheet.Stamp → IStamp.get | Подтверждено |
+| `DRW-03.dimension.add` | DRW | mcp_verified | kompas_add_dimension, kompas_list_dimensions | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Не подтверждено |
+| `DRW-04.title_block.set` | DRW | mcp_verified | kompas_get_title_block, kompas_open_document, kompas_save_document, kompas_set_title_block | kompas_set_title_block: API7 ILayoutSheet.Stamp → IStamp.get | Не подтверждено |
 | `DRW-05.export` | DRW | mcp_verified | kompas_export_drawing | kompas_export_drawing: API7 IApplication.get_Converter(Type. | Подтверждено |
 | `dep.drawing.document_lifecycle` | DRW | None | - | - | Не подтверждено |
 | `dep.drawing.source_file` | DRW | None | kompas_create_drawing_views, kompas_list_drawing_views | - | Подтверждено |
@@ -189,15 +189,15 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `dep.drawing.revisions` | DRW | None | kompas_get_context | - | Подтверждено |
 | `dep.drawing.idempotency` | DRW | None | kompas_list_drawing_views | - | Подтверждено |
 | `dep.drawing.export_file` | DRW | None | kompas_export_drawing | - | Подтверждено |
-| `DRW-06.technical_demand` | DRW | mcp_verified | kompas_get_technical_demand, kompas_open_document, kompas_save_document, kompas_set_technical_demand | kompas_set_technical_demand: API7 IDrawingDocument.Technical | Подтверждено |
-| `DRW-03.dimension.add.linear` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Подтверждено |
-| `DRW-03.dimension.add.radial` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Подтверждено |
-| `DRW-03.dimension.add.diametral` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Подтверждено |
+| `DRW-06.technical_demand` | DRW | mcp_verified | kompas_get_technical_demand, kompas_open_document, kompas_save_document, kompas_set_technical_demand | kompas_set_technical_demand: API7 IDrawingDocument.Technical | Не подтверждено |
+| `DRW-03.dimension.add.linear` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Не подтверждено |
+| `DRW-03.dimension.add.radial` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Не подтверждено |
+| `DRW-03.dimension.add.diametral` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension: API7 IView как ISymbols2DContainer → L | Не подтверждено |
 | `VM-01.variables.read` | VM | mcp_implemented | kompas_list_variables | kompas_list_variables: ksPart.VariableCollection → ksVariabl | Подтверждено |
 | `VM-02.variable.set_value` | VM | mcp_implemented | kompas_list_variables, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_variable | kompas_set_variable (mode=value): проверка документа, ревизи | Подтверждено |
 | `VM-03.variable.set_expression` | VM | mcp_implemented | kompas_list_variables, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_variable | kompas_set_variable (mode=expression): запись ksVariable.Exp | Подтверждено |
 | `VM-04.material.read` | VM | mcp_verified | kompas_get_material | kompas_get_material: ksPart.material (свойство ТОЛЬКО ДЛЯ ЧТ | Подтверждено |
-| `VM-05.material.write` | VM | mcp_verified | kompas_get_material, kompas_open_document, kompas_save_document, kompas_set_material | kompas_set_material: ksPart.SetMaterial(name, плотность в до | Подтверждено |
+| `VM-05.material.write` | VM | mcp_verified | kompas_get_material, kompas_open_document, kompas_save_document, kompas_set_material | kompas_set_material: ksPart.SetMaterial(name, плотность в до | Не подтверждено |
 | `VM-06.mass.computed_via_measure` | VM | mcp_verified | kompas_get_material, kompas_measure | kompas_measure получает плотность ОТ ВЫЗЫВАЮЩЕГО (параметр d | Не подтверждено |
 | `dep.vm.part_addressing` | dep | None | - | - | Не подтверждено |
 | `dep.vm.revisions` | dep | None | kompas_set_material | - | Подтверждено |
@@ -240,7 +240,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `dep.ei.read_only_measure` | G7 | None | kompas_measure | kompas_measure зарегистрирован как ReadOnly (requiresOperati | Не подтверждено |
 | `dep.ei.idempotency` | G5 | None | kompas_export_step, kompas_export_stl | Мутирующий инструмент: журнал и дедупликация — на уровне Hos | Подтверждено |
 | `SKC-01.geometric_types` | G6 | mcp_verified | kompas_create_sketch_constraint | IDrawingObject1.NewConstraint() → задать ConstraintType/Inde | Подтверждено |
-| `SKC-02.dimension_types` | G6 | mcp_verified | kompas_create_sketch_dimension | У каждого вида СВОЯ коллекция контейнера ISymbols2DContainer | Подтверждено |
+| `SKC-02.dimension_types` | G6 | mcp_verified | kompas_create_sketch_dimension | У каждого вида СВОЯ коллекция контейнера ISymbols2DContainer | Не подтверждено |
 | `SKC-03.read` | G6 | mcp_verified | kompas_list_sketch_constraints | ISketch.BeginEditEx(true) → контейнер эскиза → QI(IDrawingOb | Подтверждено |
 | `SKC-04.delete` | G6 | mcp_verified | kompas_delete_sketch_constraint, kompas_list_sketch_constraints, kompas_measure, kompas_open_document, kompas_save_document | Внутри сеанса записи: перечитать список → Delete() по позици | Подтверждено |
 | `SKC-05.state_read` | G6 | mcp_verified | kompas_get_sketch_status, kompas_list_sketch_entities | Агрегатное состояние — ISketch.ConstraintsState; состояние о | Подтверждено |
@@ -254,7 +254,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `SM-02.material_toward` | SM-02 | mcp_verified | kompas_extrude, kompas_get_feature, kompas_list_bodies, kompas_measure, kompas_open_document, kompas_rebuild, kompas_save_document | kompas_extrude, вход material_toward: ExtrusionSide.Directio | Подтверждено |
 | `IGES.export` | IGES | mcp_verified | kompas_capabilities, kompas_export_iges | kompas_export_iges пишет файл документированным маршрутом AP | Подтверждено |
 | `STEP.import` | STEP | mcp_verified | kompas_import_step, kompas_list_bodies, kompas_list_documents, kompas_list_features, kompas_measure, kompas_rebuild | kompas_import_step читает файл в НОВЫЙ документ: API5 ksDocu | Подтверждено |
-| `DRW-08.sheet_format` | DRW | mcp_verified | kompas_create_document, kompas_get_context, kompas_open_document, kompas_save_document, kompas_set_sheet_format | kompas_set_sheet_format: API7 IKompasDocument.LayoutSheets → | Подтверждено |
+| `DRW-08.sheet_format` | DRW | mcp_verified | kompas_create_document, kompas_get_context, kompas_open_document, kompas_save_document, kompas_set_sheet_format | kompas_set_sheet_format: API7 IKompasDocument.LayoutSheets → | Не подтверждено |
 | `DRW-07.section_view.create.stepped` | DRW | mcp_verified | kompas_create_section_view | kompas_create_section_view (mode=stepped, trace_model либо t | Подтверждено |
 | `DRW-07.section_view.create.simple` | DRW | mcp_verified | kompas_create_section_view | kompas_create_section_view (mode=simple) | Не подтверждено |
 | `DRW-07.section_view.read` | DRW | mcp_verified | kompas_create_section_view, kompas_get_section_view | kompas_get_section_view (только чтение; на виде другого типа | Не подтверждено |
@@ -264,59 +264,59 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `DRW-07.section_view.rebuild` | DRW | mcp_verified | kompas_create_section_view, kompas_get_section_view, kompas_rebuild_drawing_views | kompas_rebuild_drawing_views + kompas_get_section_view | Не подтверждено |
 | `DRW-07.section_view.geometry_validation` | DRW | mcp_verified | kompas_create_section_view, kompas_export_drawing, kompas_get_section_view | kompas_export_drawing (dxf) + kompas_get_section_view | Не подтверждено |
 | `DRW-07.section_view.negative_tests` | DRW | mcp_verified | kompas_create_section_view | kompas_create_section_view (отказы с описанием частичных изм | Не подтверждено |
-| `SM-12.incline.mode_faces_group` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft: API7 IModelContainer.Inclines -> IInclines.Add | Подтверждено |
+| `SM-12.incline.mode_faces_group` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft: API7 IModelContainer.Inclines -> IInclines.Add | Не подтверждено |
 | `SM-12.incline.mode_base_face_or_plane` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft: правка основания по ссылке отвергается (draft_ | Подтверждено |
 | `SM-12.incline.mode_direction` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft, direction: outward|inward -> BOOL признака; ст | Подтверждено |
-| `SM-12.draft_from_edges.mode_dir_by_object` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft_from_edges, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft_from_edges: API7 IModelContainer.DraftsFromEdge | Подтверждено |
+| `SM-12.draft_from_edges.mode_dir_by_object` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft_from_edges, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft_from_edges: API7 IModelContainer.DraftsFromEdge | Не подтверждено |
 | `SM-12.draft_from_edges.mode_side` | SM-12 | mcp_verified | kompas_delete_feature, kompas_draft_from_edges, kompas_get_feature, kompas_list_features, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_draft_from_edges, сторона: SideFace - грань, прилегаю | Подтверждено |
-| `SM-08.thread.mode_outer_by_edge` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Подтверждено |
-| `SM-08.thread.mode_inner_by_face` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Подтверждено |
-| `SM-08.thread.mode_auto` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Подтверждено |
-| `SM-08.thread.mode_hand` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Подтверждено |
-| `G8.copy_geometry.mode_body_from_file` | G8 | mcp_verified | kompas_copy_geometry, kompas_list_bodies, kompas_list_copies_geometry, kompas_measure, kompas_open_document, kompas_save_document | kompas_copy_geometry: API7 IModelContainer.CopiesGeometry -> | Подтверждено |
+| `SM-08.thread.mode_outer_by_edge` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Не подтверждено |
+| `SM-08.thread.mode_inner_by_face` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Не подтверждено |
+| `SM-08.thread.mode_auto` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Не подтверждено |
+| `SM-08.thread.mode_hand` | SM-08 | mcp_verified | kompas_create_thread, kompas_delete_feature, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_save_document, kompas_set_feature_suppressed, kompas_update_feature | kompas_create_thread: API7 IModelContainer -> IBody7.Threads | Не подтверждено |
+| `G8.copy_geometry.mode_body_from_file` | G8 | mcp_verified | kompas_copy_geometry, kompas_list_bodies, kompas_list_copies_geometry, kompas_measure, kompas_open_document, kompas_save_document | kompas_copy_geometry: API7 IModelContainer.CopiesGeometry -> | Не подтверждено |
 | `G8.copy_geometry.mode_associativity` | G8 | mcp_verified | kompas_copy_geometry, kompas_list_copies_geometry, kompas_measure, kompas_open_document, kompas_save_document, kompas_synchronise_copy | kompas_synchronise_copy: ICopiesGeometry.CopyGeometry[Index] | Подтверждено |
-| `G9.dismantle.mode_steps` | G9 | mcp_verified | kompas_list_dismantle_steps, kompas_open_document, kompas_save_document, kompas_set_dismantle | kompas_set_dismantle: API7 QI(IAssemblyDocument -> IDismantl | Подтверждено |
+| `G9.dismantle.mode_steps` | G9 | mcp_verified | kompas_list_dismantle_steps, kompas_open_document, kompas_save_document, kompas_set_dismantle | kompas_set_dismantle: API7 QI(IAssemblyDocument -> IDismantl | Не подтверждено |
 | `G9.dismantle.mode_exploded` | G9 | mcp_verified | kompas_list_components, kompas_list_dismantle_steps, kompas_set_dismantle | компонент шага читается по IPart7.GetSummMatrix (тот же марш | Подтверждено |
-| `G11.sections.create_read` | G11 | mcp_verified | kompas_create_section, kompas_list_sections, kompas_open_document, kompas_save_document | kompas_create_section: API7 QI(IKompasDocument3D -> IDynamic | Подтверждено |
+| `G11.sections.create_read` | G11 | mcp_verified | kompas_create_section, kompas_list_sections, kompas_open_document, kompas_save_document | kompas_create_section: API7 QI(IKompasDocument3D -> IDynamic | Не подтверждено |
 | `G11.sections.mode_snapshot` | G11 | mcp_verified | kompas_export_image, kompas_list_sections, kompas_set_section_mode | kompas_set_section_mode: IDynamicCrossSectionsManager.Dynami | Подтверждено |
 | `dep.api7.sections_interface` | G11 | None | - | IDynamicCrossSectionsManager получается ТОЛЬКО документирова | Не подтверждено |
 | `dep.api7.dismantle_interface` | G9 | None | - | IDismantleParameters получается ТОЛЬКО документированным Que | Не подтверждено |
-| `SMB-01.body.create` | SMB | mcp_verified | kompas_create_sheet_metal_body | kompas_create_sheet_metal_body: QI(IPart7 -> ISheetMetalCont | Подтверждено |
+| `SMB-01.body.create` | SMB | mcp_verified | kompas_create_sheet_metal_body | kompas_create_sheet_metal_body: QI(IPart7 -> ISheetMetalCont | Не подтверждено |
 | `SMB-02.body.read` | SMB | mcp_verified | kompas_get_sheet_metal | kompas_get_sheet_metal: Count коллекций ISheetMetalContainer | Подтверждено |
-| `SMB-03.body.edit` | SMB | mcp_verified | kompas_edit_sheet_metal_body | kompas_edit_sheet_metal_body: запись свойств существующего I | Подтверждено |
-| `SMB-04.bend.create` | SMB | mcp_verified | kompas_create_sheet_metal_bend | kompas_create_sheet_metal_bend: QI(IPart7 -> ISheetMetalCont | Подтверждено |
-| `SMB-05.hole.create` | SMB | mcp_verified | kompas_create_sheet_metal_hole | kompas_create_sheet_metal_hole: QI(IPart7 -> ISheetMetalCont | Подтверждено |
-| `SMB-06.cut.create` | SMB | mcp_verified | kompas_create_sheet_metal_cut | kompas_create_sheet_metal_cut: QI(IPart7 -> ISheetMetalConta | Подтверждено |
+| `SMB-03.body.edit` | SMB | mcp_verified | kompas_edit_sheet_metal_body | kompas_edit_sheet_metal_body: запись свойств существующего I | Не подтверждено |
+| `SMB-04.bend.create` | SMB | mcp_verified | kompas_create_sheet_metal_bend | kompas_create_sheet_metal_bend: QI(IPart7 -> ISheetMetalCont | Не подтверждено |
+| `SMB-05.hole.create` | SMB | mcp_verified | kompas_create_sheet_metal_hole | kompas_create_sheet_metal_hole: QI(IPart7 -> ISheetMetalCont | Не подтверждено |
+| `SMB-06.cut.create` | SMB | mcp_verified | kompas_create_sheet_metal_cut | kompas_create_sheet_metal_cut: QI(IPart7 -> ISheetMetalConta | Не подтверждено |
 | `SMB-07.unfold.set` | SMB | mcp_verified | kompas_set_sheet_metal_unfold | kompas_set_sheet_metal_unfold: QI(IPart7 -> ISheetMetalConta | Подтверждено |
 | `SMB-08.unfold.read` | SMB | mcp_verified | kompas_get_sheet_metal_unfold | kompas_get_sheet_metal_unfold: QI(IPart7 -> ISheetMetalConta | Подтверждено |
-| `SMB-09.flat_dxf.export` | SMB | mcp_verified | kompas_export_sheet_metal_flat_dxf | kompas_export_sheet_metal_flat_dxf: временный чертёж -> IVie | Подтверждено |
+| `SMB-09.flat_dxf.export` | SMB | mcp_verified | kompas_export_sheet_metal_flat_dxf | kompas_export_sheet_metal_flat_dxf: временный чертёж -> IVie | Не подтверждено |
 | `BOM-01.bom.summary` | BOM | mcp_verified | kompas_get_bom | kompas_get_bom: ksDocument3D.PartCollection(true) -> ksPartC | Подтверждено |
 | `BOM-02.bom.export` | BOM | mcp_verified | kompas_export_bom, kompas_get_bom | kompas_export_bom: те же строки, что kompas_get_bom (один по | Не подтверждено |
 | `BOM-03.component.properties` | BOM | mcp_verified | kompas_delete_component, kompas_get_component_properties, kompas_list_components | kompas_get_component_properties: component_ref из kompas_lis | Подтверждено |
 | `BOM-04.specification.read` | BOM | mcp_verified | kompas_get_specification | kompas_get_specification: IKompasDocument.SpecificationDescr | Подтверждено |
 | `SPEC-01.specdoc.read` | BOM | mcp_verified | kompas_get_specification_document | kompas_get_specification_document: IDocuments.Open(PathName, | Подтверждено |
-| `SPEC-02.row.create` | BOM | mcp_verified | kompas_specification_add_row | kompas_specification_add_row: SpecificationDescriptions.Acti | Подтверждено |
-| `SPEC-03.row.edit` | BOM | mcp_verified | kompas_specification_edit_row | kompas_specification_edit_row: строка находится по row_ref.u | Подтверждено |
+| `SPEC-02.row.create` | BOM | mcp_verified | kompas_specification_add_row | kompas_specification_add_row: SpecificationDescriptions.Acti | Не подтверждено |
+| `SPEC-03.row.edit` | BOM | mcp_verified | kompas_specification_edit_row | kompas_specification_edit_row: строка находится по row_ref.u | Не подтверждено |
 | `SPEC-04.row.delete` | BOM | mcp_verified | kompas_specification_delete_row | kompas_specification_delete_row: строка находится по row_ref | Подтверждено |
-| `SPEC-05.spw.row.create` | BOM | mcp_verified | kompas_specification_add_row | kompas_specification_add_row по document_id документа-специф | Подтверждено |
+| `SPEC-05.spw.row.create` | BOM | mcp_verified | kompas_specification_add_row | kompas_specification_add_row по document_id документа-специф | Не подтверждено |
 | `SPEC-06.spw.row.edit` | BOM | mcp_verified | kompas_specification_edit_row | kompas_specification_edit_row по document_id документа-специ | Подтверждено |
 | `SPEC-07.spw.row.delete` | BOM | mcp_verified | kompas_specification_delete_row | kompas_specification_delete_row по document_id документа-спе | Подтверждено |
 | `SPEC-08.spw.columns.read` | BOM | mcp_verified | kompas_get_specification_document | kompas_get_specification_document по path или document_id до | Подтверждено |
 | `SPEC-09.spw.columns.write` | BOM | mcp_verified | kompas_specification_edit_row | kompas_specification_edit_row с extra_columns по документу-с | Подтверждено |
-| `SM-24.move_faces` | SM-24 | metadata_found | kompas_move_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceMovers | Подтверждено |
-| `SM-24.move_faces.tangent_group` | SM-24 | metadata_found | kompas_move_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceMovers | Подтверждено |
-| `SM-24.delete_faces.open_shell` | SM-24 | metadata_found | kompas_delete_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceRemove | Подтверждено |
-| `SM-24.delete_faces.keep_body` | SM-24 | metadata_found | kompas_delete_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceRemove | Подтверждено |
-| `SM-24.restore_faces.by_face` | SM-24 | metadata_found | kompas_restore_faces | API7: ISurfaceContainer (приведением от IPart7) → RestoredSu | Подтверждено |
+| `SM-24.move_faces` | SM-24 | metadata_found | kompas_move_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceMovers | Не подтверждено |
+| `SM-24.move_faces.tangent_group` | SM-24 | metadata_found | kompas_move_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceMovers | Не подтверждено |
+| `SM-24.delete_faces.open_shell` | SM-24 | metadata_found | kompas_delete_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceRemove | Не подтверждено |
+| `SM-24.delete_faces.keep_body` | SM-24 | metadata_found | kompas_delete_faces | API7: ISurfaceContainer (приведением от IPart7) → FaceRemove | Не подтверждено |
+| `SM-24.restore_faces.by_face` | SM-24 | metadata_found | kompas_restore_faces | API7: ISurfaceContainer (приведением от IPart7) → RestoredSu | Не подтверждено |
 | `dep.api7.surface_container` | SM-24 | metadata_found | - | ISurfaceContainer получается приведением (ISurfaceContainer) | Не подтверждено |
 | `dep.refs.faces_body` | SM-24 | metadata_found | kompas_read_topology | Новых читателей не заводится: грани адресуются ссылками komp | Подтверждено |
-| `ASM-09.component_pattern.grid` | ASM | mcp_verified | kompas_delete_feature, kompas_get_pattern, kompas_list_components, kompas_open_document, kompas_pattern_grid, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_meshPartArray= | Подтверждено |
-| `ASM-10.component_pattern.circular` | ASM | mcp_verified | kompas_delete_feature, kompas_get_pattern, kompas_list_components, kompas_open_document, kompas_pattern_circular, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_circPartArray= | Подтверждено |
-| `ASM-13.component_pattern.path` | ASM | mcp_verified | kompas_delete_feature, kompas_get_pattern, kompas_list_components, kompas_open_document, kompas_pattern_path, kompas_read_topology, kompas_rebuild, kompas_save_document | API7: IModelContainer.FeaturePatterns.Add(o3d_curvePartArray | Подтверждено |
-| `MATE-08.mate.create_symmetric` | MATE | mcp_verified | kompas_create_mate, kompas_delete_mate, kompas_list_components, kompas_list_mates, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=symmetric: IPart7.MateCo | Подтверждено |
-| `MATE-09.mate.create_dependent` | MATE | mcp_verified | kompas_create_mate, kompas_delete_mate, kompas_list_components, kompas_list_mates, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=dependent: IPart7.MateCo | Подтверждено |
+| `ASM-09.component_pattern.grid` | ASM | mcp_verified | kompas_delete_feature, kompas_get_pattern, kompas_list_components, kompas_open_document, kompas_pattern_grid, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_meshPartArray= | Не подтверждено |
+| `ASM-10.component_pattern.circular` | ASM | mcp_verified | kompas_delete_feature, kompas_get_pattern, kompas_list_components, kompas_open_document, kompas_pattern_circular, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_circPartArray= | Не подтверждено |
+| `ASM-13.component_pattern.path` | ASM | mcp_verified | kompas_delete_feature, kompas_get_pattern, kompas_list_components, kompas_open_document, kompas_pattern_path, kompas_read_topology, kompas_rebuild, kompas_save_document | API7: IModelContainer.FeaturePatterns.Add(o3d_curvePartArray | Не подтверждено |
+| `MATE-08.mate.create_symmetric` | MATE | mcp_verified | kompas_create_mate, kompas_delete_mate, kompas_list_components, kompas_list_mates, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=symmetric: IPart7.MateCo | Не подтверждено |
+| `MATE-09.mate.create_dependent` | MATE | mcp_verified | kompas_create_mate, kompas_delete_mate, kompas_list_components, kompas_list_mates, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_mate_parameter | kompas_create_mate, constraint_type=dependent: IPart7.MateCo | Не подтверждено |
 | `ASM-11.nested.placement_set` | ASM | mcp_verified | kompas_delete_component, kompas_list_components, kompas_open_document, kompas_rebuild, kompas_save_document, kompas_set_component_placement | kompas_set_component_placement на ВЛОЖЕННОМ компоненте: адре | Подтверждено |
-| `ASM-12.nested.source_replace` | ASM | mcp_verified | kompas_list_components, kompas_open_document, kompas_rebuild, kompas_replace_component, kompas_save_document, kompas_set_component_placement | kompas_replace_component на ВЛОЖЕННОМ компоненте: адрес — пу | Подтверждено |
+| `ASM-12.nested.source_replace` | ASM | mcp_verified | kompas_list_components, kompas_open_document, kompas_rebuild, kompas_replace_component, kompas_save_document, kompas_set_component_placement | kompas_replace_component на ВЛОЖЕННОМ компоненте: адрес — пу | Не подтверждено |
 | `DRW-09.section.broken` | DRW | mcp_verified | kompas_create_section_view | kompas_create_section_view (mode=broken, trace_view/trace_mo | Подтверждено |
 | `DRW-09.local_view` | DRW | mcp_verified | kompas_create_local_view | kompas_create_local_view (view_ref, contour_center, contour_ | Не подтверждено |
 | `DRW-09.view.angle` | DRW | mcp_verified | kompas_edit_view | kompas_edit_view (angle_deg) снимает ProjectionLink и пересч | Подтверждено |
@@ -326,6 +326,13 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `DRW-09.dimension.diametral_position` | DRW | mcp_verified | kompas_add_dimension | kompas_add_dimension (dimension_type=diametral, position → п | Подтверждено |
 | `DRW-09.projection.names` | DRW | mcp_verified | kompas_create_drawing_views | kompas_create_drawing_views (поле projection у вида в ответе | Не подтверждено |
 | `DRW-09.nurbs.contour` | DRW | mcp_verified | kompas_list_drawing_views | kompas_list_drawing_views (контур NURBS по контрольным точка | Не подтверждено |
+| `SM-21.points.source.sketch_points` | SM-21 | mcp_verified | kompas_get_pattern, kompas_list_bodies, kompas_list_features, kompas_measure, kompas_open_document, kompas_pattern_points, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_PointDrivenPat | Не подтверждено |
+| `SM-18.table` | SM-18 | mcp_verified | kompas_get_pattern, kompas_list_bodies, kompas_list_features, kompas_measure, kompas_open_document, kompas_pattern_table, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_TablePattern=5 | Не подтверждено |
+| `SM-22.derived.orient_by_sample` | SM-22 | mcp_verified | kompas_get_pattern, kompas_list_components, kompas_list_features, kompas_open_document, kompas_pattern_derived, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FeaturePatterns.Add(o3d_derivPartArray | Не подтверждено |
+| `SM-10.full_fillet.mode_recheck_after_edit` | SM-10 | mcp_verified | kompas_full_fillet, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_read_topology, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.FullFillets.Add() -> IFullFillet -> Si | Не подтверждено |
+| `SM-09.fillet.variable_radius` | SM-09 | mcp_verified | kompas_fillet, kompas_get_feature, kompas_list_features, kompas_measure, kompas_open_document, kompas_read_topology, kompas_rebuild, kompas_save_document, kompas_update_feature | API7: IModelContainer.Fillets.Add() -> IFillet -> BaseObject | Не подтверждено |
+| `SM-06.element.mode_two_diameters` | SM-06 | mcp_verified | kompas_delete_feature, kompas_get_feature, kompas_pipe_element, kompas_update_feature | API7: IModelContainer.PipeElements.Add() -> IPipeElement (ти | Не подтверждено |
+| `SM-06.element.mode_cut` | SM-06 | mcp_verified | kompas_delete_feature, kompas_get_feature, kompas_pipe_element, kompas_update_feature | API7: IModelContainer.PipeElements.Add() -> IPipeElement (ти | Не подтверждено |
 
 ### Пределы, названные матрицей у режимов
 
@@ -1367,6 +1374,44 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 - `DRW-09.nurbs.contour`:
   - Контур по контрольным точкам - огибающая, а не точная кривая; названо в notes.
   - Fallback только при нулевом габарите.
+- `SM-21.points.source.sketch_points`:
+  - Подтверждён источник sketch_points: модельные точки points_mm (IModelContainer.Points3D) и эскиз с точками sketch_ref. Не входят источники on_curve, on_surface, from_file, projection, копирование тел/компонентов/вспомогательной геометрии и ориентация by_normal/by_object.
+  - Копия встаёт базовой точкой исходной операции в контрольную точку; по справке базовой точкой операции на эскизе является центр масс кривых эскиза. Отдельного задания базовой точки в инструменте нет.
+  - Точка вне детали не меняет модель: это видно в проверке driven_points_changed_geometry с перечислением точек без оси отверстия, а не в ложном успехе.
+  - Предел 1000 точек: каждая точка — отдельный вызов COM, больший набор не измерялся.
+  - Правка набора управляющих точек не входит: kompas_update_feature отвечает ясным отказом CAPABILITY_UNAVAILABLE.
+- `SM-18.table`:
+  - Только операции (o3d_TablePattern=522); тела, компоненты, вспомогательная геометрия и другие виды o3d_*TablePattern не входят.
+  - Только .txt; принимаются ASCII и UTF-8 (BOM допускается), разделитель — пробел, десятичная точка. .csv/.xls/.xlsx/.ods, табуляция и другие кодировки не входят и отвергаются до вызова.
+  - Только прямоугольные координаты ksPParamCoord; цилиндрические и сферические координаты, доворот и ориентирующий объект не входят.
+  - Каждая строка файла — экземпляр, исходная операция остаётся. Модель хранит путь к файлу и перечитывает его при открытии и перестроении: изменение файла меняет копии, удаление или перенос убирает копии, Count1 может сохраниться (измерено).
+  - Предел 1000 строк — общий с kompas_pattern_points. Правка через kompas_update_feature отвечает CAPABILITY_UNAVAILABLE.
+- `SM-22.derived.orient_by_sample`:
+  - Только сборка; мастер - массив компонентов одного из измеренных типов: сетка (39), круговой (38), вдоль кривой (40). Другой производный массив (41) мастером не принят (Update=false, MasterPattern=null), массивы операций и тел - не массив компонентов, другие типы не измерялись.
+  - SampleExemplar не входит: на v24 запись не применилась (обратное чтение null), на v25 свойство хранится компонентом, но размещение не изменилось; расхождение версий названо. AllowNesting/AllowDeleted только читаются: справка не описывает, что они разрешают.
+  - OrientBySample false и true измерены на круговом мастере с доворотом; с умолчательным образцом (базовый экземпляр) дают одинаковое размещение, свойство читается обратно true/false.
+  - Исходник, являющийся экземпляром мастера (исходный объект или компонент той же модели, что у исходника мастера), отвергается до изменения модели: ядро иначе создаёт дубликаты поверх экземпляров мастера. Вложенный компонент отвергается.
+  - Правка производного не входит: правится мастер (kompas_update_feature на него) с перестройкой; удаление мастера разрушает производный (измерено).
+- `SM-10.full_fillet.mode_recheck_after_edit`:
+  - Наборы из нескольких граней не входят: измеренная попытка с двумя центральными гранями дала Update=false; Tangent=true дал тот же результат, что false, поэтому поле tangent не введено.
+  - Только одно тело: грани разных тел, смежные боковые и центральная, не смежная с боковой, отвергаются до мутации.
+  - Сам признак не правится: kompas_update_feature отвечает CAPABILITY_UNAVAILABLE; правка опоры (глубины выдавливания) с перестроением проверена, радиус следует за толщиной.
+  - Радиус не входной, а измеряется на новой цилиндрической грани; на измеренных постановках это цилиндр.
+- `SM-09.fillet.variable_radius`:
+  - Только одно прямое ребро: несколько рёбер и дуговое ребро отвергаются до мутации (дуговое ядро принимает, но режим не входит).
+  - Точки 0% и 100% обязательны; одна точка, повтор позиции, позиция вне 0..100, оба поля radius_mm+variable_radius и ни одного из них отвергаются до мутации.
+  - Сам признак не правится: kompas_update_feature отказывает для radius_mm и edge_refs; обычное скругление рядом правится как раньше (VR.07).
+  - Промежуточные точки создают модельные Points3D и остаются в дереве; ссылки возвращаются в created_point_refs.
+  - Закон радиуса между соседними точками проверяется линейным приближением с допуском 0.2 мм; неподтверждённый закон уходит в unverified_aspects.
+- `SM-06.element.mode_two_diameters`:
+  - Толщина стенки, DiameterBaseObject и пересечение не входят: режимы не измерялись.
+  - Замкнутая траектория, несколько несвязных кривых, разветвление и самопересечение отвергаются до изменения модели.
+  - Вырез и объединение поддержаны только для одного тела в детали; область по нескольким телам не входит.
+  - Ребро тела как траектория подтверждено только для new_body; замена траектории признака отвергается с советом удалить и создать заново.
+- `SM-06.element.mode_cut`:
+  - Толщина стенки, DiameterBaseObject и пересечение не входят: режимы не измерялись.
+  - Ребро тела как траектория для cut не измерялось; вырез по нескольким телам не входит.
+  - Замкнутая траектория, несколько несвязных кривых, разветвление и самопересечение отвергаются до изменения модели.
 
 ## 5. COM-маршруты адаптера
 
@@ -1376,7 +1421,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IPart7.Reference` | api7 | property | `prop Int32 Reference` | 3 | Подтверждено | перечень интерфейса |
 | `IPart7.Name` | api7 | property | `prop String Name` | 3 | Подтверждено | перечень интерфейса |
 | `IPart7.Marking` | api7 | property | `prop String Marking` | 1 | Подтверждено | перечень интерфейса |
-| `IPart7.FileName` | api7 | property | `prop String FileName` | 8 | Подтверждено | перечень интерфейса |
+| `IPart7.FileName` | api7 | property | `prop String FileName` | 10 | Подтверждено | перечень интерфейса |
 | `IPart7.Detail` | api7 | property | `prop Boolean Detail` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.Fixed` | api7 | property | `prop Boolean Fixed` | 2 | Подтверждено | перечень интерфейса |
 | `IPart7.LoadState` | api7 | property | `prop ksLoadStateEnum LoadState` | 2 | Подтверждено | перечень интерфейса |
@@ -1384,10 +1429,10 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `ksPart.excluded` | api5 | property | `prop Boolean excluded` | 4 | Подтверждено | перечень интерфейса |
 | `IPart7.GetSummMatrix` | api7 | method | `Object GetSummMatrix(Part7 Part)` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.InstanceCount` | api7 | property | `prop Int32 InstanceCount` | 1 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 17 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 16 | Подтверждено | перечень интерфейса |
-| `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 21 | Подтверждено | перечень интерфейса |
-| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 26 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 18 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 17 | Подтверждено | перечень интерфейса |
+| `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 22 | Подтверждено | перечень интерфейса |
+| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 28 | Подтверждено | перечень интерфейса |
 | `ksPlacement.GetMatrix3D` | api5 | method | `Boolean GetMatrix3D(Object& Result)` | 3 | Подтверждено | named_name_mismatch |
 | `ksDocument3D.PartCollection` | api5 | method | `Object PartCollection(Boolean refresh)` | 2 | Подтверждено | перечень интерфейса |
 | `ksPartCollection.GetCount` | api5 | method | `Int32 GetCount()` | 2 | Подтверждено | перечень интерфейса |
@@ -1404,15 +1449,15 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IPart7.UpdatePlacement` | api7 | method | `Boolean UpdatePlacement(Boolean Redraw)` | 1 | Подтверждено | перечень интерфейса |
 | `ksPart.Update` | api5 | method | `Boolean Update()` | 3 | Подтверждено | перечень интерфейса |
 | `IPart7.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
-| `ksDocument3D.DeleteObject` | api5 | method | `Boolean DeleteObject(Object obj)` | 4 | Подтверждено | перечень интерфейса |
+| `ksDocument3D.DeleteObject` | api5 | method | `Boolean DeleteObject(Object obj)` | 7 | Подтверждено | перечень интерфейса |
 | `ksMateConstraint.GetBaseObj` | api5 | method | `Object GetBaseObj(Int16 number)` | 7 | Подтверждено | перечень интерфейса |
 | `IModelObject.Part` | api7 | property | `prop Part7 Part` | 1 | Подтверждено | перечень интерфейса |
-| `IPart7.Parts` | api7 | property | `prop Parts7 Parts` | 2 | Подтверждено | перечень интерфейса |
+| `IPart7.Parts` | api7 | property | `prop Parts7 Parts` | 3 | Подтверждено | перечень интерфейса |
 | `ksPart.name` | api5 | property | `prop String name` | 5 | Подтверждено | перечень интерфейса |
 | `ksPart.GetDefaultEntity` | api5 | method | `Object GetDefaultEntity(Int16 objType)` | 6 | Подтверждено | перечень интерфейса |
 | `IAuxiliaryGeomContainer.Planes3D` | api7 | property | `prop Planes3D Planes3D` | 5 | Подтверждено | перечень интерфейса |
 | `IAuxiliaryGeomContainer.Axes3D` | api7 | property | `prop Axes3D Axes3D` | 3 | Подтверждено | перечень интерфейса |
-| `IModelContainer.Points3D` | api7 | property | `prop Points3D Points3D` | 5 | Подтверждено | перечень интерфейса |
+| `IModelContainer.Points3D` | api7 | property | `prop Points3D Points3D` | 6 | Подтверждено | перечень интерфейса |
 | `ksPart.marking` | api5 | property | `prop String marking` | 3 | Подтверждено | перечень интерфейса |
 | `ksPart.material` | api5 | property | `prop String material` | 4 | Подтверждено | перечень интерфейса |
 | `ksPart.hidden` | api5 | property | `prop Boolean hidden` | 3 | Подтверждено | перечень интерфейса |
@@ -1423,10 +1468,10 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `KompasObject.TransferInterface` | api5 | method | `Object TransferInterface(Object obj, Int32 apiNewType, Int32 objNewTyp` | 6 | Подтверждено | имя файла страницы |
 | `IKompasDocument.Close` | api7 | method | `Boolean Close(DocumentCloseOptions closeOptions)` | 6 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.close` | api5 | method | `Boolean close()` | 6 | Подтверждено | перечень интерфейса |
-| `ksPart.EntityCollection` | api5 | method | `Object EntityCollection(Int16 objType)` | 22 | Подтверждено | перечень интерфейса |
-| `ksEntityCollection.GetCount` | api5 | method | `Int32 GetCount()` | 38 | Подтверждено | перечень интерфейса |
-| `ksEntityCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 28 | Подтверждено | перечень интерфейса |
-| `ksEntity.type` | api5 | property | `prop Int16 type` | 39 | Подтверждено | перечень интерфейса |
+| `ksPart.EntityCollection` | api5 | method | `Object EntityCollection(Int16 objType)` | 24 | Подтверждено | перечень интерфейса |
+| `ksEntityCollection.GetCount` | api5 | method | `Int32 GetCount()` | 42 | Подтверждено | перечень интерфейса |
+| `ksEntityCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 31 | Подтверждено | перечень интерфейса |
+| `ksEntity.type` | api5 | property | `prop Int16 type` | 47 | Подтверждено | перечень интерфейса |
 | `ksEntity.GetDefinition` | api5 | method | `Object GetDefinition()` | 42 | Подтверждено | перечень интерфейса |
 | `ksChamferDefinition.SetChamferParam` | api5 | method | `Boolean SetChamferParam(Boolean transfer, Double distance1, Double dis` | 2 | Подтверждено | перечень интерфейса |
 | `ksEntity.Update` | api5 | method | `Boolean Update()` | 10 | Подтверждено | перечень интерфейса |
@@ -1452,7 +1497,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `ICopyGeometry.ByCollectionGeometry` | api7 | property | `prop Boolean ByCollectionGeometry` | 1 | Подтверждено | перечень интерфейса |
 | `ICopyGeometry.Synhronise` | api7 | method | `Boolean Synhronise()` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.GetPart` | api5 | method | `Object GetPart(Int32 type)` | 5 | Подтверждено | перечень интерфейса |
-| `ksPart.BodyCollection` | api5 | method | `Object BodyCollection()` | 11 | Подтверждено | перечень интерфейса |
+| `ksPart.BodyCollection` | api5 | method | `Object BodyCollection()` | 12 | Подтверждено | перечень интерфейса |
 | `ksBodyCollection.refresh` | api5 | method | `Boolean refresh()` | 9 | Подтверждено | перечень интерфейса |
 | `ISurfaceContainer.FaceRemovers` | api7 | property | `prop FaceRemovers FaceRemovers` | 1 | Подтверждено | перечень интерфейса |
 | `IFaceRemover.Faces` | api7 | property | `prop Object Faces` | 1 | Подтверждено | перечень интерфейса |
@@ -1478,7 +1523,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IDraftFromEdges.Angle` | api7 | property | `prop Double Angle` | 4 | Подтверждено | перечень интерфейса |
 | `IDraftFromEdges.Reverse` | api7 | property | `prop Boolean Reverse` | 4 | Подтверждено | перечень интерфейса |
 | `ksPart.GetMainBody` | api5 | method | `Object GetMainBody()` | 26 | Подтверждено | перечень интерфейса |
-| `ksEntity.name` | api5 | property | `prop String name` | 29 | Подтверждено | перечень интерфейса |
+| `ksEntity.name` | api5 | property | `prop String name` | 32 | Подтверждено | перечень интерфейса |
 | `ISymbols2DContainer.Roughs` | api7 | property | `prop Roughs Roughs` | 1 | Подтверждено | перечень интерфейса |
 | `IRoughParams.SignType` | api7 | property | `prop ksRoughSignEnum SignType` | 2 | Подтверждено | перечень интерфейса |
 | `IRoughParams.RoughParamText` | api7 | property | `prop Text RoughParamText` | 2 | Подтверждено | перечень интерфейса |
@@ -1642,13 +1687,13 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IDimensionText.LowDeviationValue` | api7 | property | `prop Double LowDeviationValue` | 1 | Подтверждено | перечень интерфейса |
 | `IDimensionText.Accuracy` | api7 | property | `prop ksAccuracyEnum Accuracy` | 3 | Подтверждено | перечень интерфейса |
 | `IDimensionText.InitDeviations` | api7 | method | `Boolean InitDeviations(Double HighDeviationValue, Double LowDeviationV` | 1 | Подтверждено | перечень интерфейса |
-| `ksEdgeDefinition.GetVertex` | api5 | method | `Object GetVertex(Boolean start)` | 5 | Подтверждено | перечень интерфейса |
-| `ksVertexDefinition.GetPoint` | api5 | method | `Boolean GetPoint(Double& x, Double& y, Double& z)` | 4 | Подтверждено | перечень интерфейса |
-| `ksEdgeDefinition.IsStraight` | api5 | method | `Boolean IsStraight()` | 2 | Подтверждено | перечень интерфейса |
-| `ksFaceCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 17 | Подтверждено | перечень интерфейса |
+| `ksEdgeDefinition.GetVertex` | api5 | method | `Object GetVertex(Boolean start)` | 8 | Подтверждено | перечень интерфейса |
+| `ksVertexDefinition.GetPoint` | api5 | method | `Boolean GetPoint(Double& x, Double& y, Double& z)` | 5 | Подтверждено | перечень интерфейса |
+| `ksEdgeDefinition.IsStraight` | api5 | method | `Boolean IsStraight()` | 3 | Подтверждено | перечень интерфейса |
+| `ksFaceCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 19 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.EdgeCollection` | api5 | method | `Object EdgeCollection()` | 5 | Подтверждено | перечень интерфейса |
-| `ksEdgeCollection.GetCount` | api5 | method | `Int32 GetCount()` | 7 | Подтверждено | перечень интерфейса |
-| `ksEdgeCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 7 | Подтверждено | перечень интерфейса |
+| `ksEdgeCollection.GetCount` | api5 | method | `Int32 GetCount()` | 9 | Подтверждено | перечень интерфейса |
+| `ksEdgeCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 9 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.GetSurface` | api5 | method | `Object GetSurface()` | 13 | Подтверждено | перечень интерфейса |
 | `ksSurface.GetSurfaceParam` | api5 | method | `Object GetSurfaceParam()` | 12 | Подтверждено | перечень интерфейса |
 | `ksCylinderParam.GetPlacement` | api5 | method | `Object GetPlacement()` | 5 | Подтверждено | перечень интерфейса |
@@ -1670,7 +1715,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `ksDocument3D.AdditionFormatParam` | api5 | method | `Object AdditionFormatParam()` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.LoadFromAdditionFormat` | api5 | method | `Boolean LoadFromAdditionFormat(String fileName, Object additionPar)` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.UpdateDocumentParam` | api5 | method | `Boolean UpdateDocumentParam()` | 2 | Подтверждено | перечень интерфейса |
-| `ksEdgeDefinition.GetLength` | api5 | method | `Double GetLength(UInt32 bitVector)` | 3 | Подтверждено | перечень интерфейса |
+| `ksEdgeDefinition.GetLength` | api5 | method | `Double GetLength(UInt32 bitVector)` | 4 | Подтверждено | перечень интерфейса |
 | `ksPart.RebuildModel` | api5 | method | `Boolean RebuildModel()` | 6 | Подтверждено | перечень интерфейса |
 | `ksBaseEvolutionDefinition.sketchShiftType` | api5 | property | `prop Int16 sketchShiftType` | 3 | Подтверждено | перечень интерфейса |
 | `ksBossEvolutionDefinition.sketchShiftType` | api5 | property | `prop Int16 sketchShiftType` | 2 | Подтверждено | перечень интерфейса |
@@ -1711,10 +1756,34 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `ksFeature.updateStamp` | api5 | property | `prop UInt32 updateStamp` | 1 | Подтверждено | перечень интерфейса |
 | `ksFeature.GetOwnerFeature` | api5 | method | `Object GetOwnerFeature()` | 1 | Подтверждено | перечень интерфейса |
 | `ksEntity.excluded` | api5 | property | `prop Boolean excluded` | 1 | Подтверждено | перечень интерфейса |
-| `ksFilletDefinition.radius` | api5 | property | `prop Double radius` | 2 | Подтверждено | перечень интерфейса |
+| `ksFilletDefinition.radius` | api5 | property | `prop Double radius` | 3 | Подтверждено | перечень интерфейса |
 | `ksFilletDefinition.tangent` | api5 | property | `prop Boolean tangent` | 2 | Подтверждено | перечень интерфейса |
 | `ksFilletDefinition.array` | api5 | method | `Object array()` | 3 | Подтверждено | перечень интерфейса |
-| `IModelObject.Reference` | api7 | property | `prop Int32 Reference` | 1 | Подтверждено | перечень интерфейса |
+| `IModelObject.Reference` | api7 | property | `prop Int32 Reference` | 2 | Подтверждено | перечень интерфейса |
+| `ksEdgeDefinition.IsLineSeg` | api5 | method | `Boolean IsLineSeg()` | 2 | Подтверждено | перечень интерфейса |
+| `IModelContainer.Fillets` | api7 | property | `prop Fillets Fillets` | 6 | Подтверждено | перечень интерфейса |
+| `IFillet.BaseObjects` | api7 | property | `prop Object BaseObjects` | 4 | Подтверждено | перечень интерфейса |
+| `IFillet.Radius1` | api7 | property | `prop Double Radius1` | 3 | Подтверждено | перечень интерфейса |
+| `IFillet.VariableRadiusOn` | api7 | property | `prop Boolean VariableRadiusOn` | 2 | Подтверждено | перечень интерфейса |
+| `IFillet.VariableRadiusBuildingType` | api7 | property | `prop ksVariableRadiusBuildingTypeEnum VariableRadiusBuildingType` | 1 | Подтверждено | перечень интерфейса |
+| `IFillet.Update` | api7 | method | `Boolean Update()` | 3 | Подтверждено | перечень интерфейса |
+| `IModelContainer.FullFillets` | api7 | property | `prop FullFillets FullFillets` | 7 | Подтверждено | перечень интерфейса |
+| `IFullFillet.Side1Faces` | api7 | property | `prop Object Side1Faces` | 2 | Подтверждено | перечень интерфейса |
+| `IFullFillet.Side2Faces` | api7 | property | `prop Object Side2Faces` | 2 | Подтверждено | перечень интерфейса |
+| `IFullFillet.CenterFaces` | api7 | property | `prop Object CenterFaces` | 2 | Подтверждено | перечень интерфейса |
+| `IFullFillet.Tangent` | api7 | property | `prop Boolean Tangent` | 2 | Подтверждено | перечень интерфейса |
+| `IFullFillet.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
+| `IFace.Reference` | api7 | property | `prop Int32 Reference` | 2 | Подтверждено | перечень интерфейса |
+| `IFillet.AddVariableRadius` | api7 | method | `Boolean AddVariableRadius(IModelObject PointObject, Double Radius, Dou` | 1 | Подтверждено | перечень интерфейса |
+| `ksFaceDefinition.IsConnectedWith` | api5 | method | `Boolean IsConnectedWith(Object faceDefinition)` | 1 | Подтверждено | перечень интерфейса |
+| `ksFaceDefinition.ConnectedFaceCollection` | api5 | method | `Object ConnectedFaceCollection()` | 1 | Подтверждено | перечень интерфейса |
+| `IFace.MathSurface` | api7 | property | `prop MathSurface3D MathSurface` | 1 | Подтверждено | перечень интерфейса |
+| `IMathSurface3D.ParamUMin` | api7 | property | `prop Double ParamUMin` | 5 | Подтверждено | имя файла страницы |
+| `IMathSurface3D.ParamUMax` | api7 | property | `prop Double ParamUMax` | 4 | Подтверждено | имя файла страницы |
+| `IMathSurface3D.ParamVMin` | api7 | property | `prop Double ParamVMin` | 5 | Подтверждено | имя файла страницы |
+| `IMathSurface3D.ParamVMax` | api7 | property | `prop Double ParamVMax` | 4 | Подтверждено | имя файла страницы |
+| `IMathSurface3D.GetPoint` | api7 | method | `Boolean GetPoint(Double ParamU, Double ParamV, Double& X, Double& Y, D` | 5 | Подтверждено | перечень интерфейса |
+| `IFullFillet.Owner` | api7 | property | `prop IFeature7 Owner` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument2D.ViewsAndLayersManager` | api7 | property | `prop ViewsAndLayersManager ViewsAndLayersManager` | 3 | Подтверждено | перечень интерфейса |
 | `IKompasDocument2D.SaveAs` | api7 | method | `Void SaveAs(String PathName)` | 2 | Подтверждено | перечень интерфейса |
 | `IViewProjectionManager.Add` | api7 | method | `ViewProjection7 Add()` | 1 | Подтверждено | перечень интерфейса |
@@ -1740,6 +1809,7 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `ksSketchDefinition.BeginEdit` | api5 | method | `Object BeginEdit()` | 1 | Подтверждено | перечень интерфейса |
 | `ksSketchDefinition.EndEdit` | api5 | method | `Boolean EndEdit()` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument2D.ksLineSeg` | api5 | method | `Int32 ksLineSeg(Double x1, Double y1, Double x2, Double y2, Int32 styl` | 5 | Подтверждено | имя файла страницы |
+| `ksDocument2D.ksPoint` | api5 | method | `Int32 ksPoint(Double x, Double y, Int32 style)` | 1 | Подтверждено | имя файла страницы |
 | `ksDocument2D.ksCircle` | api5 | method | `Int32 ksCircle(Double xc, Double yc, Double rad, Int32 style)` | 1 | Подтверждено | имя файла страницы |
 | `ksDocument2D.ksArcByPoint` | api5 | method | `Int32 ksArcByPoint(Double xc, Double yc, Double rad, Double x1, Double` | 1 | Подтверждено | имя файла страницы |
 | `ksDocument2D.ksArcByAngle` | api5 | method | `Int32 ksArcByAngle(Double xc, Double yc, Double rad, Double f1, Double` | 1 | Подтверждено | имя файла страницы |
@@ -1872,9 +1942,36 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IFaceMover.Offset` | api7 | property | `prop Double Offset` | 1 | Подтверждено | перечень интерфейса |
 | `IFaceMover.Direction` | api7 | property | `prop Boolean Direction` | 1 | Подтверждено | перечень интерфейса |
 | `IFaceMover.Faces` | api7 | property | `prop Object Faces` | 1 | Подтверждено | перечень интерфейса |
-| `IModelContainer.FeaturePatterns` | api7 | property | `prop FeaturePatterns FeaturePatterns` | 9 | Подтверждено | перечень интерфейса |
-| `IFeaturePattern.IsInitialObject` | api7 | method | `Boolean IsInitialObject(IModelObject Object)` | 1 | Подтверждено | перечень интерфейса |
-| `IFeaturePattern.Owner` | api7 | property | `prop IFeature7 Owner` | 11 | Подтверждено | перечень интерфейса |
+| `IModelContainer.FeaturePatterns` | api7 | property | `prop FeaturePatterns FeaturePatterns` | 12 | Подтверждено | перечень интерфейса |
+| `IFeaturePattern.IsInitialObject` | api7 | method | `Boolean IsInitialObject(IModelObject Object)` | 4 | Подтверждено | перечень интерфейса |
+| `IFeaturePattern.Owner` | api7 | property | `prop IFeature7 Owner` | 19 | Подтверждено | перечень интерфейса |
+| `IPart7.Owner` | api7 | property | `prop IFeature7 Owner` | 2 | Подтверждено | перечень интерфейса |
+| `IFeaturePattern.Exemplar` | api7 | property | `prop IModelObject Exemplar` | 2 | Подтверждено | перечень интерфейса |
+| `IFeaturePattern.GetExemplarsCounts` | api7 | method | `Boolean GetExemplarsCounts(Int32& Count1, Int32& Count2)` | 2 | Подтверждено | перечень интерфейса |
+| `IPipeElementTwin.get_Trajectory` | adapter-twins | method | `Object get_Trajectory()` | 1 | не проверено | - |
+| `IEdge.IsCircle` | api7 | property | `prop Boolean IsCircle` | 2 | Подтверждено | перечень интерфейса |
+| `IEdge.IsArc` | api7 | property | `prop Boolean IsArc` | 2 | Подтверждено | перечень интерфейса |
+| `IEdge.IsStraight` | api7 | property | `prop Boolean IsStraight` | 2 | Подтверждено | перечень интерфейса |
+| `IModelContainerTwin.get_PipeElements` | adapter-twins | method | `IPipeElementsTwin get_PipeElements()` | 3 | не проверено | - |
+| `IPipeElementsTwin.Add` | adapter-twins | method | `IPipeElementTwin Add()` | 1 | не проверено | - |
+| `IPipeElementTwin.set_Trajectory` | adapter-twins | method | `Void set_Trajectory(Object PVal)` | 1 | не проверено | - |
+| `IPipeElementTwin.set_Diameter` | adapter-twins | method | `Void set_Diameter(Double PVal)` | 2 | не проверено | - |
+| `IPipeElementTwin.set_Diameter2` | adapter-twins | method | `Void set_Diameter2(Double PVal)` | 2 | не проверено | - |
+| `IPipeElementTwin.set_BuildingType` | adapter-twins | method | `Void set_BuildingType(ksPipeBuildingType PVal)` | 1 | не проверено | - |
+| `IPipeElementTwin.set_OperationResult` | adapter-twins | method | `Void set_OperationResult(ksOperationResultEnum PVal)` | 1 | не проверено | - |
+| `IPipeElementTwin.Update` | adapter-twins | method | `Boolean Update()` | 2 | не проверено | - |
+| `IPipeElementTwin.get_BuildingType` | adapter-twins | method | `ksPipeBuildingType get_BuildingType()` | 4 | не проверено | - |
+| `IPipeElementTwin.get_OperationResult` | adapter-twins | method | `ksOperationResultEnum get_OperationResult()` | 4 | не проверено | - |
+| `IPipeElementTwin.get_Diameter` | adapter-twins | method | `Double get_Diameter()` | 4 | не проверено | - |
+| `IPipeElementTwin.get_Diameter2` | adapter-twins | method | `Double get_Diameter2()` | 4 | не проверено | - |
+| `IPipeElementTwin.GetPathLength` | adapter-twins | method | `Double GetPathLength(ksLengthUnitsEnum Unit)` | 4 | не проверено | - |
+| `ISketch.get_Edges` | api7 | method | `Object get_Edges(ksSketchEdgesTypeEnum EdgesType)` | 1 | Подтверждено | перечень интерфейса |
+| `IEdge.GetPoint` | api7 | method | `Boolean GetPoint(Boolean Start, Double& X, Double& Y, Double& Z)` | 2 | Подтверждено | перечень интерфейса |
+| `IEdge.GetLength` | api7 | method | `Double GetLength(ksLengthUnitsEnum BitVector)` | 1 | Подтверждено | перечень интерфейса |
+| `IEdge.MathCurve` | api7 | property | `prop MathCurve3D MathCurve` | 1 | Подтверждено | перечень интерфейса |
+| `IPipeElementsTwin.get_Count` | adapter-twins | method | `Int32 get_Count()` | 2 | не проверено | - |
+| `IPipeElementTwin.get_Name` | adapter-twins | method | `String get_Name()` | 1 | не проверено | - |
+| `IPipeElementsTwin.get_PipeElement` | adapter-twins | method | `IPipeElementTwin get_PipeElement(Object Index)` | 2 | не проверено | - |
 | `ISurfaceContainer.RestoredSurfaces` | api7 | property | `prop RestoredSurfaces RestoredSurfaces` | 1 | Подтверждено | перечень интерфейса |
 | `IRestoredSurface.Face` | api7 | property | `prop IModelObject Face` | 1 | Подтверждено | перечень интерфейса |
 | `ksRibDefinition.SetSketch` | api5 | method | `Boolean SetSketch(Object sketch)` | 1 | Подтверждено | перечень интерфейса |
@@ -1961,8 +2058,8 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `ISheetMetalBendUnfoldParameters.ExcludedBendObjects` | api7 | property | `prop Object ExcludedBendObjects` | 1 | Подтверждено | перечень интерфейса |
 | `ISheetMetalBendUnfoldParameters.IsCreated` | api7 | property | `prop Boolean IsCreated` | 1 | Подтверждено | перечень интерфейса |
 | `ISketch.BeginEdit` | api7 | method | `FragmentDocument BeginEdit()` | 2 | Подтверждено | перечень интерфейса |
-| `ISketch.BeginEditEx` | api7 | method | `FragmentDocument BeginEditEx(Boolean ReadOnly)` | 2 | Подтверждено | перечень интерфейса |
-| `ISketch.EndEdit` | api7 | method | `Boolean EndEdit()` | 3 | Подтверждено | перечень интерфейса |
+| `ISketch.BeginEditEx` | api7 | method | `FragmentDocument BeginEditEx(Boolean ReadOnly)` | 3 | Подтверждено | перечень интерфейса |
+| `ISketch.EndEdit` | api7 | method | `Boolean EndEdit()` | 4 | Подтверждено | перечень интерфейса |
 | `IKompasDocument2D1Twin.get_ParametricMode` | adapter-twins | method | `Boolean get_ParametricMode()` | 1 | не проверено | - |
 | `ILineSegment.Length` | api7 | property | `prop Double Length` | 4 | Подтверждено | перечень интерфейса |
 | `IDrawingObject.Reference` | api7 | property | `prop Int32 Reference` | 2 | Подтверждено | перечень интерфейса |
@@ -1982,9 +2079,9 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IPlane3DBy3Points.Point1` | api7 | property | `prop IModelObject Point1` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3DBy3Points.Point2` | api7 | property | `prop IModelObject Point2` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3DBy3Points.Point3` | api7 | property | `prop IModelObject Point3` | 3 | Подтверждено | перечень интерфейса |
-| `IPoint3D.X` | api7 | property | `prop Double X` | 7 | Подтверждено | перечень интерфейса |
-| `IPoint3D.Y` | api7 | property | `prop Double Y` | 7 | Подтверждено | перечень интерфейса |
-| `IPoint3D.Z` | api7 | property | `prop Double Z` | 7 | Подтверждено | перечень интерфейса |
+| `IPoint3D.X` | api7 | property | `prop Double X` | 8 | Подтверждено | перечень интерфейса |
+| `IPoint3D.Y` | api7 | property | `prop Double Y` | 8 | Подтверждено | перечень интерфейса |
+| `IPoint3D.Z` | api7 | property | `prop Double Z` | 8 | Подтверждено | перечень интерфейса |
 | `ISpecificationDescription.Objects` | api7 | property | `prop Object Objects` | 1 | Подтверждено | перечень интерфейса |
 | `ISpecificationObject.ObjectType` | api7 | property | `prop ksSpecificationObjectTypeEnum ObjectType` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.GetSpecification` | api5 | method | `Object GetSpecification()` | 1 | Подтверждено | перечень интерфейса |
@@ -2115,9 +2212,6 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IPlane3DByAngle.Angle` | api7 | property | `prop Double Angle` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3DByAngle.Direction` | api7 | property | `prop Boolean Direction` | 3 | Подтверждено | перечень интерфейса |
 | `IPlane3D.Surface` | api7 | property | `prop MathSurface3D Surface` | 1 | Подтверждено | перечень интерфейса |
-| `IMathSurface3D.ParamUMin` | api7 | property | `prop Double ParamUMin` | 1 | Подтверждено | имя файла страницы |
-| `IMathSurface3D.ParamVMin` | api7 | property | `prop Double ParamVMin` | 1 | Подтверждено | имя файла страницы |
-| `IMathSurface3D.GetPoint` | api7 | method | `Boolean GetPoint(Double ParamU, Double ParamV, Double& X, Double& Y, D` | 1 | Подтверждено | перечень интерфейса |
 | `IMathSurface3D.GetNormal` | api7 | method | `Boolean GetNormal(Double ParamU, Double ParamV, Double& X, Double& Y, ` | 1 | Подтверждено | перечень интерфейса |
 | `IAxes3D.Add` | api7 | method | `IAxis3D Add(ksObj3dTypeEnum Type)` | 3 | Подтверждено | перечень интерфейса |
 | `IAxis3D.Name` | api7 | property | `prop String Name` | 4 | Подтверждено | перечень интерфейса |
@@ -2176,12 +2270,11 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IRotated1.OperationResult` | api7 | property | `prop ksOperationResultEnum OperationResult` | 1 | Подтверждено | перечень интерфейса |
 | `IThinParameters.Thin` | api7 | property | `prop Boolean Thin` | 1 | Подтверждено | перечень интерфейса |
 | `IRotated.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
-| `IModelContainer.Fillets` | api7 | property | `prop Fillets Fillets` | 4 | Подтверждено | перечень интерфейса |
-| `IFillet.Radius1` | api7 | property | `prop Double Radius1` | 2 | Подтверждено | перечень интерфейса |
+| `IFillet.VariableRadiusCount` | api7 | property | `prop Int32 VariableRadiusCount` | 1 | Подтверждено | перечень интерфейса |
+| `IFillet.get_VariableRadius` | api7 | method | `Double get_VariableRadius(Int32 Index)` | 1 | Подтверждено | перечень интерфейса |
+| `IFillet.get_VariableRadiusPosition` | api7 | method | `Double get_VariableRadiusPosition(Int32 Index)` | 1 | Подтверждено | перечень интерфейса |
 | `IFillet.Radius2` | api7 | property | `prop Double Radius2` | 2 | Подтверждено | перечень интерфейса |
 | `IFillet.Tangent` | api7 | property | `prop Boolean Tangent` | 2 | Подтверждено | перечень интерфейса |
-| `IFillet.BaseObjects` | api7 | property | `prop Object BaseObjects` | 3 | Подтверждено | перечень интерфейса |
-| `IFillet.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
 | `IBoolean.Name` | api7 | property | `prop String Name` | 1 | Подтверждено | перечень интерфейса |
 | `IBoolean.BaseObject` | api7 | property | `prop IKompasAPIObject BaseObject` | 1 | Подтверждено | перечень интерфейса |
 | `IBoolean.ModifyObjects` | api7 | property | `prop Object ModifyObjects` | 1 | Подтверждено | перечень интерфейса |
@@ -2215,6 +2308,23 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IShell.DeletedFaces` | api7 | property | `prop Object DeletedFaces` | 1 | Подтверждено | перечень интерфейса |
 | `IModelContainer.Evolutions` | api7 | property | `prop Evolutions Evolutions` | 2 | Подтверждено | перечень интерфейса |
 | `IFeaturePattern.ModelObjectType` | api7 | property | `prop ksObj3dTypeEnum ModelObjectType` | 1 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.Update` | api7 | method | `Boolean Update()` | 2 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.AddInitialObjects` | api7 | method | `Boolean AddInitialObjects(Object Objects)` | 1 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.IsSuitableDrivenObject` | api7 | method | `Boolean IsSuitableDrivenObject(IModelObject Object)` | 1 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.DrivenObjects` | api7 | property | `prop Object DrivenObjects` | 2 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.OrientationType` | api7 | property | `prop ksPatternExemplarsOrientationTypeEnum OrientationType` | 1 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.SaveInitialOrientation` | api7 | property | `prop Boolean SaveInitialOrientation` | 2 | Подтверждено | перечень интерфейса |
+| `ITablePattern.AddInitialObjects` | api7 | method | `Boolean AddInitialObjects(Object Objects)` | 1 | Подтверждено | перечень интерфейса |
+| `ITablePattern.FileName` | api7 | property | `prop String FileName` | 2 | Подтверждено | перечень интерфейса |
+| `ITablePattern.PointsType` | api7 | property | `prop ksPoint3DTypeEnum PointsType` | 1 | Подтверждено | перечень интерфейса |
+| `ITablePattern.OrientationType` | api7 | property | `prop ksPatternExemplarsOrientationTypeEnum OrientationType` | 1 | Подтверждено | перечень интерфейса |
+| `ITablePattern.SaveInitialOrientation` | api7 | property | `prop Boolean SaveInitialOrientation` | 2 | Подтверждено | перечень интерфейса |
+| `ITablePattern.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.MasterPattern` | api7 | property | `prop IModelObject MasterPattern` | 2 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.OrientBySample` | api7 | property | `prop Boolean OrientBySample` | 2 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.IsSuitableObject` | api7 | method | `Boolean IsSuitableObject(IModelObject Object)` | 1 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.AddInitialObjects` | api7 | method | `Boolean AddInitialObjects(Object Objects)` | 1 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `IPathPattern.Curves` | api7 | property | `prop Object Curves` | 2 | Подтверждено | перечень интерфейса |
 | `IPathPattern.Count` | api7 | property | `prop Int32 Count` | 2 | Подтверждено | перечень интерфейса |
 | `IPathPattern.ByStep` | api7 | property | `prop Boolean ByStep` | 2 | Подтверждено | перечень интерфейса |
@@ -2261,10 +2371,14 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IChooseBodies7.Bodies` | api7 | property | `prop Object Bodies` | 1 | Подтверждено | перечень интерфейса |
 | `IMirrorPattern.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
 | `IFeaturePattern.Update` | api7 | method | `Boolean Update()` | 1 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.GeometryPattern` | api7 | property | `prop Boolean GeometryPattern` | 1 | Подтверждено | перечень интерфейса |
+| `IPointDrivenPattern.ProjectionPoints` | api7 | property | `prop Boolean ProjectionPoints` | 1 | Подтверждено | перечень интерфейса |
+| `ITablePattern.GeometryPattern` | api7 | property | `prop Boolean GeometryPattern` | 1 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.GeometryPattern` | api7 | property | `prop Boolean GeometryPattern` | 1 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.AllowNesting` | api7 | property | `prop Boolean AllowNesting` | 1 | Подтверждено | перечень интерфейса |
+| `IDerivedPattern.AllowDeleted` | api7 | property | `prop Boolean AllowDeleted` | 1 | Подтверждено | перечень интерфейса |
 | `IMirrorPattern.GeometryPattern` | api7 | property | `prop Boolean GeometryPattern` | 1 | Подтверждено | перечень интерфейса |
 | `IFeaturePattern.GeometryPattern` | api7 | property | `prop Boolean GeometryPattern` | 1 | Подтверждено | перечень интерфейса |
-| `IFeaturePattern.GetExemplarsCounts` | api7 | method | `Boolean GetExemplarsCounts(Int32& Count1, Int32& Count2)` | 1 | Подтверждено | перечень интерфейса |
-| `IFeaturePattern.Exemplar` | api7 | property | `prop IModelObject Exemplar` | 1 | Подтверждено | перечень интерфейса |
 | `IFeaturePattern.InitialObjects` | api7 | property | `prop Object InitialObjects` | 1 | Подтверждено | перечень интерфейса |
 | `IFeaturePattern.InstanceDeletedIndexes` | api7 | property | `prop Object InstanceDeletedIndexes` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingObject1.Constraints` | api7 | property | `prop Object Constraints` | 2 | Подтверждено | перечень интерфейса |
@@ -2289,6 +2403,9 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IDrawingContainer.Beziers` | api7 | property | `prop Beziers Beziers` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.Rectangles` | api7 | property | `prop Rectangles Rectangles` | 1 | Подтверждено | перечень интерфейса |
 | `IDrawingContainer.Points` | api7 | property | `prop Points Points` | 1 | Подтверждено | перечень интерфейса |
+| `IPoint.X` | api7 | property | `prop Double X` | 2 | Подтверждено | перечень интерфейса |
+| `IPoint.Y` | api7 | property | `prop Double Y` | 2 | Подтверждено | перечень интерфейса |
+| `ISketch.GetPoint3D` | api7 | method | `Boolean GetPoint3D(Double XIn, Double YIn, Double& XOut, Double& YOut,` | 1 | Подтверждено | перечень интерфейса |
 | `IKompasDocument1.GetObjectId` | api7 | method | `String GetObjectId(IKompasAPIObject Object, IKompasAPIObject Parent)` | 2 | Подтверждено | перечень интерфейса |
 | `IKompasAPIObject.Type` | api7 | property | `prop KompasAPIObjectTypeEnum Type` | 1 | Подтверждено | перечень интерфейса |
 | `IModelObject.Name` | api7 | property | `prop String Name` | 2 | Подтверждено | перечень интерфейса |
@@ -2299,8 +2416,6 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 | `IArc.Y2` | api7 | property | `prop Double Y2` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.X3` | api7 | property | `prop Double X3` | 1 | Подтверждено | перечень интерфейса |
 | `IArc.Y3` | api7 | property | `prop Double Y3` | 1 | Подтверждено | перечень интерфейса |
-| `IPoint.X` | api7 | property | `prop Double X` | 1 | Подтверждено | перечень интерфейса |
-| `IPoint.Y` | api7 | property | `prop Double Y` | 1 | Подтверждено | перечень интерфейса |
 | `IPolyLine2D.PointsCount` | api7 | property | `prop Int32 PointsCount` | 1 | Подтверждено | перечень интерфейса |
 | `IPolyLine2D.Closed` | api7 | property | `prop Boolean Closed` | 1 | Подтверждено | перечень интерфейса |
 | `IBezier.PointsCount` | api7 | property | `prop Int32 PointsCount` | 1 | Подтверждено | перечень интерфейса |
@@ -2315,23 +2430,31 @@ COM-маршрутов по сборкам: {'api7': 621, 'api5': 301, 'adapter-
 
 ## 6. Типы объектов
 
-Проверено по документированной таблице: 12, расхождений 0, констант без названного имени 26.
+Проверено по документированной таблице: 13, расхождений 1, констант без названного имени 26.
 
 ## 7. Находки
 
-### F-04 - заявка не подтверждена вызовами (отказ сторожа)
-
-Серьёзность: средняя.
-
-52 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
-
-Исправление: маршрут строки, посвящённая строка приёмки или понижение заявки
-
-### F-05 - пробел трассируемости (действие не названо строкой)
+### F-03 - дефект документации в коде (названо имя, которого нет в таблице)
 
 Серьёзность: низкая.
 
-44 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text
+doc-блок константы называет идентификатор, отсутствующий в документированной таблице типов объектов: PipeElement=673 при o3d_PipeElement
+
+Исправление: назвать документированное имя; значение при этом измерено и не меняется
+
+### F-05 - заявка не подтверждена вызовами (отказ сторожа)
+
+Серьёзность: средняя.
+
+55 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
+
+Исправление: маршрут строки, посвящённая строка приёмки или понижение заявки
+
+### F-06 - пробел трассируемости (действие не названо строкой)
+
+Серьёзность: низкая.
+
+47 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text
 
 Исправление: назвать действие в имени строки или объявить маршрут строки
 

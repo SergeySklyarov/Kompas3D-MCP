@@ -28,9 +28,11 @@
 > **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
 > попросите своего ИИ-агента «обнови KompasMCP до последней версии».
 
-> *English summary.* KompasMCP 0.23.0 is an MCP server that lets an AI agent drive a real, licensed
-> KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features, assemblies and
-> mates (including component patterns and nested components),
+> *English summary.* KompasMCP 0.24.0 is an MCP server that lets an AI agent drive a real, licensed
+> KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features (including
+> operation patterns by points and by table, a full fillet, a variable-radius fillet and a round pipe
+> element), assemblies and mates (including component patterns, a component pattern by sample and
+> nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
 > (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
 > rows together with extra columns such as format, note and mass), drawings, sheet metal, direct face
@@ -123,6 +125,16 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 - **Массивы говорят об исходном объекте.** Описания кругового и сетчатого массивов называют, что
   исходный объект остаётся, экземпляр на 0° совпадает с ним и число позиций включает исходное
   положение.
+- **Массивы операций детали.** `kompas_pattern_points` копирует операции по модельным точкам или
+  эскизу, `kompas_pattern_table` - по строкам текстового файла из разрешённого корня (файл
+  разбирается до обращения к КОМПАС, ошибка называет строку); сборка копирует компоненты по
+  образцу массива (`kompas_pattern_derived`). Отказ до изменения модели называет причину, отказ
+  после создания признака - признак, ревизию и остаток.
+- **Полное скругление, переменный радиус и труба.** Полное скругление убирает центральную грань и
+  подтверждается прилеганием новой грани к трём запрошенным плоскостям; переменный радиус меняется
+  вдоль одного ребра, концы сверяются с допуском 5% (не меньше 0,2 мм); круглый трубчатый элемент
+  строится по эскизу или прямому ребру, правятся диаметры. Отказ называет оставленный в дереве
+  признак.
 - **Контрольные точки.** Копия файла модели снимается перед рискованной правкой и возвращается
   обратно: деталь и чертёж - файлом, сборка - вместе с файлами компонентов. Точки перечисляются,
   лимит и цена записи названы в ответе; несохранённый документ не копируется молча, путь вне

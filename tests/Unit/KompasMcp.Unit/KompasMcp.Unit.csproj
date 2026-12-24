@@ -47,7 +47,7 @@
     History: docs/decisions/releases.md#ci-cloud
   -->
   <ItemGroup Condition="'$(KompasInteropAvailable)' != 'true'">
-    <Compile Remove="Api7TwinLayoutTests.cs;ComponentPatternValidationTests.cs;DocumentEventSubscriptionTests.cs;PatternPathValidationTests.cs;MateExtValidationTests.cs;PatternMirrorPlaneContractTests.cs;ArgumentHintLayersTests.cs" />
+    <Compile Remove="Api7TwinLayoutTests.cs;ComponentPatternValidationTests.cs;DocumentEventSubscriptionTests.cs;PatternPathValidationTests.cs;MateExtValidationTests.cs;PatternMirrorPlaneContractTests.cs;ArgumentHintLayersTests.cs;FilletExtTests.cs;PatternDerivedTests.cs;PatternPointsValidationTests.cs;PatternTableValidationTests.cs" />
   </ItemGroup>
 
   <!-- The client contour of card GAP-012 (CP04a): 21 arcs and 4 lines, embedded so the area test is

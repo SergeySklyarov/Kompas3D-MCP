@@ -152,8 +152,11 @@ public sealed partial class Api5Session
     /// the COM object's own (<see cref="ComIdentity"/>), and an unstated identity gets a new reference.
     /// History: docs/decisions/adapter-sketch.md#one-live-reference,
     /// docs/decisions/adapter-sketch.md#topology-reference-identity</remarks>
-    private StoredReference ReferenceForObject(string kind, DocumentEntry document, object payload) =>
-        References.RegisterLive(kind, document.Id, document.Revision, payload, ComIdentity.Of(payload));
+    private StoredReference ReferenceForObject(string kind, DocumentEntry document, object payload)
+    {
+        var identity = ComIdentity.Of(payload);
+        return References.RegisterLive(kind, document.Id, document.Revision, payload, identity);
+    }
 
     /// <summary>The EXISTING offset plane at the requested base and offset — the only support a re-anchor uses.</summary>
     /// <remarks>MEASURED: <c>NewEntity(o3d_planeOffset).Create()</c> appends the plane to the END of the tree,
@@ -1342,6 +1345,13 @@ public sealed partial class Api5Session
             throw Refused("configuration", command);
         }
 
+        // A base extrusion is created under the factory number 24 but appears in the tree as type 25;
+        // its factory object is not the tree object (probe feature-ref-identity). Keep the tree before
+        // the creation so the new tree element can be found by identity, never by name or ordinal.
+        var beforeBaseTree = command.Operation == ExtrudeOperation.Base
+            ? TreeFeatureIdentities(document, KompasObjectTypes.BossExtrusion)
+            : null;
+
         // The documented reason route is cleared BEFORE the call, so the code read after a refusal is this
         // call's own and not a stale one from an earlier operation.
         ClearKompasResult(document);
@@ -1398,7 +1408,14 @@ public sealed partial class Api5Session
 
         // The feature is in the tree from here on, so a failure below can still NAME it: "the feature was
         // created but changed nothing" is only actionable if the caller can delete it in one call.
-        var featureReference = References.Register("feature", document.Id, document.Revision, feature);
+        var featurePayload = feature;
+        if (beforeBaseTree is not null
+            && FindNewTreeFeature(document, KompasObjectTypes.BossExtrusion, beforeBaseTree) is { } baseTree)
+        {
+            featurePayload = baseTree;
+        }
+
+        var featureReference = ReferenceForObject("feature", document, featurePayload);
 
         // The feature's OWN state decides, not the fact that Create() answered true: KOMPAS can leave the
         // feature in the tree carrying a kernel error. The reference is registered above, so the refusal
@@ -3431,7 +3448,7 @@ public sealed partial class Api5Session
         // The feature reference is minted BEFORE any refusal, not after it: a refused call must still be
         // able to NAME the feature it left in the tree, so the client can delete it. The same order as
         // kompas_extrude, whose refusal carries the feature the caller must remove.
-        var featureReference = References.Register("feature", document.Id, document.Revision, feature);
+        var featureReference = ReferenceForObject("feature", document, feature);
 
         // The feature's OWN state decides, not Create()=true: a fillet can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.
@@ -3753,7 +3770,7 @@ public sealed partial class Api5Session
 
         // Registered BEFORE the placement check, not after it: a refusal must be able to NAME the feature it
         // left in the tree, so the client can delete it — the same order as kompas_fillet and kompas_extrude.
-        var reference2 = References.Register("feature", document.Id, document.Revision, feature);
+        var reference2 = ReferenceForObject("feature", document, feature);
 
         // The feature's OWN state decides, not Create()=true: a chamfer can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.
@@ -4181,7 +4198,7 @@ public sealed partial class Api5Session
 
             rows.Add(new FeatureRowDto
             {
-                FeatureRef = References.Register("feature", document.Id, document.Revision, entity).Id,
+                FeatureRef = ReferenceForObject("feature", document, entity).Id,
                 Type = entity.type.ToString(),
                 Name = entity.name ?? string.Empty,
                 State = SafeIsCreated(entity),
@@ -4204,7 +4221,7 @@ public sealed partial class Api5Session
 
                 rows.Add(new FeatureRowDto
                 {
-                    FeatureRef = References.Register("feature", document.Id, document.Revision, thread).Id,
+                    FeatureRef = ReferenceForObject("feature", document, thread).Id,
                     Type = thread.type.ToString(),
                     Name = thread.name ?? string.Empty,
                     State = SafeIsCreated(thread),

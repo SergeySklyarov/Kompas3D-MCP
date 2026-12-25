@@ -263,33 +263,49 @@ public sealed class ReferenceRegistry
         }
     }
 
+    /// <summary>Drop selected references, releasing each payload no remaining reference holds.</summary>
+    /// <param name="ids">Reference identifiers to drop.</param>
+    /// <param name="release">Called once for each payload that no live reference still holds.</param>
+    /// <remarks>INVARIANT: a payload shared by several references is released only after the last one is
+    /// dropped, so revoking one kind cannot release a wrapper another kind still uses.
+    /// History: docs/decisions/adapter-sketch.md#feature-reference-identity</remarks>
+    public int Invalidate(IEnumerable<string> ids, Action<object?>? release = null)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var removed = new List<StoredReference>();
+        foreach (var id in ids.Distinct(StringComparer.Ordinal))
+        {
+            if (_byId.TryRemove(id, out var stored))
+            {
+                removed.Add(stored);
+                RememberRevoked(stored);
+            }
+
+            _byOrder.TryRemove(id, out _);
+        }
+
+        var payloads = removed.Select(reference => reference.Payload).ToList();
+        foreach (var payload in payloads.Distinct(ReferenceEqualityComparer.Instance))
+        {
+            if (!_byId.Values.Any(live => ReferenceEquals(live.Payload, payload)))
+            {
+                release?.Invoke(payload);
+            }
+        }
+
+        return removed.Count;
+    }
+
     /// <summary>Drop every reference of a document: called on close and after a reload.</summary>
     /// <param name="release">Called once for each dropped payload, so the owner can release a COM
     /// reference while the object behind it is still alive instead of leaving it to the finalizer.</param>
     /// <remarks>History: docs/decisions/part-ops.md#document-reference-release</remarks>
     public int InvalidateDocument(string documentId, Action<object?>? release = null)
     {
-        var dropped = 0;
-        var payloads = new List<object?>();
-        foreach (var key in _byId.Keys.Where(k => string.Equals(_byId[k]?.DocumentId, documentId, StringComparison.Ordinal)).ToArray())
-        {
-            if (_byId.TryRemove(key, out var removed))
-            {
-                dropped++;
-                RememberRevoked(removed);
-                payloads.Add(removed.Payload);
-            }
-
-            _byOrder.TryRemove(key, out _);
-        }
-
-        // A payload RCW can be shared by two references; releasing it twice would drop a live wrapper.
-        foreach (var payload in payloads.Distinct(ReferenceEqualityComparer.Instance))
-        {
-            release?.Invoke(payload);
-        }
-
-        return dropped;
+        var ids = _byId.Where(pair => string.Equals(pair.Value.DocumentId, documentId, StringComparison.Ordinal))
+            .Select(pair => pair.Key)
+            .ToArray();
+        return Invalidate(ids, release);
     }
 
     public static bool IsTopologyHandle(string kind) =>

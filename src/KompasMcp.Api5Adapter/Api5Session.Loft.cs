@@ -241,7 +241,7 @@ public partial class Api5Session
                 details: new Dictionary<string, object?> { ["model_name"] = SafeModelName(loft) });
         }
 
-        var reference = References.Register("feature", document.Id, document.Revision, treeEntity);
+        var reference = ReferenceForObject("feature", document, treeEntity);
 
         // The feature's OWN state decides, not Update()=true: a loft can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.

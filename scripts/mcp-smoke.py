@@ -33921,6 +33921,83 @@ def release_040_checks(client, rep, app_id, workdir):
                            and "volume_delta" not in c2 and named) else "FAIL",
                 "err=%s проверки=%s unverified=%s" % (error_code(x2_env), sorted(c2), unv))
 
+    # ── C4: признак — одна живая ссылка; удаление снимает её и не отдаёт новому ─────────────
+    docf, revf, env = new_part("R040_FEAT")
+    if not docf:
+        for rid, what in (
+            ("R40.11", "feature_ref построения равен ссылке из list_features; два чтения совпали"),
+            ("R40.12", "после удаления признака его ссылка отвергается, новый признак получает другую"),
+        ):
+            rep.add(rid, what, "FAIL", "документ не создан: %s" % error_code(env))
+    else:
+        def feature_rows(doc_id):
+            l_env = tool("kompas_list_features", {"document_id": doc_id})
+            rows = result(l_env)
+            return (rows if isinstance(rows, list) else []), l_env
+
+        def build_base(doc_id, rev, label):
+            s_env = tool("kompas_create_sketch", {
+                "document_id": doc_id, "expected_revision": rev,
+                "plane": {"base": "xy", "offset_mm": 0.0}, "name": label + "-sketch",
+                "operation_id": str(uuid.uuid4())})
+            sk = ref_id(result(s_env).get("id"))
+            rev = s_env.get("revision_after") or rev
+            if not sk:
+                return None, rev, s_env
+            e_env = tool("kompas_edit_sketch", {
+                "sketch_ref": sk, "expected_revision": rev, "mode": "append",
+                "entities": [{"kind": "circle", "center_mm": [0.0, 0.0], "radius_mm": 10.0}],
+                "operation_id": str(uuid.uuid4())})
+            rev = e_env.get("revision_after") or rev
+            f_env = tool("kompas_finish_sketch", {
+                "sketch_ref": sk, "require_closed_profile": False,
+                "operation_id": str(uuid.uuid4())})
+            rev = f_env.get("revision_after") or rev
+            x_env = tool("kompas_extrude", {
+                "sketch_ref": sk, "expected_revision": rev, "operation": "base",
+                "depth_mm": 10.0, "direction": "positive",
+                "operation_id": str(uuid.uuid4())}, timeout=240)
+            rev = x_env.get("revision_after") or rev
+            return ref_id(result(x_env).get("feature_ref")), rev, x_env
+
+        def listed_ref(rows, name):
+            matches = [r for r in rows if name and r.get("name") == name]
+            return matches[0].get("feature_ref") if len(matches) == 1 else None
+
+        fref, revf, f_env = build_base(docf, revf, "R040_F1")
+        g_env = tool("kompas_get_feature", {"feature_ref": fref}) if fref else {}
+        fname = result(g_env).get("name")
+        rows1, _ = feature_rows(docf)
+        rows2, _ = feature_rows(docf)
+        listed1 = listed_ref(rows1, fname)
+        listed2 = listed_ref(rows2, fname)
+        same = bool(fref and listed1 == fref and listed2 == fref)
+        rep.add("R40.11", "feature_ref построения равен ссылке из list_features; два чтения совпали",
+                "PASS" if same else "FAIL",
+                "создано=%s чтение1=%s чтение2=%s имя=%r признаков=%d/%d err=%s"
+                % (fref, listed1, listed2, fname, len(rows1), len(rows2), error_code(f_env)))
+
+        d_env = tool("kompas_delete_feature", {
+            "feature_ref": fref, "expected_revision": revf, "confirm_dependents": True,
+            "operation_id": str(uuid.uuid4())}, timeout=240) if fref else {}
+        revf = d_env.get("revision_after") or revf
+        stale_env = tool("kompas_get_feature", {"feature_ref": fref}) if fref else {}
+        stale_code = error_code(stale_env)
+        new_ref, revf, n_env = build_base(docf, revf, "R040_F2")
+        n_g_env = tool("kompas_get_feature", {"feature_ref": new_ref}) if new_ref else {}
+        new_name = result(n_g_env).get("name")
+        rows3, _ = feature_rows(docf)
+        new_listed = listed_ref(rows3, new_name)
+        old_absent = all(r.get("feature_ref") != fref for r in rows3)
+        rep.add("R40.12", "после удаления признака его ссылка отвергается, новый признак получает другую",
+                "PASS" if (error_code(d_env) is None and stale_code == "STALE_REFERENCE"
+                           and new_ref and new_ref != fref and new_listed == new_ref
+                           and old_absent) else "FAIL",
+                "удалено err=%s старая=%s код_старой=%s новая=%s чтение=%s старая_в_перечне=%s"
+                % (error_code(d_env), fref, stale_code, new_ref, new_listed, not old_absent))
+        tool("kompas_close_document", {
+            "document_id": docf, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
     # ── C3: ссылки из перечня вспомогательной геометрии, в том числе после переоткрытия ────
     doc2, rev2, env = new_part("R040_C3")
     if not doc2:

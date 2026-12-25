@@ -168,7 +168,7 @@ public partial class Api5Session
         // History: docs/decisions/adapter-features.md#fillet-on-other-edge
         var placementFeatureRef = api5Feature is null
             ? null
-            : References.Register("feature", document.Id, document.Revision, api5Feature).Id;
+            : ReferenceForObject("feature", document, api5Feature).Id;
         var secondLeg = command.Distance1Mm * Math.Tan(angle * Math.PI / 180d);
         var placement = CheckChamferPlacement(
             document, requestedLines, command.Distance1Mm, secondLeg,
@@ -271,7 +271,7 @@ public partial class Api5Session
                 Warnings: DeclaredExpectation.Warnings(declared));
         }
 
-        var reference = References.Register("feature", document.Id, document.Revision, api5Feature);
+        var reference = ReferenceForObject("feature", document, api5Feature);
         return new ChamferResult(
             ToDto(reference, $"chamfer {command.Distance1Mm:0.###} × {angle:0.###}° × {entities.Count}"),
             entities.Count,

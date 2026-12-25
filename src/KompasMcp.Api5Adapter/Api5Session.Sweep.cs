@@ -138,7 +138,7 @@ public partial class Api5Session
         // published revision is one behind the result.
         // History: docs/decisions/adapter-features.md#feature-reference-points-at-the-tree
         BumpRevision(document, "sweep.create");
-        var reference = References.Register("feature", document.Id, document.Revision, entity);
+        var reference = ReferenceForObject("feature", document, entity);
 
         // The feature's OWN state decides, not Create()=true: a sweep can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.

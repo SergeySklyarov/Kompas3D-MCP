@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Research probe for debt line 170: is a feature's COM identity stable across reads, after an
+    ordinary mutation, after a rebuild and after deletion, and does a new feature reuse a removed
+    identity? The probe does not reference src/ - the measurement must not ride the shipping graph.
+    DOC: ksdocument3d_entitycollection.html, ksentitycollection_getbyindex.html,
+    ksentitycollection_findit.html, ksedgedefinition_getentity.html, ksedge3d_getcurveparam.html,
+    ithreads_add.html, ithread_propers.html, ifeaturepatterns_add.html, ifillet_update.html.
+    History: docs/status/TECH_DEBT.md line 170.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FeatureRefIdentityProbe</RootNamespace>
+    <AssemblyName>FeatureRefIdentityProbe</AssemblyName>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Vendor interop is referenced, never copied (build/KompasInterop.props convention). -->
+  <ItemGroup>
+    <Reference Include="Kompas6API5">
+      <HintPath>$(KompasInteropDir)\Interop.Kompas6API5.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kompas6Constants">
+      <HintPath>$(KompasInteropDir)\Interop.Kompas6Constants.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Kompas6Constants3D">
+      <HintPath>$(KompasInteropDir)\Interop.Kompas6Constants3D.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="KompasAPI7">
+      <HintPath>$(KompasInteropDir)\Interop.KompasAPI7.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="KompasInteropDir" Value="$(KompasInteropDir)" />
+  </ItemGroup>
+
+</Project>

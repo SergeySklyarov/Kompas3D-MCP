@@ -179,7 +179,7 @@ public partial class Api5Session
                 partialEffects: true);
         }
 
-        var reference = References.Register("feature", document.Id, document.Revision, treeEntity);
+        var reference = ReferenceForObject("feature", document, treeEntity);
         BumpRevision(document, "thread.create");
         RequireNoApi7FeatureError(document, thread, reference.Id, "Резьба");
 

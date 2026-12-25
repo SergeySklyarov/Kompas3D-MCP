@@ -194,7 +194,7 @@ public partial class Api5Session
                 partialEffects: true);
         }
 
-        var reference = References.Register("feature", document.Id, document.Revision, treeEntity);
+        var reference = ReferenceForObject("feature", document, treeEntity);
         BumpRevision(document, "draft.create");
         RequireNoApi7FeatureError(document, incline, reference.Id, "Уклон");
 
@@ -379,7 +379,7 @@ public partial class Api5Session
                 partialEffects: true);
         }
 
-        var reference = References.Register("feature", document.Id, document.Revision, treeEntity);
+        var reference = ReferenceForObject("feature", document, treeEntity);
         BumpRevision(document, "draft_from_edges.create");
         RequireNoApi7FeatureError(document, draft, reference.Id, "Уклон от базовой линии");
 

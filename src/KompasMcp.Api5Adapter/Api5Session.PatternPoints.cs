@@ -383,7 +383,7 @@ public partial class Api5Session
             if (entity is not null)
             {
                 patternRef = ToDto(
-                    References.Register("feature", document.Id, document.Revision, entity), patternName);
+                    ReferenceForObject("feature", document, entity), patternName);
             }
         }
 

@@ -343,7 +343,7 @@ public partial class Api5Session
         var reference = FindRotatedEntity(document);
         var referenceDto = reference is null
             ? null
-            : ToDto(References.Register("feature", document.Id, document.Revision, reference),
+            : ToDto(ReferenceForObject("feature", document, reference),
                 $"rotated {operationName} {command.AngleDeg:0.###}°");
         if (reference is not null && referenceDto is not null)
         {

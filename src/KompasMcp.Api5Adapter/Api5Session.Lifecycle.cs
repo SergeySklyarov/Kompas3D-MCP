@@ -541,6 +541,7 @@ public partial class Api5Session
         // The verification level answers "what exactly was proved": removing the target is structure;
         // geometry is added only when the cascade and the preservation of independent objects are both
         // confirmed. A failed cascade keeps the level structural with the reason named in unverified.
+        RevokeDeletedEntityReferences(document);
         return new DeleteFeatureResult(
             name,
             deleted,
@@ -739,6 +740,7 @@ public partial class Api5Session
         }
 
         var structural = removed && cascadeWithin;
+        RevokeDeletedEntityReferences(document);
         return new DeleteFeatureResult(
             name,
             deleted,
@@ -757,6 +759,40 @@ public partial class Api5Session
                 checks,
                 unverified),
             Warnings: DeclaredExpectation.Warnings(declaredVolume));
+    }
+
+    /// <summary>Drop references whose API5 entity is gone after a deletion.</summary>
+    /// <remarks>INVARIANT: a deleted feature must not keep a live address pointing at a removed object.
+    /// IsCreated() is the direct question, and it also answers false for a cascade-deleted feature; a
+    /// wrapper shared by several references is released only when no remaining reference holds it.
+    /// LIMIT: a reference whose payload is not an API5 entity is left to its own route.
+    /// History: docs/decisions/adapter-sketch.md#feature-reference-identity</remarks>
+    private void RevokeDeletedEntityReferences(DocumentEntry document)
+    {
+        var dead = new List<string>();
+        foreach (var id in References.ForDocument(document.Id))
+        {
+            if (!References.TryGet(id, out var stored) || stored is null)
+            {
+                continue;
+            }
+
+            var payload = stored.Payload;
+            if (payload is ksFeature feature)
+            {
+                payload = SafeObject(() => feature.GetObject());
+            }
+
+            if (payload is ksEntity entity && !SafeIsCreated(entity))
+            {
+                dead.Add(id);
+            }
+        }
+
+        if (dead.Count > 0)
+        {
+            References.Invalidate(dead, ReleaseComPayload);
+        }
     }
 
     /// <summary>The features built ON a sketch, by the documented <c>GetSketch()</c> route.</summary>

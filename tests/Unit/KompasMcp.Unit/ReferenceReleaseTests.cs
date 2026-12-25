@@ -45,4 +45,40 @@ public class ReferenceReleaseTests
         Assert.Equal(1, registry.InvalidateDocument(First));
         Assert.Equal(0, registry.Count);
     }
+
+    [Fact]
+    public void InvalidateDocument_FeatureAndSketchSharingWrapper_ReleasesOnce()
+    {
+        var registry = new ReferenceRegistry();
+        var shared = new object();
+        var unique = new object();
+        registry.Register("feature", First, 1, shared);
+        registry.Register("sketch", First, 1, shared);
+        registry.Register("feature", First, 1, unique);
+        var released = new List<object?>();
+
+        var dropped = registry.InvalidateDocument(First, released.Add);
+
+        Assert.Equal(3, dropped);
+        Assert.Equal(2, released.Count);
+        Assert.Equal(1, released.Count(payload => ReferenceEquals(payload, shared)));
+        Assert.Contains(unique, released);
+    }
+
+    [Fact]
+    public void Invalidate_KeepsWrapperHeldByAnotherKind()
+    {
+        var registry = new ReferenceRegistry();
+        var shared = new object();
+        var feature = registry.Register("feature", First, 1, shared);
+        var sketch = registry.Register("sketch", First, 1, shared);
+        var released = new List<object?>();
+
+        var dropped = registry.Invalidate([feature.Id], released.Add);
+
+        Assert.Equal(1, dropped);
+        Assert.Empty(released);
+        Assert.True(registry.TryGet(sketch.Id, out var remaining));
+        Assert.Same(shared, remaining!.Payload);
+    }
 }

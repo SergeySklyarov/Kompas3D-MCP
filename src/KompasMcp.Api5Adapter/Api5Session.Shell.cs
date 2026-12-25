@@ -156,7 +156,7 @@ public partial class Api5Session
         part.RebuildModel();
         SettleAfterMutation(document);
 
-        var reference = References.Register("feature", document.Id, document.Revision, entity);
+        var reference = ReferenceForObject("feature", document, entity);
         BumpRevision(document, "shell.create");
 
         // The feature's OWN state decides, not Create()=true: a shell can stay in the tree carrying a

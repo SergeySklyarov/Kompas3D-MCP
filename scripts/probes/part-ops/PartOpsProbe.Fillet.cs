@@ -209,6 +209,9 @@ internal sealed partial class PartOpsProbe
             return;
         }
 
+        var requestedEndId = DIdentity(ends[0]);
+        var requestedSide1Id = DIdentity(large[0]);
+        var requestedSide2Id = DIdentity(large[1]);
         full.Side1Faces = new object[] { large[0] };
         full.Side2Faces = new object[] { large[1] };
         full.CenterFaces = new object[] { ends[0] };
@@ -221,6 +224,25 @@ internal sealed partial class PartOpsProbe
         var cylinders = CountFaceArea(afterFaces, cylinderArea);
         var firstEnd = afterFaces.FirstOrDefault(face => Near(FaceArea(face), FullFilletWidth * FullFilletHeight));
         var firstEndX = firstEnd is null ? double.NaN : FlatFaceX(firstEnd);
+        var centerItems = ArrayItems(full.CenterFaces);
+        var centerFace = centerItems.Count == 1 ? centerItems[0] as IFace ?? Transfer<IFace>(centerItems[0]) : null;
+        var centerId = centerItems.Count == 1 ? DIdentity(centerItems[0]) : null;
+        var newCylinder = afterFaces.FirstOrDefault(face => Near(FaceArea(face), cylinderArea));
+        var newCylinderId = newCylinder is null ? null : DIdentity(newCylinder);
+        var centerInBodyIndex = afterFaces.FindIndex(face =>
+            string.Equals(DIdentity(face), centerId, StringComparison.Ordinal));
+        var centerInBody = centerInBodyIndex >= 0 ? afterFaces[centerInBodyIndex] : null;
+        Record(id + ".center_group",
+            "что отдаёт CenterFaces после успешного построения: запрошенная грань, новая цилиндрическая или иная",
+            $"requested={requestedEndId ?? "—"}, center={centerId ?? "—"}, new_cylinder={newCylinderId ?? "—"}, "
+            + $"side1={requestedSide1Id ?? "—"}, side2={requestedSide2Id ?? "—"}, "
+            + $"surface={(centerFace is not null ? FaceSurfaceText(centerFace) : centerInBody is not null ? FaceSurfaceText(centerInBody) : centerInBodyIndex >= 0 ? "?" : "нет в теле после")}, "
+            + $"center_in_body={centerInBodyIndex >= 0}, center_area={(centerInBody is null ? double.NaN : FaceArea(centerInBody)):0.###}, "
+            + $"matches_requested={string.Equals(requestedEndId, centerId, StringComparison.Ordinal)}, "
+            + $"matches_new_cylinder={string.Equals(newCylinderId, centerId, StringComparison.Ordinal)}, "
+            + $"matches_side1={string.Equals(requestedSide1Id, centerId, StringComparison.Ordinal)}, "
+            + $"matches_side2={string.Equals(requestedSide2Id, centerId, StringComparison.Ordinal)}",
+            "MEASURED");
         Record(id + ".read_back", "IFullFillet читает группы граней и Tangent обратно",
             $"Side1={ArrayItems(full.Side1Faces).Count}, Side2={ArrayItems(full.Side2Faces).Count}, " +
             $"Center={ArrayItems(full.CenterFaces).Count}, Tangent={full.Tangent}",

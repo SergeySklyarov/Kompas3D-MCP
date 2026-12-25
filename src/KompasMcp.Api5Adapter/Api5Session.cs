@@ -2463,7 +2463,7 @@ public sealed partial class Api5Session : IDisposable
     /// <summary>The refusal text when a document close could not be confirmed.</summary>
     /// <remarks>INVARIANT: the answer names the references and the event subscription that were already
     /// released before the close attempt; staying silent would hide a real loss of change detection.
-    /// TEST: CloseOutcomeUnknownTests.</remarks>
+    /// TEST: DocumentCloseOutcomeTests.</remarks>
     internal static string CloseOutcomeUnknownMessage(
         string note, int releasedReferences, bool hadEventsSubscription)
     {

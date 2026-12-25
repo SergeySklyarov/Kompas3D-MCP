@@ -163,8 +163,7 @@ public partial class Api5Session
             + "проверкой: копии повторяют один и тот же объём, и он не отличает верный массив от смещённого");
 
         var patternEntity = FindUniqueTreeEntity(document, SafeModelName(pattern));
-        var reference = References.Register("feature", document.Id, document.Revision,
-            patternEntity ?? (object?)pattern);
+        var reference = ReferenceForObject("feature", document, patternEntity ?? (object)pattern);
         RequireNoApi7FeatureError(document, pattern, reference.Id, "Массив компонентов по кривой");
 
         return new PatternResult(

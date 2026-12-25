@@ -306,7 +306,7 @@ public partial class Api5Session
             var filletEntity = FindNewTreeFeature(document, KompasObjectTypes.Fillet, beforeFilletTree)
                                ?? FindUniqueTreeEntity(document, filletName, KompasObjectTypes.Fillet)
                                ?? FindUniqueTreeEntity(document, filletName);
-            var featureReference = References.Register("feature", document.Id, document.Revision,
+            var featureReference = ReferenceForObject("feature", document,
                 filletEntity ?? (object)fillet);
             RequireNoApi7FeatureError(document, fillet, featureReference.Id, "Скругление с переменным радиусом",
                 extraDetails: new Dictionary<string, object?>
@@ -808,7 +808,7 @@ public partial class Api5Session
             var fullEntity = FindNewTreeFeature(document, KompasObjectTypes.FullFillet, beforeFullTree)
                              ?? FindUniqueTreeEntity(document, fullName, KompasObjectTypes.FullFillet)
                              ?? FindUniqueTreeEntity(document, fullName);
-            var featureReference = References.Register("feature", document.Id, document.Revision,
+            var featureReference = ReferenceForObject("feature", document,
                 fullEntity ?? (object)full);
 
             var group1 = ReadFaceGroup(document, bridge, full.Side1Faces);
@@ -824,6 +824,15 @@ public partial class Api5Session
                 .Where(face => group2.Faces.Any(side => FacesAdjacentQuiet(face.Face, side, out _)))
                 .ToList();
             var newFace = candidates.Count == 1 ? candidates[0] : (BodyFaceOccurrence?)null;
+            // MEASURED: CenterFaces after success is neither the requested face nor the new cylinder; name
+            // only what matched and leave the rest to unverified_aspects.
+            // History: docs/decisions/part-ops.md#center-face-group
+            var centerGroupIsNewFace = newFace is not null && groupCenter.Faces.Count == 1
+                && string.Equals(ComIdentity.Of(groupCenter.Faces[0]), newFace.Identity,
+                    StringComparison.Ordinal);
+            var centerGroupLabel = centerGroupMatchesRequest ? "запрошенная грань"
+                : centerGroupIsNewFace ? "новая цилиндрическая грань"
+                : null;
             var radius = newFace is null
                 ? null
                 : (bridge.TransferTo7(newFace.Face) as IFace)?.Radius;
@@ -914,7 +923,7 @@ public partial class Api5Session
                     group1.Faces.Count == 1 && group2.Faces.Count == 1 && groupCenter.Faces.Count == 1,
                     Observed: "Side1=" + group1.Faces.Count + ", Side2=" + group2.Faces.Count
                         + ", Center=" + groupCenter.Faces.Count
-                        + ", CenterMatchesRequest=" + centerGroupMatchesRequest.ToString().ToLowerInvariant(),
+                        + (centerGroupLabel is null ? string.Empty : " (" + centerGroupLabel + ")"),
                     Expected: "по одной грани в каждой из трёх групп"),
                 new("full_fillet_tangent_read", tangentRead == false,
                     Observed: tangentRead?.ToString() ?? "не прочитано",
@@ -949,6 +958,14 @@ public partial class Api5Session
             {
                 "dependent_features_not_enumerated — сохранность зависимых признаков здесь не проверяется",
             };
+            if (centerGroupLabel is null)
+            {
+                unverified.Add("center_face_group_unidentified — группа CenterFaces после успешного "
+                    + "построения не совпала по тождеству ни с запрошенной гранью, ни с новой "
+                    + "цилиндрической" + (newFace is null ? " (новая грань не найдена)" : string.Empty)
+                    + "; её принадлежность телу не доказана");
+            }
+
             if (centerFaceGone is null)
             {
                 unverified.Add("center_face_gone_not_checked — плоскость запрошенной центральной грани "
@@ -1647,7 +1664,7 @@ public partial class Api5Session
                      ?? FindNewTreeFeature(document, featureType, beforeTree);
         string? featureRef = entity is null
             ? null
-            : References.Register("feature", document.Id, document.Revision, entity).Id;
+            : ReferenceForObject("feature", document, entity).Id;
         var details = new Dictionary<string, object?>
         {
             ["code"] = "api7_com_failure",
@@ -1703,8 +1720,7 @@ public partial class Api5Session
                      ?? FindUniqueTreeEntity(document, filletName, KompasObjectTypes.Fillet)
                      ?? FindUniqueTreeEntity(document, filletName);
         var featureRef = left == true
-            ? References.Register("feature", document.Id, document.Revision,
-                entity ?? (object)fillet).Id
+            ? ReferenceForObject("feature", document, entity ?? (object)fillet).Id
             : null;
         var partial = left != false;
         var text = left == true
@@ -1730,8 +1746,7 @@ public partial class Api5Session
                      ?? FindUniqueTreeEntity(document, fullName, KompasObjectTypes.FullFillet)
                      ?? FindUniqueTreeEntity(document, fullName);
         var featureRef = left == true
-            ? References.Register("feature", document.Id, document.Revision,
-                entity ?? (object)full).Id
+            ? ReferenceForObject("feature", document, entity ?? (object)full).Id
             : null;
         var partial = left != false;
         var text = left == true
@@ -1858,8 +1873,7 @@ public partial class Api5Session
         string? featureRef = null;
         if (full is not null && left != false)
         {
-            featureRef = References.Register("feature", document.Id, document.Revision,
-                entity ?? (object)full).Id;
+            featureRef = ReferenceForObject("feature", document, entity ?? (object)full).Id;
         }
 
         var snapshot = new Dictionary<string, object?>
@@ -1898,8 +1912,7 @@ public partial class Api5Session
         string? featureRef = null;
         if (fillet is not null && left != false)
         {
-            featureRef = References.Register("feature", document.Id, document.Revision,
-                entity ?? (object)fillet).Id;
+            featureRef = ReferenceForObject("feature", document, entity ?? (object)fillet).Id;
         }
 
         return new Dictionary<string, object?>

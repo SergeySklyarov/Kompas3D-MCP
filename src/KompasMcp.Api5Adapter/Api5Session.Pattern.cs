@@ -511,8 +511,7 @@ public partial class Api5Session
         // refusing a body that was built; such a reference is unusable by the feature tools.
         // History: docs/decisions/adapter-features.md#feature-reference-points-at-the-tree
         var patternEntity = FindUniqueTreeEntity(document, SafeModelName(pattern));
-        var reference = References.Register("feature", document.Id, document.Revision,
-            patternEntity ?? (object?)pattern);
+        var reference = ReferenceForObject("feature", document, patternEntity ?? (object)pattern);
 
         // The feature's OWN state decides, not "the factory returned an object": a pattern can stay in the
         // tree carrying a kernel error. The reference is registered above, so the refusal names it.

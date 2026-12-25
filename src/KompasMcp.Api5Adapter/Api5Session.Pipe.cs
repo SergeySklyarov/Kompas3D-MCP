@@ -527,8 +527,7 @@ public partial class Api5Session
             var entity = FindNewTreeFeature(document, KompasObjectTypes.PipeElement, beforeTree)
                          ?? (pipeName is null ? null
                              : FindUniqueTreeEntity(document, pipeName, KompasObjectTypes.PipeElement));
-            var featureReference = References.Register("feature", document.Id, document.Revision,
-                entity ?? (object)pipe);
+            var featureReference = ReferenceForObject("feature", document, entity ?? (object)pipe);
             if (entity is not null)
             {
                 RequireNoFeatureError(document, entity, featureReference.Id, "Трубчатый элемент");
@@ -1884,7 +1883,7 @@ public partial class Api5Session
         var revisionOutcome = PipeRevisionOutcomeText(bumped, revisionMovedBeforeHandler);
         var featureRef = entity is null
             ? null
-            : References.Register("feature", document.Id, document.Revision, entity).Id;
+            : ReferenceForObject("feature", document, entity).Id;
         var stateAfter = PipePartStateOf(document);
         var pipesAfter = SafePipeCount(pipes);
         var featuresAfter = CountFeatures(document);

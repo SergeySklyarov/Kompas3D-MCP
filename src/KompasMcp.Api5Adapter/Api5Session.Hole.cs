@@ -162,7 +162,7 @@ public partial class Api5Session
         var reference = FindHoleEntity(document);
         var referenceDto = reference is null
             ? null
-            : References.Register("feature", document.Id, document.Revision, reference);
+            : ReferenceForObject("feature", document, reference);
         var objectError = reference is null ? (int?)null : ReadFeatureState(reference).ObjectError;
 
         var checks = new List<NamedCheck>

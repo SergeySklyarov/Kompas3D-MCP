@@ -164,8 +164,7 @@ public partial class Api5Session
 
             if (patternLeft != false)
             {
-                var reference = References.Register("feature", document.Id, document.Revision,
-                    entity ?? (object)pattern);
+                var reference = ReferenceForObject("feature", document, entity ?? (object)pattern);
                 featureRef = reference.Id;
             }
         }

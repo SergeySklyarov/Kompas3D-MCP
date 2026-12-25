@@ -350,8 +350,8 @@ public partial class Api5Session
         // feature's name; an API7 IFeaturePattern does not resolve back into a feature.
         // History: docs/decisions/adapter-features.md#feature-reference-points-at-the-tree
         var patternEntity = FindUniqueTreeEntity(document, SafeModelName(outcome.Pattern));
-        var reference = References.Register("feature", document.Id, document.Revision,
-            patternEntity ?? (object?)outcome.Pattern);
+        var reference = ReferenceForObject("feature", document,
+            patternEntity ?? (object)outcome.Pattern);
         RequireNoApi7FeatureError(document, outcome.Pattern, reference.Id, "Массив компонентов");
 
         return new PatternResult(

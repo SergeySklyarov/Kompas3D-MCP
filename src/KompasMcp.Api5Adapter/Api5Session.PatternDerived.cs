@@ -79,8 +79,7 @@ public partial class Api5Session
         var after = ReadDerivedComponents(top);
         var patternName = SafeModelName(pattern);
         var patternEntity = FindUniqueTreeEntity(document, patternName);
-        var reference = References.Register("feature", document.Id, document.Revision,
-            patternEntity ?? (object?)pattern);
+        var reference = ReferenceForObject("feature", document, patternEntity ?? (object)pattern);
         RequireNoApi7FeatureError(document, pattern, reference.Id, "Массив по образцу");
 
         var masterBack = DerivedSafeObject(() => pattern.MasterPattern);
@@ -686,8 +685,7 @@ public partial class Api5Session
 
             if (patternLeft != false)
             {
-                var reference = References.Register("feature", document.Id, document.Revision,
-                    entity ?? (object)pattern);
+                var reference = ReferenceForObject("feature", document, entity ?? (object)pattern);
                 featureRef = reference.Id;
             }
         }

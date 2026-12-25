@@ -608,7 +608,9 @@ public static class ToolCatalog
                 + "«Операции (от o3d_baseExtrusion до o3d_cylindricSpiral)». ЭСКИЗЫ В ЭТОТ ПЕРЕЧЕНЬ "
                 + "НЕ ВХОДЯТ: эскиз — отдельный тип дерева (o3d_sketch = 5, «эскиз»), и перечисляет "
                 + "его kompas_list_sketches. Число операций в том же смысле даёт feature_count из "
-                + "kompas_get_context.",
+                + "kompas_get_context. Ссылка на признак - живая: на неизменённой ревизии два чтения "
+                + "возвращают один id; после удаления признака, перестроения или переоткрытия прежняя "
+                + "отвергается STALE_REFERENCE.",
                 Sch.Props(("document_id", Sch.Ref("#/$defs/document_id"))),
                 WorkerCommands.ListFeatures,
                 requiresDocument: true,

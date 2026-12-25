@@ -264,18 +264,29 @@ public sealed class ReferenceRegistry
     }
 
     /// <summary>Drop every reference of a document: called on close and after a reload.</summary>
-    public int InvalidateDocument(string documentId)
+    /// <param name="release">Called once for each dropped payload, so the owner can release a COM
+    /// reference while the object behind it is still alive instead of leaving it to the finalizer.</param>
+    /// <remarks>History: docs/decisions/part-ops.md#document-reference-release</remarks>
+    public int InvalidateDocument(string documentId, Action<object?>? release = null)
     {
         var dropped = 0;
+        var payloads = new List<object?>();
         foreach (var key in _byId.Keys.Where(k => string.Equals(_byId[k]?.DocumentId, documentId, StringComparison.Ordinal)).ToArray())
         {
             if (_byId.TryRemove(key, out var removed))
             {
                 dropped++;
                 RememberRevoked(removed);
+                payloads.Add(removed.Payload);
             }
 
             _byOrder.TryRemove(key, out _);
+        }
+
+        // A payload RCW can be shared by two references; releasing it twice would drop a live wrapper.
+        foreach (var payload in payloads.Distinct(ReferenceEqualityComparer.Instance))
+        {
+            release?.Invoke(payload);
         }
 
         return dropped;

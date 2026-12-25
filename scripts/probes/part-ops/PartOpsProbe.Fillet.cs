@@ -39,6 +39,34 @@ internal sealed partial class PartOpsProbe
         return part;
     }
 
+    private void DrawNativePolyline(ksDocument2D editor, params double[][] points)
+    {
+        // DOC: kspolylineparam_closed.html, kspolylineparam_setpmathpoint.html, ksdynamicarray_ksaddarrayitem.html.
+        // MEASURED: StructType2DEnum ko_PolylineParam = 76, ko_MathPointParam = 14, POINT_ARR = 2.
+        var param = _app5!.GetParamStruct(76) as ksPolylineParam
+            ?? throw new InvalidOperationException("GetParamStruct(ko_PolylineParam) → null");
+        param.Init();
+        var array = _app5.GetDynamicArray(2) as ksDynamicArray
+            ?? throw new InvalidOperationException("GetDynamicArray(POINT_ARR) → null");
+        foreach (var point in points)
+        {
+            var node = _app5.GetParamStruct(14) as ksMathPointParam
+                ?? throw new InvalidOperationException("GetParamStruct(ko_MathPointParam) → null");
+            node.Init();
+            node.x = point[0];
+            node.y = point[1];
+            array.ksAddArrayItem(-1, node);
+        }
+
+        param.SetpMathPoint(array);
+        param.closed = true;
+        param.style = 1;
+        if (editor.ksPolylineByParam(param) == 0)
+        {
+            throw new InvalidOperationException("ksPolylineByParam вернул 0");
+        }
+    }
+
     private List<IFace> Faces7() => Faces7(0);
 
     private List<IFace> Faces7(int bodyIndex)
@@ -57,9 +85,34 @@ internal sealed partial class PartOpsProbe
             return result;
         }
 
+        // MEASURED: these switches compare the product's face transfer with the probe's direct one.
+        // Default path is unchanged. History: docs/decisions/part-ops.md#fillet-ext-implemented.
         for (var index = 0; index < faces.GetCount(); index++)
         {
             var raw = faces.GetByIndex(index);
+            if (Environment.GetEnvironmentVariable("PROBE_FACES_VIA_DEFINITION") == "1")
+            {
+                var definition = raw as ksFaceDefinition
+                    ?? (raw is ksEntity entity ? entity.GetDefinition() as ksFaceDefinition : null);
+                if (definition is not null
+                    && _app5?.TransferInterface(definition, (int)ksAPITypeEnum.ksAPI7Dual, 0) is IFace fromDefinition)
+                {
+                    result.Add(fromDefinition);
+                }
+
+                continue;
+            }
+
+            if (Environment.GetEnvironmentVariable("PROBE_FACES_VIA_TRANSFER") == "1")
+            {
+                if (_app5?.TransferInterface(raw, (int)ksAPITypeEnum.ksAPI7Dual, 0) is IFace transferred)
+                {
+                    result.Add(transferred);
+                }
+
+                continue;
+            }
+
             var face = raw as IFace ?? Transfer<IFace>(raw);
             if (face is not null)
             {
@@ -1097,6 +1150,14 @@ internal sealed partial class PartOpsProbe
             ?? throw new InvalidOperationException("GetPart(-1) → null");
         var sketch = MakeSketch(part, editor =>
         {
+            // MEASURED: the wedge variants compare sketch build, rebuilds and container acquisition.
+            if (Environment.GetEnvironmentVariable("PROBE_WEDGE_POLYLINE") == "1")
+            {
+                DrawNativePolyline(editor, new[] { 0d, 0d }, new[] { length, 0d },
+                    new[] { length, depth }, new[] { 0d, 10d });
+                return;
+            }
+
             editor.ksLineSeg(0, 0, length, 0, 1);
             editor.ksLineSeg(length, 0, length, depth, 1);
             editor.ksLineSeg(length, depth, 0, 10, 1);
@@ -1130,6 +1191,11 @@ internal sealed partial class PartOpsProbe
             Record(id + ".pick", "выбраны нижняя, наклонная и торцевая грани",
                 $"bottom={bottom.Count}, sloped={sloped.Count}, ends={ends.Count}", "FAIL");
             return;
+        }
+
+        if (Environment.GetEnvironmentVariable("PROBE_WEDGE_LATE_CONTAINER") == "1")
+        {
+            top = RefreshApi7();
         }
 
         var container = top as IModelContainer;

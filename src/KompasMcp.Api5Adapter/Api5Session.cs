@@ -539,6 +539,11 @@ public sealed partial class Api5Session : IDisposable
         }
         finally
         {
+            if (_api7Bridges.Remove(applicationId, out var bridge))
+            {
+                bridge.ReleaseAll();
+            }
+
             ComApartment.Release(application.Application);
             _applications.Remove(applicationId);
         }
@@ -636,6 +641,8 @@ public sealed partial class Api5Session : IDisposable
         var closeSkippedByBudget = 0;
         foreach (var document in mine)
         {
+            ReleaseDocumentViews(document);
+            References.InvalidateDocument(document.Id, ReleaseComPayload);
             if (clock.Exhausted)
             {
                 // `alreadyClosed: true` here means "do NOT run a close route": the document is left OPEN
@@ -661,6 +668,16 @@ public sealed partial class Api5Session : IDisposable
         }
 
         var closeMs = closeClock.ElapsedMilliseconds;
+
+        // INVARIANT: every cached API7 view of the ending process is released BEFORE Quit(); a container
+        // left in the bridge would be released against a process that is already gone.
+        foreach (var entry in entries)
+        {
+            if (_api7Bridges.Remove(entry.ApplicationId, out var bridge))
+            {
+                bridge.ReleaseAll();
+            }
+        }
 
         // (г) Quit() — the documented shutdown of an instance this server started.
         var quitClock = System.Diagnostics.Stopwatch.StartNew();
@@ -2341,6 +2358,11 @@ public sealed partial class Api5Session : IDisposable
                 break;
         }
 
+        // INVARIANT: the cached API7 view and the event subscription reference the document while it is
+        // alive; release them BEFORE the close call, never after it. DOC: eventscommon.html.
+        ReleaseDocumentViews(document);
+        References.InvalidateDocument(document.Id, ReleaseComPayload);
+
         // Close through the DOCUMENTED route with an explicit "what happens to unsaved changes": the
         // option-less API5 close() puts the question back to a user who is not there. DOC:
         // ikompasdocument_close.html. History: docs/decisions/host.md#shutdown-no-orphans
@@ -2373,15 +2395,14 @@ public sealed partial class Api5Session : IDisposable
 
     private void DropDocument(DocumentEntry document, bool alreadyClosed = false)
     {
-        References.InvalidateDocument(document.Id);
+        References.InvalidateDocument(document.Id, ReleaseComPayload);
         _documents.Remove(document.Id);
 
         // The subscription belongs to the document that is leaving. DOC: ksdocumentfilenotify_closedocument.html
         // - "При обработке данного события необходимо отписаться от всех событий, связанных с закрываемым
         // документом." A document already closed answers the release with an error, which is why the
-        // release itself never throws.
-        document.EventsSubscription?.Dispose();
-        document.EventsSubscription = null;
+        // release itself never throws. The cached API7 view is released by the same call.
+        ReleaseDocumentViews(document);
         try
         {
             if (alreadyClosed)
@@ -2440,6 +2461,27 @@ public sealed partial class Api5Session : IDisposable
             ComApartment.Release(document.SpecificationDocument);
         }
     }
+
+    /// <summary>Release the cached API7 view and the event subscription of a document that is leaving.</summary>
+    /// <remarks>INVARIANT: both reference the document; releasing them while it is alive keeps a COM
+    /// release from running against a closed kernel object. DOC: eventscommon.html.
+    /// History: docs/decisions/part-ops.md#document-reference-release</remarks>
+    private void ReleaseDocumentViews(DocumentEntry document)
+    {
+        if (_api7Bridges.TryGetValue(document.ApplicationId, out var bridge))
+        {
+            bridge.Invalidate(document.Id);
+        }
+
+        document.EventsSubscription?.Dispose();
+        document.EventsSubscription = null;
+    }
+
+    /// <summary>Release one reference's COM payload while the document that owns it is still alive.</summary>
+    /// <remarks>INVARIANT: a COM wrapper left to the finalizer is released after the document is gone;
+    /// the kernel then answers the release with an access violation. Non-COM payloads are not affected.
+    /// History: docs/decisions/part-ops.md#document-reference-release</remarks>
+    private static void ReleaseComPayload(object? payload) => ComApartment.Release(payload);
 
     public SaveDocumentResult SaveDocument(DocumentEntry document, string? targetPath)
     {

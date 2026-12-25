@@ -168,7 +168,16 @@ internal sealed class Api7Bridge
     }
 
     /// <summary>Invalidate the cache: the document was closed, rebuilt externally, or the revision changed.</summary>
-    public void Invalidate(string documentId) => _containers.Remove(documentId);
+    /// <remarks>INVARIANT: the cached container is RELEASED here, while the document is still alive. A
+    /// release left to the RCW finalizer runs after the document is gone and hits a freed kernel object.
+    /// History: docs/decisions/part-ops.md#document-reference-release</remarks>
+    public void Invalidate(string documentId)
+    {
+        if (_containers.Remove(documentId, out var cached))
+        {
+            ComApartment.Release(cached.Container);
+        }
+    }
 
     public void ReleaseAll()
     {

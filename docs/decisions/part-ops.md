@@ -41,10 +41,11 @@
 | `SM-10.full_fillet` | `IFullFillet`, `IFullFillets`; `IModelContainer.FullFillets.Add()`; `Side1Faces`, `Side2Faces`, `CenterFaces`, `Tangent` | `ifullfillet*.html`, `ifullfillets*.html`, `imodelcontainer_fullfillets.html`, `cm_3d_full_fillet.html` | Три группы граней; `Tangent` - по касательным граням; после `Update()` нужен `IModelObject::Update`/перестроение. Радиус в интерфейсе не задаётся - он следует из геометрии. Реализовано: ровно по одной грани в каждой группе; наборы граней и `Tangent` не входят (замер 2). | Типы и члены есть | **входит** |
 | `SM-09.fillet.variable_radius` | `IFillet`; `IModelContainer.Fillets.Add()`; `VariableRadiusOn`, `VariableRadiusBuildingType`, `VariableRadiusCount`, `VariableRadius`, `VariableRadiusPosition`, `VariableRadiusPositionLenght`, `VariableRadiusEdge`, `VariableRadiusCurve`, `AddVariableRadius`, `VariableRadiusDelete`, `VariableRadiusClear` | `ifillet_variableradius*.html`, `ifillet_addvariableradius.html`, `ifillet_variableradiusclear/delete.html`, `ksvariableradiusbuildingtypeenum.html` | `AddVariableRadius(PointObject, Radius, Position, PositionType)`: `PositionType=true` - величина, `false` - проценты длины; фиксирующий объект - вершина ребра. Способы: по точкам (`ksVariableRadiusByPoints=1`), по кривой (`ByCurve=2`), выкл. (`Off=0`). Реализовано: одно прямое ребро, обе крайние точки (0% и 100%) обязательны; несколько рёбер и дуга не входят. | Типы и члены есть | **входит** |
 | `SM-06.element` | `IPipeElement`, `IPipeElements`; `IModelContainer.PipeElements.Add()`; `Trajectory`, `Diameter`, `Diameter2`, `BuildingType`, `WallDirection`, `WallThickness`, `DiameterBaseObject`, `OperationResult`, `GetPathLength` | `ipipeelement*.html`, `ipipeelements*.html`, `imodelcontainer_pipeelements.html`, `pipe_*.html`, `cm_base_pipe_solid.html`, `kspipebuildingtypeenum.html`, `kspipewalldirectionenum.html`, `ksoperationresultenum.html` | Траектория - пространственная кривая, линия эскиза, ребро или цепочка; режимы `ksPipeWithTwoDiameters=0` и `ksPipeWithWallThickness=1`; `OperationResult`: объединение/новое тело/вычитание/пересечение. | **Типов и членов нет** в `Interop.KompasAPI7.dll` v24 и v25 (файлы совпали); установленный `kAPI7.tlb` v24 и v25 объявляет `IPipeElement`, `IPipeElements` и `IModelContainer.PipeElements` (slot 39) | **входит**; нужен типизированный двойник из TLB |
-| `SM-25.remove_body_surface` | `IBodySurfaceRemovers`, `IBodySurfaceRemover`; `ISurfaceContainer.BodySurfaceRemovers` | `docs-wire-20261028-e5/ibodysurfaceremover*`, `ibodysurfaceremovers*`, `isurfacecontainer_bodysurfaceremovers.html`; также `dep0-docs/ksapi_ibodysurfaceremover*` | Удаляемые тела/поверхности через `DeletingObjects`. | **Типов и члена нет** в interop v24 и v25; установленный `kAPI7.tlb` v24 и v25 их объявляет (IID `852D67AA-...`, `7C51DD59-...`, член `ISurfaceContainer.BodySurfaceRemovers` slot 27) | **не входит в блок**: по критерию наряда типов в interop v24 нет; позднее связывание не исследовалось |
+| `SM-25.remove_body_surface` | `IBodySurfaceRemovers`, `IBodySurfaceRemover`; `ISurfaceContainer.BodySurfaceRemovers` | `docs-wire-20261028-e5/ibodysurfaceremover*`, `ibodysurfaceremovers*`, `isurfacecontainer_bodysurfaceremovers.html`; также `dep0-docs/ksapi_ibodysurfaceremover*` | Удаляемые тела/поверхности через `DeletingObjects`. | **Типов и члена нет** в interop v24 и v25; установленный `kAPI7.tlb` v24 и v25 их объявляет (IID `852D67AA-...`, `7C51DD59-...`, член `ISurfaceContainer.BodySurfaceRemovers` slot 27) | **не вошло в `part-ops-v1`** (типов в interop нет); решением заказчика 25.12.2026 **нужно**: типизированный двойник из TLB, отдельный наряд после этапов долга 0.25 |
 
 Отдельно по `SM-25.remove_body_surface`: найденное расхождение TLB и поставленной .NET-обёртки
-названо в отчёте; решение наряда (нет типов в interop v24 - в блок не входит) не изменялось.
+названо в отчёте. Условие «нет типов в interop - в блок не входит» снято решением заказчика
+25.12.2026: удаление тел нужно, маршрут - типизированный двойник из TLB, как у трубы.
 
 ## <a id="probes"></a>Пробы на КОМПАС v24 и v25
 
@@ -558,8 +559,9 @@ V=18994.874, ось (86.485,13.515)), 0 отказов и падений; в ж�
 Парная серия: `2aaf3ba4` - 44 попытки, 40 завершённых, `VR.12` 2 отказа, 4 неполных прогона
 (48 событий Windows); `5bdef9e7` - 44/44 завершённых, `VR.12` 3 отказа, событий 0. Повышения
 частоты `VR.12` нет (односторонний точный критерий Фишера, p=0.55); сужение A не потребовалось.
-Строка 174 закрыта по падениям и событиям; остаток `VR.12` (ранее также `FF.10`-`FF.12` на
-свежем клине) вынесен в строку 175 `TECH_DEBT.md`. Варианты и числа - в отчёте
+Полное скругление в той же серии (по `refusal`, строки остаются PASS): `2aaf3ba4` - `FF.10` 12,
+`FF.11` 4, `FF.12` 3 отказа из 40; `5bdef9e7` - 3, 3 и 1 из 44: реже, но не исчезли.
+Строка 174 закрыта по падениям и событиям; остаток `VR.12` и `FF.10`-`FF.12` вынесен в строку 175 `TECH_DEBT.md`. Варианты и числа - в отчёте
 `DEBT_PARTFILLET_ROUTE_0_25_REPORT_20261225.md`.
 
 **Переданный объект скругления (25.12.2026).** <a id="transferred-geometry"></a>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Kompas6API5;
@@ -2360,6 +2361,8 @@ public sealed partial class Api5Session : IDisposable
 
         // INVARIANT: the cached API7 view and the event subscription reference the document while it is
         // alive; release them BEFORE the close call, never after it. DOC: eventscommon.html.
+        var releasedReferences = References.ForDocument(document.Id).Count;
+        var hadEventsSubscription = document.EventsSubscription is not null;
         ReleaseDocumentViews(document);
         References.InvalidateDocument(document.Id, ReleaseComPayload);
 
@@ -2376,18 +2379,13 @@ public sealed partial class Api5Session : IDisposable
             // History: docs/decisions/adapter-core.md#stale-document-id
             throw new KompasContractException(
                 ErrorCodes.OutcomeUnknown,
-                "Закрытие документа НЕ подтверждено: " + close.Note + ". Исход неизвестен: КОМПАС мог "
-                + "закрыть документ и мог не закрыть. Документ остаётся зарегистрированным, повтор того "
-                + "же вызова не гарантирует исхода — перечитайте контекст (kompas_get_context) и решите "
-                + "заново.",
+                CloseOutcomeUnknownMessage(close.Note ?? "причина не названа", releasedReferences,
+                    hadEventsSubscription),
                 RetryPolicy.AfterReconciliation,
                 partialEffects: true,
-                details: new Dictionary<string, object?>
-                {
-                    ["document_id"] = document.Id,
-                    ["reason"] = close.Note,
-                    ["revision_after"] = document.Revision,
-                });
+                details: CloseOutcomeUnknownDetails(
+                    document.Id, close.Note ?? "причина не названа", document.Revision,
+                    releasedReferences, hadEventsSubscription));
         }
 
         DropDocument(document, alreadyClosed: true);
@@ -2462,9 +2460,39 @@ public sealed partial class Api5Session : IDisposable
         }
     }
 
+    /// <summary>The refusal text when a document close could not be confirmed.</summary>
+    /// <remarks>INVARIANT: the answer names the references and the event subscription that were already
+    /// released before the close attempt; staying silent would hide a real loss of change detection.
+    /// TEST: CloseOutcomeUnknownTests.</remarks>
+    internal static string CloseOutcomeUnknownMessage(
+        string note, int releasedReferences, bool hadEventsSubscription)
+    {
+        var subscription = hadEventsSubscription ? "снята" : "отсутствовала";
+        return "Закрытие документа НЕ подтверждено: " + note + ". Исход неизвестен: КОМПАС мог закрыть "
+            + "документ и мог не закрыть. Перед попыткой закрытия сняты ссылки документа ("
+            + releasedReferences.ToString(CultureInfo.InvariantCulture) + "); подписка на события "
+            + subscription + ". Если документ остался открыт, они не восстановлены. Документ остаётся "
+            + "зарегистрированным, повтор того же вызова не гарантирует исхода — перечитайте контекст "
+            + "(kompas_get_context) и решите заново.";
+    }
+
+    /// <summary>Structured state loss carried by an unconfirmed close.</summary>
+    internal static Dictionary<string, object?> CloseOutcomeUnknownDetails(
+        string documentId, string note, long revision, int releasedReferences, bool hadEventsSubscription) =>
+        new()
+        {
+            ["document_id"] = documentId,
+            ["reason"] = note,
+            ["revision_after"] = revision,
+            ["references_released"] = releasedReferences,
+            ["event_subscription_released"] = hadEventsSubscription,
+            ["event_subscription_restored"] = false,
+        };
+
     /// <summary>Release the cached API7 view and the event subscription of a document that is leaving.</summary>
-    /// <remarks>INVARIANT: both reference the document; releasing them while it is alive keeps a COM
-    /// release from running against a closed kernel object. DOC: eventscommon.html.
+    /// <remarks>INVARIANT: both are released before the document is closed. MEASURED: after the change the
+    /// Windows Application Error events stopped; the exact COM type that caused them is not named.
+    /// ASSUMPTION: a wrapper left to the finalizer can outlive the document. DOC: eventscommon.html.
     /// History: docs/decisions/part-ops.md#document-reference-release</remarks>
     private void ReleaseDocumentViews(DocumentEntry document)
     {
@@ -2478,9 +2506,9 @@ public sealed partial class Api5Session : IDisposable
     }
 
     /// <summary>Release one reference's COM payload while the document that owns it is still alive.</summary>
-    /// <remarks>INVARIANT: a COM wrapper left to the finalizer is released after the document is gone;
-    /// the kernel then answers the release with an access violation. Non-COM payloads are not affected.
-    /// History: docs/decisions/part-ops.md#document-reference-release</remarks>
+    /// <remarks>MEASURED: releasing before close made the Application Error events disappear; which COM
+    /// type caused them is not named. ASSUMPTION: a wrapper left to the finalizer can outlive its document.
+    /// TEST: ReferenceReleaseTests. History: docs/decisions/part-ops.md#document-reference-release</remarks>
     private static void ReleaseComPayload(object? payload) => ComApartment.Release(payload);
 
     public SaveDocumentResult SaveDocument(DocumentEntry document, string? targetPath)

@@ -1373,7 +1373,7 @@ public partial class Api5Session
         // drops every reference of the document, and a Require afterwards would reject the very reference
         // the caller used.
         var dto = ToDto(stored, "component");
-        References.InvalidateDocument(document.Id);
+        References.InvalidateDocument(document.Id, ReleaseComPayload);
         BumpRevision(document, "assembly.delete_component");
 
         var after = SnapshotComponents(document);

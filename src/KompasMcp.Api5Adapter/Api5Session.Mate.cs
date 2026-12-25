@@ -1436,7 +1436,7 @@ public sealed partial class Api5Session
         // the document, and a `Require` after it would reject the very reference used for deletion.
         var dto = ToDto(References.Require(command.MateRef, document.Id, document.Revision), "mate");
 
-        References.InvalidateDocument(document.Id);
+        References.InvalidateDocument(document.Id, ReleaseComPayload);
         BumpRevision(document, "mate.delete");
 
         return new DeleteMateResult(

@@ -5,10 +5,9 @@ namespace KompasMcp.Unit;
 
 /// <summary>What a document close does with the payloads of its references.</summary>
 /// <remarks>INVARIANT: every dropped payload is offered to the owner exactly once, while the document
-/// is still alive. A COM wrapper left to the finalizer is released after the document is gone and the
-/// kernel answers that release with an access violation. MEASURED: one Windows Application Error per
-/// session in the part_fillet group, on a call that still succeeded.
-/// History: docs/decisions/part-ops.md#document-reference-release</remarks>
+/// is still alive. MEASURED: releasing references before close made the part_fillet Application Error
+/// events disappear; the COM type is not named. ASSUMPTION: a wrapper left to the finalizer can outlive
+/// its document. History: docs/decisions/part-ops.md#document-reference-release</remarks>
 public class ReferenceReleaseTests
 {
     private const string First = "11111111111111111111111111111111";

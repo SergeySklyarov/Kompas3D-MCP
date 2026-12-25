@@ -208,6 +208,44 @@ public class FilletExtTests
     }
 
     [Fact]
+    public void TransferredEdge_ComparesEndpointsAndLength()
+    {
+        Assert.True(Api5Session.TransferredEdgeMatches(
+            [40, 0, 0], [40, 0, 20], 20, [40, 0, 0], [40, 0, 20], 20, out var same));
+        Assert.Contains("сдвиг начала", same, StringComparison.Ordinal);
+
+        Assert.False(Api5Session.TransferredEdgeMatches(
+            [40, 0, 0], [40, 0, 20], 20, [0, 30, 0], [0, 30, 20], 20, out var shifted));
+        Assert.Contains("сдвиг начала", shifted, StringComparison.Ordinal);
+
+        Assert.False(Api5Session.TransferredEdgeMatches(
+            [40, 0, 0], [40, 0, 20], 20, [40, 0, 20], [40, 0, 0], 20, out _));
+        Assert.False(Api5Session.TransferredEdgeMatches(
+            [40, 0, 0], [40, 0, 20], 20, [40, 0, 0], [40, 0, 19], 19, out _));
+    }
+
+    [Fact]
+    public void TransferredFace_ComparesPlaneAndArea()
+    {
+        FacePlacementMatch.PlanarFace source = new(
+            [0d, 0d, 0d], [0d, 0d, 1d], 100d);
+        Assert.True(Api5Session.TransferredFaceMatches(
+            source, 100d, true, [1d, 2d, 0d], [0d, 0d, 1d], 100d, out var same));
+        Assert.Contains("площадь", same, StringComparison.Ordinal);
+
+        Assert.False(Api5Session.TransferredFaceMatches(
+            source, 100d, true, [1d, 2d, 5d], [0d, 0d, 1d], 100d, out _));
+        Assert.False(Api5Session.TransferredFaceMatches(
+            source, 100d, true, [1d, 2d, 0d], [0d, 1d, 0d], 100d, out _));
+        Assert.False(Api5Session.TransferredFaceMatches(
+            source, 100d, true, [1d, 2d, 0d], [0d, 0d, 1d], 200d, out _));
+        Assert.False(Api5Session.TransferredFaceMatches(
+            source, 100d, false, [1d, 2d, 0d], [0d, 0d, 1d], 100d, out _));
+        Assert.False(Api5Session.TransferredFaceMatches(
+            source, 100d, true, null, [0d, 0d, 1d], 100d, out _));
+    }
+
+    [Fact]
     public void VariableRadiusFailure_FlagsAndNamesTheCreatedPoints()
     {
         Assert.True(Api5Session.VariableRadiusFailurePartial(pointsCreated: true, rollbackPartial: false));

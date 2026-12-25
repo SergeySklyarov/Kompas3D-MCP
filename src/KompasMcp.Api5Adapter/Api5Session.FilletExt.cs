@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Kompas6API5;
+using Kompas6Constants;
 using Kompas6Constants3D;
 using KompasAPI7;
 using KompasMcp.Api5Adapter.Api7;
@@ -20,6 +22,11 @@ public partial class Api5Session
 {
     private const string FullFilletFamily = "full_fillet";
     private const int MaxVariableRadiusPoints = 64;
+    // ASSUMPTION: a correct API5->API7 transfer returns the same entity, so its endpoints, length and
+    // area agree within this rounding band; a larger difference means a wrong object, not rounding.
+    private const double TransferredGeometryToleranceMm = 1e-3;
+    private const double TransferredAreaRelativeTolerance = 1e-4;
+    private const double TransferredNormalDotMinimum = 0.999999;
     // MEASURED: a circle fitted to a variable-radius section reads up to 3.4% below the requested
     // radius on an acute wedge, so the end-radius band is relative with a floor.
     private const double VariableRadiusToleranceMm = 0.2;
@@ -95,6 +102,8 @@ public partial class Api5Session
                 RetryPolicy.Never);
         }
 
+        var requestedLength = SafeDouble(() => edge.GetLength((uint)KompasUnits.LengthMm));
+
         // The edge itself is consumed by the fillet; its line and the two planes that meet there are
         // taken BEFORE the mutation, because the placement is checked against them afterwards.
         var adjacentPlanes = PlanesThrough(
@@ -123,6 +132,26 @@ public partial class Api5Session
                 RetryPolicy.ReacquireContext,
                 details: new Dictionary<string, object?> { ["bridge_failure"] = bridge.BridgeFailure });
         }
+
+        // INVARIANT: the edge presented to IFillet must be the API5 edge that the request names. A
+        // transferred object that reads back as another edge is refused before any mutation.
+        var edgeGeometry = TransferredEdgeTrace(
+            start, end, requestedLength, edge7, unwrapped.Route);
+        if (edgeGeometry["matches"] is false)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "Ребро, переданное в API7, не совпало с ребром API5: " + edgeGeometry["detail"]
+                + ". Признак не создавался.",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?>
+                {
+                    ["code"] = "transferred_edge_mismatch",
+                    ["transferred_geometry"] = edgeGeometry,
+                });
+        }
+
+        Warn?.Invoke("fillet transfer trace: " + JsonSerializer.Serialize(edgeGeometry));
 
         var requested = command.VariableRadius!.OrderBy(point => point.PositionPercent).ToList();
         var beforeFaces = ReadBodyFaceOccurrences(document);
@@ -233,7 +262,7 @@ public partial class Api5Session
                         ["failure_snapshot"] = VariableRadiusFailureSnapshot(
                             "variable_radius_add_failed", "Fillets.Add() → null", document, container, null,
                             edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore,
-                            partialAdd, beforeFilletTree),
+                            partialAdd, beforeFilletTree, edgeGeometry),
                     });
             }
 
@@ -259,7 +288,7 @@ public partial class Api5Session
                 var details = VariableRadiusFailureSnapshot(
                     "variable_radius_not_built", "Update() вернул false или AddVariableRadius отверг точку",
                     document, container, fillet, edgeReference, filletsBefore, createdPointRefs,
-                    volumeBefore, bodiesBefore, partialNotBuilt, beforeFilletTree);
+                    volumeBefore, bodiesBefore, partialNotBuilt, beforeFilletTree, edgeGeometry);
                 details["api7_failure"] = ReadKompasFailure(document);
                 details["added"] = added;
                 AddKompasFailure(details, ReadKompasFailure(document));
@@ -284,6 +313,7 @@ public partial class Api5Session
                 {
                     ["created_points"] = createdPointRefs.Length,
                     ["created_point_refs"] = createdPointRefs,
+                    ["transferred_geometry"] = edgeGeometry,
                 },
                 messageSuffix: PointsStateText(createdPointRefs));
 
@@ -341,7 +371,7 @@ public partial class Api5Session
                         "fillet_on_other_edge", "сечение " + (section.Fraction * 100d)
                         .ToString("0.###", CultureInfo.InvariantCulture)
                         + "%: " + placement.Detail, document, container, fillet, edgeReference, filletsBefore,
-                        createdPointRefs, volumeBefore, bodiesBefore, true, beforeFilletTree);
+                        createdPointRefs, volumeBefore, bodiesBefore, true, beforeFilletTree, edgeGeometry);
                     placementSnapshot["requested_edge_start_mm"] = start;
                     placementSnapshot["requested_edge_end_mm"] = end;
                     placementSnapshot["section_fraction"] = section.Fraction;
@@ -449,6 +479,9 @@ public partial class Api5Session
                     Observed: bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
                         + bodiesAfter.ToString(CultureInfo.InvariantCulture),
                     Expected: "число тел не изменилось"),
+                new("requested_edge_transferred_geometry", edgeGeometry["matches"] is true,
+                    Observed: TransferredGeometryDetail(edgeGeometry),
+                    Expected: "API7 IEdge имеет те же концы и длину, что ребро API5"),
             };
             var lawChecked = true;
             var lawObserved = new List<string>();
@@ -487,7 +520,7 @@ public partial class Api5Session
                 var details = VariableRadiusFailureSnapshot(
                     "variable_radius_not_applied", "объём не изменился", document, container, fillet,
                     edgeReference, filletsBefore, createdPointRefs, volumeBefore, bodiesBefore, true,
-                    beforeFilletTree);
+                    beforeFilletTree, edgeGeometry);
                 throw new KompasContractException(
                     ErrorCodes.NoGeometryChange,
                     "Скругление с переменным радиусом создано, но тело не изменилось объёмом "
@@ -702,6 +735,31 @@ public partial class Api5Session
                 details: new Dictionary<string, object?> { ["bridge_failure"] = bridge.BridgeFailure });
         }
 
+        // INVARIANT: every face presented to IFullFillet must be the API5 face that the request names.
+        // A transferred face with another plane or area is refused before any mutation.
+        var faceGeometry = new List<Dictionary<string, object?>>
+        {
+            TransferredFaceTrace("side1", command.Side1FaceRefs[0], requestedFaces[0].Plane, side1Seven),
+            TransferredFaceTrace("side2", command.Side2FaceRefs[0], requestedFaces[1].Plane, side2Seven),
+            TransferredFaceTrace("center", command.CenterFaceRefs[0], requestedFaces[2].Plane, centerSeven),
+        };
+        var mismatchedFace = faceGeometry.FirstOrDefault(trace => trace["matches"] is false);
+        if (mismatchedFace is not null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.GeometryFailed,
+                "Грань " + mismatchedFace["role"] + ", переданная в API7, не совпала с гранью API5: "
+                + mismatchedFace["detail"] + ". Признак не создавался.",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?>
+                {
+                    ["code"] = "transferred_face_mismatch",
+                    ["transferred_geometry"] = faceGeometry,
+                });
+        }
+
+        Warn?.Invoke("fillet transfer trace: " + JsonSerializer.Serialize(faceGeometry));
+
         var volumeBefore = ReadVolume(document);
         var bodiesBefore = CountBodies(document);
         var filletsBefore = container.FullFillets?.Count;
@@ -731,7 +789,8 @@ public partial class Api5Session
                     beforeFullTree);
                 var details = FullFilletFailureSnapshot(
                     "full_fillet_not_built", "Update() вернул false", document, container, full, fullName,
-                    filletsBefore, volumeBefore, bodiesBefore, rollback.PartialEffects, beforeFullTree);
+                    filletsBefore, volumeBefore, bodiesBefore, rollback.PartialEffects, beforeFullTree,
+                    faceGeometry);
                 details["side1_face_count"] = command.Side1FaceRefs.Count;
                 details["side2_face_count"] = command.Side2FaceRefs.Count;
                 details["center_face_count"] = command.CenterFaceRefs.Count;
@@ -784,7 +843,8 @@ public partial class Api5Session
                 var snapshot = FullFilletRequestedSnapshot(
                     FeatureErrorRule.DetailCode, document, revisionAtStart, fullName, featureReference.Id,
                     command, requestedFaces, axisPoint, axisDirection, radius, volumeBefore, volumeAfter,
-                    bodiesBefore, bodiesAfter, objectError, null, centerGroupMatchesRequest, groupCenter);
+                    bodiesBefore, bodiesAfter, objectError, null, centerGroupMatchesRequest, groupCenter,
+                    faceGeometry);
                 RefuseFeatureError(document, objectError, featureReference.Id, "Полное скругление",
                     extraDetails: new Dictionary<string, object?> { ["failure_snapshot"] = snapshot });
             }
@@ -808,7 +868,7 @@ public partial class Api5Session
                         "full_fillet_on_other_face", document, revisionAtStart, fullName,
                         featureReference.Id, command, requestedFaces, axisPoint, axisDirection, radius,
                         volumeBefore, volumeAfter, bodiesBefore, bodiesAfter, objectError, centerGone,
-                        centerGroupMatchesRequest, groupCenter);
+                        centerGroupMatchesRequest, groupCenter, faceGeometry);
                     throw new KompasContractException(
                         ErrorCodes.GeometryFailed,
                         "Полное скругление построено НЕ на запрошенных гранях: " + placement.Value.Detail
@@ -832,7 +892,7 @@ public partial class Api5Session
             {
                 var details = FullFilletFailureSnapshot(
                     "full_fillet_not_applied", "объём не изменился", document, container, full, fullName,
-                    filletsBefore, volumeBefore, bodiesBefore, true, beforeFullTree);
+                    filletsBefore, volumeBefore, bodiesBefore, true, beforeFullTree, faceGeometry);
                 throw new KompasContractException(
                     ErrorCodes.NoGeometryChange,
                     "Полное скругление построено, но тело не изменилось объёмом "
@@ -879,6 +939,11 @@ public partial class Api5Session
                 new("volume_changed", volumeMoved,
                     Observed: volumeDelta?.ToString("0.###", CultureInfo.InvariantCulture) ?? "не прочитано",
                     Expected: "объём изменился"),
+                new("full_fillet_faces_transferred_geometry",
+                    faceGeometry.All(trace => trace["matches"] is true),
+                    Observed: string.Join("; ", faceGeometry.Select(trace =>
+                        trace["role"] + ": " + trace["detail"])),
+                    Expected: "API7 IFace каждой группы имеет ту же плоскость и площадь, что грань API5"),
             };
             var unverified = new List<string>
             {
@@ -1170,6 +1235,193 @@ public partial class Api5Session
             start[1] + (end[1] - start[1]) * fraction,
             start[2] + (end[2] - start[2]) * fraction,
         ];
+
+    /// <summary>Read what the API5 edge and the transferred API7 object say about the same entity.</summary>
+    /// <remarks>INVARIANT: the trace is measured BEFORE <c>IFillet.Update</c>, so a wrong object is
+    /// refused before the model changes. TEST: FilletExtTests.</remarks>
+    private static Dictionary<string, object?> TransferredEdgeTrace(
+        double[] sourceStart, double[] sourceEnd, double? sourceLength, object? transferred, string route)
+    {
+        double[]? transferredStart = null;
+        double[]? transferredEnd = null;
+        double? transferredLength = null;
+        if (transferred is IEdge edge7)
+        {
+            try
+            {
+                if (edge7.GetPoint(true, out var startX, out var startY, out var startZ))
+                {
+                    transferredStart = [startX, startY, startZ];
+                }
+
+                if (edge7.GetPoint(false, out var endX, out var endY, out var endZ))
+                {
+                    transferredEnd = [endX, endY, endZ];
+                }
+
+                transferredLength = SafeDouble(
+                    () => edge7.GetLength((ksLengthUnitsEnum)KompasUnits.LengthMm));
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                // INVARIANT: an unread transferred edge is a mismatch, never the same object.
+            }
+        }
+
+        var matches = TransferredEdgeMatches(
+            sourceStart, sourceEnd, sourceLength, transferredStart, transferredEnd, transferredLength,
+            out var detail);
+        return new Dictionary<string, object?>
+        {
+            ["kind"] = "edge",
+            ["unwrap_route"] = route,
+            ["api5_start_mm"] = sourceStart,
+            ["api5_end_mm"] = sourceEnd,
+            ["api5_length_mm"] = sourceLength,
+            ["api7_type"] = transferred?.GetType().Name,
+            ["api7_interface"] = transferred is IEdge ? "IEdge" : "не IEdge",
+            ["api7_start_mm"] = transferredStart,
+            ["api7_end_mm"] = transferredEnd,
+            ["api7_length_mm"] = transferredLength,
+            ["matches"] = matches,
+            ["detail"] = detail,
+        };
+    }
+
+    /// <summary>Read the geometry of an API5 face and its API7 transfer before the feature is built.</summary>
+    /// <remarks>INVARIANT: a face of another plane or area is a wrong transfer. TEST: FilletExtTests.</remarks>
+    private static Dictionary<string, object?> TransferredFaceTrace(
+        string role, string reference, FacePlacementMatch.PlanarFace? sourcePlane, object? transferred)
+    {
+        var sourceArea = sourcePlane is { } sourceFace && double.IsFinite(sourceFace.AreaMm2)
+            ? sourceFace.AreaMm2
+            : (double?)null;
+        bool? transferredPlanar = null;
+        double? transferredArea = null;
+        double[]? transferredPoint = null;
+        double[]? transferredNormal = null;
+        if (transferred is IFace face7)
+        {
+            try
+            {
+                transferredPlanar = face7.IsPlanar;
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException)
+            {
+                transferredPlanar = null;
+            }
+
+            transferredArea = SafeDouble(
+                () => face7.GetArea((ksLengthUnitsEnum)KompasUnits.LengthMm));
+            if (face7.MathSurface is IMathSurface3D surface)
+            {
+                try
+                {
+                    var u = (surface.ParamUMin + surface.ParamUMax) / 2d;
+                    var v = (surface.ParamVMin + surface.ParamVMax) / 2d;
+                    if (surface.GetPoint(u, v, out var x, out var y, out var z))
+                    {
+                        transferredPoint = [x, y, z];
+                    }
+
+                    if (surface.GetNormal(u, v, out var nx, out var ny, out var nz))
+                    {
+                        transferredNormal = [nx, ny, nz];
+                    }
+                }
+                catch (Exception ex) when (ex is COMException or InvalidCastException)
+                {
+                    // INVARIANT: unread geometry is recorded as unread, never as a match.
+                }
+            }
+        }
+
+        bool? matches;
+        string detail;
+        if (sourcePlane is null || sourceArea is null)
+        {
+            matches = null;
+            detail = "плоскость или площадь грани API5 не прочитаны — сравнение невозможно";
+        }
+        else
+        {
+            matches = TransferredFaceMatches(
+                sourcePlane, sourceArea, transferredPlanar, transferredPoint, transferredNormal, transferredArea,
+                out detail);
+        }
+        return new Dictionary<string, object?>
+        {
+            ["kind"] = "face",
+            ["role"] = role,
+            ["face_ref"] = reference,
+            ["api5_plane_point_mm"] = sourcePlane?.Point,
+            ["api5_plane_normal"] = sourcePlane?.Normal,
+            ["api5_area_mm2"] = sourceArea,
+            ["api7_type"] = transferred?.GetType().Name,
+            ["api7_interface"] = transferred is IFace ? "IFace" : "не IFace",
+            ["api7_is_planar"] = transferredPlanar,
+            ["api7_surface_point_mm"] = transferredPoint,
+            ["api7_surface_normal"] = transferredNormal,
+            ["api7_area_mm2"] = transferredArea,
+            ["matches"] = matches,
+            ["detail"] = detail,
+        };
+    }
+
+    internal static bool TransferredEdgeMatches(
+        double[]? sourceStart, double[]? sourceEnd, double? sourceLength,
+        double[]? transferredStart, double[]? transferredEnd, double? transferredLength,
+        out string detail)
+    {
+        if (sourceStart is null || sourceEnd is null || transferredStart is null || transferredEnd is null)
+        {
+            detail = "концы ребра не прочитаны у API5 или API7";
+            return false;
+        }
+
+        var startDelta = Distance(sourceStart, transferredStart);
+        var endDelta = Distance(sourceEnd, transferredEnd);
+        var lengthDelta = sourceLength is double was && transferredLength is double now
+            ? Math.Abs(was - now)
+            : (double?)null;
+        detail = "сдвиг начала " + GeometryNumber(startDelta) + " мм, конца " + GeometryNumber(endDelta)
+            + " мм, длина " + GeometryNumber(sourceLength) + "→" + GeometryNumber(transferredLength) + " мм";
+        return startDelta <= TransferredGeometryToleranceMm
+            && endDelta <= TransferredGeometryToleranceMm
+            && lengthDelta is <= TransferredGeometryToleranceMm;
+    }
+
+    internal static bool TransferredFaceMatches(
+        FacePlacementMatch.PlanarFace? source, double? sourceArea, bool? transferredPlanar,
+        double[]? transferredPoint, double[]? transferredNormal, double? transferredArea, out string detail)
+    {
+        if (source is null || sourceArea is null || transferredPlanar != true || transferredArea is null
+            || transferredPoint is null || transferredNormal is null)
+        {
+            detail = "плоскость, площадь или точка грани не прочитаны";
+            return false;
+        }
+
+        var sourceNormal = Unit(source.Normal.ToArray());
+        var transferredUnit = Unit(transferredNormal);
+        var normalDot = Math.Abs(Dot(sourceNormal, transferredUnit));
+        var pointDistance = Math.Abs(Dot(sourceNormal, Subtract(transferredPoint, source.Point.ToArray())));
+        var areaDelta = Math.Abs(sourceArea.Value - transferredArea.Value);
+        var areaAllowed = Math.Max(TransferredGeometryToleranceMm, Math.Abs(sourceArea.Value)
+            * TransferredAreaRelativeTolerance);
+        detail = "площадь " + GeometryNumber(sourceArea) + "→" + GeometryNumber(transferredArea)
+            + " мм², точка от плоскости " + GeometryNumber(pointDistance) + " мм, |dot нормали| "
+            + GeometryNumber(normalDot);
+        return normalDot >= TransferredNormalDotMinimum
+            && pointDistance <= TransferredGeometryToleranceMm
+            && areaDelta <= areaAllowed;
+    }
+
+    private static string TransferredGeometryDetail(Dictionary<string, object?> trace) =>
+        trace.TryGetValue("detail", out var detail) && detail is string text ? text : "не прочитано";
+
+    private static string GeometryNumber(double? value) =>
+        value?.ToString("0.######", CultureInfo.InvariantCulture) ?? "не прочитано";
 
     private static bool SafeAddVariableRadius(IFillet fillet, IModelObject point, double radius,
         double position)
@@ -1505,7 +1757,7 @@ public partial class Api5Session
         FullFilletCommand command, IReadOnlyList<FullFilletRequestedFace> requestedFaces,
         double[]? axisPoint, double[]? axisDirection, double? radius, double? volumeBefore,
         double? volumeAfter, int bodiesBefore, int bodiesAfter, int? objectError, bool? centerGone,
-        bool centerGroupMatches, FaceGroupRead groupCenter)
+        bool centerGroupMatches, FaceGroupRead groupCenter, object? transferredGeometry = null)
     {
         var planes = new List<object?>();
         foreach (var face in requestedFaces)
@@ -1556,6 +1808,7 @@ public partial class Api5Session
             ["revision_after"] = document.Revision,
             ["partial_effects"] = true,
             ["response_says_partial"] = true,
+            ["transferred_geometry"] = transferredGeometry,
         };
     }
 
@@ -1593,7 +1846,7 @@ public partial class Api5Session
     private Dictionary<string, object?> FullFilletFailureSnapshot(
         string code, string? failure, DocumentEntry document, IModelContainer container, IFullFillet? full,
         string? fullName, int? fullFilletsBefore, double? volumeBefore, int bodiesBefore, bool partial,
-        IReadOnlySet<string> beforeTree)
+        IReadOnlySet<string> beforeTree, object? transferredGeometry = null)
     {
         var after = container.FullFillets?.Count;
         bool? left = full is null
@@ -1623,6 +1876,7 @@ public partial class Api5Session
             ["bodies_before"] = bodiesBefore,
             ["bodies_after"] = CountBodies(document),
             ["partial_effects"] = partial,
+            ["transferred_geometry"] = transferredGeometry,
         };
         return snapshot;
     }
@@ -1630,7 +1884,8 @@ public partial class Api5Session
     private Dictionary<string, object?> VariableRadiusFailureSnapshot(
         string code, string? failure, DocumentEntry document, IModelContainer container, IFillet? fillet,
         string edgeReference, int? filletsBefore, IReadOnlyList<string> createdPointRefs,
-        double? volumeBefore, int bodiesBefore, bool partial, IReadOnlySet<string> beforeTree)
+        double? volumeBefore, int bodiesBefore, bool partial, IReadOnlySet<string> beforeTree,
+        object? transferredGeometry = null)
     {
         var after = Api7Fillet.Count(container);
         var name = SafeModelName(fillet);
@@ -1664,6 +1919,7 @@ public partial class Api5Session
             ["bodies_before"] = bodiesBefore,
             ["bodies_after"] = CountBodies(document),
             ["partial_effects"] = partial,
+            ["transferred_geometry"] = transferredGeometry,
         };
     }
 

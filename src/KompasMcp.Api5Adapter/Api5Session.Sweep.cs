@@ -97,6 +97,9 @@ public partial class Api5Session
 
         var pathPartsReadBack = PathPartCount(() => definition.PathPartArray());
 
+        // NewEntity(o3d_baseEvolution=45) is a different object from the tree element (46); the new
+        // tree element is found by identity, never by name or ordinal.
+        var beforeTree = TreeFeatureIdentities(document, KompasObjectTypes.BossEvolution);
         ClearKompasResult(document);
         var created = SafeBool(entity.Create);
 
@@ -138,12 +141,14 @@ public partial class Api5Session
         // published revision is one behind the result.
         // History: docs/decisions/adapter-features.md#feature-reference-points-at-the-tree
         BumpRevision(document, "sweep.create");
-        var reference = ReferenceForObject("feature", document, entity);
+        var treeEntity = FindNewTreeFeature(document, KompasObjectTypes.BossEvolution, beforeTree)
+                         ?? entity;
+        var reference = ReferenceForObject("feature", document, treeEntity);
 
         // The feature's OWN state decides, not Create()=true: a sweep can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.
         // History: docs/decisions/adapter-features.md#feature-error-refusal
-        RequireNoFeatureError(document, entity, reference.Id, "Кинематическая операция");
+        RequireNoFeatureError(document, treeEntity, reference.Id, "Кинематическая операция");
 
         var volumeAfter = ReadVolume(document);
         var bodiesAfter = CountBodies(document);

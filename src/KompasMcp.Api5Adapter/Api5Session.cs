@@ -3416,6 +3416,13 @@ public static class KompasObjectTypes
     public const int Incline = 42;
     public const int Chamfer = 33;
     public const int BaseEvolution = 45;
+
+    /// <summary><c>o3d_bossEvolution</c> — the type a finished sweep is READ under in the API5 tree.</summary>
+    /// <remarks>MEASURED: <c>NewEntity(o3d_baseEvolution=45)</c> is a different COM object and appears in
+    /// the operation collection as 46. The reference must name the tree element, not the factory object.
+    /// History: docs/decisions/adapter-features.md#sweep-route</remarks>
+    public const int BossEvolution = 46;
+
     /// <summary><c>o3d_holeOperation</c> — the number a hole feature is CREATED under via
     /// <c>ksPart.NewEntity</c>. This is NOT the number under which it appears in the tree after
     /// creation.</summary>

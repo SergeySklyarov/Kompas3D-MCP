@@ -33825,11 +33825,189 @@ def release_040_checks(client, rep, app_id, workdir):
     def unverified_of(env):
         return list(verification(env).get("unverified_aspects") or [])
 
+    def feature_rows_of(doc_id):
+        _e, env, _r = client.tool("kompas_list_features", {"document_id": doc_id})
+        rows = result(env)
+        return (rows if isinstance(rows, list) else []), env
+
+    def listed_feature_ref(rows, name):
+        matches = [row for row in rows if name and row.get("name") == name]
+        return matches[0].get("feature_ref") if len(matches) == 1 else None
+
+    def check_creation_ref(row_id, tool_name, doc_id, env):
+        created = ref_id(result(env).get("feature_ref"))
+        _e, read_env, _r = client.tool("kompas_get_feature", {"feature_ref": created}) \
+            if created else ({}, {}, None)
+        name = result(read_env).get("name")
+        rows1, list1 = feature_rows_of(doc_id)
+        rows2, list2 = feature_rows_of(doc_id)
+        first = listed_feature_ref(rows1, name)
+        second = listed_feature_ref(rows2, name)
+        same = bool(created and first == created and second == created)
+        rep.add(row_id,
+                f"{tool_name}: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "PASS" if same else "FAIL",
+                f"создано={created} чтение1={first} чтение2={second} имя={name!r} "
+                f"строк={len(rows1)}/{len(rows2)} err={error_code(env)} "
+                f"list_err={error_code(list1)}/{error_code(list2)} "
+                f"read_err={error_code(read_env)}")
+
+    def body_of(doc_id, index=0):
+        _e, env, _r = client.tool("kompas_list_bodies", {"document_id": doc_id})
+        rows = result(env)
+        rows = rows if isinstance(rows, list) else []
+        return rows[index].get("body_ref") if len(rows) > index else None
+
+    def topology_of(doc_id, body, include):
+        env = tool("kompas_read_topology", {
+            "document_id": doc_id, "body_ref": body, "include": include})
+        rows = result(env)
+        return rows if isinstance(rows, dict) else {}
+
+    def sketch_of(doc_id, rev, plane, offset, entities, name):
+        env = tool("kompas_create_sketch", {
+            "document_id": doc_id, "expected_revision": rev,
+            "plane": {"base": plane, "offset_mm": offset}, "name": name,
+            "operation_id": str(uuid.uuid4())})
+        sketch = ref_id(result(env).get("id"))
+        rev = env.get("revision_after") or rev
+        if not sketch:
+            return rev, None, error_code(env) or "sketch not created"
+        env = tool("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev, "mode": "append",
+            "entities": entities, "operation_id": str(uuid.uuid4())})
+        rev = env.get("revision_after") or rev
+        if error_code(env):
+            return rev, None, error_code(env)
+        env = tool("kompas_finish_sketch", {
+            "sketch_ref": sketch, "require_closed_profile": False,
+            "operation_id": str(uuid.uuid4())})
+        rev = env.get("revision_after") or rev
+        return rev, sketch, error_code(env) or (None if sketch else "no sketch")
+
+    def build_box(doc_id, rev, name, width, depth, height):
+        rev, sketch, err = sketch_of(
+            doc_id, rev, "xy", 0.0,
+            [{"kind": "rectangle", "start_mm": [-width / 2, -depth / 2],
+              "width_mm": width, "height_mm": depth}], name + "-sketch")
+        if err or not sketch:
+            return rev, None, err or "no sketch"
+        env = tool("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev, "operation": "base",
+            "depth_mm": height, "direction": "positive",
+            "operation_id": str(uuid.uuid4())})
+        rev = env.get("revision_after") or rev
+        return rev, body_of(doc_id), error_code(env)
+
+    def cut_through(doc_id, rev, body, center, radius, name):
+        rev, sketch, err = sketch_of(
+            doc_id, rev, "xy", 0.0,
+            [{"kind": "circle", "center_mm": [center[0], center[1]], "radius_mm": radius}],
+            name + "-cut-sketch")
+        if err or not sketch:
+            return rev, None, err or "no cut sketch"
+        env = tool("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev, "operation": "cut",
+            "end_condition": "through", "direction": "symmetric",
+            "target_body_ref": body, "operation_id": str(uuid.uuid4())})
+        rev = env.get("revision_after") or rev
+        return rev, ref_id(result(env).get("feature_ref")), error_code(env)
+
+    def face_of(doc_id, body, normal, area=None):
+        for row in topology_of(doc_id, body, "faces").get("faces") or []:
+            n = row.get("normal_at_center") or []
+            if (row.get("surface_type") == "plane" and len(n) >= 3
+                    and all(abs(float(n[i]) - normal[i]) <= 1e-6 for i in range(3))
+                    and (area is None or (row.get("area_mm2") is not None
+                                          and abs(float(row["area_mm2"]) - area) <= 0.05))):
+                return row.get("face_ref")
+        return None
+
+    def faces_with_area(doc_id, body, area):
+        return [row.get("face_ref")
+                for row in topology_of(doc_id, body, "faces").get("faces") or []
+                if row.get("area_mm2") is not None
+                and abs(float(row["area_mm2"]) - area) <= 0.05]
+
+    def edges_of_length(doc_id, body, length):
+        return [row.get("edge_ref")
+                for row in topology_of(doc_id, body, "edges").get("edges") or []
+                if row.get("curve_type") == "line" and row.get("length_mm") is not None
+                and abs(float(row["length_mm"]) - length) <= 0.01]
+
+    def circular_edge_at(doc_id, body, radius, z):
+        for row in topology_of(doc_id, body, "edges").get("edges") or []:
+            center = row.get("center_mm") or []
+            if (row.get("radius_mm") is not None
+                    and abs(float(row["radius_mm"]) - radius) <= 0.001
+                    and len(center) >= 3 and abs(float(center[2]) - z) <= 0.001):
+                return row.get("edge_ref")
+        return None
+
+    def edge_at(doc_id, body, x=None, z=None):
+        for row in topology_of(doc_id, body, "edges").get("edges") or []:
+            points = row.get("vertices_mm") or []
+            if row.get("curve_type") != "line" or len(points) < 2:
+                continue
+            if x is not None and not all(abs(float(p[0]) - x) <= 0.001 for p in points):
+                continue
+            if z is not None and not all(abs(float(p[2]) - z) <= 0.001 for p in points):
+                continue
+            return row.get("edge_ref")
+        return None
+
     def new_part(name):
         env = tool("kompas_create_document", {
             "application_id": app_id, "kind": "part", "name": name,
             "operation_id": str(uuid.uuid4())})
         return (env.get("document_id") or result(env).get("id")), (env.get("revision_after") or 1), env
+
+    def save_source_part(name, width, depth, height):
+        doc, rev, env = new_part(name)
+        if not doc:
+            return None, error_code(env)
+        rev, body, err = build_box(doc, rev, name, width, depth, height)
+        path = os.path.join(workdir, name + ".m3d")
+        if err or not body:
+            tool("kompas_close_document", {
+                "document_id": doc, "dirty_policy": "discard",
+                "operation_id": str(uuid.uuid4())})
+            return None, err or "no body"
+        if os.path.isfile(path):
+            os.remove(path)
+        env = tool("kompas_save_document", {
+            "document_id": doc, "expected_revision": rev, "target_path": path,
+            "operation_id": str(uuid.uuid4())})
+        code = error_code(env)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard",
+            "operation_id": str(uuid.uuid4())})
+        return (path if not code else None), code
+
+    def new_assembly(name):
+        env = tool("kompas_create_document", {
+            "application_id": app_id, "kind": "assembly", "name": name,
+            "operation_id": str(uuid.uuid4())})
+        return ((env.get("document_id") or result(env).get("id")),
+                (env.get("revision_after") or 1), error_code(env))
+
+    def insert_component(asm, rev, source_path):
+        env = tool("kompas_insert_component", {
+            "document_id": asm, "expected_revision": rev,
+            "source_path": source_path, "fixed": False,
+            "operation_id": str(uuid.uuid4())})
+        return ((env.get("revision_after") or rev),
+                ref_id(result(env).get("component_ref")), error_code(env))
+
+    def plate_with_cut(name):
+        doc, rev, env = new_part(name)
+        if not doc:
+            return None, rev, None, error_code(env)
+        rev, body, err = build_box(doc, rev, name + "-box", 100.0, 80.0, 10.0)
+        if err or not body:
+            return doc, rev, None, err or "no body"
+        rev, cut, err = cut_through(doc, rev, body, (20.0, 20.0), 5.0, name)
+        return doc, rev, cut, err
 
     def sketch_rows(doc):
         env = tool("kompas_list_sketches", {"document_id": doc})
@@ -33997,6 +34175,641 @@ def release_040_checks(client, rep, app_id, workdir):
                 % (error_code(d_env), fref, stale_code, new_ref, new_listed, not old_absent))
         tool("kompas_close_document", {
             "document_id": docf, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    # ── C5: ссылка построения И перечня для каждого инструмента с feature_ref ─────────────
+    # R40.11 держится только на базовом выдавливании. Остальные места построения проверяются
+    # той же строкой на своём минимальном успешном построении: тип дерева может отличаться от
+    # заводского (кинематическая операция 45 → 46), и тогда равенство доказывается только чтением.
+    docs, revs, senv = new_part("R040_SWEEP")
+    if not docs:
+        rep.add("R40.13.sweep",
+                "kompas_sweep: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(senv)}")
+    else:
+        env = tool("kompas_create_sketch", {
+            "document_id": docs, "expected_revision": revs,
+            "plane": {"base": "yz", "offset_mm": 0.0},
+            "name": "R040-sweep-profile", "operation_id": str(uuid.uuid4())})
+        profile = ref_id(result(env).get("id"))
+        revs = env.get("revision_after") or revs
+        env = tool("kompas_edit_sketch", {
+            "sketch_ref": profile, "expected_revision": revs, "mode": "append",
+            "entities": [{"kind": "circle", "center_mm": [0.0, 0.0], "radius_mm": 10.0}],
+            "operation_id": str(uuid.uuid4())})
+        revs = env.get("revision_after") or revs
+        env = tool("kompas_finish_sketch", {
+            "sketch_ref": profile, "require_closed_profile": False,
+            "operation_id": str(uuid.uuid4())})
+        revs = env.get("revision_after") or revs
+        env = tool("kompas_create_sketch", {
+            "document_id": docs, "expected_revision": revs,
+            "plane": {"base": "xy", "offset_mm": 0.0},
+            "name": "R040-sweep-path", "operation_id": str(uuid.uuid4())})
+        path = ref_id(result(env).get("id"))
+        revs = env.get("revision_after") or revs
+        env = tool("kompas_edit_sketch", {
+            "sketch_ref": path, "expected_revision": revs, "mode": "append",
+            "entities": [{"kind": "line", "start_mm": [0.0, 0.0], "end_mm": [100.0, 0.0]}],
+            "operation_id": str(uuid.uuid4())})
+        revs = env.get("revision_after") or revs
+        env = tool("kompas_finish_sketch", {
+            "sketch_ref": path, "require_closed_profile": False,
+            "operation_id": str(uuid.uuid4())})
+        revs = env.get("revision_after") or revs
+        env = tool("kompas_sweep", {
+            "sketch_ref": profile, "path_ref": path, "shift_mode": "orthogonal",
+            "expected_revision": revs, "operation_id": str(uuid.uuid4())})
+        check_creation_ref("R40.13.sweep", "kompas_sweep", docs, env)
+        tool("kompas_close_document", {
+            "document_id": docs, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_FILLET")
+    if not doc:
+        rep.add("R40.13.fillet",
+                "kompas_fillet: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-fillet-box", 100.0, 80.0, 10.0)
+        edges = edges_of_length(doc, body, 10.0) if body else []
+        if err or not edges:
+            rep.add("R40.13.fillet",
+                    "kompas_fillet: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} рёбер={len(edges)}")
+        else:
+            fenv = tool("kompas_fillet", {
+                "edge_refs": edges[:1], "expected_revision": rev, "radius_mm": 2.0,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.fillet", "kompas_fillet", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_FULLFILLET")
+    if not doc:
+        rep.add("R40.13.full_fillet",
+                "kompas_full_fillet: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-full-fillet-box", 100.0, 30.0, 10.0)
+        large = faces_with_area(doc, body, 3000.0) if body else []
+        ends = faces_with_area(doc, body, 300.0) if body else []
+        if err or len(large) < 2 or not ends:
+            rep.add("R40.13.full_fillet",
+                    "kompas_full_fillet: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} больших={len(large)} торцов={len(ends)}")
+        else:
+            fenv = tool("kompas_full_fillet", {
+                "document_id": doc, "expected_revision": rev,
+                "side1_face_refs": [large[0]], "side2_face_refs": [large[1]],
+                "center_face_refs": [ends[0]], "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.full_fillet", "kompas_full_fillet", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    for row_id, mode, label in (
+            ("R40.13.chamfer_two", "two_distances", "kompas_chamfer (два катета)"),
+            ("R40.13.chamfer_angle", "distance_angle", "kompas_chamfer (расстояние и угол)")):
+        doc, rev, env = new_part("R040-" + row_id.rsplit(".", 1)[-1])
+        if not doc:
+            rep.add(row_id, f"{label}: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"документ не создан: {error_code(env)}")
+            continue
+        rev, body, err = build_box(doc, rev, "R040-chamfer-box", 100.0, 80.0, 10.0)
+        edges = edges_of_length(doc, body, 10.0) if body else []
+        if err or len(edges) != 4:
+            rep.add(row_id, f"{label}: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} рёбер={len(edges)}")
+        else:
+            args = {"edge_refs": edges, "expected_revision": rev, "mode": mode,
+                    "distance1_mm": 2.0, "direction": False}
+            if mode == "two_distances":
+                args["distance2_mm"] = 2.0
+            else:
+                args["angle_deg"] = 30.0
+            fenv = tool("kompas_chamfer", dict(args, operation_id=str(uuid.uuid4())))
+            check_creation_ref(row_id, label, doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_SHELL")
+    if not doc:
+        rep.add("R40.13.shell",
+                "kompas_shell: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-shell-box", 100.0, 80.0, 10.0)
+        top = face_of(doc, body, [0.0, 0.0, 1.0], 8000.0) if body else None
+        if err or not top:
+            rep.add("R40.13.shell",
+                    "kompas_shell: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} грань={top}")
+        else:
+            fenv = tool("kompas_shell", {
+                "document_id": doc, "expected_revision": rev, "thickness_mm": 2.0,
+                "thin_direction": "inward", "face_refs": [top],
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.shell", "kompas_shell", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_RIB")
+    if not doc:
+        rep.add("R40.13.rib",
+                "kompas_rib: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-rib-box", 40.0, 30.0, 20.0)
+        rev, chain, chain_err = sketch_of(
+            doc, rev, "xz", 0.0,
+            [{"kind": "line", "start_mm": [-20.0, -20.0], "end_mm": [0.0, -40.0]},
+             {"kind": "line", "start_mm": [0.0, -40.0], "end_mm": [20.0, -20.0]}],
+            "R040-rib-chain") if body else (rev, None, "no body")
+        if err or chain_err or not chain:
+            rep.add("R40.13.rib",
+                    "kompas_rib: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} цепочка={chain_err}")
+        else:
+            fenv = tool("kompas_rib", {
+                "sketch_ref": chain, "expected_revision": rev, "side": 0,
+                "thickness_mm": 5.0, "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.rib", "kompas_rib", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_ROT_BASE")
+    if not doc:
+        rep.add("R40.13.rotated_base",
+                "kompas_rotated (base): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, profile, perr = sketch_of(
+            doc, rev, "xy", 0.0,
+            [{"kind": "rectangle", "start_mm": [0.0, 0.0], "width_mm": 20.0, "height_mm": 40.0}],
+            "R040-rot-base-profile")
+        if perr or not profile:
+            rep.add("R40.13.rotated_base",
+                    "kompas_rotated (base): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"эскиз: {perr}")
+        else:
+            fenv = tool("kompas_rotated", {
+                "sketch_ref": profile, "expected_revision": rev, "operation": "base",
+                "angle_deg": 360.0, "axis_point1_mm": [0.0, 0.0, 0.0],
+                "axis_point2_mm": [0.0, 40.0, 0.0], "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.rotated_base", "kompas_rotated (base)", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_ROT_CUT")
+    if not doc:
+        rep.add("R40.13.rotated_cut",
+                "kompas_rotated (cut): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, plate, plate_err = sketch_of(
+            doc, rev, "xy", 0.0,
+            [{"kind": "rectangle", "start_mm": [-60.0, -60.0], "width_mm": 120.0, "height_mm": 120.0}],
+            "R040-rot-cut-plate")
+        if plate and not plate_err:
+            env = tool("kompas_extrude", {
+                "sketch_ref": plate, "expected_revision": rev, "operation": "base",
+                "depth_mm": 20.0, "direction": "symmetric",
+                "operation_id": str(uuid.uuid4())})
+            rev = env.get("revision_after") or rev
+            plate_err = error_code(env)
+        if plate_err or not plate:
+            rep.add("R40.13.rotated_cut",
+                    "kompas_rotated (cut): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"плита: {plate_err}")
+        else:
+            rev, profile, perr = sketch_of(
+                doc, rev, "xy", 0.0,
+                [{"kind": "rectangle", "start_mm": [0.0, 0.0], "width_mm": 20.0, "height_mm": 40.0}],
+                "R040-rot-cut-profile")
+            if perr or not profile:
+                rep.add("R40.13.rotated_cut",
+                        "kompas_rotated (cut): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                        "FAIL", f"эскиз: {perr}")
+            else:
+                fenv = tool("kompas_rotated", {
+                    "sketch_ref": profile, "expected_revision": rev, "operation": "cut",
+                    "angle_deg": 360.0, "axis_point1_mm": [0.0, 0.0, 0.0],
+                    "axis_point2_mm": [0.0, 40.0, 0.0], "operation_id": str(uuid.uuid4())})
+                check_creation_ref("R40.13.rotated_cut", "kompas_rotated (cut)", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_LOFT")
+    if not doc:
+        rep.add("R40.13.loft",
+                "kompas_loft: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, s1, e1 = sketch_of(
+            doc, rev, "xy", 0.0,
+            [{"kind": "rectangle", "start_mm": [-20.0, -20.0], "width_mm": 40.0, "height_mm": 40.0}],
+            "R040-loft-section1")
+        rev, s2, e2 = sketch_of(
+            doc, rev, "xy", 30.0,
+            [{"kind": "rectangle", "start_mm": [-10.0, -10.0], "width_mm": 20.0, "height_mm": 20.0}],
+            "R040-loft-section2") if s1 and not e1 else (rev, None, e1)
+        if e1 or e2 or not s1 or not s2:
+            rep.add("R40.13.loft",
+                    "kompas_loft: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"сечения: {e1}/{e2}")
+        else:
+            fenv = tool("kompas_loft", {
+                "document_id": doc, "expected_revision": rev,
+                "section_refs": [s1, s2], "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.loft", "kompas_loft", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_DRAFT")
+    if not doc:
+        rep.add("R40.13.draft",
+                "kompas_draft: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-draft-box", 100.0, 80.0, 50.0)
+        plus_x = face_of(doc, body, [1.0, 0.0, 0.0]) if body else None
+        bottom = face_of(doc, body, [0.0, 0.0, -1.0]) if body else None
+        if err or not plus_x or not bottom:
+            rep.add("R40.13.draft",
+                    "kompas_draft: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"грани: err={err} +x={plus_x} низ={bottom}")
+        else:
+            fenv = tool("kompas_draft", {
+                "document_id": doc, "expected_revision": rev, "face_refs": [plus_x],
+                "base_face_ref": bottom, "angle_deg": 10.0, "direction": "inward",
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.draft", "kompas_draft", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_DRAFT_EDGES")
+    if not doc:
+        rep.add("R40.13.draft_from_edges",
+                "kompas_draft_from_edges: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-draft-edges-box", 100.0, 80.0, 50.0)
+        plus_x = face_of(doc, body, [1.0, 0.0, 0.0]) if body else None
+        line = edge_at(doc, body, x=50.0, z=50.0) if body else None
+        if err or not plus_x or not line:
+            rep.add("R40.13.draft_from_edges",
+                    "kompas_draft_from_edges: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"грани: err={err} +x={plus_x} ребро={line}")
+        else:
+            fenv = tool("kompas_draft_from_edges", {
+                "document_id": doc, "expected_revision": rev, "base_line_edge_refs": [line],
+                "direction_plane": {"base": "xy", "offset_mm": 0.0},
+                "side_face_ref": plus_x, "angle_deg": 10.0, "reverse": False,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.draft_from_edges", "kompas_draft_from_edges", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_HOLE")
+    if not doc:
+        rep.add("R40.13.hole",
+                "kompas_hole: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-hole-box", 100.0, 80.0, 10.0)
+        top = face_of(doc, body, [0.0, 0.0, 1.0], 8000.0) if body else None
+        if err or not top:
+            rep.add("R40.13.hole",
+                    "kompas_hole: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} грань={top}")
+        else:
+            fenv = tool("kompas_hole", {
+                "expected_revision": rev, "face_ref": top,
+                "mode": "blind_flat", "diameter_mm": 10.0, "depth_mm": 6.0,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.hole", "kompas_hole", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_PIPE")
+    if not doc:
+        rep.add("R40.13.pipe",
+                "kompas_pipe_element: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, path, perr = sketch_of(
+            doc, rev, "xy", 0.0,
+            [{"kind": "line", "start_mm": [0.0, 0.0], "end_mm": [100.0, 0.0]}],
+            "R040-pipe-path")
+        if perr or not path:
+            rep.add("R40.13.pipe",
+                    "kompas_pipe_element: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"траектория: {perr}")
+        else:
+            fenv = tool("kompas_pipe_element", {
+                "document_id": doc, "expected_revision": rev, "path_ref": path,
+                "outer_diameter_mm": 10.0, "inner_diameter_mm": 6.0, "operation": "new_body",
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.pipe", "kompas_pipe_element", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_THREAD")
+    if not doc:
+        rep.add("R40.13.thread",
+                "kompas_create_thread: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, profile, perr = sketch_of(
+            doc, rev, "xy", 0.0,
+            [{"kind": "circle", "center_mm": [0.0, 0.0], "radius_mm": 10.0}],
+            "R040-thread-profile")
+        if profile and not perr:
+            env = tool("kompas_extrude", {
+                "sketch_ref": profile, "expected_revision": rev, "operation": "base",
+                "depth_mm": 40.0, "direction": "positive",
+                "operation_id": str(uuid.uuid4())})
+            rev = env.get("revision_after") or rev
+            perr = error_code(env)
+        body = body_of(doc) if profile and not perr else None
+        edge = circular_edge_at(doc, body, 10.0, 40.0) if body else None
+        if perr or not edge:
+            rep.add("R40.13.thread",
+                    "kompas_create_thread: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={perr} ребро={edge}")
+        else:
+            fenv = tool("kompas_create_thread", {
+                "document_id": doc, "expected_revision": rev, "edge_ref": edge,
+                "nominal_diameter_mm": 20.0, "pitch_mm": 2.5, "length_mm": 25.0,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.thread", "kompas_create_thread", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_PATTERN_GRID")
+    if not doc:
+        rep.add("R40.13.pattern_grid",
+                "kompas_pattern_grid: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-pattern-grid-box", 100.0, 80.0, 10.0)
+        rev, cut, cut_err = cut_through(doc, rev, body, (20.0, 20.0), 5.0,
+                                        "R040-pattern-grid") if body and not err else (rev, None, err)
+        if err or cut_err or not cut:
+            rep.add("R40.13.pattern_grid",
+                    "kompas_pattern_grid: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} вырез={cut_err}")
+        else:
+            fenv = tool("kompas_pattern_grid", {
+                "document_id": doc, "expected_revision": rev, "copy_kind": "operations",
+                "source_refs": [cut], "axis1_point1_mm": [0.0, 0.0, 0.0],
+                "axis1_point2_mm": [100.0, 0.0, 0.0], "step1_mm": 20.0, "count1": 2,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.pattern_grid", "kompas_pattern_grid", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, cut, err = plate_with_cut("R040_PATTERN_CIRC")
+    if not doc:
+        rep.add("R40.13.pattern_circular",
+                "kompas_pattern_circular: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {err}")
+    elif err or not cut:
+        rep.add("R40.13.pattern_circular",
+                "kompas_pattern_circular: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: {err}")
+    else:
+        fenv = tool("kompas_pattern_circular", {
+            "document_id": doc, "expected_revision": rev, "copy_kind": "operations",
+            "source_refs": [cut], "axis_point1_mm": [50.0, 0.0, 0.0],
+            "axis_point2_mm": [50.0, 0.0, 10.0], "count2": 2, "step2_deg": 90.0,
+            "operation_id": str(uuid.uuid4())})
+        check_creation_ref("R40.13.pattern_circular", "kompas_pattern_circular", doc, fenv)
+    if doc:
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, cut, err = plate_with_cut("R040_PATTERN_MIRROR")
+    if not doc:
+        rep.add("R40.13.pattern_mirror",
+                "kompas_pattern_mirror: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {err}")
+    elif err or not cut:
+        rep.add("R40.13.pattern_mirror",
+                "kompas_pattern_mirror: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: {err}")
+    else:
+        fenv = tool("kompas_pattern_mirror", {
+            "document_id": doc, "expected_revision": rev, "mode": "selected_operations",
+            "source_refs": [cut], "plane": {"base": "xz", "offset_mm": 0.0},
+            "save_initial_objects": True, "operation_id": str(uuid.uuid4())})
+        check_creation_ref("R40.13.pattern_mirror", "kompas_pattern_mirror", doc, fenv)
+    if doc:
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, cut, err = plate_with_cut("R040_PATTERN_POINTS")
+    if not doc:
+        rep.add("R40.13.pattern_points",
+                "kompas_pattern_points: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {err}")
+    elif err or not cut:
+        rep.add("R40.13.pattern_points",
+                "kompas_pattern_points: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: {err}")
+    else:
+        fenv = tool("kompas_pattern_points", {
+            "document_id": doc, "expected_revision": rev, "source_refs": [cut],
+            "points_mm": [[20.0, -10.0, 0.0], [20.0, 10.0, 0.0]],
+            "operation_id": str(uuid.uuid4())})
+        check_creation_ref("R40.13.pattern_points", "kompas_pattern_points", doc, fenv)
+    if doc:
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, cut, err = plate_with_cut("R040_PATTERN_TABLE")
+    if not doc:
+        rep.add("R40.13.pattern_table",
+                "kompas_pattern_table: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {err}")
+    elif err or not cut:
+        rep.add("R40.13.pattern_table",
+                "kompas_pattern_table: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: {err}")
+    else:
+        table_path = os.path.join(workdir, "R040-pattern-table.txt")
+        with open(table_path, "w", encoding="ascii", newline="\n") as handle:
+            handle.write("40 20 0\n60 20 0\n")
+        fenv = tool("kompas_pattern_table", {
+            "document_id": doc, "expected_revision": rev, "source_refs": [cut],
+            "input_path": table_path, "operation_id": str(uuid.uuid4())})
+        check_creation_ref("R40.13.pattern_table", "kompas_pattern_table", doc, fenv)
+    if doc:
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    source_a, source_a_err = save_source_part("R040-PC-A", 20.0, 10.0, 5.0)
+    source_b, source_b_err = save_source_part("R040-PC-B", 10.0, 8.0, 5.0)
+
+    asm, arev, aerr = (None, 1, source_a_err or "no source A") \
+        if not source_a else new_assembly("R040-PC-GRID")
+    if not source_a or not asm:
+        rep.add("R40.13.pattern_components",
+                "kompas_pattern_grid (компоненты): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: источник={source_a_err} сборка={aerr}")
+    else:
+        arev, comp_a, ierr = insert_component(asm, arev, source_a)
+        if ierr or not comp_a:
+            rep.add("R40.13.pattern_components",
+                    "kompas_pattern_grid (компоненты): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"компонент: {ierr}")
+        else:
+            fenv = tool("kompas_pattern_grid", {
+                "document_id": asm, "expected_revision": arev, "copy_kind": "components",
+                "source_refs": [comp_a], "axis1_point1_mm": [0.0, 0.0, 0.0],
+                "axis1_point2_mm": [1.0, 0.0, 0.0], "step1_mm": 30.0, "count1": 2,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.pattern_components",
+                               "kompas_pattern_grid (компоненты)", asm, fenv)
+        tool("kompas_close_document", {
+            "document_id": asm, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    asm, arev, aerr = (None, 1, source_a_err or source_b_err or "no source") \
+        if not source_a or not source_b else new_assembly("R040-PC-DERIVED")
+    if not source_a or not source_b or not asm:
+        rep.add("R40.13.pattern_derived",
+                "kompas_pattern_derived: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: {source_a_err}/{source_b_err}/{aerr}")
+    else:
+        arev, comp_a, ierr_a = insert_component(asm, arev, source_a)
+        arev, comp_b, ierr_b = insert_component(asm, arev, source_b)
+        if ierr_a or ierr_b or not comp_a or not comp_b:
+            rep.add("R40.13.pattern_derived",
+                    "kompas_pattern_derived: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"компоненты: {ierr_a}/{ierr_b}")
+        else:
+            master_env = tool("kompas_pattern_grid", {
+                "document_id": asm, "expected_revision": arev, "copy_kind": "components",
+                "source_refs": [comp_a], "axis1_point1_mm": [0.0, 0.0, 0.0],
+                "axis1_point2_mm": [1.0, 0.0, 0.0], "step1_mm": 20.0, "count1": 2,
+                "operation_id": str(uuid.uuid4())})
+            arev = master_env.get("revision_after") or arev
+            master_ref = ref_id(result(master_env).get("feature_ref"))
+            if not master_ref:
+                rep.add("R40.13.pattern_derived",
+                        "kompas_pattern_derived: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                        "FAIL", f"мастер-массив не дал ссылку: {error_code(master_env)}")
+            else:
+                fenv = tool("kompas_pattern_derived", {
+                    "document_id": asm, "expected_revision": arev,
+                    "source_refs": [comp_b], "master_pattern_ref": master_ref,
+                    "operation_id": str(uuid.uuid4())})
+                check_creation_ref("R40.13.pattern_derived",
+                                   "kompas_pattern_derived", asm, fenv)
+        tool("kompas_close_document", {
+            "document_id": asm, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    source_path, source_path_err = save_source_part("R040-PP-A", 100.0, 10.0, 5.0)
+    asm, arev, aerr = (None, 1, source_path_err or "no source") \
+        if not source_path else new_assembly("R040-PC-PATH")
+    if not source_path or not asm:
+        rep.add("R40.13.pattern_path",
+                "kompas_pattern_path: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"заготовка: {source_path_err}/{aerr}")
+    else:
+        arev, comp_a, ierr_a = insert_component(asm, arev, source_path)
+        arev, comp_b, ierr_b = insert_component(asm, arev, source_b) if source_b \
+            else (arev, None, source_b_err)
+        edge = None
+        if comp_a and not ierr_a:
+            env = tool("kompas_read_topology", {
+                "document_id": asm, "component_ref": comp_a, "include": "edges"})
+            for row in result(env).get("edges") or []:
+                if (row.get("curve_type") == "line" and row.get("length_mm") is not None
+                        and abs(float(row["length_mm"]) - 100.0) <= 0.01):
+                    edge = row.get("edge_ref")
+                    break
+        if ierr_a or ierr_b or not comp_b or not edge:
+            rep.add("R40.13.pattern_path",
+                    "kompas_pattern_path: feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"компоненты={ierr_a}/{ierr_b} ребро={edge}")
+        else:
+            fenv = tool("kompas_pattern_path", {
+                "document_id": asm, "expected_revision": arev, "source_refs": [comp_b],
+                "curve_refs": [edge], "count": 2, "by_step": True, "step_mm": 30.0,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.pattern_path", "kompas_pattern_path", asm, fenv)
+        tool("kompas_close_document", {
+            "document_id": asm, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_FILLET_VR")
+    if not doc:
+        rep.add("R40.13.fillet_variable",
+                "kompas_fillet (переменный радиус): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-vr-box", 40.0, 30.0, 20.0)
+        edges = edges_of_length(doc, body, 20.0) if body else []
+        if err or not edges:
+            rep.add("R40.13.fillet_variable",
+                    "kompas_fillet (переменный радиус): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} рёбер={len(edges)}")
+        else:
+            fenv = tool("kompas_fillet", {
+                "edge_refs": edges[:1], "expected_revision": rev,
+                "variable_radius": [{"position_percent": 0.0, "radius_mm": 2.0},
+                                    {"position_percent": 100.0, "radius_mm": 6.0}],
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.fillet_variable",
+                               "kompas_fillet (переменный радиус)", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_EXTRUDE_BOSS")
+    if not doc:
+        rep.add("R40.13.extrude_boss",
+                "kompas_extrude (boss): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-boss-box", 100.0, 80.0, 10.0)
+        rev, profile, perr = sketch_of(
+            doc, rev, "xy", 10.0,
+            [{"kind": "circle", "center_mm": [0.0, 0.0], "radius_mm": 10.0}],
+            "R040-boss-profile") if body and not err else (rev, None, err or "no body")
+        if err or perr or not profile:
+            rep.add("R40.13.extrude_boss",
+                    "kompas_extrude (boss): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} профиль={perr}")
+        else:
+            fenv = tool("kompas_extrude", {
+                "sketch_ref": profile, "expected_revision": rev, "operation": "boss",
+                "depth_mm": 5.0, "direction": "positive", "target_body_ref": body,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.extrude_boss", "kompas_extrude (boss)", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
+
+    doc, rev, env = new_part("R040_EXTRUDE_CUT")
+    if not doc:
+        rep.add("R40.13.extrude_cut",
+                "kompas_extrude (cut): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                "FAIL", f"документ не создан: {error_code(env)}")
+    else:
+        rev, body, err = build_box(doc, rev, "R040-cut-box", 100.0, 80.0, 10.0)
+        rev, cut_sketch, serr = sketch_of(
+            doc, rev, "xy", 0.0,
+            [{"kind": "circle", "center_mm": [20.0, 20.0], "radius_mm": 5.0}],
+            "R040-cut-profile") if body and not err else (rev, None, err or "no body")
+        if err or serr or not cut_sketch:
+            rep.add("R40.13.extrude_cut",
+                    "kompas_extrude (cut): feature_ref построения равен ссылке kompas_list_features; два чтения совпали",
+                    "FAIL", f"заготовка: err={err} профиль={serr}")
+        else:
+            fenv = tool("kompas_extrude", {
+                "sketch_ref": cut_sketch, "expected_revision": rev, "operation": "cut",
+                "end_condition": "through", "direction": "symmetric", "target_body_ref": body,
+                "operation_id": str(uuid.uuid4())})
+            check_creation_ref("R40.13.extrude_cut", "kompas_extrude (cut)", doc, fenv)
+        tool("kompas_close_document", {
+            "document_id": doc, "dirty_policy": "discard", "operation_id": str(uuid.uuid4())})
 
     # ── C3: ссылки из перечня вспомогательной геометрии, в том числе после переоткрытия ────
     doc2, rev2, env = new_part("R040_C3")

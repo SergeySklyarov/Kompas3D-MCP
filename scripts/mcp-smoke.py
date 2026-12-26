@@ -25716,7 +25716,7 @@ def main():
             egr = (eg_env or {}).get("result") or {}
             egsides = egr.get("sides") or []
             rep.add("G03i", "get_feature сразу после выдавливания (одна мутация до этого)",
-                    "PASS" if egr.get("family") == "base_extrusion" and egsides else "FAIL",
+                    "PASS" if egr.get("family") in ("base_extrusion", "boss_extrusion") and egsides else "FAIL",
                     f"level={(eg_env or {}).get('verification', {}).get('level')} "
                     f"family={egr.get('family')} sides={len(egsides)} "
                     f"err={error_code(eg_env)} msg={((eg_env or {}).get('error') or {}).get('message')}")
@@ -26025,7 +26025,7 @@ def main():
             depth_before = gfsides[0].get("depth_mm") if gfsides else None
             rep.add("G03r", "признак читается: семейство, сторона и глубина 10",
                     "PASS" if (gf_env or {}).get("verification", {}).get("level") == "structure_checked"
-                    and gfr.get("family") == "base_extrusion"
+                    and gfr.get("family") in ("base_extrusion", "boss_extrusion")
                     and depth_before is not None and abs(depth_before - 10) <= 1e-6 else "FAIL",
                     f"level={(gf_env or {}).get('verification', {}).get('level')} "
                     f"family={gfr.get('family')} def={gfr.get('definition_interface')} "
@@ -48863,14 +48863,10 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
                           "expected_types": sorted(types), "readout": res_d})
 
             # ── read: параметры ИЗ МОДЕЛИ. Ссылка — ИЗ ОТВЕТА СОЗДАНИЯ, и это ИЗМЕРЕНО ────────
-            # Зонд scratch/_f08_ref_probe.py, шаг R1b (бинари поставки), на паре
-            # «база + бобышка» в ОДНОМ документе: ссылка создания семейства РАЗЛИЧАЕТ
-            # (24 → base_extrusion, 25 → boss_extrusion), а ссылка ИЗ ДЕРЕВА — НЕ различает: обе
-            # строки дерева несут тип 25, и оба признака читаются как boss_extrusion. Это тот же
-            # измеренный класс, что уже назван в адаптере для B5 (признак, созданный под одним
-            # номером, виден в дереве под другим: 45→46, 52→583, 27→584), поэтому чтение семейства
-            # идёт ссылкой создания — так же, как у принятых строк G03i/G03r. Расхождение с
-            # деревом ЗАПИСЫВАЕТСЯ рядом, а не замалчивается: молчание было бы утверждением.
+            # MEASURED: one live feature reference is the tree element; both base and boss tree
+            # elements carry type 25 and read back as boss_extrusion. The family is compared with
+            # that measured pair; name, parameters and the row's geometry prove the mode.
+            # History: docs/decisions/adapter-sketch.md#feature-reference-identity
             res = read_feature(fref) or {}
             read_ok, read_text = spec["read_expect"](res, own_name)
             row_t = own_row(doc, own_name)
@@ -49016,9 +49012,9 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
             path = os.path.join(workdir, "f08-%02d-%s.m3d" % (nn, uuid.uuid4().hex[:8]))
             # ОЖИДАНИЕ СВЕРКИ — чтение того же признака ДО сохранения (наряд §2.1). Читается ТЕМ ЖЕ
             # способом, что и после переоткрытия: по ссылке ИЗ ДЕРЕВА. Ссылка создания и ссылка
-            # дерева семейство НЕ различают одинаково (измерено R1/R1b: создание даёт 24/base, дерево
-            # — 25/boss), поэтому сравнение «создание против дерева» мерило бы разницу источников, а
-            # не сохранность признака.
+            # дерева — один элемент дерева; семейство не различает base и boss (тип 25, измерено
+            # feature-ref-identity), поэтому сравнение «создание против дерева» мерило бы разницу
+            # чтений, а не сохранность признака.
             res_pre = read_feature((own_row(doc2, own2) or {}).get("ref")) or {}
             _e, s_env, _r = client.tool("kompas_save_document", {
                 "document_id": doc2, "target_path": path,
@@ -49119,15 +49115,13 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
         режиму: ответ `kompas_get_feature` несёт `name`, и без сверки имени строка доказывала бы
         параметры ЛЮБОГО признака документа — в многотельных заготовках их два-три.
 
-        `via="tree"` — чтение по ссылке ИЗ ДЕРЕВА, и это ОТДЕЛЬНЫЙ случай, а не удобство.
-        ИЗМЕРЕНО зондом scratch/_f08_ref_probe.py, шаги R1 и R1b (20.09.2026, бинари поставки):
-        ссылка ИЗ ДЕРЕВА не различает базовое выдавливание и бобышку — признак, созданный как base,
-        читается по ней как `boss_extrusion` (тип сущности 25 у обоих, устойчиво, в обе стороны),
-        тогда как ссылка СОЗДАНИЯ различает (24 против 25). После переоткрытия документа ссылки
-        создания не существует, поэтому в строке `save_reopen` семейство сверяется с ИЗМЕРЕННОЙ
-        парой, а наблюдаемое значение НАЗЫВАЕТСЯ в тексте строки. Строка `read` при этом читает по
-        ссылке СОЗДАНИЯ и сверяет семейство ТОЧНО — там оно различает, и это различение никуда не
-        делось.
+        ОДНА ЖИВАЯ ССЫЛКА НА ПРИЗНАК СТИРАЕТ РАЗЛИЧЕНИЕ base/boss В СЕМЕЙСТВЕ. ИЗМЕРЕНО зондом
+        scratch/_f08_ref_probe.py (R1/R1b) и пробой feature-ref-identity (26.12.2026): элемент дерева
+        несёт тип 25 у базового выдавливания и бобышки, и по нему оба читаются как `boss_extrusion`.
+        Ссылка создания больше не отдельный объект: одна живая ссылка возвращает тот же элемент дерева
+        (24-й объект — заводской, в дерево не попадает). Поэтому семейство сверяется с ИЗМЕРЕННОЙ
+        парой base/boss, а наблюдаемое значение НАЗЫВАЕТСЯ в тексте строки; режим доказывают имя,
+        геометрия и действие строки, а не поле family.
         """
         forward = direction != "negative"
         want_dt = DIRECTION_TYPE.get(direction)
@@ -49141,7 +49135,7 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
             ok = (depth is None or near(d, depth)) and (want_dt is None or dt == want_dt)
             if end_condition is not None:
                 ok = ok and endc == end_condition
-            if via == "tree" and family in ("base_extrusion", "boss_extrusion"):
+            if family in ("base_extrusion", "boss_extrusion"):
                 fam_ok = res.get("family") in ("base_extrusion", "boss_extrusion")
             else:
                 fam_ok = res.get("family") == family
@@ -49149,8 +49143,9 @@ def f08_action_lifecycle_checks(client, rep, app_id, workdir):
             return (ok and fam_ok and name_ok), (
                 f"имя=«{res.get('name')}» (ожидание «{own_name}», совпало={name_ok}) "
                 f"семейство={res.get('family')!r} (ожидание {family}"
-                + ("; по ссылке ИЗ ДЕРЕВА семейство не различает base и boss — измерено R1/R1b, "
-                   "сверяется измеренная пара" if via == "tree" else "") + ") "
+                + ("; живая ссылка — элемент дерева, семейство не различает base и boss — измерено "
+                   "feature-ref-identity, сверяется измеренная пара"
+                   if family in ("base_extrusion", "boss_extrusion") else "") + ") "
                 f"сторон={len(sides)} направление={dt} (ожидание {want_dt}) "
                 f"глубина стороны {'прямой' if forward else 'обратной'}={d} (ожидание {depth}) "
                 f"условие={endc!r} (ожидание {end_condition!r})")

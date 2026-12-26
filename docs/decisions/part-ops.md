@@ -849,15 +849,19 @@ History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsP
 Успех доказывается чтением: заданные тела отсутствуют, число тел уменьшилось ровно на запрошенное, остальные
 сохранили объём (допуск шума проекта), габарит, грани и рёбра, новых ошибок у прежних признаков нет. Ответ называет
 удалённые тела (объём, габарит, грани, рёбра), оставшиеся тела с новыми ссылками, `feature_ref` и признаки с ошибкой.
-Отказ после мутации — `GEOMETRY_FAILED` с `failure_snapshot`, `partial_effects=true` и ревизией; COM-сбой после `Add()`
-идёт тем же путём. `kompas_get_feature` читает семейство `remove_body` (`body_count`, `body_references`);
-`kompas_update_feature` заменяет набор (`body_refs`, `confirm_dependents`); удаление операции — `kompas_delete_feature`,
-оно возвращает тела. Ошибка `object_error=54` у самой применённой операции на v24 названа в ответе и не считается
-ошибкой прежних признаков (на v25 — 0). В профиль `part-body-remove-v1` входит только `SM-25.remove_body_surface.by_body`;
-`by_surface` не поднимается — замеров для поверхностей нет. Не входят поверхности, сборки, импортированные компоненты,
-удаление компонента и разрушение массива.
+`DeletingObjects` читается обратно после перестроения и сверяется с заданным набором; расхождение — отказ после
+мутации, непрочитанный набор назван в `verification.unverified_aspects`, а число и ссылки не подставляются. Перед
+правкой набор читается так же: непрочитанный прежний набор — отказ до `set_DeletingObjects`. Уже удалённое тело в
+новый набор включить нельзя: после удаления его `body:`-ссылка устаревает (`BR.20`), поэтому «удалить ещё одно»
+делается отдельной операцией `kompas_remove_body` (`BR.21`). Отказ после мутации — `GEOMETRY_FAILED` с
+`failure_snapshot`, `partial_effects=true` и ревизией; COM-сбой после `Add()` идёт тем же путём. `kompas_get_feature`
+читает семейство `remove_body` (`body_count`, `body_references`); `kompas_update_feature` заменяет набор (`body_refs`,
+`confirm_dependents`); удаление операции — `kompas_delete_feature`, оно возвращает тела. Ошибка `object_error=54` у
+самой применённой операции на v24 названа в ответе и не считается ошибкой прежних признаков (на v25 — 0). В профиль
+`part-body-remove-v1` входит только `SM-25.remove_body_surface.by_body`; `by_surface` не поднимается — замеров для
+поверхностей нет. Не входят поверхности, сборки, импортированные компоненты, удаление компонента и разрушение массива.
 
-Приёмка — группа `part_body_remove` (`--part-body-remove-only`, `BR.01`–`BR.17`), входит в `--all`. Модульные тесты —
+Приёмка — группа `part_body_remove` (`--part-body-remove-only`, `BR.01`–`BR.21`), входит в `--all`. Модульные тесты —
 `RemoveBodyTests`, `Api7TwinLayoutTests`. История: `PART_BODY_REMOVE_REPORT_20261226.md`; пробы —
 `scripts/probes/part-ops/PartOpsProbe.BodyRemove.cs`; доказательства — `docs/acceptance/evidence/20261226-part-body-remove-56e72e3c/`.
 

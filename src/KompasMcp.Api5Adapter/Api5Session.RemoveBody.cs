@@ -47,11 +47,15 @@ public partial class Api5Session
         int FaceCount,
         int EdgeCount);
 
-    private sealed record RemoveBodyDependencyScan(
+    internal sealed record RemoveBodyDependencyScan(
         List<string> Candidates,
         bool Complete,
         string Route,
         string Note);
+
+    private sealed record RemoveBodyOperationSetRead(
+        IReadOnlyList<int>? References,
+        string? Problem);
 
     /// <summary>The documented page says v23; lower and an unread application version are refused.</summary>
     internal static bool RemoveBodyAvailable(string? applicationVersion) =>
@@ -101,6 +105,19 @@ public partial class Api5Session
 
     internal static string RemoveBodyRevisionOutcomeText(bool bumpedHere, bool bumpedEarlier) =>
         bumpedHere ? "поднята здесь" : bumpedEarlier ? "поднята раньше" : "не поднималась";
+
+    internal static bool RemoveBodySetReadMatches(
+        IReadOnlyList<int> requested, IReadOnlyList<int> read)
+    {
+        if (requested.Count != read.Count)
+        {
+            return false;
+        }
+
+        var wanted = requested.ToHashSet();
+        var actual = read.ToHashSet();
+        return wanted.Count == requested.Count && wanted.SetEquals(actual);
+    }
 
     /// <summary>Whether the requested bodies left and every other body stayed with the same numbers.</summary>
     internal static RemoveBodySetVerdict EvaluateRemoveBodySets(
@@ -333,7 +350,7 @@ public partial class Api5Session
         if ((dependencies.Candidates.Count > 0 || !dependencies.Complete)
             && command.ConfirmDependents != true)
         {
-            throw DependentRefusal(dependencies, "в модели", targetReferences);
+            throw DependentRefusal(dependencies, "модели", command.BodyRefs);
         }
 
         var beforeStates = ReadRemoveBodyFeatureStates(document);
@@ -379,6 +396,21 @@ public partial class Api5Session
                 ? ReferenceForObject("feature", document, remover)
                 : ReferenceForObject("feature", document, entity);
             FeatureState? stateAfter = entity is not null ? ReadFeatureState(entity) : null;
+            var targetList = targets.Select(row => row.Reference).ToList();
+            var setRead = ReadRemoveBodyOperationSet(remover);
+            var setReadMatches = setRead.Problem is null
+                                 && RemoveBodySetReadMatches(targetList, setRead.References!);
+            if (setRead.Problem is null && !setReadMatches)
+            {
+                throw RefuseRemoveBodyAfterMutation(
+                    "remove_body_set_readback_mismatch",
+                    "DeletingObjects после перестроения не равен заданному: запрошено ["
+                    + string.Join(", ", targetList) + "], прочитано ["
+                    + string.Join(", ", setRead.References!) + "]",
+                    null, document, removers, remover, operationName, beforeTree, featureCountBefore,
+                    rows, targets, targetReferences, revisionAtStart, beforeStates, entity,
+                    setRead.References, setRead.Problem);
+            }
 
             var (afterRows, afterProblem) = ReadRemoveBodyRows(document, bridge);
             var verdict = afterProblem is not null
@@ -425,6 +457,14 @@ public partial class Api5Session
                         : "состояние операции не прочитано",
                     Expected: "операция valid=true"),
             };
+            if (setRead.Problem is null)
+            {
+                checks.Add(new NamedCheck(
+                    "operation_set_read_back",
+                    setReadMatches,
+                    Observed: "DeletingObjects: [" + string.Join(", ", setRead.References!) + "]",
+                    Expected: "прочитанный набор равен заданному"));
+            }
 
             if (!checks.All(check => check.Passed))
             {
@@ -448,12 +488,6 @@ public partial class Api5Session
                     ? "нет"
                     : string.Join("; ", dependencies.Candidates)),
             };
-            if (afterRows.Count == 0)
-            {
-                notes.Add("Удалены ВСЕ тела детали: замер показал годный результат (тел 0, операция "
-                    + "valid=true, признаки остаются в дереве)");
-            }
-
             if (stateAfter?.ObjectError is int operationError && operationError != 0)
             {
                 notes.Add("Операция удаления сообщает object_error=" + operationError
@@ -463,6 +497,12 @@ public partial class Api5Session
             }
 
             var unverified = new List<string>();
+            if (setRead.Problem is not null)
+            {
+                unverified.Add("operation_set_not_read — DeletingObjects после перестроения не "
+                    + "прочитан (" + setRead.Problem + "); число и ссылки не подставлены");
+            }
+
             if (stateAfter is { } afterOperation && afterOperation.ObjectError != 0)
             {
                 unverified.Add("operation_object_error_not_decoded — номер ошибки самой операции "
@@ -609,7 +649,7 @@ public partial class Api5Session
 
     private List<RemoveBodyRow> ResolveRemoveBodyTargets(
         DocumentEntry document, Api7Bridge bridge, IReadOnlyList<string> bodyRefs,
-        IReadOnlyList<RemoveBodyRow> rows)
+        IReadOnlyList<RemoveBodyRow> rows, bool updateSet = false)
     {
         var result = new List<RemoveBodyRow>();
         var seenReferences = new HashSet<int>();
@@ -649,11 +689,17 @@ public partial class Api5Session
                 : null;
             if (row is null)
             {
+                var hint = updateSet
+                    ? " Тело, уже удалённое этой операцией, в новый набор включить нельзя: его ссылка "
+                      + "устарела. Чтобы удалить ещё одно тело, вызовите kompas_remove_body отдельно "
+                      + "с оставшимися телами."
+                    : string.Empty;
                 throw new KompasContractException(
                     ErrorCodes.StaleReference,
                     $"Тело '{bodyRef}' не найдено в текущем составе тел документа: ссылка устарела или "
-                    + "принадлежит другому документу. Модель не изменялась.",
-                    RetryPolicy.ReacquireContext);
+                    + "принадлежит другому документу. Модель не изменялась." + hint,
+                    RetryPolicy.ReacquireContext,
+                    details: new Dictionary<string, object?> { ["field"] = "body_refs" });
             }
 
             if (!seenReferences.Add(row.Reference))
@@ -836,21 +882,22 @@ public partial class Api5Session
                 : "часть связей не прочитана: перечень неполон");
     }
 
-    private static KompasContractException DependentRefusal(
-        RemoveBodyDependencyScan dependencies, string where, IReadOnlySet<int> targetReferences)
+    internal static KompasContractException DependentRefusal(
+        RemoveBodyDependencyScan dependencies, string where, IReadOnlyList<string> bodyRefs)
     {
         var list = dependencies.Candidates.Count == 0
             ? "перечень зависимых построить не удалось: " + dependencies.Note
             : "зависимые признаки: " + string.Join("; ", dependencies.Candidates);
         return new KompasContractException(
             ErrorCodes.DependentFeatures,
-            $"С телами {string.Join(", ", targetReferences)} в {where} связаны признаки или связь не "
+            $"С телами {string.Join(", ", bodyRefs)} в {where} связаны признаки или связь не "
             + $"прочитана ({list}). Без confirm_dependents=true удаление не выполняется, модель не "
             + "изменяется. Маршрут перечня: " + dependencies.Route + "; " + dependencies.Note + ".",
             RetryPolicy.Never,
             details: new Dictionary<string, object?>
             {
                 ["candidate_dependents"] = dependencies.Candidates,
+                ["body_refs"] = bodyRefs,
                 ["dependent_route"] = dependencies.Route,
                 ["dependent_route_note"] = dependencies.Note,
                 ["dependent_list_complete"] = dependencies.Complete,
@@ -985,7 +1032,8 @@ public partial class Api5Session
         IReadOnlySet<string> beforeTree, int featuresBefore, IReadOnlyList<RemoveBodyRow> beforeRows,
         IReadOnlyList<RemoveBodyRow> targets, IReadOnlySet<int> targetReferences,
         long revisionAtStart, IReadOnlyList<FeatureState>? beforeStates = null,
-        ksEntity? knownEntity = null)
+        ksEntity? knownEntity = null, IReadOnlyList<int>? deletingObjectsRead = null,
+        string? deletingObjectsProblem = null)
     {
         SettleAfterMutation(document);
         var revisionBefore = document.Revision;
@@ -1041,6 +1089,8 @@ public partial class Api5Session
             ["bodies_after"] = afterRows.Select(row =>
                 row.Reference.ToString(CultureInfo.InvariantCulture)).ToList(),
             ["target_references"] = targetReferences.ToList(),
+            ["deleting_objects_read"] = deletingObjectsRead?.ToList(),
+            ["deleting_objects_problem"] = deletingObjectsProblem,
             ["features_before"] = featuresBefore,
             ["features_after"] = CountFeatures(document),
             ["errors"] = errors,
@@ -1127,6 +1177,20 @@ public partial class Api5Session
                 + "правка набора тел недоступна. Признак не изменён.",
                 RetryPolicy.ReacquireContext);
         var oldSet = ReadRemoveBodyOperationSet(remover);
+        if (oldSet.Problem is not null)
+        {
+            throw new KompasContractException(
+                ErrorCodes.CapabilityUnavailable,
+                "Прежний набор тел операции не прочитан (" + oldSet.Problem + "): заменить его, не "
+                + "зная прежнего, нельзя. Признак не изменён, set_DeletingObjects не вызывался.",
+                RetryPolicy.ReacquireContext,
+                details: new Dictionary<string, object?>
+                {
+                    ["field"] = "DeletingObjects",
+                    ["deleting_objects_problem"] = oldSet.Problem,
+                });
+        }
+
         var (rows, problem) = ReadRemoveBodyRows(document, bridge);
         if (problem is not null)
         {
@@ -1137,13 +1201,13 @@ public partial class Api5Session
                 RetryPolicy.ReacquireContext);
         }
 
-        var targets = ResolveRemoveBodyTargets(document, bridge, command.BodyRefs!, rows);
+        var targets = ResolveRemoveBodyTargets(document, bridge, command.BodyRefs!, rows, updateSet: true);
         var targetReferences = targets.Select(row => row.Reference).ToHashSet();
         var dependencies = ScanRemoveBodyDependents(document, bridge, targets);
         if ((dependencies.Candidates.Count > 0 || !dependencies.Complete)
             && command.ConfirmDependents != true)
         {
-            throw DependentRefusal(dependencies, "новом наборе удаляемых тел", targetReferences);
+            throw DependentRefusal(dependencies, "новом наборе удаляемых тел", command.BodyRefs!);
         }
 
         var beforeStates = ReadRemoveBodyFeatureStates(document);
@@ -1165,8 +1229,24 @@ public partial class Api5Session
                 document.Document3D, document.Id, document.Revision)!, document);
             BumpRevision(document, "remove_body.update");
             var stateAfter = ReadFeatureState(entity);
+            var targetList = targets.Select(row => row.Reference).ToList();
+            var newSet = ReadRemoveBodyOperationSet(remover);
+            var newSetMatches = newSet.Problem is null
+                                && RemoveBodySetReadMatches(targetList, newSet.References!);
+            if (newSet.Problem is null && !newSetMatches)
+            {
+                throw RefuseRemoveBodyAfterMutation(
+                    "remove_body_update_readback_mismatch",
+                    "DeletingObjects после перестроения не равен новому набору: запрошено ["
+                    + string.Join(", ", targetList) + "], прочитано ["
+                    + string.Join(", ", newSet.References!) + "]",
+                    null, document, ReadBodySurfaceRemoversUnsafe(document), remover, entity.name,
+                    beforeTree, featuresBefore, rows, targets, targetReferences, revisionAtStart,
+                    beforeStates, entity, newSet.References, newSet.Problem);
+            }
+
             var (afterRows, afterProblem) = ReadRemoveBodyRows(document, bridge);
-            var previousAbsent = oldSet.ToHashSet();
+            var previousAbsent = oldSet.References!.ToHashSet();
             var verdict = afterProblem is not null
                 ? new RemoveBodySetVerdict(false, false, false, afterProblem, targetReferences.ToList())
                 : EvaluateRemoveBodyUpdateSets(
@@ -1206,6 +1286,15 @@ public partial class Api5Session
                     Observed: "valid=" + stateAfter.IsValid + ", error=" + stateAfter.ObjectError,
                     Expected: "операция valid=true"),
             };
+            if (newSet.Problem is null)
+            {
+                checks.Add(new NamedCheck(
+                    "operation_set_read_back",
+                    newSetMatches,
+                    Observed: "DeletingObjects: [" + string.Join(", ", newSet.References!) + "]",
+                    Expected: "прочитанный набор равен новому"));
+            }
+
             if (!checks.All(check => check.Passed))
             {
                 throw RefuseRemoveBodyAfterMutation(
@@ -1219,7 +1308,13 @@ public partial class Api5Session
             }
 
             var unverified = new List<string>();
-            var oldMissing = oldSet.Where(reference => !idOf(afterRows).Contains(reference)
+            if (newSet.Problem is not null)
+            {
+                unverified.Add("operation_set_not_read — DeletingObjects после перестроения не "
+                    + "прочитан (" + newSet.Problem + "); число и ссылки не подставлены");
+            }
+
+            var oldMissing = oldSet.References!.Where(reference => !idOf(afterRows).Contains(reference)
                                                        && !targetReferences.Contains(reference)).ToList();
             if (oldMissing.Count > 0)
             {
@@ -1251,9 +1346,9 @@ public partial class Api5Session
                     checks,
                     unverified),
                 Warnings: WarningsForRemoveBody(stateAfter),
-                RemoveBodyReadBack: new RemoveBodyDto(
-                    afterRows.Count == 0 ? 0 : targets.Count,
-                    targets.Select(row => row.Reference).ToList()));
+                RemoveBodyReadBack: newSet.Problem is null
+                    ? new RemoveBodyDto(newSet.References!.Count, newSet.References)
+                    : null);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
@@ -1268,26 +1363,50 @@ public partial class Api5Session
     private static HashSet<int> idOf(IReadOnlyList<RemoveBodyRow> rows) =>
         rows.Select(row => row.Reference).ToHashSet();
 
-    private static List<int> ReadRemoveBodyOperationSet(IBodySurfaceRemoverTwin remover)
+    private static RemoveBodyOperationSetRead ReadRemoveBodyOperationSet(
+        IBodySurfaceRemoverTwin? remover)
     {
+        if (remover is null)
+        {
+            return new RemoveBodyOperationSetRead(null, "операция не получена");
+        }
+
         try
         {
             var raw = remover.get_DeletingObjects();
             if (raw is null)
             {
-                return new List<int>();
+                return new RemoveBodyOperationSetRead(null, "DeletingObjects вернул null");
             }
 
-            return ArrayItems(raw)
-                .OfType<IBody7>()
-                .Select(body => SafeInt(() => body.Reference))
-                .Where(reference => reference is not null)
-                .Select(reference => reference!.Value)
-                .ToList();
+            var items = raw is Array array
+                ? array.Cast<object?>().ToArray()
+                : new object?[] { raw };
+            var references = new List<int>(items.Length);
+            foreach (var item in items)
+            {
+                if (item is not IBody7 body)
+                {
+                    return new RemoveBodyOperationSetRead(
+                        null, "элемент DeletingObjects не отвечает IBody7");
+                }
+
+                var reference = SafeInt(() => body.Reference);
+                if (reference is not int number)
+                {
+                    return new RemoveBodyOperationSetRead(
+                        null, "IBody7.Reference элемента DeletingObjects не прочитан");
+                }
+
+                references.Add(number);
+            }
+
+            return new RemoveBodyOperationSetRead(references, null);
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            return new List<int>();
+            return new RemoveBodyOperationSetRead(
+                null, ex.GetType().Name + ": " + ex.Message);
         }
     }
 

@@ -96,6 +96,29 @@ public sealed class RemoveBodyTests
     }
 
     [Fact]
+    public void RemoveBody_ReadSet_ComparesRequestedAndReadBack()
+    {
+        Assert.True(Api5Session.RemoveBodySetReadMatches([1, 2], [2, 1]));
+        Assert.True(Api5Session.RemoveBodySetReadMatches([1], [1]));
+        Assert.False(Api5Session.RemoveBodySetReadMatches([1, 2], [1]));
+        Assert.False(Api5Session.RemoveBodySetReadMatches([1, 2], [1, 2, 2]));
+        Assert.False(Api5Session.RemoveBodySetReadMatches([1, 2], [1, 3]));
+    }
+
+    [Fact]
+    public void RemoveBody_DependentRefusal_UsesClientRefsAndGrammar()
+    {
+        var scan = new Api5Session.RemoveBodyDependencyScan(
+            ["Скругление:1"], true, "тела результатов признаков", "note");
+
+        var error = Api5Session.DependentRefusal(scan, "модели", ["body:a", "body:b"]);
+
+        Assert.Contains("body:a, body:b в модели", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("в в модели", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("107374", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RemoveBody_Description_ExplainsHistoryAndRestore()
     {
         var tool = ToolCatalog.All.Single(candidate => candidate.Name == "kompas_remove_body");
@@ -107,5 +130,19 @@ public sealed class RemoveBodyTests
         Assert.Contains("object_error=54", tool.Description, StringComparison.Ordinal);
         Assert.Contains("kompas_delete_feature", tool.Description, StringComparison.Ordinal);
         Assert.Contains("remove_body", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("включить НЕЛЬЗЯ", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("отдельной операцией", tool.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RemoveBody_UpdateDescription_NamesSecondOperationForRemovedBody()
+    {
+        var tool = ToolCatalog.All.Single(candidate => candidate.Name == "kompas_update_feature");
+        var description = tool.InputSchema["properties"]?["body_refs"]?["description"]?
+            .GetValue<string>() ?? string.Empty;
+
+        Assert.Contains("включить НЕЛЬЗЯ", description, StringComparison.Ordinal);
+        Assert.Contains("отдельной операцией kompas_remove_body", description,
+            StringComparison.Ordinal);
     }
 }

@@ -79640,6 +79640,27 @@ def part_body_remove_checks(client, rep, app_id, workdir):
             return rev, None, code
         return rev, sketch, None
 
+    def mk_face_sketch(doc, rev, face_ref, name, entities):
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "face_ref": face_ref, "name": name})
+        sketch = result(env).get("id")
+        rev = rev_of(env, rev)
+        if not sketch or code is not None:
+            return rev, None, code or "face_sketch"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev, "mode": "append",
+            "entities": entities})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sketch, "require_closed_profile": True})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        return rev, sketch, None
+
     def build_box_at(doc, rev, x, y, length, depth, height, tag):
         rev, sketch, err = mk_sketch(
             doc, rev, tag, "xy", 0,
@@ -79667,7 +79688,7 @@ def part_body_remove_checks(client, rep, app_id, workdir):
     def make_hole_cut(doc, body_ref, rev):
         path = os.path.join(workdir, "BR-cut.m3d")
         rev, sketch, err = mk_sketch(
-            doc, rev, "BR-cut-sketch", "xy", 10,
+            doc, rev, "BR-cut-sketch", "xy", 0,
             [{"kind": "circle", "center_mm": [20, 15], "radius_mm": 5}])
         if err:
             return rev, err
@@ -79853,14 +79874,17 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                     "feature_ref": fref, "expected_revision": rev, "body_refs": [b0],
                     "confirm_dependents": True})
                 after = body_values(doc)
+                read_back = (result(env) or {}).get("remove_body_read_back") or {}
                 rep.add("BR.05.edit",
                         "kompas_update_feature заменяет набор: ранее удалённое тело возвращается, "
-                        "новое удаляется",
+                        "новое удаляется, DeletingObjects прочитан обратно",
                         "PASS" if ucode is None and len(after) == 2
                         and sorted(round(value or 0, 3) for _r, value, _f in after) == [12000.0, 12000.0]
                         and not any(ref == b0 for ref, _v, _f in after)
-                        and any(ref == b1 for ref, _v, _f in after) else "FAIL",
-                        f"err={ucode} bodies={after} message={message(env)}")
+                        and any(ref == b1 for ref, _v, _f in after)
+                        and read_back.get("body_count") == 1
+                        and len(read_back.get("body_references") or []) == 1 else "FAIL",
+                        f"err={ucode} bodies={after} read_back={read_back} message={message(env)}")
         finally:
             close(doc)
 
@@ -79970,42 +79994,238 @@ def part_body_remove_checks(client, rep, app_id, workdir):
     else:
         try:
             rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            prep = []
+            fillet_name = None
+            hole_name = None
+            if e0:
+                prep.append(f"тело не построено: {e0}")
             edges_a = [e.get("edge_ref") for e in edges(doc, a)
                        if e.get("curve_type") == "line" and near(e.get("length_mm"), 10, 0.01)]
+            names_before_fillet = {row.get("name") for row in feature_rows(doc)}
             fillet_code = None
-            if edges_a:
+            if not edges_a:
+                prep.append("не найдено ребро длиной 10 для скругления")
+            else:
                 _fenv, fillet_code = call("kompas_fillet", {
                     "edge_refs": [edges_a[0]], "expected_revision": current_rev(doc),
                     "radius_mm": 2}, timeout=240)
                 rev = current_rev(doc)
+            if fillet_code is not None:
+                prep.append(f"скругление: {fillet_code}")
+            else:
+                new_fillet = [row for row in feature_rows(doc)
+                              if row.get("name") not in names_before_fillet
+                              and row.get("name")]
+                if len(new_fillet) != 1:
+                    prep.append(f"скругление: новых признаков {len(new_fillet)}, ожидался один")
+                else:
+                    fillet_name = new_fillet[0].get("name")
+            before_hole_volume = sum(value or 0.0 for _r, value, _f in body_values(doc))
+            names_before_hole = {row.get("name") for row in feature_rows(doc)}
             hole_code = None
             if a:
                 rev, hole_code = make_hole_cut(doc, a, current_rev(doc))
+            else:
+                prep.append("тело для отверстия отсутствует")
+            if hole_code is not None:
+                prep.append(f"отверстие: {hole_code}")
+            else:
+                new_hole = [row for row in feature_rows(doc)
+                            if row.get("name") not in names_before_hole
+                            and row.get("name")]
+                if len(new_hole) != 1:
+                    prep.append(f"отверстие: новых признаков {len(new_hole)}, ожидался один")
+                else:
+                    hole_name = new_hole[0].get("name")
+                after_hole_volume = sum(value or 0.0 for _r, value, _f in body_values(doc))
+                if after_hole_volume >= before_hole_volume - 0.001:
+                    prep.append("отверстие не сняло материал: объём не уменьшился")
             rev, _sb, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
             if e1:
+                prep.append(f"второе тело: {e1}")
+            if prep:
+                text = "подготовка не выполнена: " + "; ".join(prep)
                 rep.add("BR.09.dependent_refused", "зависимые признаки без подтверждения", "FAIL",
-                        f"второе тело: {e1}")
+                        f"fillet={fillet_code} hole={hole_code} {text}")
                 rep.add("BR.09.dependent_confirmed", "зависимые признаки с подтверждением", "FAIL",
-                        f"второе тело: {e1}")
-            before = body_signature(doc)
-            env, code, res = remove_call(doc, [a], confirm=False)
-            candidates = details(env).get("candidate_dependents") or []
-            unchanged = body_signature(doc) == before
-            rep.add("BR.09.dependent_refused",
-                    "на теле скругление и отверстие: без confirm_dependents отказ с перечнем, модель "
-                    "не изменилась",
-                    "PASS" if code == "DEPENDENT_FEATURES" and candidates and unchanged
-                    and len(bodies(doc)) == 2 else "FAIL",
-                    f"err={code} fillet={fillet_code} hole={hole_code} candidates={candidates} "
-                    f"unchanged={unchanged} bodies={len(bodies(doc))}")
-            env, code, res = remove_call(doc, [a], confirm=True)
-            after = body_values(doc)
-            rep.add("BR.09.dependent_confirmed",
-                    "зависимые признаки с confirm_dependents=true: тело удалено, второе осталось, "
-                    "признаки остались",
-                    "PASS" if code is None and len(after) == 1 and near(after[0][1], 12000, 0.001)
-                    and res.get("body_count_after") == 1 else "FAIL",
-                    f"err={code} bodies={after} features={len(feature_rows(doc))}")
+                        f"fillet={fillet_code} hole={hole_code} {text}")
+            else:
+                before = body_signature(doc)
+                env, code, res = remove_call(doc, [a], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                both_named = all(name in candidates for name in (fillet_name, hole_name))
+                unchanged = body_signature(doc) == before
+                rep.add("BR.09.dependent_refused",
+                        "на теле скругление и отверстие: без confirm_dependents отказ с обоими "
+                        "признаками в перечне, модель не изменилась",
+                        "PASS" if code == "DEPENDENT_FEATURES" and both_named and unchanged
+                        and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} fillet={fillet_code} hole={hole_code} "
+                        f"fillet_name={fillet_name} hole_name={hole_name} candidates={candidates} "
+                        f"unchanged={unchanged} bodies={len(bodies(doc))}")
+                env, code, res = remove_call(doc, [a], confirm=True)
+                after = body_values(doc)
+                features_after = {row.get("name") for row in feature_rows(doc)}
+                both_remain = fillet_name in features_after and hole_name in features_after
+                rep.add("BR.09.dependent_confirmed",
+                        "зависимые признаки с confirm_dependents=true: тело удалено, второе осталось, "
+                        "оба признака остались в дереве",
+                        "PASS" if code is None and len(after) == 1
+                        and near(after[0][1], 12000, 0.001)
+                        and res.get("body_count_after") == 1 and both_remain else "FAIL",
+                        f"err={code} bodies={after} fillet_name={fillet_name} "
+                        f"hole_name={hole_name} both_remain={both_remain} "
+                        f"features={sorted(features_after)}")
+        finally:
+            close(doc)
+
+    # ── BR.18-BR.19: a sketch on a face of the removed body carries a feature of ANOTHER body ──
+    doc, rev, err = new_doc("BR-other-body")
+    if err:
+        rep.add("BR.18.other_body_feature_refused",
+                "эскиз на грани удаляемого тела несёт признак другого тела: отказ без подтверждения",
+                "FAIL", err)
+        rep.add("BR.19.other_body_feature_confirmed",
+                "эскиз на грани удаляемого тела несёт признак другого тела: тело другого признака "
+                "не изменилось", "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            prep = []
+            if e0:
+                prep.append(f"первое тело не построено: {e0}")
+            top_face = next((f.get("face_ref") for f in faces(doc, a)
+                             if f.get("surface_type") == "plane"
+                             and (f.get("normal_at_center") or [0, 0, 0])[2] > 0.9), None)
+            rev, sketch, face_err = mk_face_sketch(
+                doc, rev, top_face, "BR-other-sketch",
+                [{"kind": "rectangle", "start_mm": [4, 4], "width_mm": 5, "height_mm": 5}])
+            if face_err or not sketch:
+                prep.append(f"эскиз на грани не построен: {face_err}")
+            b_feature_ref = None
+            b_feature_name = None
+            if not prep:
+                env, b_code = call("kompas_extrude", {
+                    "sketch_ref": sketch, "expected_revision": current_rev(doc),
+                    "operation": "base", "depth_mm": 5, "direction": "positive",
+                    "end_condition": "blind"}, timeout=240)
+                b_feature_ref = ref_id(result(env).get("feature_ref"))
+                if b_code is not None or not b_feature_ref:
+                    prep.append(f"второе тело из эскиза на грани не построено: {b_code}")
+                else:
+                    b_read, b_read_code = read_feature(b_feature_ref)
+                    b_feature_name = b_read.get("name")
+                    if b_read_code is not None or not b_feature_name:
+                        prep.append(f"признак второго тела не прочитан: {b_read_code}")
+            body_rows = bodies(doc)
+            if len(body_rows) != 2:
+                prep.append(f"тел {len(body_rows)}, ожидались два")
+            a_ref = body_rows[0].get("body_ref") if body_rows else None
+            b_before = body_values(doc)[-1] if len(body_rows) == 2 else None
+            if prep:
+                text = "подготовка не выполнена: " + "; ".join(prep)
+                rep.add("BR.18.other_body_feature_refused",
+                        "эскиз на грани удаляемого тела несёт признак другого тела: отказ без "
+                        "подтверждения", "FAIL", text)
+                rep.add("BR.19.other_body_feature_confirmed",
+                        "эскиз на грани удаляемого тела несёт признак другого тела: тело другого "
+                        "признака не изменилось", "FAIL", text)
+            else:
+                before = body_signature(doc)
+                env, code, res = remove_call(doc, [a_ref], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before
+                named = b_feature_name in candidates
+                rep.add("BR.18.other_body_feature_refused",
+                        "эскиз на грани удаляемого тела несёт признак другого тела: без "
+                        "confirm_dependents отказ, признак другого тела назван, модель не изменилась",
+                        "PASS" if code == "DEPENDENT_FEATURES" and named and unchanged
+                        and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} feature={b_feature_name} candidates={candidates} "
+                        f"unchanged={unchanged} bodies={len(bodies(doc))}")
+                env, code, res = remove_call(doc, [a_ref], confirm=True)
+                after = body_values(doc)
+                features_after = {row.get("name") for row in feature_rows(doc)}
+                body_same = (b_before is not None and len(after) == 1
+                             and near(after[0][1], b_before[1], 0.001)
+                             and after[0][2] == b_before[2])
+                feature_same = b_feature_name in features_after
+                rep.add("BR.19.other_body_feature_confirmed",
+                        "эскиз на грани удаляемого тела несёт признак другого тела: после "
+                        "подтверждения тело другого признака не изменилось, признак остался",
+                        "PASS" if code is None and res.get("body_count_after") == 1
+                        and body_same and feature_same else "FAIL",
+                        f"err={code} before={b_before} bodies={after} "
+                        f"feature={b_feature_name} feature_same={feature_same}")
+        finally:
+            close(doc)
+
+    # ── BR.20-BR.21: an already removed body cannot be added to a new set; a second operation does ──
+    doc, rev, err = new_doc("BR-add-removed")
+    if err:
+        rep.add("BR.20.add_removed_refused",
+                "уже удалённое тело нельзя вернуть в новый набор: понятный отказ до изменения", "FAIL",
+                err)
+        rep.add("BR.21.second_remove",
+                "удалить ещё одно тело отдельной операцией: тела и обе операции в дереве", "FAIL", err)
+    else:
+        try:
+            rev, _s0, b0, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b1, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            rev, _s2, b2, e2 = remove_body(doc, rev, 100, 0, "BR-c")
+            if e0 or e1 or e2:
+                text = f"подготовка: {e0}/{e1}/{e2}"
+                rep.add("BR.20.add_removed_refused",
+                        "уже удалённое тело нельзя вернуть в новый набор: понятный отказ до изменения",
+                        "FAIL", text)
+                rep.add("BR.21.second_remove",
+                        "удалить ещё одно тело отдельной операцией: тела и обе операции в дереве",
+                        "FAIL", text)
+            else:
+                env, code, res = remove_call(doc, [b0])
+                fref = ref_id(res.get("feature_ref"))
+                current = bodies(doc)
+                next_ref = current[0].get("body_ref") if current else None
+                last_ref = current[-1].get("body_ref") if current else None
+                if code is not None or not fref or not next_ref or not last_ref:
+                    text = f"подготовка: remove={code} feature={fref} next={next_ref} last={last_ref}"
+                    rep.add("BR.20.add_removed_refused",
+                            "уже удалённое тело нельзя вернуть в новый набор: понятный отказ до "
+                            "изменения", "FAIL", text)
+                    rep.add("BR.21.second_remove",
+                            "удалить ещё одно тело отдельной операцией: тела и обе операции в дереве",
+                            "FAIL", text)
+                else:
+                    before = body_signature(doc)
+                    before_rev = current_rev(doc)
+                    uenv, ucode = call("kompas_update_feature", {
+                        "feature_ref": fref, "expected_revision": before_rev,
+                        "body_refs": [b0, next_ref], "confirm_dependents": True})
+                    add_refused = (ucode == "STALE_REFERENCE"
+                                   and body_signature(doc) == before
+                                   and current_rev(doc) == before_rev)
+                    rep.add("BR.20.add_removed_refused",
+                            "уже удалённое тело нельзя вернуть в новый набор: отказ STALE_REFERENCE с "
+                            "подсказкой о второй операции, модель не изменилась",
+                            "PASS" if add_refused else "FAIL",
+                            f"remove={code} update={ucode} message={message(uenv)} "
+                            f"rev={before_rev}→{current_rev(doc)} bodies_same="
+                            f"{body_signature(doc) == before}")
+                    senv, scode, sres = remove_call(doc, [next_ref])
+                    after = body_values(doc)
+                    operation_count = len([row for row in feature_rows(doc)
+                                           if str(row.get("type")) == "646"])
+                    remaining = (sres.get("remaining_bodies") or [{}])[0]
+                    min_x = ((remaining.get("bounds_mm") or {}).get("min_mm") or [None])[0]
+                    same_body = remaining.get("body_ref") == last_ref
+                    rep.add("BR.21.second_remove",
+                            "удалить ещё одно тело отдельной операцией: осталось заданное тело, в "
+                            "дереве две операции удаления",
+                            "PASS" if scode is None and len(after) == 1
+                            and near(after[0][1], 12000, 0.001) and min_x == 100
+                            and operation_count == 2 and same_body else "FAIL",
+                            f"second={scode} bodies={after} min_x={min_x} same={same_body} "
+                            f"operations={operation_count} message={message(senv)}")
         finally:
             close(doc)
 
@@ -80053,16 +80273,16 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                             "BR.14.stale", "BR.15.foreign", "BR.16.assembly"):
                     rep.add(rid, "отказ до изменения модели", "FAIL", f"{e0}/{e1}")
             else:
-                def refusal(rid, label, call_fn):
+                def refusal(rid, label, call_fn, prepared=True, prep_detail=""):
                     before_rev = current_rev(doc)
                     before = body_signature(doc)
                     env, code = call_fn()
                     after = body_signature(doc)
                     rep.add(rid, label,
-                            "PASS" if code is not None and current_rev(doc) == before_rev
-                            and after == before else "FAIL",
-                            f"err={code} {message(env)} rev={before_rev}→{current_rev(doc)} "
-                            f"bodies_same={after == before}")
+                            "PASS" if prepared and code is not None
+                            and current_rev(doc) == before_rev and after == before else "FAIL",
+                            f"prepared={prepared} prep={prep_detail} err={code} {message(env)} "
+                            f"rev={before_rev}→{current_rev(doc)} bodies_same={after == before}")
 
                 refusal("BR.11.empty", "пустой body_refs отвергнут до изменения модели",
                         lambda: call("kompas_remove_body", {
@@ -80076,13 +80296,15 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                 refusal("BR.13.wrong_kind", "face-ссылка в body_refs отвергнута",
                         lambda: call("kompas_remove_body", {
                             "document_id": doc, "expected_revision": current_rev(doc),
-                            "body_refs": [face_ref]}))
+                            "body_refs": [face_ref]}),
+                        prepared=face_ref is not None, prep_detail="face_ref")
                 env, code, res = remove_call(doc, [b0])
                 current = current_rev(doc)
                 refusal("BR.14.stale", "устаревшая body-ссылка отвергнута после смены ревизии",
                         lambda: call("kompas_remove_body", {
                             "document_id": doc, "expected_revision": current,
-                            "body_refs": [b0]}))
+                            "body_refs": [b0]}),
+                        prepared=code is None, prep_detail=f"remove={code}")
                 doc2, _r2, e2 = new_doc("BR-foreign")
                 foreign_ref = None
                 if doc2:
@@ -80093,7 +80315,9 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                 refusal("BR.15.foreign", "тело другого документа отвергнуто",
                         lambda: call("kompas_remove_body", {
                             "document_id": doc, "expected_revision": current_rev(doc),
-                            "body_refs": [foreign_ref]}))
+                            "body_refs": [foreign_ref]}),
+                        prepared=foreign_ref is not None and e2 is None,
+                        prep_detail=f"foreign={foreign_ref} doc={e2}")
                 close(doc2)
                 aenv, acode = call("kompas_create_document", {
                     "application_id": app_id, "kind": "assembly", "name": "BR-asm"})
@@ -80101,7 +80325,9 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                 refusal("BR.16.assembly", "документ-сборка отвергнут до изменения модели",
                         lambda: call("kompas_remove_body", {
                             "document_id": asm, "expected_revision": 1,
-                            "body_refs": [b1]}))
+                            "body_refs": [b1]}),
+                        prepared=acode is None and bool(asm),
+                        prep_detail=f"assembly={acode}/{asm}")
                 close(asm)
         finally:
             close(doc)

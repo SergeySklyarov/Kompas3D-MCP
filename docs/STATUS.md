@@ -320,18 +320,22 @@ OpenRouter - не решены. `docs/STATUS.md` после записи - **380
 
 **26.12.2026 - `DEBT_FEATURE_TRUTH_0_25`: одна живая ссылка на признак, честная проверка полного скругления.**
 
-Коммиты `d7c0fb8e` (код, проба, тесты, строки приёмки) и `0bb5c612` (принятое измеренное семейство
-base/boss и названный предел `family` в описании `kompas_get_feature`). `ListFeatures` (коллекции 110
-и 58) и все места построения регистрируют `feature_ref` через `ReferenceForObject` (`RegisterLive` с
-`ComIdentity.Of`); для базового выдавливания место построения берёт НОВЫЙ элемент дерева типа 25 по
-разности тождеств до и после построения. `DeleteFeature` и `DeleteNonFeatureObject` снимают ссылки, чей
-`ksEntity.IsCreated()` дал `false` (каскадно удалённые - тем же чтением); `ReferenceRegistry.Invalidate`
-освобождает payload только без оставшихся ссылок, `InvalidateDocument` на том же пути. Проба
+Коммиты `d7c0fb8e` (код, проба, тесты, строки приёмки), `0bb5c612` (принятое измеренное семейство
+base/boss и названный предел `family` в описании `kompas_get_feature`) и `d07a1b56` (ссылка
+кинематической операции - элемент дерева 46; строка `R40.13.*` на 26 инструментов). `ListFeatures`
+(коллекции 110 и 58) и места построения (перечень - в решении; 26 инструментов и режимов измерены
+строкой `R40.13`) регистрируют `feature_ref` через `ReferenceForObject` (`RegisterLive` с
+`ComIdentity.Of`); для базового выдавливания место построения берёт НОВЫЙ элемент дерева типа 25, для
+кинематической операции - типа 46, оба по разности тождеств до и после построения (заводские 24 и 45 -
+другие COM-объекты). `DeleteFeature` и `DeleteNonFeatureObject` снимают ссылки, чей `ksEntity.IsCreated()`
+дал `false` (каскадно удалённые - тем же чтением); `ReferenceRegistry.Invalidate` освобождает payload
+только без оставшихся ссылок, `InvalidateDocument` на том же пути. Проба
 `scripts/probes/feature-ref-identity/` на v24 и v25: два чтения `EntityCollection` - одно тождество
 6/6, разные признаки различны, после обычной правки и `RebuildDocument` 6/6 без изменений, после
 удаления новый признак получил другое тождество (повторного использования адреса `IUnknown` не было).
-Тождество неустойчивым не оказалось ни для одного типа; заводской объект базового выдавливания (24) не
-совпадает с элементом дерева (25) - предел назван в `docs/decisions/adapter-sketch.md#feature-reference-identity`.
+Тождество неустойчивым не оказалось ни для одного типа; на `a28cec9a` (тот же `src/`, что `0bb5c612`)
+`R40.13.sweep` дал FAIL, после `d07a1b56` все 26 строк `R40.13.*` PASS на v24 и v25. Предел `family`
+для base/boss назван в `docs/decisions/adapter-sketch.md#feature-reference-identity`.
 Проба `PartOpsProbe --only=full-fillet` на v24 и v25: `CenterFaces` после успеха отдаёт грань вне тела,
 тождество не совпадает с запрошенной и новой цилиндрической; поле `CenterMatchesRequest` убрано из
 успешной проверки, совпадение с новой цилиндрической гранью - в `observed`, иначе `unverified_aspects`
@@ -339,11 +343,14 @@ base/boss и названный предел `family` в описании `kompa
 XML-doc исправлен на `DocumentCloseOutcomeTests`.
 
 Строка **170 ЗАКРЫТА**, строка **171 ЗАКРЫТА**; открыто 4 - 97, 172, 173, 175; бюджет не вырос.
-Проверки: Release 0 ошибок, `dotnet test -c Release` 2701/2701, `mcp-smoke.py --self-test` 158/0,
-`contract-diff.py` 0, `--emit-schemas` без изменений, `update-tool-listing.py --check` 0, стражи 0.
-Полный `--all` на чистом `0bb5c612` (Release): v24 - PASS 2611 / NAMED 9 / UNKNOWN 3 / FAIL 0; v25 -
-PASS 2611 / NAMED 10 / UNKNOWN 3 / FAIL 0. Стенд возвращён на v24. Доказательства -
-`docs/acceptance/evidence/20261226-feature-truth-0bb5c612/`; подробности -
+На v25 в `20261226-014613-all-0bb5c612` строка `FF.12` - честный отказ (`refusal=feature_error`,
+`GEOMETRY_FAILED`), а не построение; наблюдение отнесено к строке 175. Проверки: Release 0 ошибок,
+`dotnet test -c Release` на `d07a1b56` 2701/2701, `mcp-smoke.py --self-test` 158/0, `contract-diff.py` 0,
+`--emit-schemas` без изменений, `update-tool-listing.py --check` 0, стражи 0. Полный `--all` на чистом
+`d07a1b56` (Release): v24 - PASS 2637 / NAMED 9 / UNKNOWN 3 / FAIL 0; v25 - PASS 2637 / NAMED 10 /
+UNKNOWN 3 / FAIL 0; 26 строк `R40.13.*` PASS на обеих; прежние `0bb5c612` - по 2611. Стенд возвращён
+на v24. Доказательства - `docs/acceptance/evidence/20261226-feature-truth-0bb5c612/` и
+`docs/acceptance/evidence/20261226-feature-truth-d07a1b56/`; подробности -
 `DEBT_FEATURE_TRUTH_0_25_REPORT_20261226.md`. `docs/STATUS.md` после записи - ниже 100 КБ.
 
 ## Архив журнала

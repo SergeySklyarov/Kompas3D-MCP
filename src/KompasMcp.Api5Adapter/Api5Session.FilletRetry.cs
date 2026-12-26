@@ -103,11 +103,6 @@ public partial class Api5Session
     {
         retryCommand = command;
         firstCode = SnapshotString(first.Details, "code") ?? "fillet_on_other_edge";
-        if (command.EdgeRefs is not { Count: 1 } || !References.TryGet(command.EdgeRefs[0], out var anchor)
-            || anchor is null)
-        {
-            return false;
-        }
 
         // LIMIT: a call that created model points is not retried: their removal was not proved, so
         // the first refusal stands as before.
@@ -124,12 +119,15 @@ public partial class Api5Session
         var faceCountBefore = SnapshotInt(snapshot, "face_count_before");
         var bodiesBefore = SnapshotInt(snapshot, "bodies_before");
         if (start is null || end is null || featureRef is null || volumeBefore is null
-            || faceCountBefore is null || bodiesBefore is null)
+            || faceCountBefore is null || bodiesBefore is null
+            || !References.TryGet(featureRef, out var featureAnchor) || featureAnchor is null)
         {
             return false;
         }
 
-        var document = RequireDocument(anchor.DocumentId);
+        // INVARIANT: the edge reference is a topology handle and is dropped on the revision bump of
+        // the first attempt; the feature reference survives it and names the document.
+        var document = RequireDocument(featureAnchor.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
                 faceCountBefore.Value, bodiesBefore.Value, out _))
         {

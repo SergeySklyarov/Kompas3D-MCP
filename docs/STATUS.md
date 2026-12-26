@@ -417,25 +417,29 @@ NAMED 9, UNKNOWN 3, FAIL 0 (51 мин); v25 - PASS 2637, NAMED 10, UNKNOWN 3, FA
 
 Коммиты `6f2b906a` (двойник `ISurfaceContainer.BodySurfaceRemovers` → `IBodySurfaceRemovers.Add()` →
 `IBodySurfaceRemover.DeletingObjects` → `Update()`, инструмент `kompas_remove_body` через `kompas_run`, восемь
-замеров v24 и v25, группа `BR.01`-`BR.17`) и `56e72e3c` (подтверждение `confirm_dependents` не считается чужим
-полем другой семьи). Раскладка двойника на v24 и v25 совпала машинно (IID и слоты; `o3d_BodySurfaceRemover=646`).
-Удаление тела - операция дерева, а не удаление признака: построения остаются, удаление операции возвращает тела.
-Вход - `body_refs` (1…64 `IBody7`), `confirm_dependents`; все тела, пустой набор, повтор, чужая и устаревшая
-ссылка и не-деталь отвергаются до изменения модели. Успех доказывается чтением (тела, объёмы, габарит, грани,
-рёбра, ошибки прежних признаков); отказ после мутации - `GEOMETRY_FAILED` со снимком и `partial_effects`.
-`kompas_get_feature` читает `remove_body` (число и ссылки), `kompas_update_feature` заменяет набор,
-`kompas_delete_feature` удаляет операцию и возвращает тела. В v24 у применённой операции `object_error=54`
-(на v25 - 0); это ошибка самой операции, названа в ответе. Профиль `part-body-remove-v1` несёт только
-`SM-25.remove_body_surface.by_body`; запись каталога «СНЯТО 21.09.2026» приведена к решению 25.12.2026.
+замеров v24 и v25, группа `BR.01`-`BR.17`), `56e72e3c` (подтверждение `confirm_dependents` не считается чужим
+полем другой семьи), `2678511c` (обратное чтение `DeletingObjects`, тексты отказов, `BR.09`, `BR.18`-`BR.21`) и
+`cd4163dd` (уточнение пути второй операции и приёмки `BR.20`). Раскладка двойника на v24 и v25 совпала
+машинно (IID и слоты; `o3d_BodySurfaceRemover=646`). Удаление тела - операция дерева, а не удаление признака:
+построения остаются, удаление операции возвращает тела. Вход - `body_refs` (1…64), `confirm_dependents`;
+все тела, пустой набор, повтор, чужая и устаревшая ссылка и не-деталь отвергаются до изменения модели.
+Уже удалённое тело в новый набор включить нельзя: для «удалить ещё одно» нужна отдельная операция
+`kompas_remove_body` (сказано в описаниях). Успех доказывается чтением: заданные тела исчезли, прочие
+сохранили объём, габарит, грани и рёбра, новых ошибок прежних признаков нет; набор `DeletingObjects` читается
+обратно после перестроения и сверяется с заданным. Отказ после мутации - `GEOMETRY_FAILED` со снимком и
+`partial_effects`; непрочитанный набор - в `verification.unverified_aspects`. `kompas_get_feature` читает
+`remove_body` (число и ссылки), `kompas_update_feature` заменяет набор, `kompas_delete_feature` удаляет операцию
+и возвращает тела. В v24 у применённой операции `object_error=54` (на v25 - 0); это ошибка самой операции,
+названа в ответе. Профиль `part-body-remove-v1` несёт только `SM-25.remove_body_surface.by_body`; запись
+каталога «СНЯТО 21.09.2026» приведена к решению 25.12.2026.
 
 Проверки: Release 0 ошибок (16 прежних предупреждений, ни одного в изменённых файлах);
-`dotnet test -c Release --no-build` 2715/2715; `--self-test` 159/0; группы на чистом v24 `--part-body-remove-only`
-51, `--part-pipe-only` 64, `--interference-only` 70; стражи 0. Полные `--all` Release на чистом `56e72e3c`:
-v24 - PASS 2655, NAMED 9, UNKNOWN 3, FAIL 0; v25 - PASS 2654, NAMED 10, UNKNOWN 3, FAIL 1. Единственный FAIL -
-`SR.mania20.declared_wrong` (подготовка `kompas_hole` отказала ядром с `failure_snapshot`, GEOMETRY_FAILED, код
-130; строка остаётся FAIL), класс «Отказ ядра КОМПАС»; это не `part_body_remove`. Стенд возвращён на v24.
-Доказательства - `docs/acceptance/evidence/20261226-part-body-remove-56e72e3c/`; подробности -
-`PART_BODY_REMOVE_REPORT_20261226.md`. Открыта 1 строка долга (97), бюджет 0.25 соблюдён; новых строк нет.
+`dotnet test -c Release --no-build` 2718/2718; `--self-test` 159/0; группы `--part-body-remove-only`
+PASS 55 на v24 и v25, `--part-pipe-only` 64, `--interference-only` 70; стражи 0. Полные `--all` Release на
+чистом `cd4163dd`: v24 - PASS 2658, NAMED 10, UNKNOWN 3, FAIL 0; v25 - PASS 2659, NAMED 10, UNKNOWN 3,
+FAIL 0. Стенд возвращён на v24. Доказательства - `docs/acceptance/evidence/20261226-part-body-remove-56e72e3c/`;
+подробности - `PART_BODY_REMOVE_REPORT_20261226.md`. Открыта 1 строка долга (97), бюджет 0.25 соблюдён;
+новых строк нет.
 
 ## Архив журнала
 

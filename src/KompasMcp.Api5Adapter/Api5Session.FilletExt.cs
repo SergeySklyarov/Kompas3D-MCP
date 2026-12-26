@@ -374,6 +374,7 @@ public partial class Api5Session
                         createdPointRefs, volumeBefore, bodiesBefore, true, beforeFilletTree, edgeGeometry);
                     placementSnapshot["requested_edge_start_mm"] = start;
                     placementSnapshot["requested_edge_end_mm"] = end;
+                    placementSnapshot["face_count_before"] = beforeFaces.Count;
                     placementSnapshot["section_fraction"] = section.Fraction;
                     placementSnapshot["section_percent"] = section.Fraction * 100d;
                     placementSnapshot["surface_center_mm"] = section.Center;
@@ -612,7 +613,7 @@ public partial class Api5Session
     }
 
     /// <summary>Full fillet from three face groups (one face each, same body, valid chain).</summary>
-    public FullFilletResult FullFillet(FullFilletCommand command)
+    private FullFilletResult FullFilletOnce(FullFilletCommand command)
     {
         ValidateFullFilletCommand(command);
         var document = RequireDocument(command.DocumentId);
@@ -854,6 +855,7 @@ public partial class Api5Session
                     command, requestedFaces, axisPoint, axisDirection, radius, volumeBefore, volumeAfter,
                     bodiesBefore, bodiesAfter, objectError, null, centerGroupMatchesRequest, groupCenter,
                     faceGeometry);
+                snapshot["face_count_before"] = faces.Count;
                 RefuseFeatureError(document, objectError, featureReference.Id, "Полное скругление",
                     extraDetails: new Dictionary<string, object?> { ["failure_snapshot"] = snapshot });
             }
@@ -878,6 +880,7 @@ public partial class Api5Session
                         featureReference.Id, command, requestedFaces, axisPoint, axisDirection, radius,
                         volumeBefore, volumeAfter, bodiesBefore, bodiesAfter, objectError, centerGone,
                         centerGroupMatchesRequest, groupCenter, faceGeometry);
+                    snapshot["face_count_before"] = faces.Count;
                     throw new KompasContractException(
                         ErrorCodes.GeometryFailed,
                         "Полное скругление построено НЕ на запрошенных гранях: " + placement.Value.Detail
@@ -1783,6 +1786,7 @@ public partial class Api5Session
                 ["face_ref"] = face.Reference,
                 ["plane_point_mm"] = face.Plane?.Point,
                 ["plane_normal"] = face.Plane?.Normal,
+                ["area_mm2"] = face.Plane?.AreaMm2,
                 ["distance_to_axis_mm"] = null,
                 ["expected_mm"] = radius,
             };

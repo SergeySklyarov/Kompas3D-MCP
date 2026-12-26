@@ -2547,6 +2547,13 @@ def instrument_self_test():
           refusal_fraction([]) == (0, 0, None))
     check("доля отказов считается по отказам",
           refusal_fraction([{"code": None}, {"code": "GEOMETRY_FAILED"}]) == (1, 2, 0.5))
+    ff_refusals = fillet_ff_refusals([
+        {"id": "FF.10", "verdict": "PASS", "detail": "err=None refusal=feature_error honest=True"},
+        {"id": "FF.11", "verdict": "PASS", "detail": "err=None refusal=None honest=False"},
+        {"id": "VR.12", "verdict": "FAIL", "detail": "err=GEOMETRY_FAILED refusal=feature_error"},
+    ])
+    check("отказы FF.10-FF.12 считаются по refusal, вердикт строки не меняется",
+          ff_refusals == [("FF.10", "feature_error")], str(ff_refusals))
     check("K повтора без флага выключен",
           nested_repeat_argument([]) == (0, None))
     check("K повтора принимает число", nested_repeat_argument(["--nested-repeat", "60"])
@@ -3497,6 +3504,22 @@ def refusal_fraction(attempts):
     total = len(attempts)
     refused = sum(1 for attempt in attempts if attempt.get("code"))
     return refused, total, (refused / total if total else None)
+
+
+def fillet_ff_refusals(rows):
+    """(row id, refusal code) for FF.10-FF.12 rows that report a kernel refusal in their detail.
+
+    The rows stay PASS on an honest refusal; the group summary prints this count so it is visible
+    without reading the JSON report.
+    """
+    found = []
+    for row in rows:
+        if row.get("id") not in ("FF.10", "FF.11", "FF.12"):
+            continue
+        match = re.search(r"refusal=(\S+)", row.get("detail") or "")
+        if match and match.group(1) not in ("None", "null"):
+            found.append((row["id"], match.group(1)))
+    return found
 
 
 def positive_int_argument(argv, flag):
@@ -76202,6 +76225,12 @@ def part_fillet_checks(client, rep, app_id, workdir):
                     f"face_found={check(env, 'fillet_face_found')} "
                     f"snapshot_planes={len(snap.get('planes') or [])}")
     close(doc)
+
+    ff_refusals = fillet_ff_refusals(rep.rows)
+    print("  FF.10-FF.12: отказов ядра "
+          + str(len(ff_refusals)) + " из 3"
+          + ("" if not ff_refusals else " ("
+             + ", ".join(rid + "=" + code for rid, code in ff_refusals) + ")"))
 
 
 def mate_ext_checks(client, rep, app_id, workdir):

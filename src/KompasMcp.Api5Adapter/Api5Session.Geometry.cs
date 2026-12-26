@@ -3335,7 +3335,7 @@ public sealed partial class Api5Session
     {
         if (RequiresVariableRadius(command))
         {
-            return FilletVariableRadius(command);
+            return FilletVariableRadiusWithRetry(command);
         }
 
         var radiusMm = command.RadiusMm!.Value;

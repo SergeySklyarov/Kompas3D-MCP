@@ -457,6 +457,72 @@ public class FilletExtTests
     }
 
     [Fact]
+    public void Retry_OnlyForTheMeasuredFilletRefusals()
+    {
+        Assert.True(Api5Session.IsRetryableFullFillet(Refusal("feature_error"), out _));
+        Assert.True(Api5Session.IsRetryableFullFillet(Refusal("full_fillet_on_other_face"), out _));
+        Assert.False(Api5Session.IsRetryableFullFillet(Refusal("full_fillet_not_applied"), out _));
+        Assert.False(Api5Session.IsRetryableFullFillet(Refusal("feature_error", snapshot: false), out _));
+        Assert.False(Api5Session.IsRetryableFullFillet(
+            new KompasContractException(ErrorCodes.InvalidArgument, "x"), out _));
+        Assert.True(Api5Session.IsRetryableVariableRadius(Refusal("fillet_on_other_edge"), out _));
+        Assert.False(Api5Session.IsRetryableVariableRadius(
+            Refusal("variable_radius_not_built"), out _));
+    }
+
+    [Fact]
+    public void Retry_SecondFailureKeepsTheCodeAndNamesBothAttempts()
+    {
+        var second = new KompasContractException(ErrorCodes.GeometryFailed, "вторая",
+            RetryPolicy.ReacquireContext, partialEffects: true, details: SnapshotOf("feature_error"));
+        var combined = Api5Session.WithSecondAttemptFailure(second, "full_fillet_on_other_face",
+            "первая попытка");
+
+        Assert.Equal(ErrorCodes.GeometryFailed, combined.Code);
+        Assert.Equal("feature_error", combined.Details!["code"]);
+        Assert.Equal(2, combined.Details!["attempts"]);
+        var first = (Dictionary<string, object?>)combined.Details["first_attempt"]!;
+        Assert.Equal("full_fillet_on_other_face", first["code"]);
+        Assert.Contains("Попыток было две", combined.Message, StringComparison.Ordinal);
+        var snapshot = (Dictionary<string, object?>)combined.Details["failure_snapshot"]!;
+        Assert.Equal(2, snapshot["attempts"]);
+    }
+
+    [Fact]
+    public void Retry_PlanesSnapshotRoundTripsPointNormalArea()
+    {
+        var snapshot = new Dictionary<string, object?>
+        {
+            ["planes"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["role"] = "side1",
+                    ["plane_point_mm"] = new[] { 0d, 0d, 10d },
+                    ["plane_normal"] = new[] { 0d, 0d, 1d },
+                    ["area_mm2"] = 1000d,
+                },
+            },
+        };
+
+        var planes = Api5Session.SnapshotPlanes(snapshot);
+        Assert.NotNull(planes);
+        var plane = Assert.Single(planes!);
+        Assert.Equal("side1", plane.Role);
+        Assert.Equal(new[] { 0d, 0d, 10d }, plane.Point);
+        Assert.Equal(new[] { 0d, 0d, 1d }, plane.Normal);
+        Assert.Equal(1000d, plane.Area);
+        Assert.Null(Api5Session.SnapshotPlanes(new Dictionary<string, object?>()));
+    }
+
+    [Fact]
+    public void Retry_TreeDiffRemovesOneOccurrenceOnly()
+    {
+        Assert.Equal(new[] { "a", "c" }, Api5Session.RemoveOne(new List<string> { "a", "b", "c" }, "b"));
+        Assert.Null(Api5Session.RemoveOne(new List<string> { "a" }, "b"));
+    }
+
+    [Fact]
     public void Descriptions_ExplainWhenToUseAndHowToAddressFaces()
     {
         var full = ToolCatalog.All.Single(tool => tool.Name == "kompas_full_fillet").Description;
@@ -482,4 +548,16 @@ public class FilletExtTests
         Assert.Contains("Points3D", variable, StringComparison.Ordinal);
         Assert.Contains("unverified_aspects", variable, StringComparison.Ordinal);
     }
+
+    private static Dictionary<string, object?> SnapshotOf(string code, bool withSnapshot = true) => new()
+    {
+        ["code"] = code,
+        ["failure_snapshot"] = withSnapshot
+            ? new Dictionary<string, object?> { ["code"] = code }
+            : null,
+    };
+
+    private static KompasContractException Refusal(string code, bool snapshot = true) =>
+        new(ErrorCodes.GeometryFailed, "отказ", RetryPolicy.ReacquireContext,
+            details: SnapshotOf(code, snapshot));
 }

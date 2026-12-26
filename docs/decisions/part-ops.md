@@ -734,14 +734,35 @@ History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsP
 печатает полный счёт **412** и счёт без безмаршрутных **408**; `--self-test` проверяет вычитание и
 называет строку, которой нет в каталоге.
 
-## <a id="matrix-errors"></a>Замечено в matrix.json
+## <a id="matrix-errors"></a>Уровни matrix.json: замечание и решение
 
-`catalog_level` части строк не совпадает с действиями строки: `SM-24.delete_faces.*`,
-`SM-24.move_faces.tangent_group`, `SM-24.restore_faces.by_face` объявляют `metadata_found` при всех
-подтверждённых/неприменимых действиях, а `SM-14.rib.mode_symmetric_thickness`/`mode_face_draft` -
-`mcp_implemented` при всех `verified`. `matrix.json` не исправлялся (запрет наряда); уровни
-каталога подняты только там, где строка содержит `verified` и инструмент. `SM-24.move_faces`
-оставлен с замечанием `geometry_validation=implemented` в `next_step`.
+**Замечание (22.12.2026).** `catalog_level` части строк не совпадает с действиями строки:
+`SM-24.delete_faces.*`, `SM-24.move_faces.tangent_group`, `SM-24.restore_faces.by_face`
+объявляют `metadata_found` при всех подтверждённых/неприменимых действиях, а
+`SM-14.rib.mode_symmetric_thickness`/`mode_face_draft` — `mcp_implemented` при всех `verified`.
+`matrix.json` тогда не исправлялся (запрет наряда); уровни каталога подняты только там, где строка
+содержит `verified` и инструмент. `SM-24.move_faces` оставлен с замечанием
+`geometry_validation=implemented` в `next_step`.
 
-History: `PART_OPS_RESEARCH_REPORT_20261222.md` - отчёт наряда; `scripts/probes/part-ops/` -
-измерения; `docs/acceptance/evidence/20261222-part-ops-b6d2fe23/` - прогоны v24 и v25.
+**Решение (26.12.2026).** Замер сверён по 206 строкам с `catalog_level`; расходились 8 строк,
+строки `dep.*` не проверялись (12 строк с `catalog_level` в каталоге отсутствуют). Уровни
+исправлены по действиям и доказательствам: `SM-14.rib.mode_face_draft`,
+`SM-14.rib.mode_symmetric_thickness`, `SM-24.move_faces`, `SM-24.delete_faces.open_shell`,
+`SM-24.delete_faces.keep_body`, `SM-24.restore_faces.by_face` — матрица поднята до `mcp_verified`
+(действия закрыты, доказательства существуют); `SM-12.incline.mode_base_face_or_plane` — каталог
+поднят до `mcp_verified` (действия строки закрыты, профиль закрыт); `SM-24.move_faces.tangent_group` —
+строка не закрыта (`geometry_validation=implemented`), поэтому `mcp_verified` каталога не доказан:
+и матрица, и каталог приведены к `mcp_implemented`. `scripts/emit-coverage-matrix.py` проверяет
+расхождение уровня в обе стороны для строк, найденных в каталоге; `dep.*` не проверяются;
+сообщение называет строку и оба уровня; `--self-test` покрывает ниже, выше, равно и строку вне
+каталога. `scripts/sync-matrix-rows.py` по-прежнему не переписывает уровень: профиль — очередь, а не
+доказательство. `scripts/record-b2-rows.py --check` на этих данных проходит.
+
+**SM-26.save_body_as_detail (строка 173).** Маршрут — `IParts7.SaveAsDetail(Objects, Param)`, аналог
+команды «Преобразовать в деталь/локальную деталь» (`iparts7_saveasdetail.html`); `IPart7.SaveAs` —
+«Сохранить файл компонента под другим именем» и к операции не относится. Страница
+`cm_save_body_as_detail.html` — та же команда. Допустимы только объекты, построенные непосредственно в
+текущей модели (для локальной детали — только в текущей сборке), перечисленных на странице типов;
+объекты могут быть перемещены или скопированы. `OQ-B-22` закрыт справкой.
+
+History: `DEBT_CATALOG_MATRIX_0_25_REPORT_20261226.md`; `DEBT_REVIEW_0_24_0_REPORT_20261225.md`; `PART_OPS_RESEARCH_REPORT_20261222.md` - отчёт наряда; `scripts/probes/part-ops/` - измерения; `docs/acceptance/evidence/20261222-part-ops-b6d2fe23/` - прогоны v24 и v25.

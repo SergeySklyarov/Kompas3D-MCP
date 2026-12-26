@@ -174,18 +174,10 @@ def main(argv):
                 order.append(ref)
                 touched.append(ref)
                 continue
-            # Строка с доказательством уже есть: обновляются только поля сопоставления,
-            # статусы действий не трогаются.
-            #
-            # `catalog_level` здесь НЕ обновляется из профиля, и это исправление.
-            # Профиль — это ОЧЕРЕДЬ (что требуется и в каком порядке), а `catalog_level` матрицы —
-            # утверждение о фактическом доказательстве строки, которое ведут `record-b2-rows.py` и
-            # `emit-coverage-matrix.py`. Пока поле переписывалось из профиля, первый же прогон этой
-            # сверки ПОНИЖАЛ уже подтверждённые строки: SM-07 `mcp_verified` → `metadata_found`
-            # (уровень режима в профиле не проставлен), SM-09 `mcp_implemented` → `blocked_api`
-            # (в `current_level` профиля стоит статус действия, а не уровень) — то есть проверка
-            # портила то, что проверяла, и делала это молча: «создано/обновлено: 11» читается как
-            # норма. Опаснее всего то, что откат не был заметен: обе записи звучат правдоподобно.
+            # An existing row with proof keeps its action statuses; only its mapping fields change.
+            # INVARIANT: catalog_level is proof of the row, not a queue property; it is never copied
+            # from the profile. Writing it from profile current_level once lowered verified rows.
+            # History: docs/decisions/part-ops.md#matrix-errors
             changed = False
             for key, value in (("profile", profile_id), ("priority", entry.get("priority")),
                                ("queue", entry.get("queue"))):

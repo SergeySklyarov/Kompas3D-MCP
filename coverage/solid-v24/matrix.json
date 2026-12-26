@@ -5297,7 +5297,7 @@
       "queue": "E2",
       "context": "part.single_body",
       "catalog_ref": "SM-14",
-      "catalog_level": "mcp_implemented",
+      "catalog_level": "mcp_verified",
       "parameters_schema": "schemas/kompas_rib.json",
       "adapter_route": "тот же маршрут API5; угол - ksRibDefinition.angle в ГРАДУСАХ, направляющий сегмент - ksRibDefinition.index (ksribdefinition_index.html: «0 - первое ребро эскиза»). Угол читается обратно тем же признаком. ИЗМЕРЕНО: уклон ДОБАВЛЯЕТ материал (2400 / 2663.389 / 3059.881 мм³ при 0° / 2° / 5°), поэтому ожидание по площади к нему неприменимо, и инструмент называет это в unverified_aspects вместо ложного совпадения.",
       "actions": {
@@ -5347,7 +5347,7 @@
       "queue": "E2",
       "context": "part.single_body",
       "catalog_ref": "SM-14",
-      "catalog_level": "mcp_implemented",
+      "catalog_level": "mcp_verified",
       "parameters_schema": "schemas/kompas_rib.json",
       "adapter_route": "тот же маршрут API5; режим - SetThinParam(2, t, t) (dtBoth, direction_type.html) при kompas_rib.symmetric = true и SetThinParam(0, t, 0) при false. Ожидание проверки удваивается (площадь цепочки × толщину × 2), режим подтверждается чтением обратно: thin_type = both И обе толщины равны запрошенной. ИЗМЕРЕНО: 6-мм ребро даёт 4800 мм³ против 2400 у одностороннего при том же габарите, отношение приростов 2,000 с допуском 1 %; правка symmetric на построенном ребре добавляет материал (R1-24). Неприменённый ядром режим - именованный отказ GEOMETRY_FAILED: SetThinParam отвечает до появления геометрии, и единственный свидетель - чтение.",
       "actions": {
@@ -17156,7 +17156,7 @@
         "dep.api7.surface_container",
         "dep.refs.faces_body"
       ],
-      "catalog_level": "metadata_found",
+      "catalog_level": "mcp_verified",
       "not_applicable_reasons": {
         "suppress_restore": "Операция прямого моделирования не создаёт признак в дереве построения: справка isurfacecontainer.html описывает операции над ГРАНЯМИ и ТЕЛОМ, поэтому подавлять и восстанавливать нечего.",
         "delete_dependencies": "Та же причина: признака нет, зависимых признаков у операции перемещения граней тоже нет, удалять с зависимостями нечего."
@@ -17210,7 +17210,7 @@
         "dep.api7.surface_container",
         "dep.refs.faces_body"
       ],
-      "catalog_level": "metadata_found",
+      "catalog_level": "mcp_implemented",
       "not_applicable_reasons": {
         "suppress_restore": "Операция прямого моделирования не создаёт признак в дереве построения: справка isurfacecontainer.html описывает операции над ГРАНЯМИ и ТЕЛОМ, поэтому подавлять и восстанавливать нечего.",
         "delete_dependencies": "Та же причина: признака нет, зависимых признаков у операции перемещения граней тоже нет, удалять с зависимостями нечего."
@@ -17262,7 +17262,7 @@
         "dep.api7.surface_container",
         "dep.refs.faces_body"
       ],
-      "catalog_level": "metadata_found",
+      "catalog_level": "mcp_verified",
       "not_applicable_reasons": {
         "create": "Операция удаления граней ничего не создаёт: справка isurfacecontainer.html описывает её как операцию над ГРАНЯМИ и ТЕЛОМ, а не признак дерева построения.",
         "suppress_restore": "Подавлять и восстанавливать нечего: признака в дереве построения у операции нет.",
@@ -17314,7 +17314,7 @@
         "dep.api7.surface_container",
         "dep.refs.faces_body"
       ],
-      "catalog_level": "metadata_found",
+      "catalog_level": "mcp_verified",
       "not_applicable_reasons": {
         "create": "Операция удаления граней ничего не создаёт: справка isurfacecontainer.html описывает её как операцию над ГРАНЯМИ и ТЕЛОМ, а не признак дерева построения.",
         "suppress_restore": "Подавлять и восстанавливать нечего: признака в дереве построения у операции нет.",
@@ -17364,7 +17364,7 @@
       "depends_on": [
         "dep.api7.surface_container"
       ],
-      "catalog_level": "metadata_found",
+      "catalog_level": "mcp_verified",
       "not_applicable_reasons": {
         "edit": "Операция создаёт отдельную поверхность из названной грани, а не правит существующий объект: править нечего.",
         "suppress_restore": "Признака в дереве построения у операции нет, поэтому подавлять и восстанавливать нечего.",

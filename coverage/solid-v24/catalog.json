@@ -2400,7 +2400,7 @@
       {
        "id": "SM-12.incline.mode_base_face_or_plane",
        "name": "основание — плоскость или грань",
-       "level": "mcp_implemented",
+       "level": "mcp_verified",
        "doc": "cm_make_draft.html «Основание»; в TLB поле называется Plane — совместимость грани как основания проверяется (OQ-A11)"
       },
       {
@@ -4813,7 +4813,7 @@
       {
        "api": "SetFaces(..., TangentFaces=true)",
        "id": "SM-24.move_faces.tangent_group",
-       "level": "mcp_verified"
+       "level": "mcp_implemented"
       }
      ],
      "actions": {
@@ -5624,16 +5624,16 @@
       "KOMPAS_ru-RU.zip!cm_save_body_as_detail.html"
      ],
      "sdk_source": [
-      "SDK: IPart7.SaveAs(PathName)"
+      "SDK iparts7_saveasdetail.html: IParts7.SaveAsDetail(Objects, Param)"
      ],
      "interfaces": [
       {
-       "artifact": "Bin\\kAPI7.tlb (дамп)",
-       "name": "IPart7.SaveAs(PathName: BSTR) → bool"
+       "artifact": "SDK iparts7_saveasdetail.html",
+       "name": "IParts7.SaveAsDetail(Objects, Param) → IPart7"
       }
      ],
      "object_types": {},
-     "source_file_impact": "правило docs/05 §5 SM-28/SM-29 «исходные файлы менять только в заданной области действия»: команда создаёт НОВЫЙ файл; при автоматизации обязана явная проверка пути из разрешённого корня (docs/05 §4.1) и последующее сравнение SHA-256 исходника",
+     "source_file_impact": "правило docs/05 §5 SM-28/SM-29 «исходные файлы менять только в заданной области действия»: «Преобразовать в деталь» создаёт НОВЫЙ файл детали (*.m3d), а локальная деталь хранится в файле текущей модели; при автоматизации обязана явная проверка пути из разрешённого корня (docs/05 §4.1) и последующее сравнение SHA-256 исходника",
      "contexts": [
       "part",
       "part.multibody",
@@ -5651,12 +5651,12 @@
       "negative_tests": "not_started (путь вне разрешённого корня)",
       "geometry_validation": "not_started (объём новой детали = объём тела)"
      },
-     "native_or_composition": "родная команда; соответствие IPart7.SaveAs НЕ доказано → OQ-B-22",
+     "native_or_composition": "родная команда; маршрут — IParts7.SaveAsDetail(Objects, Param), аналог команды «Преобразовать в деталь/локальную деталь»",
      "mcp_support": {
       "level": "none",
       "notes": "kompas_save_document сохраняет текущий документ; отдельного «сохранить тело как деталь» нет"
      },
-     "next_step": "проба: IPart7.SaveAs на теле многотельной детали и проверить, что в новом документе ровно это тело и что исходный файл не изменился (hash)",
+     "next_step": "проба: IParts7.SaveAsDetail(Objects, Param) на теле, построенном непосредственно в текущей модели (для локальной детали — только в текущей сборке), и проверить, что в новом документе ровно это тело и что исходный файл не изменился (hash); аналог команды «Преобразовать в деталь/локальную деталь», допустимы тела, поверхности, пространственные кривые и точки, локальные системы координат, вспомогательные плоскости и оси, объекты можно переместить или скопировать",
      "modes": []
     }
    ],

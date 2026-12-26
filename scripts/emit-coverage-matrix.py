@@ -132,6 +132,40 @@ def catalog_rows(catalog):
     return rows
 
 
+def catalog_levels(catalog):
+    """{id: level} for every operation and mode; a mode without a level inherits its operation's."""
+    levels = {}
+    for family in catalog.get("families") or []:
+        for operation in family.get("operations") or []:
+            if not isinstance(operation, dict) or not operation.get("id"):
+                continue
+            levels[operation["id"]] = operation.get("level")
+            for key in MODE_CONTAINERS:
+                for mode in operation.get(key) or []:
+                    if isinstance(mode, dict) and mode.get("id"):
+                        levels[mode["id"]] = mode.get("level") or operation.get("level")
+    return levels
+
+
+def level_problems(catalog, matrix):
+    """INVARIANT: matrix catalog_level equals the catalog level; dep.* rows are not catalog records."""
+    levels = catalog_levels(catalog)
+    problems = []
+    for row in matrix.get("rows") or []:
+        row_id = row.get("operation_id")
+        if not row_id or row_id.startswith("dep."):
+            continue
+        # A row without a declared level has nothing to compare; absence is not a mismatch.
+        if row.get("catalog_level") is None or row_id not in levels:
+            continue
+        catalog_level = levels[row_id]
+        if row.get("catalog_level") != catalog_level:
+            problems.append(
+                f"{row_id}: уровень матрицы {row.get('catalog_level')!r}, уровень каталога "
+                f"{catalog_level!r} — расхождение")
+    return problems
+
+
 NO_ROUTE_DOC = os.path.join(ROOT, "docs", "decisions", "part-ops.md")
 
 
@@ -392,6 +426,30 @@ def self_test():
               and "GOOD_WILDCARD_DEEPER:" not in matrix_text,
               "существующая строка или шаблон X.* ошибочно названы расхождением")
 
+        level_catalog = {"families": [{"id": "LF", "operations": [
+            {"id": "L.equal", "level": "mcp_verified"},
+            {"id": "L.parent", "level": "metadata_found",
+             "modes": [{"id": "L.high", "level": "metadata_found"}],
+             "copy_variants": [{"id": "L.variant", "level": "mcp_verified"}]},
+        ]}]}
+        level_matrix = {"rows": [
+            {"operation_id": "L.high", "catalog_level": "mcp_verified"},
+            {"operation_id": "L.variant", "catalog_level": "mcp_implemented"},
+            {"operation_id": "L.equal", "catalog_level": "mcp_verified"},
+            {"operation_id": "L.absent", "catalog_level": "mcp_verified"},
+            {"operation_id": "dep.guard", "catalog_level": "mcp_verified"},
+        ]}
+        level_text = "\n".join(level_problems(level_catalog, level_matrix))
+        check("L.high:" in level_text and "mcp_verified" in level_text
+              and "metadata_found" in level_text,
+              "завышенный уровень режима не назван с обоими уровнями")
+        check("L.variant:" in level_text and "mcp_implemented" in level_text
+              and "mcp_verified" in level_text,
+              "заниженный уровень варианта не назван с обоими уровнями")
+        check("L.equal:" not in level_text and "L.absent:" not in level_text
+              and "dep.guard:" not in level_text,
+              "равный уровень, строка вне каталога или dep.* ошибочно названы расхождением")
+
     route_text = ('## <a id="no-route"></a>Список\n\n'
                   '| Идентификатор строки | Причина |\n|---|---|\n'
                   '| `R.a` | маршрута нет |\n\n'
@@ -443,6 +501,7 @@ def main():
     problems += support_problems(catalog, matrix, os.path.join(ROOT, "schemas"))
     problems += next_step_problems(catalog)
     problems += next_step_matrix_problems(catalog, matrix)
+    problems += level_problems(catalog, matrix)
     profiles = collections.OrderedDict()
     if os.path.isdir(PROFILE_DIR):
         for name in sorted(os.listdir(PROFILE_DIR)):

@@ -80201,16 +80201,19 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                     uenv, ucode = call("kompas_update_feature", {
                         "feature_ref": fref, "expected_revision": before_rev,
                         "body_refs": [b0, next_ref], "confirm_dependents": True})
-                    add_refused = (ucode == "STALE_REFERENCE"
+                    refusal_text = message(uenv) or ""
+                    hint_ok = ("отдельной операцией" in refusal_text
+                               and "только это тело из оставшихся" in refusal_text)
+                    add_refused = (ucode == "STALE_REFERENCE" and hint_ok
                                    and body_signature(doc) == before
                                    and current_rev(doc) == before_rev)
                     rep.add("BR.20.add_removed_refused",
                             "уже удалённое тело нельзя вернуть в новый набор: отказ STALE_REFERENCE с "
                             "подсказкой о второй операции, модель не изменилась",
                             "PASS" if add_refused else "FAIL",
-                            f"remove={code} update={ucode} message={message(uenv)} "
-                            f"rev={before_rev}→{current_rev(doc)} bodies_same="
-                            f"{body_signature(doc) == before}")
+                            f"remove={code} update={ucode} hint={hint_ok} "
+                            f"message={message(uenv)} rev={before_rev}→{current_rev(doc)} "
+                            f"bodies_same={body_signature(doc) == before}")
                     senv, scode, sres = remove_call(doc, [next_ref])
                     after = body_values(doc)
                     operation_count = len([row for row in feature_rows(doc)

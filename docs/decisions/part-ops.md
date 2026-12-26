@@ -853,7 +853,8 @@ History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsP
 мутации, непрочитанный набор назван в `verification.unverified_aspects`, а число и ссылки не подставляются. Перед
 правкой набор читается так же: непрочитанный прежний набор — отказ до `set_DeletingObjects`. Уже удалённое тело в
 новый набор включить нельзя: после удаления его `body:`-ссылка устаревает (`BR.20`), поэтому «удалить ещё одно»
-делается отдельной операцией `kompas_remove_body` (`BR.21`). Отказ после мутации — `GEOMETRY_FAILED` с
+делается отдельной операцией `kompas_remove_body` с указанием только этого тела из оставшихся (`BR.21`).
+Отказ после мутации — `GEOMETRY_FAILED` с
 `failure_snapshot`, `partial_effects=true` и ревизией; COM-сбой после `Add()` идёт тем же путём. `kompas_get_feature`
 читает семейство `remove_body` (`body_count`, `body_references`); `kompas_update_feature` заменяет набор (`body_refs`,
 `confirm_dependents`); удаление операции — `kompas_delete_feature`, оно возвращает тела. Ошибка `object_error=54` у

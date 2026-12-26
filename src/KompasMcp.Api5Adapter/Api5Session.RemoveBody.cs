@@ -691,8 +691,8 @@ public partial class Api5Session
             {
                 var hint = updateSet
                     ? " Тело, уже удалённое этой операцией, в новый набор включить нельзя: его ссылка "
-                      + "устарела. Чтобы удалить ещё одно тело, вызовите kompas_remove_body отдельно "
-                      + "с оставшимися телами."
+                      + "устарела. Чтобы удалить ещё одно тело, вызовите kompas_remove_body отдельной "
+                      + "операцией, указав в body_refs только это тело из оставшихся."
                     : string.Empty;
                 throw new KompasContractException(
                     ErrorCodes.StaleReference,

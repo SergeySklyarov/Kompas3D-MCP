@@ -657,7 +657,7 @@
 
 | режим/операция | семья | приоритет | очередь | уровень каталога | поиск | созд | чтен | правк | перестр | reopen | подавл | удал | отказ | геом | проверки |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---||---|
-| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01, BR.02, BR.03, BR.04, BR.05, BR.06, BR.07, BR.08, BR.09, BR.10, BR.11, BR.12, BR.13, BR.14, BR.15, BR.16, BR.17 |
+| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01, BR.02, BR.03, BR.04, BR.05, BR.06, BR.07, BR.08, BR.09, BR.10, BR.11, BR.12, BR.13, BR.14, BR.15, BR.16, BR.17, BR.18, BR.19, BR.20, BR.21 |
 
 ### Общие зависимости профиля `part-body-remove-v1`
 
@@ -1059,7 +1059,7 @@
 | `SM-24.split_solid_ref` | SM-24 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-25.decompose_array` | SM-25 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-25.delete_object_generic.cascade` | SM-25 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01, BR.02, BR.03, BR.04, BR.05, BR.06, BR.07, BR.08, BR.09, BR.10, BR.11, BR.12, BR.13, BR.14, BR.15, BR.16, BR.17 |
+| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01, BR.02, BR.03, BR.04, BR.05, BR.06, BR.07, BR.08, BR.09, BR.10, BR.11, BR.12, BR.13, BR.14, BR.15, BR.16, BR.17, BR.18, BR.19, BR.20, BR.21 |
 | `SM-25.remove_body_surface.by_surface` | SM-25 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-25.retarget_links.rebuild_all` | SM-25 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-26.billet_flag.unloaded_component` | SM-26 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -1712,6 +1712,7 @@
 - `SM-25.remove_body_surface.by_body` — закрыт целиком
   - Поверхности не входят: DeletingObjects принимает только IBody7, замеров для поверхностей нет.
   - Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью.
+  - Уже удалённое тело нельзя включить в новый набор kompas_update_feature: его body:-ссылка устарела. Чтобы удалить ещё одно тело, нужна отдельная операция kompas_remove_body.
   - На v24 сама операция сообщает object_error=54 при valid=true и применённом результате; на v25 ошибка 0. Прежние признаки ошибок не получают.
   - Сборки, импортированные компоненты, удаление компонента и разрушение массива не входят.
 - `AUX-IMAGE.raster_export` — закрыт целиком

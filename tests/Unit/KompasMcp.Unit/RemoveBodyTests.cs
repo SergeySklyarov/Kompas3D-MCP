@@ -132,6 +132,7 @@ public sealed class RemoveBodyTests
         Assert.Contains("remove_body", tool.Description, StringComparison.Ordinal);
         Assert.Contains("включить НЕЛЬЗЯ", tool.Description, StringComparison.Ordinal);
         Assert.Contains("отдельной операцией", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("только это тело из оставшихся", tool.Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,5 +145,6 @@ public sealed class RemoveBodyTests
         Assert.Contains("включить НЕЛЬЗЯ", description, StringComparison.Ordinal);
         Assert.Contains("отдельной операцией kompas_remove_body", description,
             StringComparison.Ordinal);
+        Assert.Contains("указав только его", description, StringComparison.Ordinal);
     }
 }

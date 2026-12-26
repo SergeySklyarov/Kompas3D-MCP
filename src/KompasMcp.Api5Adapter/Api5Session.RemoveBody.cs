@@ -331,7 +331,7 @@ public partial class Api5Session
         var targetReferences = targets.Select(row => row.Reference).ToHashSet();
         var dependencies = ScanRemoveBodyDependents(document, bridge, targets);
         if ((dependencies.Candidates.Count > 0 || !dependencies.Complete)
-            && !command.ConfirmDependents)
+            && command.ConfirmDependents != true)
         {
             throw DependentRefusal(dependencies, "в модели", targetReferences);
         }
@@ -1141,7 +1141,7 @@ public partial class Api5Session
         var targetReferences = targets.Select(row => row.Reference).ToHashSet();
         var dependencies = ScanRemoveBodyDependents(document, bridge, targets);
         if ((dependencies.Candidates.Count > 0 || !dependencies.Complete)
-            && !command.ConfirmDependents)
+            && command.ConfirmDependents != true)
         {
             throw DependentRefusal(dependencies, "новом наборе удаляемых тел", targetReferences);
         }

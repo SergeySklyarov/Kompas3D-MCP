@@ -3248,8 +3248,9 @@ public sealed record UpdateFeatureCommand
     public IReadOnlyList<string>? BodyRefs { get; init; }
 
     /// <summary>Explicit consent to replace the remove-body set when dependent features are named or
-    /// their relation could not be read.</summary>
-    public bool ConfirmDependents { get; init; }
+    /// their relation could not be read. Nullable so that a call of another family that names the field
+    /// is still recognised as foreign, while omitting it is not.</summary>
+    public bool? ConfirmDependents { get; init; }
 }
 
 /// <summary>Suppress or restore a feature. Route MEASURED: <c>ksFeature.excluded = true</c> removes the extrusion body

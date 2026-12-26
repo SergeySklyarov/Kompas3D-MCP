@@ -344,7 +344,7 @@ XML-doc исправлен на `DocumentCloseOutcomeTests`.
 
 Строка **170 ЗАКРЫТА**, строка **171 ЗАКРЫТА**; открыто 4 - 97, 172, 173, 175; бюджет не вырос.
 На v25 в `20261226-014613-all-0bb5c612` строка `FF.12` - честный отказ (`refusal=feature_error`,
-`GEOMETRY_FAILED`), а не построение; наблюдение отнесено к строке 175. Проверки: Release 0 ошибок,
+`GEOMETRY_FAILED`), а не построение; на `d07a1b56` v25 так же отказал `FF.11`; оба - к строке 175. Проверки: Release 0 ошибок,
 `dotnet test -c Release` на `d07a1b56` 2701/2701, `mcp-smoke.py --self-test` 158/0, `contract-diff.py` 0,
 `--emit-schemas` без изменений, `update-tool-listing.py --check` 0, стражи 0. Полный `--all` на чистом
 `d07a1b56` (Release): v24 - PASS 2637 / NAMED 9 / UNKNOWN 3 / FAIL 0; v25 - PASS 2637 / NAMED 10 /

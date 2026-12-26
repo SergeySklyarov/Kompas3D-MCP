@@ -37,6 +37,15 @@ internal static class Api7InteropTwin
 
     /// <summary>The IID of <c>IPipeElement</c>, taken from the installed TLB v24 and v25.</summary>
     public const string PipeElementIid = "9ee80be7-b6e3-4e06-89f1-07feba4f0144";
+
+    /// <summary>The IID of <c>ISurfaceContainer</c>; the same identity the shipped wrapper declares.</summary>
+    public const string SurfaceContainerIid = "2fe3b199-a6b2-4644-9950-f9905250ff0d";
+
+    /// <summary>The IID of <c>IBodySurfaceRemovers</c>, taken from the installed TLB v24 and v25.</summary>
+    public const string BodySurfaceRemoversIid = "7c51dd59-1e24-48d6-8782-a79136ddadf0";
+
+    /// <summary>The IID of <c>IBodySurfaceRemover</c>, taken from the installed TLB v24 and v25.</summary>
+    public const string BodySurfaceRemoverIid = "852d67aa-f05c-49dc-8500-9eb7eab936dd";
 }
 
 /// <summary><c>ksPipeBuildingTypeEnum</c>, declared by the TLB but absent from the shipped wrapper.</summary>
@@ -398,4 +407,82 @@ internal interface IPipeElementTwin
     void set_Diameter2(double PVal);   // slot 34
     double get_Diameter2();   // slot 35
     double GetPathLength(ksLengthUnitsEnum Unit);   // slot 36
+}
+
+/// <summary><c>ISurfaceContainer</c> as the installed TLB declares it, up to <c>BodySurfaceRemovers</c>.</summary>
+/// <remarks>INVARIANT: flat vtable order. The shipped wrapper omits the body/surface remover collection;
+/// the slots before it are declared so the calls reach the measured slot 27.
+/// History: docs/decisions/part-ops.md#remove-body</remarks>
+[ComImport]
+[Guid(Api7InteropTwin.SurfaceContainerIid)]
+[InterfaceType(ComInterfaceType.InterfaceIsDual)]
+internal interface ISurfaceContainerTwin
+{
+    object get_SurfacePatches();   // slot 7
+    object get_FaceRemovers();   // slot 8
+    object get_SurfaceSewers();   // slot 9
+    object get_NurbsSurfaces();   // slot 10
+    object get_RuledSurfaces();   // slot 11
+    object get_EquidistantSurfaces();   // slot 12
+    object get_TrimmedSurfaces();   // slot 13
+    object get_ExtensionSurfaces();   // slot 14
+    object get_ExtrusionSurfaces();   // slot 15
+    object get_RotatedSurfaces();   // slot 16
+    object get_MeshPointsSurfaces();   // slot 17
+    object get_CloudPointsSurfaces();   // slot 18
+    object get_ImportedSurfaces();   // slot 19
+    object get_LoftSurfaces();   // slot 20
+    object get_EvolutionSurfaces();   // slot 21
+    object get_NurbsSurfacesByCurvesMeshs();   // slot 22
+    object get_JointSurfaces();   // slot 23
+    object get_RestoredSurfaces();   // slot 24
+    object get_FaceMovers();   // slot 25
+    object get_ConicSurfaces();   // slot 26
+    IBodySurfaceRemoversTwin get_BodySurfaceRemovers();   // slot 27
+}
+
+/// <summary><c>IBodySurfaceRemovers</c> as the installed TLB declares it.</summary>
+/// <remarks>INVARIANT: every member in library order; the used slots are <c>Count</c>,
+/// <c>BodySurfaceRemover</c> and <c>Add</c>.
+/// History: docs/decisions/part-ops.md#remove-body</remarks>
+[ComImport]
+[Guid(Api7InteropTwin.BodySurfaceRemoversIid)]
+[InterfaceType(ComInterfaceType.InterfaceIsDual)]
+internal interface IBodySurfaceRemoversTwin
+{
+    object get_Parent();   // slot 7
+    object get_Application();   // slot 8
+    object get_Type();   // slot 9
+    int get_Reference();   // slot 10
+    object get__NewEnum();   // slot 11
+    int get_Count();   // slot 12
+    object get_Item(object Index);   // slot 13
+    IBodySurfaceRemoverTwin get_BodySurfaceRemover(object Index);   // slot 14
+    IBodySurfaceRemoverTwin Add();   // slot 15
+}
+
+/// <summary><c>IBodySurfaceRemover</c> as the installed TLB declares it.</summary>
+/// <remarks>INVARIANT: flat vtable order with the property pairs in library order, not C# property order.
+/// The wrapper declares no such type. <c>DeletingObjects</c> is a VARIANT on the wire.
+/// History: docs/decisions/part-ops.md#remove-body</remarks>
+[ComImport]
+[Guid(Api7InteropTwin.BodySurfaceRemoverIid)]
+[InterfaceType(ComInterfaceType.InterfaceIsDual)]
+internal interface IBodySurfaceRemoverTwin
+{
+    object get_Parent();   // slot 7
+    object get_Application();   // slot 8
+    object get_Type();   // slot 9
+    int get_Reference();   // slot 10
+    string get_Name();   // slot 11
+    void set_Name(string PVal);   // slot 12
+    void set_Hidden(bool PVal);   // slot 13
+    bool get_Hidden();   // slot 14
+    bool Update();   // slot 15
+    bool get_Valid();   // slot 16
+    object get_Part();   // slot 17
+    object get_ModelObjectType();   // slot 18
+    object get_Owner();   // slot 19
+    object get_DeletingObjects();   // slot 20
+    void set_DeletingObjects(object PVal);   // slot 21
 }

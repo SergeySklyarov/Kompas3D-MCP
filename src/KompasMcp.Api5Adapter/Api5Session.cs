@@ -3395,6 +3395,12 @@ public static class KompasObjectTypes
     /// appears in the operation collection under this number. History: docs/decisions/part-ops.md#pipe-element</remarks>
     public const int PipeElement = 673;
 
+    /// <summary><c>o3d_BodySurfaceRemover</c> — the tree number of a finished body-removal operation
+    /// (MEASURED 646 on v24 and v25).</summary>
+    /// <remarks>MEASURED through the BodySurfaceRemovers twin: the operation appears in collection 110
+    /// under 646. History: docs/decisions/part-ops.md#remove-body</remarks>
+    public const int BodySurfaceRemover = 646;
+
     /// <summary><c>o3d_DraftFromEdges</c> — the type a finished draft-from-a-base-line feature is seen
     /// under in the API5 tree.</summary>
     /// <remarks>MEASURED: the tree shows 644 for a feature created through API7

@@ -524,6 +524,17 @@ public static class OutputResultFields
                 ("revision", "integer"), ("verification", "object"), ("volume_after_mm3", "number"),
                 ("volume_before_mm3", "number"), ("volume_delta_mm3", "number"), ("warnings", "array")
             },
+            ["kompas_remove_body"] = new[]
+            {
+                ("body_refs", "array"), ("body_count_before", "integer"), ("body_count_after", "integer"),
+                ("candidate_dependents", "array"), ("control_copy", "string"),
+                ("control_copy_deleted_after_success", "boolean"), ("control_copy_made", "boolean"),
+                ("control_copy_path", "string"), ("document_id", "string"),
+                ("features_with_error", "array"), ("feature_ref", "object"), ("notes", "array"),
+                ("remaining_bodies", "array"), ("removed_bodies", "array"), ("revision", "integer"),
+                ("verification", "object"), ("volume_after_mm3", "number"),
+                ("volume_before_mm3", "number"), ("warnings", "array")
+            },
             ["kompas_finish_sketch"] = new[]
             {
             ("control_copy", "string"), ("control_copy_deleted_after_success", "boolean"),
@@ -1002,7 +1013,8 @@ public static class OutputResultFields
                 ("feature_count", "integer"), ("feature_ref", "object"), ("radius_read_back_mm", "number"),
                 ("reverse_read_back", "boolean"), ("revision", "integer"), ("same_feature", "boolean"),
                 ("thread_read_back", "object"), ("verification", "object"), ("volume_after_mm3", "number"),
-                ("volume_before_mm3", "number"), ("warnings", "array"), ("pipe_read_back", "object")
+                ("volume_before_mm3", "number"), ("warnings", "array"), ("pipe_read_back", "object"),
+                ("remove_body_read_back", "object")
             },
             ["kompas_update_plane"] = new[]
             {
@@ -1085,7 +1097,7 @@ public static class OutputResultFields
                 ("is_roll_backed", "boolean"), ("is_valid", "boolean"), ("loft", "object"),
                 ("material_toward", "string"), ("material_toward_sketch_normal", "array"),
                 ("material_toward_source", "string"), ("name", "string"), ("object_error", "integer"),
-                ("owner_feature_name", "string"), ("pipe", "object"), ("rib", "object"), ("rotated", "object"),
+                ("owner_feature_name", "string"), ("pipe", "object"), ("remove_body", "object"), ("rib", "object"), ("rotated", "object"),
                 ("shell", "object"), ("sides", "array"), ("sketch_ref", "string"), ("solid", "object"),
                 ("sweep", "object"), ("thin", "object"), ("thread", "object"), ("update_stamp", "integer"),
                 ("verification", "object")

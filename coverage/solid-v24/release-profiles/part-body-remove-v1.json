@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "profile_id": "part-body-remove-v1",
+    "title": "Удаление выбранных тел детали",
+    "revision": "1.0",
+    "revision_history": [
+      {
+        "revision": "1.0",
+        "date": "26.12.2026",
+        "change": "профиль заведён нарядом PART_BODY_REMOVE по поправкам плана 192 и 193: операция SM-25.remove_body_surface.by_body; by_surface не поднимается."
+      }
+    ],
+    "target_build": "24.0.0.2799",
+    "queue": {
+      "PART_BODY_REMOVE": "Удаление выбранных тел детали через типизированный двойник"
+    }
+  },
+  "modes": [
+    {
+      "ref": "SM-25.remove_body_surface.by_body",
+      "title": "Удаление выбранных тел",
+      "family": "SM-25",
+      "queue": "PART_BODY_REMOVE",
+      "priority": "practical_required",
+      "current_level": "mcp_verified",
+      "required_actions": [
+        "create",
+        "read",
+        "edit",
+        "rebuild",
+        "save_reopen",
+        "negative_tests",
+        "geometry_validation"
+      ],
+      "gap": "kompas_remove_body: одно или несколько тел по body_refs одного документа-детали; DeletingObjects принимает массив IBody7; правка набора через kompas_update_feature, чтение через kompas_get_feature (семейство remove_body), удаление операции общим kompas_delete_feature возвращает тела; скругление, отверстие, эскиз на грани с признаком другого тела, булева операция и массив замерены — тела удаляются, признаки остаются, ошибок прежних признаков нет (на v24 object_error=54 у самой операции). Поверхности, сборки и импортированные компоненты не входят (docs/decisions/part-ops.md#remove-body).",
+      "depends_on": []
+    }
+  ],
+  "common_dependencies": []
+}

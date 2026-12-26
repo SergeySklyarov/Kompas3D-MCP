@@ -193,6 +193,12 @@
             "object",
             "null"
           ]
+        },
+        "remove_body_read_back": {
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
       "additionalProperties": true

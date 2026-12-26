@@ -1,0 +1,111 @@
+using KompasMcp.Api5Adapter;
+using KompasMcp.Contracts;
+using KompasMcp.Contracts.Ipc;
+using KompasMcp.Host.Catalog;
+using Xunit;
+
+namespace KompasMcp.Unit;
+
+/// <summary>Input rules, body-set comparison and the published description of body removal.</summary>
+public sealed class RemoveBodyTests
+{
+    private static Api5Session.RemoveBodySignature Body(
+        int reference, double volume = 100, int faces = 6, int edges = 12) =>
+        new(reference, volume, [0, 0, 0], [10, 10, 10], faces, edges);
+
+    [Fact]
+    public void RemoveBody_Threshold_IsTwentyThree()
+    {
+        Assert.False(Api5Session.RemoveBodyAvailable(null));
+        Assert.False(Api5Session.RemoveBodyAvailable("22.0.0.0"));
+        Assert.True(Api5Session.RemoveBodyAvailable("23.0.0.0"));
+        Assert.True(Api5Session.RemoveBodyAvailable("24.0.7.0"));
+        Assert.True(Api5Session.RemoveBodyAvailable("25.0.5.0"));
+    }
+
+    [Fact]
+    public void RemoveBody_InputRejectsEmptyAndDuplicate()
+    {
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidateRemoveBodyCommand(new RemoveBodyCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                BodyRefs = [],
+            }));
+
+        Assert.Throws<KompasContractException>(() =>
+            Api5Session.ValidateRemoveBodyCommand(new RemoveBodyCommand
+            {
+                DocumentId = "doc",
+                ExpectedRevision = 1,
+                BodyRefs = ["body:a", "body:a"],
+            }));
+
+        Api5Session.ValidateRemoveBodyCommand(new RemoveBodyCommand
+        {
+            DocumentId = "doc",
+            ExpectedRevision = 1,
+            BodyRefs = ["body:a", "body:b"],
+        });
+    }
+
+    [Fact]
+    public void RemoveBody_SetComparison_RequestedGoneAndOthersKept()
+    {
+        var before = new[] { Body(1), Body(2) };
+        var after = new[] { Body(1) };
+
+        var verdict = Api5Session.EvaluateRemoveBodySets(before, new HashSet<int> { 2 }, after);
+
+        Assert.True(verdict.TargetsAbsent);
+        Assert.True(verdict.CountMatches);
+        Assert.True(verdict.OthersPreserved);
+        Assert.Null(verdict.Problem);
+    }
+
+    [Fact]
+    public void RemoveBody_SetComparison_DetectsChangedOtherAndLeftTarget()
+    {
+        var before = new[] { Body(1), Body(2) };
+
+        var changed = Api5Session.EvaluateRemoveBodySets(
+            before, new HashSet<int> { 2 }, new[] { Body(1, volume: 101) });
+        Assert.False(changed.OthersPreserved);
+        Assert.Equal("other_body_changed_or_disappeared", changed.Problem);
+
+        var left = Api5Session.EvaluateRemoveBodySets(before, new HashSet<int> { 2 }, before);
+        Assert.False(left.TargetsAbsent);
+        Assert.False(left.CountMatches);
+        Assert.Contains(2, left.LeftTargetReferences);
+    }
+
+    [Fact]
+    public void RemoveBody_UpdateComparison_AcceptsRestoredBody()
+    {
+        var before = new[] { Body(1), Body(2) };
+        var after = new[] { Body(2), Body(3) };
+
+        var verdict = Api5Session.EvaluateRemoveBodyUpdateSets(
+            before, new HashSet<int> { 1 }, new HashSet<int> { 3 }, after);
+
+        Assert.True(verdict.TargetsAbsent);
+        Assert.True(verdict.CountMatches);
+        Assert.True(verdict.OthersPreserved);
+        Assert.Null(verdict.Problem);
+    }
+
+    [Fact]
+    public void RemoveBody_Description_ExplainsHistoryAndRestore()
+    {
+        var tool = ToolCatalog.All.Single(candidate => candidate.Name == "kompas_remove_body");
+
+        Assert.Contains("НЕ удаление признака", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("историю", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("ВОЗВРАЩАЕТ", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("confirm_dependents", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("object_error=54", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("kompas_delete_feature", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("remove_body", tool.Description, StringComparison.Ordinal);
+    }
+}

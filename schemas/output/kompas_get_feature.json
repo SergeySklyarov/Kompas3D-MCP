@@ -182,6 +182,12 @@
             "null"
           ]
         },
+        "remove_body": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "rib": {
           "type": [
             "object",

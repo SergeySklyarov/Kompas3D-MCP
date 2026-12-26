@@ -118,6 +118,9 @@ public static class WorkerCommands
     /// <summary>Tube element by a sketch or one body edge (SM-06, profile part-ops-v1).</summary>
     public const string PipeElement = "feat.pipe_element";
 
+    /// <summary>Remove chosen bodies of a part (SM-25, profile part-body-remove-v1).</summary>
+    public const string RemoveBody = "feat.remove_body";
+
     /// <summary>Chamfer by explicit edge references (docs/05 SM-11). MEASURED: in API5 this is
     /// <c>NewEntity(o3d_chamfer=33)</c> + <c>ksChamferDefinition.SetChamferParam</c>; the «расстояние и угол» mode is
     /// API7 only (<c>IChamfer.Angle</c>).
@@ -2615,6 +2618,13 @@ public sealed record PipeDto(
     string? OperationResult,
     double? PathLengthMm);
 
+/// <summary>Bodies a body/surface remover operation deletes, read from <c>DeletingObjects</c>.</summary>
+/// <remarks>The set survives a rebuild and a save/reopen; an <c>IBody7</c> reference is the address
+/// the list returns. History: docs/decisions/part-ops.md#remove-body</remarks>
+public sealed record RemoveBodyDto(
+    int? BodyCount,
+    IReadOnlyList<int>? BodyReferences);
+
 /// <summary>Support of a B3 feature, read FROM THE MODEL: a point, a unit normal, and — separately — the three
 /// construction points the normal is derived from.</summary> <remarks>The three points are published deliberately: the
 /// normal is a DERIVED quantity (a cross product), and a reader is entitled to see what it was derived from rather than
@@ -2756,7 +2766,10 @@ public sealed record FeatureReadDto(
     /// <summary>Tube-element parameters. Trailing: only for <c>family = "pipe"</c>. The tree number is
     /// 673 (<c>o3d_PipeElement</c>) and the parameters live in the typed API7 twin. History:
     /// docs/decisions/part-ops.md#pipe-element</summary>
-    PipeDto? Pipe = null);
+    PipeDto? Pipe = null,
+    /// <summary>Body-removal parameters. Trailing: only for <c>family = "remove_body"</c>. The tree
+    /// number is 646. History: docs/decisions/part-ops.md#remove-body</summary>
+    RemoveBodyDto? RemoveBody = null);
 
 public sealed record GetFeatureCommand
 {
@@ -3229,6 +3242,14 @@ public sealed record UpdateFeatureCommand
     /// <summary>Trajectory sketch offered to an update of a tube element. DECLARED and REFUSED: replacing
     /// the trajectory is not supported, and the caller is told to delete and recreate the feature.</summary>
     public string? PathRef { get; init; }
+
+    /// <summary>New set of bodies a remove-body operation deletes (family=<c>remove_body</c>), a
+    /// full replacement. MEASURED: replacing the set on a built operation rewrites what it removes.</summary>
+    public IReadOnlyList<string>? BodyRefs { get; init; }
+
+    /// <summary>Explicit consent to replace the remove-body set when dependent features are named or
+    /// their relation could not be read.</summary>
+    public bool ConfirmDependents { get; init; }
 }
 
 /// <summary>Suppress or restore a feature. Route MEASURED: <c>ksFeature.excluded = true</c> removes the extrusion body
@@ -4441,6 +4462,62 @@ public sealed record PipeElementResult(
     int PipeCountAfter,
     IReadOnlyList<double> MeasuredOuterDiametersMm,
     IReadOnlyList<double> MeasuredInnerDiametersMm,
+    VerificationDto Verification,
+    IReadOnlyList<string> Notes,
+    IReadOnlyList<string>? Warnings = null);
+
+/// <summary>Remove one or more bodies of a part by the documented remover operation (SM-25).</summary>
+/// <remarks>ROUTE: <c>ISurfaceContainer.BodySurfaceRemovers.Add()</c> through the typed twin of the
+/// installed <c>kAPI7.tlb</c>; <c>DeletingObjects</c> takes <c>IBody7</c> objects. Success is read from the
+/// body list, never from <c>Update()=true</c>. History: docs/decisions/part-ops.md#remove-body</remarks>
+public sealed record RemoveBodyCommand
+{
+    public required string DocumentId { get; init; }
+
+    public required long ExpectedRevision { get; init; }
+
+    /// <summary><c>body:</c> references of THIS document; the set is a full replacement of what the
+    /// operation removes.</summary>
+    public required IReadOnlyList<string> BodyRefs { get; init; }
+
+    /// <summary>Explicit consent to remove bodies that have features built on or after them.</summary>
+    public bool ConfirmDependents { get; init; }
+}
+
+/// <summary>A body as it was before removal: volume, box and topology counts.</summary>
+public sealed record RemovedBodyDto(
+    string BodyRef,
+    double? VolumeMm3,
+    BoundingBoxDto? BoundsMm,
+    int? FaceCount,
+    int? EdgeCount);
+
+/// <summary>A body that remained after removal, with its NEW reference.</summary>
+public sealed record RemainingBodyDto(
+    string BodyRef,
+    double? VolumeMm3,
+    BoundingBoxDto? BoundsMm,
+    int FaceCount,
+    int EdgeCount);
+
+/// <summary>A model feature whose kernel error was read after removal.</summary>
+public sealed record ErroredFeatureDto(
+    string Name,
+    string? FeatureRef,
+    int ObjectError,
+    bool NewError);
+
+/// <summary>Result of removing chosen bodies of a part.</summary>
+public sealed record RemoveBodyResult(
+    ReferenceDto FeatureRef,
+    IReadOnlyList<RemovedBodyDto> RemovedBodies,
+    IReadOnlyList<RemainingBodyDto> RemainingBodies,
+    IReadOnlyList<ErroredFeatureDto> FeaturesWithError,
+    int BodyCountBefore,
+    int BodyCountAfter,
+    double? VolumeBeforeMm3,
+    double? VolumeAfterMm3,
+    IReadOnlyList<string> CandidateDependents,
     VerificationDto Verification,
     IReadOnlyList<string> Notes,
     IReadOnlyList<string>? Warnings = null);

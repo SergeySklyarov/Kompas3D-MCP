@@ -5069,7 +5069,7 @@
    "id": "SM-25",
    "title": "Удаление тел",
    "classification": "solid",
-   "level": "metadata_found",
+   "level": "mcp_verified",
    "operations": [
     {
      "id": "SM-25.decompose_array",
@@ -5194,7 +5194,7 @@
      "family": "SM-25",
      "engineering_name": "Удалить тело/поверхность (команда)",
      "classification": "solid",
-     "level": "metadata_found",
+     "level": "mcp_verified",
      "doc_source": [
       "KOMPAS_ru-RU.zip!remove_body.html",
       "KOMPAS_ru-RU.zip!review_remove.html",
@@ -5215,7 +5215,7 @@
       {
        "artifact": "Bin\\kAPI7.tlb (дамп)",
        "name": "IBodySurfaceRemovers : IModelObjects{BodySurfaceRemover(Index), Add()}",
-       "owner": "ISurfaceContainer.BodySurfaceRemovers (порядковый 20)"
+       "owner": "ISurfaceContainer.BodySurfaceRemovers (slot 27, TLB v24 и v25)"
       }
      ],
      "object_types": {
@@ -5236,31 +5236,33 @@
      "copy_variants": [
       {
        "api": "DeletingObjects = IModelObject[] тел",
-       "id": "SM-25.remove_body_surface.by_body"
+       "id": "SM-25.remove_body_surface.by_body",
+       "level": "mcp_verified"
       },
       {
        "api": "DeletingObjects = поверхности",
-       "id": "SM-25.remove_body_surface.by_surface"
+       "id": "SM-25.remove_body_surface.by_surface",
+       "level": "metadata_found"
       }
      ],
      "actions": {
-      "create": "research",
-      "read": "research (kompas_list_bodies уже перечитывает тела)",
-      "edit": "not_applicable_no_evidence",
-      "rebuild": "research",
-      "save_reopen": "not_started",
-      "suppress_restore": "not_started",
-      "delete_with_dependencies": "research — показать зависимости до удаления и требовать явный параметр каскада (docs/05 §4.4)",
-      "negative_tests": "not_started",
-      "geometry_validation": "not_started (ожидается: число тел -1, неизменность объёмов остальных)"
+      "create": "verified",
+      "read": "verified",
+      "edit": "verified",
+      "rebuild": "verified",
+      "save_reopen": "verified",
+      "suppress_restore": "not_applicable",
+      "delete_with_dependencies": "verified",
+      "negative_tests": "verified",
+      "geometry_validation": "verified"
      },
      "native_or_composition": "родная операция; композиция «удалить признак-владельца» ≠ удаление только тела, импортированного без истории",
      "mcp_support": {
-      "level": "none",
-      "notes": "kompas_list_bodies/kompas_measure существуют (чтение), мутации удаления нет",
-      "removed_requirement_note": "СНЯТО 21.09.2026: требование `dep.bodies.remove_selected` (минимум SM-25) снято решением заказчика — в поставленной сборке 24.0.0.2799 типов IBodySurfaceRemovers/IBodySurfaceRemover нет вовсе (TYPE_NOT_FOUND, прибор tools/KompasMcp.InteropScan), членов с подстрокой BodySurface нет ни у ISurfaceContainer (40 членов), ни у IModelContainer (61 член), членов с подстрокой ByName во всей сборке (2298 типов) — ноль, тогда как страницы справки маршрута существуют (17 страниц, 0 × 404). Уровень `none` этим не меняется: он говорит о продукте, а не о требовании. Удаление требования НЕ является реализованной функцией."
+      "level": "mcp_verified",
+      "notes": "kompas_remove_body: удаление выбранных тел по body_refs через ISurfaceContainer.BodySurfaceRemovers и типизированный двойник установленной kAPI7.tlb; чтение операции — kompas_get_feature, семейство remove_body; правка набора — kompas_update_feature (body_refs), удаление операции — kompas_delete_feature. Поверхности в инструмент не входят.",
+      "removed_requirement_note": "РЕШЕНИЕ 25.12.2026 (заменяет запись «СНЯТО 21.09.2026»): удаление тел нужно. В поставляемом Interop.KompasAPI7.dll v24 и v25 типов нет, но установленная kAPI7.tlb их объявляет: IBodySurfaceRemovers 7C51DD59-1E24-48D6-8782-A79136DDADF0, IBodySurfaceRemover 852D67AA-F05C-49DC-8500-9EB7EAB936DD, ISurfaceContainer.BodySurfaceRemovers slot 27. Маршрут реализован типизированным двойником (IDispatch не используется). by_surface не поднимается: замеров для поверхностей нет."
      },
-     "next_step": "решение заказчика 25.12.2026: удаление тел нужно. После этапов долга 0.25 - проба на v24 и v25 через типизированный двойник IBodySurfaceRemovers/IBodySurfaceRemover из установленной TLB: удалить второе тело многотельной детали и проверить, что незаданное тело не изменилось (ΔV=0), плюс save→reopen",
+     "next_step": "Подтверждён нарядом PART_BODY_REMOVE (BR.01-BR.17, v24 и v25; профиль part-body-remove-v1): удаление одного и нескольких тел, чтение, замена набора, возврат тел удалением операции, правка опоры, save/reopen, зависимые признаки с подтверждением и отказы с неизменной моделью. По поверхности режим не поднят.",
      "modes": []
     },
     {

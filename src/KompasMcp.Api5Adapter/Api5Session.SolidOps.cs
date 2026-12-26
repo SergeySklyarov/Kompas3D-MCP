@@ -1962,6 +1962,9 @@ public sealed partial class Api5Session
         new("outer_diameter_mm", new[] { PipeFamily }, c => c.OuterDiameterMm),
         new("inner_diameter_mm", new[] { PipeFamily }, c => c.InnerDiameterMm),
         new("path_ref", new[] { PipeFamily }, c => c.PathRef),
+        // Fields of the REMOVE-BODY family (SM-25): a full replacement set and the consent flag.
+        new("body_refs", new[] { RemoveBodyFamily }, c => c.BodyRefs),
+        new("confirm_dependents", new[] { RemoveBodyFamily }, c => c.ConfirmDependents),
     };
 
     /// <summary>Whether the caller declared an analytical geometry expectation — volume and/or bounding box.</summary>

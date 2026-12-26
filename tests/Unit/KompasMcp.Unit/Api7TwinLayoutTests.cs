@@ -23,6 +23,9 @@ public sealed class Api7TwinLayoutTests
     private const string ModelContainerIid = "2c6e8a0f-edc8-413c-9304-9278817b915b";
     private const string PipeElementsIid = "b93d1aa5-844b-47dc-8b0e-45151e589042";
     private const string PipeElementIid = "9ee80be7-b6e3-4e06-89f1-07feba4f0144";
+    private const string SurfaceContainerIid = "2fe3b199-a6b2-4644-9950-f9905250ff0d";
+    private const string BodySurfaceRemoversIid = "7c51dd59-1e24-48d6-8782-a79136ddadf0";
+    private const string BodySurfaceRemoverIid = "852d67aa-f05c-49dc-8500-9eb7eab936dd";
 
     /// <summary>Every member of <c>IPart7Twin</c> in declaration order, which IS its vtable order.</summary>
     private static readonly string[] Part7Members =
@@ -153,6 +156,44 @@ public sealed class Api7TwinLayoutTests
         ("get_Diameter2", 35), ("GetPathLength", 36),
     };
 
+    private static readonly string[] SurfaceContainerMembers =
+    {
+        "get_SurfacePatches", "get_FaceRemovers", "get_SurfaceSewers", "get_NurbsSurfaces",
+        "get_RuledSurfaces", "get_EquidistantSurfaces", "get_TrimmedSurfaces", "get_ExtensionSurfaces",
+        "get_ExtrusionSurfaces", "get_RotatedSurfaces", "get_MeshPointsSurfaces",
+        "get_CloudPointsSurfaces", "get_ImportedSurfaces", "get_LoftSurfaces",
+        "get_EvolutionSurfaces", "get_NurbsSurfacesByCurvesMeshs", "get_JointSurfaces",
+        "get_RestoredSurfaces", "get_FaceMovers", "get_ConicSurfaces", "get_BodySurfaceRemovers",
+    };
+
+    private static readonly (string Member, int Slot)[] SurfaceContainerUsed =
+    {
+        ("get_BodySurfaceRemovers", 27),
+    };
+
+    private static readonly string[] BodySurfaceRemoversMembers =
+    {
+        "get_Parent", "get_Application", "get_Type", "get_Reference", "get__NewEnum", "get_Count",
+        "get_Item", "get_BodySurfaceRemover", "Add",
+    };
+
+    private static readonly (string Member, int Slot)[] BodySurfaceRemoversUsed =
+    {
+        ("get_Count", 12), ("get_BodySurfaceRemover", 14), ("Add", 15),
+    };
+
+    private static readonly string[] BodySurfaceRemoverMembers =
+    {
+        "get_Parent", "get_Application", "get_Type", "get_Reference", "get_Name", "set_Name",
+        "set_Hidden", "get_Hidden", "Update", "get_Valid", "get_Part", "get_ModelObjectType",
+        "get_Owner", "get_DeletingObjects", "set_DeletingObjects",
+    };
+
+    private static readonly (string Member, int Slot)[] BodySurfaceRemoverUsed =
+    {
+        ("get_Name", 11), ("Update", 15), ("get_DeletingObjects", 20), ("set_DeletingObjects", 21),
+    };
+
     [Fact]
     public void Part7Twin_DeclaresTheMeasuredLayout()
     {
@@ -199,6 +240,33 @@ public sealed class Api7TwinLayoutTests
         var type = Twin("IPipeElementTwin");
 
         AssertLayout(type, "PipeElementIid", PipeElementIid, PipeElementMembers, PipeElementUsed);
+    }
+
+    [Fact]
+    public void SurfaceContainerTwin_DeclaresTheMeasuredLayout()
+    {
+        var type = Twin("ISurfaceContainerTwin");
+
+        AssertLayout(type, "SurfaceContainerIid", SurfaceContainerIid, SurfaceContainerMembers,
+            SurfaceContainerUsed);
+    }
+
+    [Fact]
+    public void BodySurfaceRemoversTwin_DeclaresTheMeasuredLayout()
+    {
+        var type = Twin("IBodySurfaceRemoversTwin");
+
+        AssertLayout(type, "BodySurfaceRemoversIid", BodySurfaceRemoversIid, BodySurfaceRemoversMembers,
+            BodySurfaceRemoversUsed);
+    }
+
+    [Fact]
+    public void BodySurfaceRemoverTwin_DeclaresTheMeasuredLayout()
+    {
+        var type = Twin("IBodySurfaceRemoverTwin");
+
+        AssertLayout(type, "BodySurfaceRemoverIid", BodySurfaceRemoverIid, BodySurfaceRemoverMembers,
+            BodySurfaceRemoverUsed);
     }
 
     /// <summary>The twin's identity, its member ORDER and the slots of the members actually called.</summary>

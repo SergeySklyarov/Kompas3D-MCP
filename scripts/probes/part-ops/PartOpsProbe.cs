@@ -90,6 +90,18 @@ internal sealed partial class PartOpsProbe : IDisposable
                 PipeScenario();
                 PipeTwinScenario();
             }
+
+            if (only is null or "body-remove")
+            {
+                RemoveBodyTwoBodiesScenario();
+                RemoveBodySeveralScenario();
+                RemoveBodyReadScenario();
+                RemoveBodyEditScenario();
+                RemoveBodyUndoScenario();
+                RemoveBodyDependencyScenario();
+                RemoveBodyBoundaryScenario();
+                RemoveBodySupportEditScenario();
+            }
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException
                                        or NotSupportedException)

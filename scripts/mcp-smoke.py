@@ -1132,7 +1132,7 @@ def step_metadata_export(client, app_id, path):
 # INVARIANT: число растёт только вместе с блоком, добавившим инструменты; сверяется оно с
 # реестром `tools/list`, а не с другим литералом.
 # History: docs/decisions/tests.md#probe-comments-0-17
-EXPECTED_TOOL_COUNT = 149
+EXPECTED_TOOL_COUNT = 150
 
 def entry_of(client, name):
     """Запись инструмента в ФОРМЕ tools/list: у опубликованного она своя, у операции реестра — из
@@ -1318,6 +1318,12 @@ RUN_GROUPS = (
      "объёмом и измеренными диаметрами, сплошная, вырез, связная цепочка и объединение, чтение, "
      "save_reopen, правка диаметров, отказы с неизменной моделью (наряд PART_PIPE_ELEMENT, "
      "профиль part-ops-v1)"),
+    ("part_body_remove", "part-body-remove", "part-body-remove-acceptance.json",
+     "Приёмка SM-25: удаление выбранных тел детали через типизированный двойник — одно и несколько "
+     "тел, неизменность остальных, чтение DeletingObjects, правка набора, возврат тел удалением "
+     "операции, правка эскиза опоры, сохранение-переоткрытие, зависимые признаки с подтверждением и "
+     "без, отказы с неизменной моделью и раскладка двойника (наряд PART_BODY_REMOVE, профиль "
+     "part-body-remove-v1)"),
     ("asm_nested", "asm-nested", "asm-nested-acceptance.json",
      "Приёмка ASM-11/ASM-12: размещение и замена источника компонента ВНУТРИ подсборки - путь в ссылке, "
      "маршрут API7, сохранение верхней сборки с названным файлом подсборки, переоткрытие и каждый отказ "
@@ -1427,6 +1433,7 @@ ALL_GROUPS_EXTRA = (
     ("part_pattern_derived", ["--part-pattern-derived-only"]),
     ("part_fillet", ["--part-fillet-only"]),
     ("part_pipe", ["--part-pipe-only"]),
+    ("part_body_remove", ["--part-body-remove-only"]),
     ("asm_nested", ["--assembly-nested-only"]),
     ("mate", ["--mate-only"]),
     ("mate_ext", ["--mate-ext-only"]),
@@ -3217,6 +3224,8 @@ FLAGS = (
      "группа SM-10/SM-09: полное скругление и переменный радиус (профиль part-ops-v1)"),
     ("--part-pipe-only", False,
      "группа SM-06: трубчатый элемент (профиль part-ops-v1)"),
+    ("--part-body-remove-only", False,
+     "группа SM-25: удаление выбранных тел детали (профиль part-body-remove-v1)"),
     ("--assembly-nested-only", False,
      "группа ASM-11/12: размещение и замена источника вложенного компонента"),
     ("--mate-only", False, "группа MATE: сопряжения сборки"),
@@ -8237,6 +8246,10 @@ def interference_checks(client, rep, app_id, workdir):
                              "get_Trajectory": 23, "set_Diameter": 24, "get_Diameter": 25,
                              "get_BuildingType": 28, "set_BuildingType": 29,
                              "set_Diameter2": 34, "get_Diameter2": 35, "GetPathLength": 36},
+        "ISurfaceContainerTwin": {"get_BodySurfaceRemovers": 27},
+        "IBodySurfaceRemoversTwin": {"get_Count": 12, "get_BodySurfaceRemover": 14, "Add": 15},
+        "IBodySurfaceRemoverTwin": {"get_Name": 11, "Update": 15, "get_DeletingObjects": 20,
+                                    "set_DeletingObjects": 21},
     }
 
     def interop_scan():
@@ -8338,7 +8351,10 @@ def interference_checks(client, rep, app_id, workdir):
 
         code, out, err = scan(["--tlb", tlb, "--type-members", "IPart7",
                                "--type-members", "IMeasurement3D", "--type-members", "IModelContainer",
-                               "--type-members", "IPipeElements", "--type-members", "IPipeElement"])
+                               "--type-members", "IPipeElements", "--type-members", "IPipeElement",
+                               "--type-members", "ISurfaceContainer",
+                               "--type-members", "IBodySurfaceRemovers",
+                               "--type-members", "IBodySurfaceRemover"])
         if code != 0:
             return [f"чтение установленной библиотеки типов отказало (код {code}): {err.strip()}"], notes
         installed = parse_tlb(out)
@@ -8347,7 +8363,11 @@ def interference_checks(client, rep, app_id, workdir):
                                "--type-members", "IMeasurement3DTwin",
                                "--type-members", "IModelContainerTwin",
                                "--type-members", "IPipeElementsTwin",
-                               "--type-members", "IPipeElementTwin", "--order", "--csv",
+                               "--type-members", "IPipeElementTwin",
+                               "--type-members", "ISurfaceContainerTwin",
+                               "--type-members", "IBodySurfaceRemoversTwin",
+                               "--type-members", "IBodySurfaceRemoverTwin",
+                               "--order", "--csv",
                                "--com-slots", "--resolve", interop_dir])
         if code != 0:
             return [f"чтение раскладки двойника отказало (код {code}): {err.strip()}"], notes
@@ -8357,7 +8377,10 @@ def interference_checks(client, rep, app_id, workdir):
                                     ("IMeasurement3DTwin", "IMeasurement3D"),
                                     ("IModelContainerTwin", "IModelContainer"),
                                     ("IPipeElementsTwin", "IPipeElements"),
-                                    ("IPipeElementTwin", "IPipeElement")):
+                                    ("IPipeElementTwin", "IPipeElement"),
+                                    ("ISurfaceContainerTwin", "ISurfaceContainer"),
+                                    ("IBodySurfaceRemoversTwin", "IBodySurfaceRemovers"),
+                                    ("IBodySurfaceRemoverTwin", "IBodySurfaceRemover")):
             if tlb_name not in installed:
                 problems.append(f"{tlb_name} отсутствует в установленной библиотеке типов")
                 continue
@@ -24129,6 +24152,7 @@ def main():
     # Group SM-10/SM-09 (full fillet and variable radius, profile part-ops-v1): its own branch.
     part_fillet_only = "--part-fillet-only" in sys.argv
     part_pipe_only = "--part-pipe-only" in sys.argv
+    part_body_remove_only = "--part-body-remove-only" in sys.argv
     # Группа ASM-11/ASM-12 (компонент ВНУТРИ подсборки): своя ветка по той же причине - клетка матрицы
     # находится по ИМЕНИ строки (`ASM.11.<действие>` / `ASM.12.<действие>`).
     assembly_nested_only = "--assembly-nested-only" in sys.argv
@@ -24361,6 +24385,7 @@ def main():
         "part_pattern_derived": part_pattern_derived_only,
         "part_fillet": part_fillet_only,
         "part_pipe": part_pipe_only,
+        "part_body_remove": part_body_remove_only,
         "asm_nested": assembly_nested_only,
         "mate": mate_only,
         "mate_ext": mate_ext_only,
@@ -25190,6 +25215,14 @@ def main():
 
         if part_pipe_only:
             part_pipe_checks(client, rep, app_id, workdir)
+            if not keep:
+                client.tool("kompas_disconnect", {
+                    "application_id": app_id, "close_owned_application": True,
+                    "operation_id": str(uuid.uuid4())}, timeout=120)
+            return finish(rep, client)
+
+        if part_body_remove_only:
+            part_body_remove_checks(client, rep, app_id, workdir)
             if not keep:
                 client.tool("kompas_disconnect", {
                     "application_id": app_id, "close_owned_application": True,
@@ -79486,6 +79519,602 @@ def part_pipe_checks(client, rep, app_id, workdir):
             close(doc)
 
 
+def part_body_remove_checks(client, rep, app_id, workdir):
+    """Acceptance of removing chosen bodies (SM-25), profile part-body-remove-v1."""
+    import os
+    import re
+    import uuid
+
+    def call(tool, payload, timeout=300):
+        payload = dict(payload)
+        if client.declares_operation_id(tool):
+            payload.setdefault("operation_id", str(uuid.uuid4()))
+        _e, env, _r = client.tool(tool, payload, timeout=timeout)
+        return (env if isinstance(env, dict) else {}), error_code(env)
+
+    def result(env):
+        return (env or {}).get("result") or {}
+
+    def details(env):
+        err = (env or {}).get("error") or {}
+        return err.get("details") or {} if isinstance(err, dict) else {}
+
+    def message(env):
+        err = (env or {}).get("error") or {}
+        return err.get("message") if isinstance(err, dict) else None
+
+    def rev_of(env, fallback=1):
+        return (env or {}).get("revision_after") or fallback
+
+    def current_rev(doc):
+        _e, env, _r = client.tool("kompas_get_context", {"document_id": doc, "detail": "minimal"})
+        return ((env or {}).get("result") or {}).get("revision") or 1
+
+    def new_doc(name):
+        env, code = call("kompas_create_document", {
+            "application_id": app_id, "kind": "part", "name": name})
+        res = result(env)
+        return res.get("document_id") or res.get("id") or env.get("document_id"), rev_of(env), code
+
+    def close(doc):
+        if doc:
+            call("kompas_close_document", {"document_id": doc, "dirty_policy": "discard"})
+
+    def bodies(doc):
+        env, _code = call("kompas_list_bodies", {"document_id": doc})
+        rows = result(env)
+        return rows if isinstance(rows, list) else []
+
+    def topology(doc, body, include):
+        env, code = call("kompas_read_topology", {
+            "document_id": doc, "body_ref": body, "include": include})
+        return result(env), code
+
+    def faces(doc, body):
+        res, _code = topology(doc, body, "faces")
+        return [row for row in (res.get("faces") or []) if isinstance(row, dict)]
+
+    def edges(doc, body):
+        res, _code = topology(doc, body, "edges")
+        return [row for row in (res.get("edges") or []) if isinstance(row, dict)]
+
+    def volume(ref):
+        if not ref:
+            return None
+        env, _code = call("kompas_measure", {"target_ref": ref, "properties": ["volume"]})
+        return (result(env) or {}).get("volume_mm3")
+
+    def near(value, wanted, tolerance=0.1):
+        return value is not None and abs(value - wanted) <= tolerance
+
+    def body_values(doc):
+        rows = []
+        for row in bodies(doc):
+            ref = row.get("body_ref")
+            rows.append((ref, volume(ref), len(faces(doc, ref))))
+        return rows
+
+    def body_signature(doc):
+        return sorted((round(value or 0.0, 3), count) for _ref, value, count in body_values(doc))
+
+    def feature_rows(doc):
+        env, _code = call("kompas_list_features", {"document_id": doc})
+        rows = result(env)
+        if isinstance(rows, dict):
+            rows = rows.get("features") or []
+        return [row for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)]
+
+    def ref_id(value):
+        return value.get("id") if isinstance(value, dict) else value
+
+    def find_feature(doc, kind):
+        for row in feature_rows(doc):
+            if str(row.get("type")) == str(kind):
+                return ref_id(row.get("feature_ref") or row.get("ref"))
+        return None
+
+    def read_feature(ref):
+        if not ref:
+            return {}, "no_ref"
+        env, code = call("kompas_get_feature", {"feature_ref": ref})
+        return result(env), code
+
+    def mk_sketch(doc, rev, name, plane, offset, entities):
+        env, code = call("kompas_create_sketch", {
+            "document_id": doc, "expected_revision": rev,
+            "plane": {"base": plane, "offset_mm": offset}, "name": name})
+        sketch = result(env).get("id")
+        rev = rev_of(env, rev)
+        if not sketch or code is not None:
+            return rev, None, code or "sketch"
+        env, code = call("kompas_edit_sketch", {
+            "sketch_ref": sketch, "expected_revision": rev, "mode": "append",
+            "entities": entities})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        env, code = call("kompas_finish_sketch", {
+            "sketch_ref": sketch, "require_closed_profile": False})
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, code
+        return rev, sketch, None
+
+    def build_box_at(doc, rev, x, y, length, depth, height, tag):
+        rev, sketch, err = mk_sketch(
+            doc, rev, tag, "xy", 0,
+            [{"kind": "rectangle", "start_mm": [x, y], "width_mm": length, "height_mm": depth}])
+        if err:
+            return rev, None, None, err
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev, "operation": "base",
+            "depth_mm": height, "direction": "positive", "end_condition": "blind"},
+            timeout=240)
+        rev = rev_of(env, rev)
+        rows = bodies(doc)
+        body = rows[-1].get("body_ref") if rows else None
+        return rev, sketch, body, code
+
+    def remove_call(doc, refs, confirm=False):
+        env, code = call("kompas_remove_body", {
+            "document_id": doc, "expected_revision": current_rev(doc),
+            "body_refs": refs, "confirm_dependents": confirm})
+        return env, code, result(env)
+
+    def remove_body(doc, rev, x, y, tag):
+        return build_box_at(doc, rev, x, y, 40, 30, 10, tag)
+
+    def make_hole_cut(doc, body_ref, rev):
+        path = os.path.join(workdir, "BR-cut.m3d")
+        rev, sketch, err = mk_sketch(
+            doc, rev, "BR-cut-sketch", "xy", 10,
+            [{"kind": "circle", "center_mm": [20, 15], "radius_mm": 5}])
+        if err:
+            return rev, err
+        env, code = call("kompas_extrude", {
+            "sketch_ref": sketch, "expected_revision": rev, "operation": "cut",
+            "depth_mm": 15, "direction": "negative", "end_condition": "blind",
+            "target_body_ref": body_ref})
+        return rev_of(env, rev), code
+
+    def layout_check():
+        problems, notes = [], []
+        override = os.environ.get("KOMPAS_MCP_INTEROPSCAN")
+        segments = (rep.context.get("worker_path") or "").replace("\\", "/").split("/")
+        configuration = segments[segments.index("x64") + 1] if "x64" in segments else "Release"
+        scan_exe = override or os.path.join(
+            ROOT, "tools", "KompasMcp.InteropScan", "bin", "x64", configuration,
+            "net10.0-windows", "KompasMcp.InteropScan.exe")
+        tlb = os.path.join(KOMPAS_INSTALL, "Bin", "kAPI7.tlb")
+        adapter = os.path.join(os.path.dirname(rep.context.get("worker_path") or ""),
+                               "KompasMcp.Api5Adapter.dll")
+        interop_dir = os.path.join(KOMPAS_INSTALL, "Libs", "PolynomLib", "Bin", "Client")
+        if not os.path.isfile(scan_exe) or not os.path.isfile(tlb) or not os.path.isfile(adapter):
+            return [f"прибор/библиотека/адаптер не найдены: {scan_exe}, {tlb}, {adapter}"], notes
+
+        import subprocess
+        def scan(args):
+            proc = subprocess.run([scan_exe, *args], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=180)
+            return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+        code, out, err = scan(["--tlb", tlb, "--type-members", "ISurfaceContainer",
+                               "--type-members", "IBodySurfaceRemovers",
+                               "--type-members", "IBodySurfaceRemover"])
+        if code != 0:
+            return [f"чтение TLB отказало: {err.strip()}"], notes
+        tlb_types = {}
+        for line in out.splitlines():
+            if line.startswith("TYPE "):
+                parts = line.split()
+                fields = dict(p.split("=", 1) for p in parts[2:] if "=" in p)
+                tlb_types[parts[1]] = [fields.get("iid", ""), []]
+            elif line.startswith("member|"):
+                _, owner, name, rest = line.split("|", 3)
+                fields = dict(p.split("=", 1) for p in rest.split() if "=" in p)
+                tlb_types.setdefault(owner, ["", []])[1].append(
+                    (int(fields.get("slot", "-1")), name))
+
+        code, out, err = scan([adapter, "--type-members", "ISurfaceContainerTwin",
+                               "--type-members", "IBodySurfaceRemoversTwin",
+                               "--type-members", "IBodySurfaceRemoverTwin",
+                               "--order", "--csv", "--com-slots", "--resolve", interop_dir])
+        if code != 0:
+            return [f"чтение адаптера отказало: {err.strip()}"], notes
+        twins = {}
+        for line in out.splitlines():
+            if line.startswith("attrs|"):
+                parts = line.split("|")
+                fields = dict(p.split("=", 1) for p in parts[2:] if "=" in p)
+                twins[parts[1]] = [fields.get("Guid", ""), []]
+            elif line.startswith("member|"):
+                _, owner, name, rest = line.split("|", 3)
+                _, _, slot = rest.rpartition(" slot=")
+                twins.setdefault(owner, ["", []])[1].append((int(slot), name))
+
+        used = {
+            "ISurfaceContainerTwin": {"get_BodySurfaceRemovers": 27},
+            "IBodySurfaceRemoversTwin": {"get_Count": 12, "get_BodySurfaceRemover": 14,
+                                         "Add": 15},
+            "IBodySurfaceRemoverTwin": {"get_Name": 11, "Update": 15,
+                                        "get_DeletingObjects": 20,
+                                        "set_DeletingObjects": 21},
+        }
+        for twin_name, tlb_name in (("ISurfaceContainerTwin", "ISurfaceContainer"),
+                                    ("IBodySurfaceRemoversTwin", "IBodySurfaceRemovers"),
+                                    ("IBodySurfaceRemoverTwin", "IBodySurfaceRemover")):
+            if twin_name not in twins or tlb_name not in tlb_types:
+                problems.append(f"{twin_name}/{tlb_name}: тип не прочитан")
+                continue
+            twin_iid = twins[twin_name][0]
+            tlb_iid = tlb_types[tlb_name][0]
+            if twin_iid != tlb_iid:
+                problems.append(f"{twin_name}: IID {twin_iid} != {tlb_iid}")
+            by_slot = dict(tlb_types[tlb_name][1])
+            declared = dict(twins[twin_name][1])
+            for member, slot in used[twin_name].items():
+                if declared.get(slot) != member:
+                    problems.append(f"{twin_name}: слот {slot} объявляет "
+                                    f"«{declared.get(slot)}», ожидался «{member}»")
+                elif slot not in by_slot:
+                    problems.append(f"{twin_name}: слот {slot} в TLB отсутствует")
+            notes.append(f"{twin_name}: IID и используемые слоты сверены")
+        return problems, notes
+
+    # ── BR.01: two bodies, delete the second; BR.02: delete the first ──────────────────────
+    for row_id, label, target_index in (
+            ("BR.01.two.second", "два тела: удалено второе, первое не изменилось", 1),
+            ("BR.02.two.first", "новый документ, два тела: удалено первое", 0)):
+        doc, rev, err = new_doc("BR-" + row_id)
+        if err:
+            rep.add(row_id, label, "FAIL", err)
+            continue
+        try:
+            rev, _s0, b0, err0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b1, err1 = remove_body(doc, rev, 50, 0, "BR-b")
+            if err0 or err1 or not b0 or not b1:
+                rep.add(row_id, label, "FAIL", f"построение: {err0}/{err1}")
+                continue
+            indexed = [b0, b1]
+            before_other = body_values(doc)[1 - target_index]
+            env, code, res = remove_call(doc, [indexed[target_index]])
+            after = body_values(doc)
+            remaining = res.get("remaining_bodies") or []
+            rep.add(row_id, label,
+                    "PASS" if code is None
+                    and res.get("body_count_before") == 2 and res.get("body_count_after") == 1
+                    and len(res.get("removed_bodies") or []) == 1
+                    and len(remaining) == 1
+                    and near(remaining[0].get("volume_mm3"), before_other[1], 0.001)
+                    and remaining[0].get("face_count") == before_other[2]
+                    and len(after) == 1 and near(after[0][1], before_other[1], 0.001)
+                    else "FAIL",
+                    f"err={code} res={res.get('body_count_before')}→{res.get('body_count_after')} "
+                    f"remaining={remaining} bodies={after}")
+        finally:
+            close(doc)
+
+    # ── BR.03: three bodies, two removed by one call, reverse order ─────────────────────────
+    doc, rev, err = new_doc("BR-three")
+    if err:
+        rep.add("BR.03.several", "три тела: одним вызовом удалены два", "FAIL", err)
+    else:
+        try:
+            rev, _s0, b0, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b1, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            rev, _s2, b2, e2 = remove_body(doc, rev, 100, 0, "BR-c")
+            if e0 or e1 or e2:
+                rep.add("BR.03.several", "три тела: одним вызовом удалены два", "FAIL",
+                        f"{e0}/{e1}/{e2}")
+            else:
+                env, code, res = remove_call(doc, [b2, b0])
+                remaining = res.get("remaining_bodies") or []
+                rep.add("BR.03.several", "три тела: одним вызовом удалены #2 и #0",
+                        "PASS" if code is None and res.get("body_count_before") == 3
+                        and res.get("body_count_after") == 1
+                        and len(res.get("removed_bodies") or []) == 2
+                        and len(remaining) == 1 and near(remaining[0].get("volume_mm3"), 12000, 0.001)
+                        and (remaining[0].get("bounds_mm") or {}).get("min_mm", [None])[0] == 50
+                        else "FAIL",
+                        f"err={code} res={res.get('body_count_before')}→"
+                        f"{res.get('body_count_after')} remaining={remaining}")
+        finally:
+            close(doc)
+
+    # ── BR.04: reading DeletingObjects, BR.05: replacing the set ─────────────────────────────
+    doc, rev, err = new_doc("BR-edit-read")
+    if err:
+        rep.add("BR.04.read", "чтение DeletingObjects после удаления", "FAIL", err)
+        rep.add("BR.05.edit", "замена набора тел у готовой операции", "FAIL", err)
+    else:
+        try:
+            rev, _s0, b0, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b1, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            rev, _s2, b2, e2 = remove_body(doc, rev, 100, 0, "BR-c")
+            if e0 or e1 or e2:
+                rep.add("BR.04.read", "чтение DeletingObjects после удаления", "FAIL",
+                        f"{e0}/{e1}/{e2}")
+                rep.add("BR.05.edit", "замена набора тел у готовой операции", "FAIL",
+                        f"{e0}/{e1}/{e2}")
+            else:
+                env, code, res = remove_call(doc, [b1])
+                fref = ref_id(res.get("feature_ref"))
+                f, fcode = read_feature(fref)
+                rb = f.get("remove_body") or {}
+                rep.add("BR.04.read",
+                        "kompas_get_feature читает семейство remove_body: число и ссылки тел",
+                        "PASS" if code is None and fcode is None and f.get("family") == "remove_body"
+                        and rb.get("body_count") == 1
+                        and len(rb.get("body_references") or []) == 1
+                        else "FAIL",
+                        f"err={code} read={fcode} family={f.get('family')} remove_body={rb}")
+                rev = current_rev(doc)
+                env, ucode = call("kompas_update_feature", {
+                    "feature_ref": fref, "expected_revision": rev, "body_refs": [b0],
+                    "confirm_dependents": True})
+                after = body_values(doc)
+                rep.add("BR.05.edit",
+                        "kompas_update_feature заменяет набор: ранее удалённое тело возвращается, "
+                        "новое удаляется",
+                        "PASS" if ucode is None and len(after) == 2
+                        and sorted(round(value or 0, 3) for _r, value, _f in after) == [12000.0, 12000.0]
+                        and not any(ref == b0 for ref, _v, _f in after)
+                        and any(ref == b1 for ref, _v, _f in after) else "FAIL",
+                        f"err={ucode} bodies={after} message={message(env)}")
+        finally:
+            close(doc)
+
+    # ── BR.06: deleting the operation returns the body ───────────────────────────────────────
+    doc, rev, err = new_doc("BR-undo")
+    if err:
+        rep.add("BR.06.undo", "удаление операции возвращает тело", "FAIL", err)
+    else:
+        try:
+            rev, _s0, b0, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b1, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            if e0 or e1:
+                rep.add("BR.06.undo", "удаление операции возвращает тело", "FAIL", f"{e0}/{e1}")
+            else:
+                env, code, res = remove_call(doc, [b1])
+                fref = ref_id(res.get("feature_ref"))
+                denv, dcode = call("kompas_delete_feature", {
+                    "feature_ref": fref, "expected_revision": current_rev(doc),
+                    "confirm_dependents": True})
+                after = body_values(doc)
+                rep.add("BR.06.undo",
+                        "удаление операции kompas_delete_feature возвращает тело с прежним объёмом",
+                        "PASS" if code is None and dcode is None and len(after) == 2
+                        and all(near(value, 12000, 0.001) for _r, value, _f in after)
+                        else "FAIL",
+                        f"err={code}/{dcode} bodies={after}")
+        finally:
+            close(doc)
+
+    # ── BR.07: support edit, BR.08: save/reopen ──────────────────────────────────────────────
+    doc, rev, err = new_doc("BR-support")
+    if err:
+        rep.add("BR.07.support_edit", "правка эскиза удалённого тела: удалённым остаётся то же тело",
+                "FAIL", err)
+    else:
+        try:
+            rev, sketch_a, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            if e0 or e1:
+                rep.add("BR.07.support_edit",
+                        "правка эскиза удалённого тела: удалённым остаётся то же тело", "FAIL",
+                        f"{e0}/{e1}")
+            else:
+                env, code, res = remove_call(doc, [a])
+                b_volume = next((value for ref, value, _f in body_values(doc) if ref == b), None)
+                env2, ecode = call("kompas_edit_sketch", {
+                    "sketch_ref": sketch_a, "expected_revision": current_rev(doc),
+                    "mode": "replace",
+                    "entities": [{"kind": "rectangle", "start_mm": [0, 0],
+                                  "width_mm": 60, "height_mm": 30}]})
+                after = body_values(doc)
+                rep.add("BR.07.support_edit",
+                        "эскиз удалённого тела изменён и перестроен: тело не вернулось, соседнее цело",
+                        "PASS" if code is None and ecode is None and len(after) == 1
+                        and after[0][0] == b and near(after[0][1], b_volume, 0.001)
+                        else "FAIL",
+                        f"err={code}/{ecode} before_b={b_volume} bodies={after}")
+        finally:
+            close(doc)
+
+    doc, rev, err = new_doc("BR-save")
+    save_entry = ("BR.08.save_reopen", "операция удаления сохраняется и перечитывается после "
+                  "сохранения-открытия")
+    if err:
+        rep.add(*save_entry, "FAIL", err)
+    else:
+        path = os.path.join(workdir, "BR-save.m3d")
+        clear_path(path)
+        try:
+            rev, _s0, b0, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b1, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            if e0 or e1:
+                rep.add(*save_entry, "FAIL", f"{e0}/{e1}")
+            else:
+                env, code, res = remove_call(doc, [b1])
+                fref = ref_id(res.get("feature_ref"))
+                sv, scode = call("kompas_save_document", {
+                    "document_id": doc, "expected_revision": current_rev(doc),
+                    "target_path": path})
+                call("kompas_close_document", {"document_id": doc, "dirty_policy": "refuse"})
+                oenv, ocode = call("kompas_open_document", {
+                    "application_id": app_id, "path": path, "access": "edit"}, timeout=300)
+                doc2 = (oenv.get("result") or {}).get("document_id") or oenv.get("document_id")
+                if doc2:
+                    fref2 = find_feature(doc2, 646)
+                    f2, fcode2 = read_feature(fref2)
+                    rb2 = f2.get("remove_body") or {}
+                    after = body_values(doc2)
+                    rep.add(*save_entry,
+                            "PASS" if code is None and scode is None and ocode is None
+                            and fcode2 is None and f2.get("family") == "remove_body"
+                            and rb2.get("body_count") == 1 and len(after) == 1
+                            and near(after[0][1], 12000, 0.001) else "FAIL",
+                            f"err={code}/{scode}/{ocode}/{fcode2} bodies={after} read={rb2}")
+                    close(doc2)
+                else:
+                    rep.add(*save_entry, "FAIL",
+                            f"save={scode} open={ocode} doc={doc2} {message(oenv)}")
+        finally:
+            close(doc)
+
+    # ── BR.09: dependent features without and with confirmation ──────────────────────────────
+    doc, rev, err = new_doc("BR-dependent")
+    if err:
+        rep.add("BR.09.dependent_refused", "зависимые признаки без подтверждения", "FAIL", err)
+        rep.add("BR.09.dependent_confirmed", "зависимые признаки с подтверждением", "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            edges_a = [e.get("edge_ref") for e in edges(doc, a)
+                       if e.get("curve_type") == "line" and near(e.get("length_mm"), 10, 0.01)]
+            fillet_code = None
+            if edges_a:
+                _fenv, fillet_code = call("kompas_fillet", {
+                    "edge_refs": [edges_a[0]], "expected_revision": current_rev(doc),
+                    "radius_mm": 2}, timeout=240)
+                rev = current_rev(doc)
+            hole_code = None
+            if a:
+                rev, hole_code = make_hole_cut(doc, a, current_rev(doc))
+            rev, _sb, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            if e1:
+                rep.add("BR.09.dependent_refused", "зависимые признаки без подтверждения", "FAIL",
+                        f"второе тело: {e1}")
+                rep.add("BR.09.dependent_confirmed", "зависимые признаки с подтверждением", "FAIL",
+                        f"второе тело: {e1}")
+            before = body_signature(doc)
+            env, code, res = remove_call(doc, [a], confirm=False)
+            candidates = details(env).get("candidate_dependents") or []
+            unchanged = body_signature(doc) == before
+            rep.add("BR.09.dependent_refused",
+                    "на теле скругление и отверстие: без confirm_dependents отказ с перечнем, модель "
+                    "не изменилась",
+                    "PASS" if code == "DEPENDENT_FEATURES" and candidates and unchanged
+                    and len(bodies(doc)) == 2 else "FAIL",
+                    f"err={code} fillet={fillet_code} hole={hole_code} candidates={candidates} "
+                    f"unchanged={unchanged} bodies={len(bodies(doc))}")
+            env, code, res = remove_call(doc, [a], confirm=True)
+            after = body_values(doc)
+            rep.add("BR.09.dependent_confirmed",
+                    "зависимые признаки с confirm_dependents=true: тело удалено, второе осталось, "
+                    "признаки остались",
+                    "PASS" if code is None and len(after) == 1 and near(after[0][1], 12000, 0.001)
+                    and res.get("body_count_after") == 1 else "FAIL",
+                    f"err={code} bodies={after} features={len(feature_rows(doc))}")
+        finally:
+            close(doc)
+
+    # ── BR.10: all bodies; BR.11: refusals with unchanged model ──────────────────────────────
+    doc, rev, err = new_doc("BR-all")
+    if err:
+        rep.add("BR.10.all_bodies", "удаление всех тел даёт годный результат", "FAIL", err)
+    else:
+        try:
+            rev, _s0, only, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            if e0:
+                rep.add("BR.10.all_bodies", "удаление всех тел даёт годный результат", "FAIL", e0)
+            else:
+                before = body_signature(doc)
+                before_rev = current_rev(doc)
+                env, code = call("kompas_remove_body", {
+                    "document_id": doc, "expected_revision": before_rev,
+                    "body_refs": [only]})
+                rep.add("BR.10.all_bodies",
+                        "удаление всех тел отвергнуто до изменения модели: результат неоднозначен",
+                        "PASS" if code == "INVALID_ARGUMENT"
+                        and body_signature(doc) == before
+                        and current_rev(doc) == before_rev else "FAIL",
+                        f"err={code} bodies={body_values(doc)} rev={before_rev}→{current_rev(doc)} "
+                        f"message={message(env)}")
+        finally:
+            close(doc)
+
+    doc, rev, err = new_doc("BR-refusals")
+    if err:
+        for rid, label in (
+                ("BR.11.empty", "пустой набор"),
+                ("BR.12.duplicate", "повтор тела"),
+                ("BR.13.wrong_kind", "ссылка не на тело"),
+                ("BR.14.stale", "устаревшая ссылка"),
+                ("BR.15.foreign", "тело чужого документа"),
+                ("BR.16.assembly", "документ не деталь")):
+            rep.add(rid, label, "FAIL", err)
+    else:
+        try:
+            rev, _s0, b0, e0 = build_box_at(doc, rev, 0, 0, 40, 30, 10, "BR-a")
+            rev, _s1, b1, e1 = build_box_at(doc, rev, 50, 0, 40, 30, 10, "BR-b")
+            if e0 or e1:
+                for rid in ("BR.11.empty", "BR.12.duplicate", "BR.13.wrong_kind",
+                            "BR.14.stale", "BR.15.foreign", "BR.16.assembly"):
+                    rep.add(rid, "отказ до изменения модели", "FAIL", f"{e0}/{e1}")
+            else:
+                def refusal(rid, label, call_fn):
+                    before_rev = current_rev(doc)
+                    before = body_signature(doc)
+                    env, code = call_fn()
+                    after = body_signature(doc)
+                    rep.add(rid, label,
+                            "PASS" if code is not None and current_rev(doc) == before_rev
+                            and after == before else "FAIL",
+                            f"err={code} {message(env)} rev={before_rev}→{current_rev(doc)} "
+                            f"bodies_same={after == before}")
+
+                refusal("BR.11.empty", "пустой body_refs отвергнут до изменения модели",
+                        lambda: call("kompas_remove_body", {
+                            "document_id": doc, "expected_revision": current_rev(doc),
+                            "body_refs": []}))
+                refusal("BR.12.duplicate", "повтор одной ссылки отвергнут до изменения модели",
+                        lambda: call("kompas_remove_body", {
+                            "document_id": doc, "expected_revision": current_rev(doc),
+                            "body_refs": [b0, b0]}))
+                face_ref = next((f.get("face_ref") for f in faces(doc, b0)), None)
+                refusal("BR.13.wrong_kind", "face-ссылка в body_refs отвергнута",
+                        lambda: call("kompas_remove_body", {
+                            "document_id": doc, "expected_revision": current_rev(doc),
+                            "body_refs": [face_ref]}))
+                env, code, res = remove_call(doc, [b0])
+                current = current_rev(doc)
+                refusal("BR.14.stale", "устаревшая body-ссылка отвергнута после смены ревизии",
+                        lambda: call("kompas_remove_body", {
+                            "document_id": doc, "expected_revision": current,
+                            "body_refs": [b0]}))
+                doc2, _r2, e2 = new_doc("BR-foreign")
+                foreign_ref = None
+                if doc2:
+                    foreign_rev, _sf, foreign_ref, ef = build_box_at(
+                        doc2, current_rev(doc2), 0, 0, 40, 30, 10, "BR-f")
+                    if ef:
+                        foreign_ref = None
+                refusal("BR.15.foreign", "тело другого документа отвергнуто",
+                        lambda: call("kompas_remove_body", {
+                            "document_id": doc, "expected_revision": current_rev(doc),
+                            "body_refs": [foreign_ref]}))
+                close(doc2)
+                aenv, acode = call("kompas_create_document", {
+                    "application_id": app_id, "kind": "assembly", "name": "BR-asm"})
+                asm = (aenv.get("result") or {}).get("document_id") or aenv.get("document_id")
+                refusal("BR.16.assembly", "документ-сборка отвергнут до изменения модели",
+                        lambda: call("kompas_remove_body", {
+                            "document_id": asm, "expected_revision": 1,
+                            "body_refs": [b1]}))
+                close(asm)
+        finally:
+            close(doc)
+
+    # ── BR.17: twin layout ───────────────────────────────────────────────────────────────────
+    problems, notes = layout_check()
+    rep.add("BR.17.twin_layout",
+            "раскладка двойников BodySurfaceRemovers совпадает с установленной kAPI7.tlb",
+            "PASS" if not problems else "FAIL",
+            "; ".join(notes) if not problems else "; ".join(problems),
+            details={"problems": problems, "notes": notes})
+
+
 EXTRA_GROUP_CHECKS = {
     "assembly": lambda c, r, a, w, v, p: assembly_checks(c, r, a, w),
     "pattern_components": lambda c, r, a, w, v, p: pattern_components_checks(c, r, a, w),
@@ -79495,6 +80124,7 @@ EXTRA_GROUP_CHECKS = {
     "part_pattern_derived": lambda c, r, a, w, v, p: part_pattern_derived_checks(c, r, a, w),
     "part_fillet": lambda c, r, a, w, v, p: part_fillet_checks(c, r, a, w),
     "part_pipe": lambda c, r, a, w, v, p: part_pipe_checks(c, r, a, w),
+    "part_body_remove": lambda c, r, a, w, v, p: part_body_remove_checks(c, r, a, w),
     "asm_nested": lambda c, r, a, w, v, p: assembly_nested_checks(c, r, a, w),
     "mate": lambda c, r, a, w, v, p: mate_checks(c, r, a, w),
     "mate_ext": lambda c, r, a, w, v, p: mate_ext_checks(c, r, a, w),

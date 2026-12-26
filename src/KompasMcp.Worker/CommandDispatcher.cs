@@ -512,6 +512,8 @@ public sealed partial class CommandDispatcher
             WorkerCommands.FullFillet => _sta.Run(() => FullFillet(request), "feat.full_fillet", cancellationToken),
             WorkerCommands.PipeElement =>
                 _sta.Run(() => PipeElement(request), "feat.pipe_element", cancellationToken),
+            WorkerCommands.RemoveBody =>
+                _sta.Run(() => RemoveBody(request), "feat.remove_body", cancellationToken),
             WorkerCommands.Chamfer => _sta.Run(() => Chamfer(request), "feat.chamfer", cancellationToken),
             WorkerCommands.Hole => _sta.Run(() => Hole(request), "feat.hole", cancellationToken),
             WorkerCommands.Rotated => _sta.Run(() => Rotated(request), "feat.rotated", cancellationToken),
@@ -1405,6 +1407,14 @@ public sealed partial class CommandDispatcher
         var document = _session.RequireDocument(command.DocumentId);
         GuardRevision(document, command.ExpectedRevision);
         return TaggedAfter(document.Id, () => _session.PipeElement(command), document);
+    }
+
+    private object? RemoveBody(IpcFrame request)
+    {
+        var command = Argument<RemoveBodyCommand>(request);
+        var document = _session.RequireDocument(command.DocumentId);
+        GuardRevision(document, command.ExpectedRevision);
+        return TaggedAfter(document.Id, () => _session.RemoveBody(command), document);
     }
 
     private object? Chamfer(IpcFrame request)

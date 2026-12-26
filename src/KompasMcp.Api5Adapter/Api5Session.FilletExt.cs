@@ -612,7 +612,7 @@ public partial class Api5Session
         }
     }
 
-    /// <summary>Full fillet from three face groups (one face each, same body, valid chain).</summary>
+    /// <summary>One full-fillet attempt; the public entry adds the one retry.</summary>
     private FullFilletResult FullFilletOnce(FullFilletCommand command)
     {
         ValidateFullFilletCommand(command);

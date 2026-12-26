@@ -15,6 +15,7 @@ namespace KompasMcp.Api5Adapter;
 /// builds once more from geometry found anew. History: docs/decisions/part-ops.md#transferred-geometry</remarks>
 public partial class Api5Session
 {
+    /// <summary>Full fillet from three face groups (one face each, same body, valid chain).</summary>
     public FullFilletResult FullFillet(FullFilletCommand command)
     {
         try
@@ -108,6 +109,8 @@ public partial class Api5Session
             return false;
         }
 
+        // LIMIT: a call that created model points is not retried: their removal was not proved, so
+        // the first refusal stands as before.
         var points = SnapshotStrings(snapshot, "created_point_refs");
         if (points is null || points.Length != 0)
         {

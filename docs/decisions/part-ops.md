@@ -812,7 +812,7 @@ History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsP
 инструмент переводит каждую `body:`-ссылку в `IBody7` до `Add()` и отвергает непередaваемое тело. Порядок элементов
 не влияет на набор; повтор ссылки в API5 схлопывается до одного удаления, инструмент повтор отвергает до вызова.
 
-**Восемь замеров (v24 и v25; логи `scratch/probe-remove-body-v24.log` и `v25.log`, JSON рядом).**
+**Восемь замеров (v24 и v25; логи и JSON — `docs/acceptance/evidence/20261226-part-body-remove-56e72e3c/probes/`).**
 
 1. Два разнесённых тела 40×30×10: после удаления второго (и в новой детали первого) остаётся ровно другое с
    `V=12000`, 6 граней и прежним габаритом; после `Update()`, `RebuildModel(true)` и `RebuildDocument()` состав тот
@@ -859,6 +859,6 @@ History: `PART_FILLET_EXT_REPORT_20261223.md`; `scripts/probes/part-ops/PartOpsP
 
 Приёмка — группа `part_body_remove` (`--part-body-remove-only`, `BR.01`–`BR.17`), входит в `--all`. Модульные тесты —
 `RemoveBodyTests`, `Api7TwinLayoutTests`. История: `PART_BODY_REMOVE_REPORT_20261226.md`; пробы —
-`scripts/probes/part-ops/PartOpsProbe.BodyRemove.cs`; доказательства — `docs/acceptance/evidence/20261226-part-body-remove-<коммит>/`.
+`scripts/probes/part-ops/PartOpsProbe.BodyRemove.cs`; доказательства — `docs/acceptance/evidence/20261226-part-body-remove-56e72e3c/`.
 
 History: `PART_BODY_REMOVE_REPORT_20261226.md`; `DEBT_CATALOG_MATRIX_0_25_REPORT_20261226.md`; `DEBT_REVIEW_0_24_0_REPORT_20261225.md`; `PART_OPS_RESEARCH_REPORT_20261222.md` - отчёт наряда; `scripts/probes/part-ops/` - измерения; `docs/acceptance/evidence/20261222-part-ops-b6d2fe23/` - прогоны v24 и v25.

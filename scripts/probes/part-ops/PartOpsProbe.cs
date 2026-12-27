@@ -91,6 +91,11 @@ internal sealed partial class PartOpsProbe : IDisposable
                 PipeTwinScenario();
             }
 
+            if (only is null or "body-remove-refs")
+            {
+                RemoveBodyFusedReferencesScenario();
+            }
+
             if (only is null or "body-remove")
             {
                 RemoveBodyTwoBodiesScenario();

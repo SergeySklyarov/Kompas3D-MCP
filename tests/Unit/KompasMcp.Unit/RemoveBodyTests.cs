@@ -106,6 +106,28 @@ public sealed class RemoveBodyTests
     }
 
     [Fact]
+    public void RemoveBody_SetReadDecision_ToleratesOnlyRenumberedProvenComposition()
+    {
+        var before = new[] { Body(1), Body(2) };
+        var proven = Api5Session.EvaluateRemoveBodySets(before, new HashSet<int> { 1 }, [Body(2)]);
+
+        Assert.Equal(
+            Api5Session.RemoveBodySetReadOutcome.Exact,
+            Api5Session.EvaluateRemoveBodySetRead([1], [1], proven));
+        Assert.Equal(
+            Api5Session.RemoveBodySetReadOutcome.RenumberedSameComposition,
+            Api5Session.EvaluateRemoveBodySetRead([1], [9], proven));
+        Assert.Equal(
+            Api5Session.RemoveBodySetReadOutcome.CountDiffers,
+            Api5Session.EvaluateRemoveBodySetRead([1], [9, 8], proven));
+
+        var unproven = Api5Session.EvaluateRemoveBodySets(before, new HashSet<int> { 1 }, before);
+        Assert.Equal(
+            Api5Session.RemoveBodySetReadOutcome.CompositionNotProven,
+            Api5Session.EvaluateRemoveBodySetRead([1], [9], unproven));
+    }
+
+    [Fact]
     public void RemoveBody_FeatureDependents_WalkPastAnotherBody()
     {
         (string Name, int Type, IReadOnlyList<int>? Results)[] features =

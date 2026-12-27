@@ -80542,6 +80542,209 @@ def part_body_remove_checks(client, rep, app_id, workdir):
         finally:
             close(doc)
 
+    # ── BR.31-BR.36: a boolean result body removed, then its operation edited and deleted ─────
+    def build_fused(doc, rev, operation, max_x, want_volume, tag):
+        # INVARIANT: two overlapping base bodies are fused by kompas_boolean, then a separate body
+        # C stands apart; the result is addressed by its measured bounding box, never by index.
+        rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, tag + "-a")
+        rev, _s1, b, e1 = remove_body(doc, rev, 20, 0, tag + "-b")
+        if e0 or e1 or not a or not b:
+            return rev, None, None, f"тела A и B не построены: {e0}/{e1}"
+        benv, bcode = call("kompas_boolean", {
+            "document_id": doc, "expected_revision": rev,
+            "target_body_ref": a, "tool_body_refs": [b],
+            "operation": operation, "keep_tools": False,
+            "expected_volume_mm3": want_volume}, timeout=240)
+        rev = rev_of(benv, rev)
+        if bcode is not None or len(bodies(doc)) != 1:
+            return rev, None, None, f"булева {operation}: err={bcode} тел={len(bodies(doc))}"
+        if not body_ref_by_max_x(doc, max_x):
+            return rev, None, None, f"тело-результат {operation} не опознано по габариту"
+        rev, _s2, c, e2 = remove_body(doc, rev, 100, 0, tag + "-c")
+        if e2 or not c or len(bodies(doc)) != 2:
+            return rev, None, None, f"тело C не построено: {e2} тел={len(bodies(doc))}"
+        merged = body_ref_by_max_x(doc, max_x)
+        if not merged:
+            return rev, None, None, f"тело-результат {operation} не опознано после C"
+        return rev, merged, c, None
+
+    for rid, operation, max_x, confirm, want_volume, label in (
+            ("BR.31.fused_removed", "union", 60.0, False, 18000.0,
+             "тело — результат объединения и отдельное тело C: удаление без зависимых успешно, "
+             "C цело, расхождение ссылки набора названо, состав тел подтверждён"),
+            ("BR.32.fused_difference_removed", "difference", 20.0, True, 6000.0,
+             "тело — результат вычитания и отдельное тело C: удаление с подтверждением успешно, "
+             "C цело, расхождение ссылки набора названо"),
+            ("BR.33.fused_intersect_removed", "intersect", 40.0, True, 6000.0,
+             "тело — результат пересечения и отдельное тело C: удаление с подтверждением успешно, "
+             "C цело, расхождение ссылки набора названо")):
+        doc, rev, err = new_doc("BR-" + operation)
+        if err:
+            rep.add(rid, label, "FAIL", err)
+            continue
+        try:
+            rev, merged, _c, prep = build_fused(doc, rev, operation, max_x, want_volume, rid.split(".")[0])
+            if prep:
+                rep.add(rid, label, "FAIL", "подготовка не выполнена: " + prep)
+                continue
+            env, code, res = remove_call(doc, [merged], confirm=confirm)
+            remaining = res.get("remaining_bodies") or []
+            verification = res.get("verification") or {}
+            checks = {row.get("name"): row for row in (verification.get("checks") or [])}
+            aspects = verification.get("unverified_aspects") or []
+            renamed = any("operation_set_renumbered" in aspect for aspect in aspects)
+            read_back = checks.get("operation_set_read_back") or {}
+            checked = (code is None and res.get("body_count_before") == 2
+                       and res.get("body_count_after") == 1 and len(remaining) == 1
+                       and near(remaining[0].get("volume_mm3"), 12000, 0.001)
+                       and ((remaining[0].get("bounds_mm") or {}).get("min_mm") or [None])[0] == 100
+                       and len(res.get("removed_bodies") or []) == 1
+                       and renamed and read_back.get("passed") is False
+                       and verification.get("level") == "structure_checked")
+            f, fcode = read_feature(ref_id(res.get("feature_ref")))
+            read = f.get("remove_body") or {}
+            described = (fcode is None and read.get("body_count") == 1
+                         and len(read.get("body_references") or []) == 1)
+            rep.add(rid, label, "PASS" if checked and described else "FAIL",
+                    f"err={code} counts={res.get('body_count_before')}→{res.get('body_count_after')} "
+                    f"remaining={remaining} unverified={aspects} read_back={read_back} "
+                    f"feature={fcode}/{read} message={message(env)}")
+        finally:
+            close(doc)
+
+    doc, rev, err = new_doc("BR-fused-fillet")
+    refused_row = ("BR.34.fused_fillet_refused",
+                   "слитое тело со скруглением: без confirm_dependents отказ, скругление названо, "
+                   "ревизия и тела те же")
+    confirmed_row = ("BR.34.fused_fillet_confirmed",
+                     "то же с confirm_dependents=true: слитое тело удалено, C цело, скругление "
+                     "осталось, расхождение ссылки набора названо")
+    if err:
+        rep.add(*refused_row, "FAIL", err)
+        rep.add(*confirmed_row, "FAIL", err)
+    else:
+        try:
+            rev, merged, _c, prep = build_fused(doc, rev, "union", 60.0, 18000.0, "BR.34")
+            prep_parts = [prep] if prep else []
+            fillet_name = None
+            if not prep:
+                rev, fillet_name, fillet_err = add_fillet_on_body(doc, rev, merged)
+                if fillet_err:
+                    prep_parts.append(fillet_err)
+            if prep_parts:
+                text = "подготовка не выполнена: " + "; ".join(prep_parts)
+                rep.add(*refused_row, "FAIL", text)
+                rep.add(*confirmed_row, "FAIL", text)
+            else:
+                merged = body_ref_by_max_x(doc, 60.0)
+                before = body_signature(doc)
+                before_rev = current_rev(doc)
+                env, code, res = remove_call(doc, [merged], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before and current_rev(doc) == before_rev
+                rep.add(*refused_row,
+                        "PASS" if code == "DEPENDENT_FEATURES" and fillet_name in candidates
+                        and unchanged and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} fillet={fillet_name} candidates={candidates} "
+                        f"unchanged={unchanged} rev={before_rev}->{current_rev(doc)}")
+                env, code, res = remove_call(doc, [merged], confirm=True)
+                remaining = res.get("remaining_bodies") or []
+                verification = res.get("verification") or {}
+                aspects = verification.get("unverified_aspects") or []
+                checks = {row.get("name"): row for row in (verification.get("checks") or [])}
+                renamed = any("operation_set_renumbered" in aspect for aspect in aspects)
+                features_after = {row.get("name") for row in feature_rows(doc)}
+                rep.add(*confirmed_row,
+                        "PASS" if code is None and len(remaining) == 1
+                        and near(remaining[0].get("volume_mm3"), 12000, 0.001)
+                        and ((remaining[0].get("bounds_mm") or {}).get("min_mm") or [None])[0] == 100
+                        and fillet_name in features_after and renamed
+                        and (checks.get("operation_set_read_back") or {}).get("passed") is False
+                        else "FAIL",
+                        f"err={code} remaining={remaining} fillet={fillet_name} "
+                        f"kept={fillet_name in features_after} unverified={aspects} "
+                        f"read_back={checks.get('operation_set_read_back')} message={message(env)}")
+        finally:
+            close(doc)
+
+    doc, rev, err = new_doc("BR-fused-update")
+    rows_update = (
+        ("BR.35.fused_update", "замена набора операции, удалившей слитое тело: прежнее тело C "
+         "возвращается, слитое возвращается с прежним объёмом"))
+    if err:
+        rep.add(*rows_update, "FAIL", err)
+    else:
+        try:
+            rev, merged, c, prep = build_fused(doc, rev, "union", 60.0, 18000.0, "BR.35")
+            if prep:
+                rep.add(*rows_update, "FAIL", "подготовка не выполнена: " + prep)
+            else:
+                env, code, res = remove_call(doc, [merged], confirm=False)
+                fref = ref_id(res.get("feature_ref"))
+                if code is not None or not fref:
+                    rep.add(*rows_update, "FAIL", f"удаления слитого тела нет: {code}/{fref}")
+                else:
+                    before = body_signature(doc)
+                    before_rev = current_rev(doc)
+                    uenv, ucode = call("kompas_update_feature", {
+                        "feature_ref": fref, "expected_revision": before_rev,
+                        "body_refs": [merged, c], "confirm_dependents": True})
+                    refusal = message(uenv) or ""
+                    hint_ok = ("отдельной операцией" in refusal
+                               and "только это тело из оставшихся" in refusal)
+                    stale_ok = (ucode == "STALE_REFERENCE" and hint_ok
+                                and body_signature(doc) == before
+                                and current_rev(doc) == before_rev)
+                    uenv, ucode = call("kompas_update_feature", {
+                        "feature_ref": fref, "expected_revision": current_rev(doc),
+                        "body_refs": [c], "confirm_dependents": True})
+                    after = body_values(doc)
+                    read_back = (result(uenv) or {}).get("remove_body_read_back") or {}
+                    verification = (result(uenv) or {}).get("verification") or {}
+                    aspects = verification.get("unverified_aspects") or []
+                    restored = any("previous_set_restored_geometry_not_compared" in aspect
+                                   for aspect in aspects)
+                    f, fcode = read_feature(fref)
+                    read = f.get("remove_body") or {}
+                    updated = (ucode is None and len(after) == 1
+                               and near(after[0][1], 18000, 0.001) and after[0][2] == 6
+                               and read_back.get("body_count") == 1 and restored
+                               and fcode is None and read.get("body_count") == 1)
+                    rep.add(*rows_update, "PASS" if stale_ok and updated else "FAIL",
+                            f"remove={code} stale={ucode}/{stale_ok} hint={hint_ok} "
+                            f"bodies={after} read_back={read_back} unverified={aspects} "
+                            f"feature={fcode}/{read} message={message(uenv)}")
+        finally:
+            close(doc)
+
+    doc, rev, err = new_doc("BR-fused-undo")
+    rows_undo = ("BR.36.fused_delete_feature",
+                 "удаление операции возвращает слитое тело с прежним объёмом, C остаётся")
+    if err:
+        rep.add(*rows_undo, "FAIL", err)
+    else:
+        try:
+            rev, merged, _c, prep = build_fused(doc, rev, "union", 60.0, 18000.0, "BR.36")
+            if prep:
+                rep.add(*rows_undo, "FAIL", "подготовка не выполнена: " + prep)
+            else:
+                env, code, res = remove_call(doc, [merged], confirm=False)
+                fref = ref_id(res.get("feature_ref"))
+                if code is not None or not fref:
+                    rep.add(*rows_undo, "FAIL", f"удаления слитого тела нет: {code}/{fref}")
+                else:
+                    denv, dcode = call("kompas_delete_feature", {
+                        "feature_ref": fref, "expected_revision": current_rev(doc),
+                        "confirm_dependents": True})
+                    after = body_values(doc)
+                    rep.add(*rows_undo,
+                            "PASS" if dcode is None and len(after) == 2
+                            and sorted(round(value or 0, 3) for _r, value, _f in after)
+                            == [12000.0, 18000.0] else "FAIL",
+                            f"remove={code} delete={dcode} bodies={after} message={message(denv)}")
+        finally:
+            close(doc)
+
     # ── BR.10: all bodies; BR.11: refusals with unchanged model ──────────────────────────────
     doc, rev, err = new_doc("BR-all")
     if err:

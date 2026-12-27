@@ -344,6 +344,156 @@ internal sealed partial class PartOpsProbe
         }
     }
 
+    private string BodyRefRows()
+    {
+        try
+        {
+            var part = _doc5?.GetPart(-1) as ksPart;
+            var bodies = part?.BodyCollection() as ksBodyCollection;
+            if (bodies is null)
+            {
+                return "тела не коллекция";
+            }
+
+            var rows = new List<string>();
+            for (var index = 0; index < bodies.GetCount(); index++)
+            {
+                var body = bodies.GetByIndex(index) as ksBody;
+                var reference = body is null ? null : SafeInt(() => ModelBody(body)?.Reference);
+                rows.Add($"#{index}:ref={reference?.ToString(CultureInfo.InvariantCulture) ?? "?"}:"
+                    + (body is null ? "?" : BodyText(body, index)));
+            }
+
+            return "bodies=" + bodies.GetCount() + " [" + string.Join("; ", rows) + "]";
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return "ошибка чтения тел: " + Describe(ex);
+        }
+    }
+
+    private void AddBaseBoxAt(ksPart part, double x, double y, double length, double depth, double height)
+    {
+        var sketch = MakeSketch(part, editor => Rectangle(editor, x, y, x + length, y + depth));
+        var feature = part.NewEntity(24) as ksEntity
+            ?? throw new InvalidOperationException("NewEntity(o3d_baseExtrusion) → null");
+        var definition = feature.GetDefinition() as ksBaseExtrusionDefinition
+            ?? throw new InvalidOperationException("ksBaseExtrusionDefinition не получен");
+        definition.SetSketch(sketch);
+        if (!definition.SetSideParam(true, 0, height, 0, false))
+        {
+            throw new InvalidOperationException("SetSideParam базового бруска вернул false");
+        }
+
+        feature.Create();
+        part.Update();
+        _doc5!.RebuildDocument();
+    }
+
+    private void RemoveBodyFusedReferencesScenario()
+    {
+        var id = "remove_body.fused_refs";
+        foreach (var operation in new[] { "union", "difference", "intersect" })
+        {
+            NewDocument(true, false);
+            var part = _doc5?.GetPart(-1) as ksPart ?? throw new InvalidOperationException("GetPart → null");
+            AddBaseBoxAt(part, 0, 0, 40, 30, 10);
+            AddBaseBoxAt(part, 20, 0, 40, 30, 10);
+            _doc5!.RebuildDocument();
+            RefreshApi7();
+            var before = BodyRefRows();
+            var collection = (part.BodyCollection() as ksBodyCollection)!;
+            var left = collection.GetCount() > 0 ? collection.GetByIndex(0) as ksBody : null;
+            var right = collection.GetCount() > 1 ? collection.GetByIndex(1) as ksBody : null;
+            var leftRef = left is null ? null : SafeInt(() => ModelBody(left)?.Reference);
+            var rightRef = right is null ? null : SafeInt(() => ModelBody(right)?.Reference);
+            var container = _doc7?.TopPart as IModelContainer;
+            var rawBoolean = container?.Booleans.Add();
+            var boolean = rawBoolean as IBoolean;
+            var kind = operation switch
+            {
+                "union" => ksBooleanType.ksUnion,
+                "difference" => ksBooleanType.ksDifference,
+                _ => ksBooleanType.ksIntersect,
+            };
+            var created = "не создана";
+            if (boolean is not null && left is not null && right is not null
+                && Transfer<IKompasAPIObject>(left) is { } leftModel
+                && Transfer<IKompasAPIObject>(right) is { } rightModel)
+            {
+                boolean.BaseObject = leftModel;
+                boolean.ModifyObjects = new object[] { rightModel };
+                boolean.BooleanType = kind;
+                boolean.SaveCopyBaseObject = false;
+                boolean.SaveCopyModifyObjects = false;
+                created = "Update=" + SafeBool(() => boolean.Update());
+            }
+
+            _doc5.RebuildDocument();
+            var afterBoolean = BodyRefRows();
+            var partC = _doc5.GetPart(-1) as ksPart
+                ?? throw new InvalidOperationException("GetPart → null");
+            AddBaseBoxAt(partC, 100, 0, 40, 30, 10);
+            var beforeRemove = BodyRefRows();
+            RefreshApi7();
+            var current = (partC.BodyCollection() as ksBodyCollection)!;
+            ksBody? resultBody = null;
+            ksBody? otherBody = null;
+            var resultBounds = "?";
+            for (var index = 0; index < current.GetCount(); index++)
+            {
+                if (current.GetByIndex(index) is not ksBody body
+                    || !body.GetGabarit(out var x1, out var y1, out var z1,
+                        out var x2, out var y2, out var z2))
+                {
+                    continue;
+                }
+
+                if (x1 < 50)
+                {
+                    resultBody = body;
+                    resultBounds = $"[{x1:0.###}..{x2:0.###},{y1:0.###}..{y2:0.###},{z1:0.###}..{z2:0.###}]";
+                }
+                else
+                {
+                    otherBody = body;
+                }
+            }
+
+            var resultRef = resultBody is null ? null : SafeInt(() => ModelBody(resultBody)?.Reference);
+            var otherRef = otherBody is null ? null : SafeInt(() => ModelBody(otherBody)?.Reference);
+            var remover = TwinRemovers().Add();
+            var setBefore = DeletingText(remover.get_DeletingObjects());
+            var attempt = resultBody is null
+                ? new RemoverAttempt(remover, null, "тело-результат не найдено")
+                : TryRemoveModels(remover, resultBody);
+            _doc5.RebuildDocument();
+            var afterRemove = BodyRefRows();
+            var setAfter = DeletingText(remover.get_DeletingObjects());
+            Record(id + "." + operation + ".remove",
+                "какую ссылку отдаёт DeletingObjects после удаления тела булевой операции",
+                $"A={leftRef}, B={rightRef}, before={before}; boolean={created}; afterBoolean={afterBoolean}; "
+                + $"result={resultRef}{resultBounds}, other={otherRef}; beforeRemove={beforeRemove}; "
+                + $"setBefore={setBefore}; Update={attempt.Updated}/{attempt.Error ?? "ok"}; "
+                + $"afterRemove={afterRemove}; setAfter={setAfter}",
+                attempt.Updated == true ? "PASS" : "FAIL",
+                "после перестроения ссылка DeletingObjects сверяется с A, B и результатом");
+
+            var edit = otherBody is null
+                ? new RemoverAttempt(remover, null, "тело C не найдено")
+                : TryRemoveModels(remover, otherBody);
+            _doc5.RebuildDocument();
+            var afterEdit = BodyRefRows();
+            var setAfterEdit = DeletingText(remover.get_DeletingObjects());
+            Record(id + "." + operation + ".edit",
+                "замена набора: тело-результат булевой операции возвращается, C удаляется",
+                $"setBeforeEdit={setAfter}; Update={edit.Updated}/{edit.Error ?? "ok"}; "
+                + $"afterEdit={afterEdit}; setAfterEdit={setAfterEdit}",
+                edit.Updated == true ? "PASS" : "FAIL",
+                "возвращённое тело сверяется по ссылке с A, B и результатом");
+        }
+    }
+
     private void RemoveBodyTwoBodiesScenario()
     {
         const string id = "remove_body.two";

@@ -119,6 +119,41 @@ public partial class Api5Session
         return wanted.Count == requested.Count && wanted.SetEquals(actual);
     }
 
+    internal enum RemoveBodySetReadOutcome
+    {
+        Exact,
+        RenumberedSameComposition,
+        CountDiffers,
+        CompositionNotProven,
+    }
+
+    /// <summary>Whether a changed read reference still proves the removal by the body composition.</summary>
+    /// <remarks>MEASURED: DeletingObjects of a removal applied to a boolean result returns the reference
+    /// of the boolean BASE body (A) after rebuild, while the remaining body set has the result's own
+    /// reference. Only a different set size or an unproven composition stays a refusal.
+    /// History: docs/decisions/part-ops.md#remove-body</remarks>
+    internal static RemoveBodySetReadOutcome EvaluateRemoveBodySetRead(
+        IReadOnlyList<int> requested, IReadOnlyList<int> read, RemoveBodySetVerdict composition)
+    {
+        if (RemoveBodySetReadMatches(requested, read))
+        {
+            return RemoveBodySetReadOutcome.Exact;
+        }
+
+        if (requested.Count != read.Count)
+        {
+            return RemoveBodySetReadOutcome.CountDiffers;
+        }
+
+        var proven = composition.Problem is null
+                     && composition.TargetsAbsent
+                     && composition.CountMatches
+                     && composition.OthersPreserved;
+        return proven
+            ? RemoveBodySetReadOutcome.RenumberedSameComposition
+            : RemoveBodySetReadOutcome.CompositionNotProven;
+    }
+
     /// <summary>Whether the requested bodies left and every other body stayed with the same numbers.</summary>
     internal static RemoveBodySetVerdict EvaluateRemoveBodySets(
         IReadOnlyList<RemoveBodySignature> before,
@@ -398,20 +433,6 @@ public partial class Api5Session
             FeatureState? stateAfter = entity is not null ? ReadFeatureState(entity) : null;
             var targetList = targets.Select(row => row.Reference).ToList();
             var setRead = ReadRemoveBodyOperationSet(remover);
-            var setReadMatches = setRead.Problem is null
-                                 && RemoveBodySetReadMatches(targetList, setRead.References!);
-            if (setRead.Problem is null && !setReadMatches)
-            {
-                throw RefuseRemoveBodyAfterMutation(
-                    "remove_body_set_readback_mismatch",
-                    "DeletingObjects после перестроения не равен заданному: запрошено ["
-                    + string.Join(", ", targetList) + "], прочитано ["
-                    + string.Join(", ", setRead.References!) + "]",
-                    null, document, removers, remover, operationName, beforeTree, featureCountBefore,
-                    rows, targets, targetReferences, revisionAtStart, beforeStates, entity,
-                    setRead.References, setRead.Problem);
-            }
-
             var (afterRows, afterProblem) = ReadRemoveBodyRows(document, bridge);
             var verdict = afterProblem is not null
                 ? new RemoveBodySetVerdict(false, false, false, afterProblem, targetReferences.ToList())
@@ -419,6 +440,20 @@ public partial class Api5Session
                     rows.Select(SignatureOf).ToList(),
                     targetReferences,
                     afterRows.Select(SignatureOf).ToList());
+            var readOutcome = setRead.Problem is null
+                ? EvaluateRemoveBodySetRead(targetList, setRead.References!, verdict)
+                : (RemoveBodySetReadOutcome?)null;
+            if (readOutcome == RemoveBodySetReadOutcome.CountDiffers)
+            {
+                throw RefuseRemoveBodyAfterMutation(
+                    "remove_body_set_readback_mismatch",
+                    "DeletingObjects после перестроения содержит другое число тел, чем задано: запрошено ["
+                    + string.Join(", ", targetList) + "], прочитано ["
+                    + string.Join(", ", setRead.References!) + "]",
+                    null, document, removers, remover, operationName, beforeTree, featureCountBefore,
+                    rows, targets, targetReferences, revisionAtStart, beforeStates, entity,
+                    setRead.References, setRead.Problem);
+            }
             var afterTree = FeatureTreeElements(document);
             var afterStates = afterTree.Select(element => ReadFeatureState(element.Entity)).ToList();
             var errors = BuildRemoveBodyErrors(
@@ -461,17 +496,22 @@ public partial class Api5Session
             {
                 checks.Add(new NamedCheck(
                     "operation_set_read_back",
-                    setReadMatches,
-                    Observed: "DeletingObjects: [" + string.Join(", ", setRead.References!) + "]",
+                    readOutcome == RemoveBodySetReadOutcome.Exact,
+                    Observed: "DeletingObjects: [" + string.Join(", ", setRead.References!) + "]"
+                        + (readOutcome == RemoveBodySetReadOutcome.RenumberedSameComposition
+                            ? "; заданный набор: [" + string.Join(", ", targetList)
+                              + "]; ссылки не совпали, состав тел подтверждён отдельно"
+                            : string.Empty),
                     Expected: "прочитанный набор равен заданному"));
             }
 
-            if (!checks.All(check => check.Passed))
+            var requiredChecks = checks.Where(check => check.Name != "operation_set_read_back").ToList();
+            if (!requiredChecks.All(check => check.Passed))
             {
                 throw RefuseRemoveBodyAfterMutation(
                     "remove_body_verification_failed",
                     "результат удаления тела не подтверждён: "
-                    + string.Join("; ", checks.Where(check => !check.Passed).Select(check =>
+                    + string.Join("; ", requiredChecks.Where(check => !check.Passed).Select(check =>
                         check.Name + ": " + check.Observed)),
                     null, document, removers, remover, operationName, beforeTree, featureCountBefore,
                     rows, targets, targetReferences, revisionAtStart, beforeStates, entity);
@@ -501,6 +541,13 @@ public partial class Api5Session
             {
                 unverified.Add("operation_set_not_read — DeletingObjects после перестроения не "
                     + "прочитан (" + setRead.Problem + "); число и ссылки не подставлены");
+            }
+            else if (readOutcome == RemoveBodySetReadOutcome.RenumberedSameComposition)
+            {
+                unverified.Add("operation_set_renumbered — DeletingObjects после перестроения вернул "
+                    + "ссылки [" + string.Join(", ", setRead.References!) + "] вместо заданных ["
+                    + string.Join(", ", targetList) + "]; для тела-результата булевой операции это "
+                    + "ссылка базового тела (измерено на v24 и v25); состав тел подтверждён по BodyCollection");
             }
 
             if (stateAfter is { } afterOperation && afterOperation.ObjectError != 0)
@@ -1245,20 +1292,6 @@ public partial class Api5Session
             var stateAfter = ReadFeatureState(entity);
             var targetList = targets.Select(row => row.Reference).ToList();
             var newSet = ReadRemoveBodyOperationSet(remover);
-            var newSetMatches = newSet.Problem is null
-                                && RemoveBodySetReadMatches(targetList, newSet.References!);
-            if (newSet.Problem is null && !newSetMatches)
-            {
-                throw RefuseRemoveBodyAfterMutation(
-                    "remove_body_update_readback_mismatch",
-                    "DeletingObjects после перестроения не равен новому набору: запрошено ["
-                    + string.Join(", ", targetList) + "], прочитано ["
-                    + string.Join(", ", newSet.References!) + "]",
-                    null, document, ReadBodySurfaceRemoversUnsafe(document), remover, entity.name,
-                    beforeTree, featuresBefore, rows, targets, targetReferences, revisionAtStart,
-                    beforeStates, entity, newSet.References, newSet.Problem);
-            }
-
             var (afterRows, afterProblem) = ReadRemoveBodyRows(document, bridge);
             var previousAbsent = oldSet.References!.ToHashSet();
             var verdict = afterProblem is not null
@@ -1268,6 +1301,20 @@ public partial class Api5Session
                     targetReferences,
                     previousAbsent,
                     afterRows.Select(SignatureOf).ToList());
+            var readOutcome = newSet.Problem is null
+                ? EvaluateRemoveBodySetRead(targetList, newSet.References!, verdict)
+                : (RemoveBodySetReadOutcome?)null;
+            if (readOutcome == RemoveBodySetReadOutcome.CountDiffers)
+            {
+                throw RefuseRemoveBodyAfterMutation(
+                    "remove_body_update_readback_mismatch",
+                    "DeletingObjects после перестроения содержит другое число тел, чем новый набор: "
+                    + "запрошено [" + string.Join(", ", targetList) + "], прочитано ["
+                    + string.Join(", ", newSet.References!) + "]",
+                    null, document, ReadBodySurfaceRemoversUnsafe(document), remover, entity.name,
+                    beforeTree, featuresBefore, rows, targets, targetReferences, revisionAtStart,
+                    beforeStates, entity, newSet.References, newSet.Problem);
+            }
             var afterTree = FeatureTreeElements(document);
             var afterStates = afterTree.Select(element => ReadFeatureState(element.Entity)).ToList();
             var errors = BuildRemoveBodyErrors(
@@ -1304,17 +1351,22 @@ public partial class Api5Session
             {
                 checks.Add(new NamedCheck(
                     "operation_set_read_back",
-                    newSetMatches,
-                    Observed: "DeletingObjects: [" + string.Join(", ", newSet.References!) + "]",
+                    readOutcome == RemoveBodySetReadOutcome.Exact,
+                    Observed: "DeletingObjects: [" + string.Join(", ", newSet.References!) + "]"
+                        + (readOutcome == RemoveBodySetReadOutcome.RenumberedSameComposition
+                            ? "; новый набор: [" + string.Join(", ", targetList)
+                              + "]; ссылки не совпали, состав тел подтверждён отдельно"
+                            : string.Empty),
                     Expected: "прочитанный набор равен новому"));
             }
 
-            if (!checks.All(check => check.Passed))
+            var requiredChecks = checks.Where(check => check.Name != "operation_set_read_back").ToList();
+            if (!requiredChecks.All(check => check.Passed))
             {
                 throw RefuseRemoveBodyAfterMutation(
                     "remove_body_update_verification_failed",
                     "замена набора тел не подтверждена: "
-                    + string.Join("; ", checks.Where(check => !check.Passed).Select(check =>
+                    + string.Join("; ", requiredChecks.Where(check => !check.Passed).Select(check =>
                         check.Name + ": " + check.Observed)),
                     null, document, ReadBodySurfaceRemoversUnsafe(document), remover, entity.name,
                     beforeTree, featuresBefore, rows, targets, targetReferences, revisionAtStart,
@@ -1327,14 +1379,20 @@ public partial class Api5Session
                 unverified.Add("operation_set_not_read — DeletingObjects после перестроения не "
                     + "прочитан (" + newSet.Problem + "); число и ссылки не подставлены");
             }
-
-            var oldMissing = oldSet.References!.Where(reference => !idOf(afterRows).Contains(reference)
-                                                       && !targetReferences.Contains(reference)).ToList();
-            if (oldMissing.Count > 0)
+            else if (readOutcome == RemoveBodySetReadOutcome.RenumberedSameComposition)
             {
-                unverified.Add("previous_set_bodies_not_restored — прежние тела ["
-                    + string.Join(", ", oldMissing) + "] после замены набора не найдены; геометрия "
-                    + "возвращённых тел не сравнивалась");
+                unverified.Add("operation_set_renumbered — DeletingObjects после перестроения вернул "
+                    + "ссылки [" + string.Join(", ", newSet.References!) + "] вместо заданных ["
+                    + string.Join(", ", targetList) + "]; для тела-результата булевой операции это "
+                    + "ссылка базового тела (измерено на v24 и v25); состав тел подтверждён по BodyCollection");
+            }
+
+            var restored = oldSet.References!.Count(reference => !targetReferences.Contains(reference));
+            if (restored > 0)
+            {
+                unverified.Add("previous_set_restored_geometry_not_compared — прежним набором было "
+                    + "удалено тел: " + restored + "; после замены набора они возвращены (число тел "
+                    + "сошлось), но геометрия возвращённых тел не сравнивалась");
             }
 
             if (stateAfter.ObjectError != 0)
@@ -1373,9 +1431,6 @@ public partial class Api5Session
                 revisionAtStart, beforeStates, entity);
         }
     }
-
-    private static HashSet<int> idOf(IReadOnlyList<RemoveBodyRow> rows) =>
-        rows.Select(row => row.Reference).ToHashSet();
 
     private static RemoveBodyOperationSetRead ReadRemoveBodyOperationSet(
         IBodySurfaceRemoverTwin? remover)

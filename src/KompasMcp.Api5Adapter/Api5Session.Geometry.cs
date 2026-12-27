@@ -3377,7 +3377,6 @@ public sealed partial class Api5Session
         var volumeBefore = ReadVolume(document);
         var facesBefore = CountFaces(document);
         var bodiesBefore = CountBodies(document);
-        var faceOccurrencesBefore = ReadBodyFaceOccurrences(document).Count;
 
         var entities = new List<ksEntity>();
         var unwrapRoutes = new HashSet<string>(StringComparer.Ordinal);
@@ -3415,7 +3414,7 @@ public sealed partial class Api5Session
         // surface against the very edge that was presented.
         var requestedLines = EdgeLines(entities, edgeRefs);
         var before = new EdgeOperationSnapshot(
-            revisionBefore, volumeBefore, faceOccurrencesBefore, bodiesBefore, requestedLines);
+            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines);
 
         definition.radius = radiusMm;
         definition.tangent = false;
@@ -3545,6 +3544,8 @@ public sealed partial class Api5Session
                     ["body_count_before"] = bodiesBefore,
                     ["body_count_after"] = bodiesAfter,
                     ["edge_unwrap_routes"] = string.Join(", ", unwrapRoutes),
+                    ["failure_snapshot"] = EdgeFailureSnapshot("fillet_not_applied", featureReference.Id,
+                        SafeString(() => feature.name), before, document),
                 });
         }
 
@@ -3711,7 +3712,6 @@ public sealed partial class Api5Session
         var revisionBefore = document.Revision;
         var planesBefore = ReadSurfaceShapes(document);
         var edgesBefore = BodyEdgeCount(document);
-        var faceOccurrencesBefore = ReadBodyFaceOccurrences(document).Count;
 
         var entities = new List<ksEntity>();
         var unwrapRoutes = new HashSet<string>(StringComparer.Ordinal);
@@ -3739,8 +3739,7 @@ public sealed partial class Api5Session
             // ksChamferDefinition has no angle at all (MEASURED by probe F), so this mode goes by the only
             // known route — IChamfer.Angle in API7 of the same session.
             return ChamferByAngle(
-                document, entities, command, volumeBefore, facesBefore, bodiesBefore, unwrapRoutes,
-                faceOccurrencesBefore);
+                document, entities, command, volumeBefore, facesBefore, bodiesBefore, unwrapRoutes);
         }
 
         var feature = (ksEntity)document.PartNow().NewEntity(KompasObjectTypes.Of(KompasObjectTypes.Chamfer));
@@ -3799,7 +3798,7 @@ public sealed partial class Api5Session
         // is what the new plane must lie along. Same capture as on the fillet.
         var requestedLines = EdgeLines(entities, edgeRefs);
         var before = new EdgeOperationSnapshot(
-            revisionBefore, volumeBefore, faceOccurrencesBefore, bodiesBefore, requestedLines);
+            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines);
 
         ClearKompasResult(document);
         if (!feature.Create())
@@ -3914,6 +3913,8 @@ public sealed partial class Api5Session
                     ["face_count_after"] = facesAfter,
                     ["body_count_before"] = bodiesBefore,
                     ["body_count_after"] = bodiesAfter,
+                    ["failure_snapshot"] = EdgeFailureSnapshot("chamfer_not_applied", reference2.Id,
+                        SafeString(() => feature.name), before, document),
                 });
         }
 

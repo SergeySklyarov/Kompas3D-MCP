@@ -31,12 +31,14 @@ public sealed partial class Api5Session
     /// History: docs/decisions/adapter-features.md#feature-error-refusal</remarks>
     private int? RequireNoFeatureError(
         DocumentEntry document, ksEntity entity, string? featureRefId, string operation,
-        Func<IReadOnlyDictionary<string, object?>?>? extraDetails = null)
+        Func<IReadOnlyDictionary<string, object?>?>? extraDetails = null,
+        Func<string?>? featureRefFactory = null)
     {
         var objectError = ReadFeatureState(entity).ObjectError;
         if (FeatureErrorRule.IsRefusal(objectError))
         {
-            RefuseFeatureError(document, objectError, featureRefId, operation, extraDetails?.Invoke());
+            RefuseFeatureError(document, objectError, featureRefId ?? featureRefFactory?.Invoke(),
+                operation, extraDetails?.Invoke());
         }
 
         return objectError;

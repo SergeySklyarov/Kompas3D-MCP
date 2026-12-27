@@ -196,7 +196,8 @@ public partial class Api5Session
 
         var document = RequireDocument(anchor.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, plan.FeatureRef, plan.VolumeBefore,
-                plan.FaceCountBefore, plan.BodiesBefore, operation, notRestoredCode, out _))
+                plan.FaceCountBefore, plan.BodiesBefore, operation, notRestoredCode, mainBodyFaces: true,
+                out _))
         {
             return false;
         }
@@ -419,7 +420,7 @@ public partial class Api5Session
         var document = RequireDocument(featureAnchor.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
                 faceCountBefore.Value, bodiesBefore.Value, "Скругление", "fillet_retry_not_restored",
-                out _))
+                mainBodyFaces: false, out _))
         {
             return false;
         }
@@ -460,7 +461,7 @@ public partial class Api5Session
         var document = RequireDocument(command.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
                 faceCountBefore.Value, bodiesBefore.Value, "Полное скругление", "fillet_retry_not_restored",
-                out _))
+                mainBodyFaces: false, out _))
         {
             return false;
         }
@@ -486,7 +487,7 @@ public partial class Api5Session
 
     private bool TryDeleteAndProveRestored(DocumentEntry document, KompasContractException first,
         string featureRef, double volumeBefore, int faceCountBefore, int bodiesBefore,
-        string operation, string notRestoredCode, out DeleteFeatureResult deleted)
+        string operation, string notRestoredCode, bool mainBodyFaces, out DeleteFeatureResult deleted)
     {
         var treeBeforeDelete = FeatureTreeElements(document).Select(element => element.Name).ToList();
         try
@@ -511,7 +512,9 @@ public partial class Api5Session
         var expectedTree = RemoveOne(treeBeforeDelete, deleted.FeatureName);
         var treeRestored = expectedTree is not null && expectedTree.SequenceEqual(treeAfterDelete);
         var volumeAfter = ReadVolume(document);
-        var facesAfter = ReadBodyFaceOccurrences(document).Count;
+        int? facesAfter = mainBodyFaces
+            ? (int?)CountFaces(document)
+            : ReadBodyFaceOccurrences(document).Count;
         var bodiesAfter = CountBodies(document);
         if (IsRestorationProven(removedOne, treeRestored, volumeAfter, volumeBefore, facesAfter,
                 faceCountBefore, bodiesAfter, bodiesBefore))
@@ -523,7 +526,7 @@ public partial class Api5Session
             "после удаления признака модель не совпала с исходной: объём "
             + Formatted(volumeBefore) + "→" + Formatted(volumeAfter) + ", граней "
             + faceCountBefore.ToString(CultureInfo.InvariantCulture) + "→"
-            + facesAfter.ToString(CultureInfo.InvariantCulture) + ", тел "
+            + (facesAfter?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано") + ", тел "
             + bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
             + bodiesAfter.ToString(CultureInfo.InvariantCulture) + ", удалено ["
             + string.Join(", ", deleted.RemovedObjects) + "], дерево восстановлено="
@@ -537,7 +540,7 @@ public partial class Api5Session
         bool treeRestored,
         double? volumeAfter,
         double volumeBefore,
-        int facesAfter,
+        int? facesAfter,
         int faceCountBefore,
         int bodiesAfter,
         int bodiesBefore) =>

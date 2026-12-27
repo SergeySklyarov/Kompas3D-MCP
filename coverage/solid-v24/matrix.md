@@ -657,7 +657,7 @@
 
 | режим/операция | семья | приоритет | очередь | уровень каталога | поиск | созд | чтен | правк | перестр | reopen | подавл | удал | отказ | геом | проверки |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---||---|
-| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01, BR.02, BR.03, BR.04, BR.05, BR.06, BR.07, BR.08, BR.09, BR.10, BR.11, BR.12, BR.13, BR.14, BR.15, BR.16, BR.17, BR.18, BR.19, BR.20, BR.21 |
+| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01.two.second, BR.02.two.first, BR.03.several, BR.04.read, BR.05.edit, BR.06.undo, BR.07.support_edit, BR.08.save_reopen, BR.09.dependent_refused, BR.09.dependent_confirmed, BR.10.all_bodies, BR.11.empty, BR.12.duplicate, BR.13.wrong_kind, BR.14.stale, BR.15.foreign, BR.16.assembly, BR.17.twin_layout, BR.18.other_body_feature_refused, BR.19.other_body_feature_confirmed, BR.20.add_removed_refused, BR.21.second_remove, BR.22.fillet_refused, BR.23.fillet_confirmed, BR.24.hole_refused, BR.25.hole_confirmed, BR.26.update_refused, BR.27.update_confirmed, BR.28.other_body_fillet_refused, BR.29.other_body_fillet_confirmed, BR.30.boolean_refused |
 
 ### Общие зависимости профиля `part-body-remove-v1`
 
@@ -1059,7 +1059,7 @@
 | `SM-24.split_solid_ref` | SM-24 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-25.decompose_array` | SM-25 | later | — | documented | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-25.delete_object_generic.cascade` | SM-25 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
-| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01, BR.02, BR.03, BR.04, BR.05, BR.06, BR.07, BR.08, BR.09, BR.10, BR.11, BR.12, BR.13, BR.14, BR.15, BR.16, BR.17, BR.18, BR.19, BR.20, BR.21 |
+| `SM-25.remove_body_surface.by_body` | SM-25 | practical_required | PART_BODY_REMOVE | mcp_verified | OK | OK | OK | OK | OK | OK | н/п | OK | OK | OK | BR.01.two.second, BR.02.two.first, BR.03.several, BR.04.read, BR.05.edit, BR.06.undo, BR.07.support_edit, BR.08.save_reopen, BR.09.dependent_refused, BR.09.dependent_confirmed, BR.10.all_bodies, BR.11.empty, BR.12.duplicate, BR.13.wrong_kind, BR.14.stale, BR.15.foreign, BR.16.assembly, BR.17.twin_layout, BR.18.other_body_feature_refused, BR.19.other_body_feature_confirmed, BR.20.add_removed_refused, BR.21.second_remove, BR.22.fillet_refused, BR.23.fillet_confirmed, BR.24.hole_refused, BR.25.hole_confirmed, BR.26.update_refused, BR.27.update_confirmed, BR.28.other_body_fillet_refused, BR.29.other_body_fillet_confirmed, BR.30.boolean_refused |
 | `SM-25.remove_body_surface.by_surface` | SM-25 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-25.retarget_links.rebuild_all` | SM-25 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
 | `SM-26.billet_flag.unloaded_component` | SM-26 | later | — | metadata_found | — | — | — | — | — | — | — | — | — | — | — |
@@ -1711,7 +1711,7 @@
   - Восстановленная поверхность не адресуется ссылкой: реестр ссылок граней и тел её не описывает, поэтому проверка идёт по числу тел.
 - `SM-25.remove_body_surface.by_body` — закрыт целиком
   - Поверхности не входят: DeletingObjects принимает только IBody7, замеров для поверхностей нет.
-  - Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью.
+  - Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью, в нём возможны лишние кандидаты без собственного тела.
   - Уже удалённое тело нельзя включить в новый набор kompas_update_feature: его body:-ссылка устарела. Чтобы удалить ещё одно тело, нужна отдельная операция kompas_remove_body.
   - На v24 сама операция сообщает object_error=54 при valid=true и применённом результате; на v25 ошибка 0. Прежние признаки ошибок не получают.
   - Сборки, импортированные компоненты, удаление компонента и разрушение массива не входят.

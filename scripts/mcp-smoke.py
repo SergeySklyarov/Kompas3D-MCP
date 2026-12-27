@@ -79698,6 +79698,43 @@ def part_body_remove_checks(client, rep, app_id, workdir):
             "target_body_ref": body_ref})
         return rev_of(env, rev), code
 
+    def add_fillet_on_body(doc, rev, body):
+        # INVARIANT: the new fillet is created on a straight edge of `body` and named.
+        targets = [e.get("edge_ref") for e in edges(doc, body)
+                   if e.get("curve_type") == "line" and near(e.get("length_mm"), 10, 0.01)]
+        before = {row.get("name") for row in feature_rows(doc)}
+        if not targets:
+            return rev, None, "не найдено ребро длиной 10 для скругления"
+        env, code = call("kompas_fillet", {
+            "edge_refs": [targets[0]], "expected_revision": rev, "radius_mm": 2}, timeout=240)
+        rev = rev_of(env, rev)
+        if code is not None:
+            return rev, None, f"скругление: {code}"
+        names = [row.get("name") for row in feature_rows(doc)
+                 if row.get("name") not in before and row.get("name")]
+        if len(names) != 1:
+            return rev, None, f"скругление: новых признаков {len(names)}, ожидался один"
+        return rev, names[0], None
+
+    def add_hole_on_body(doc, rev, body):
+        # INVARIANT: the new cut is created on `body` and named.
+        before = {row.get("name") for row in feature_rows(doc)}
+        rev, code = make_hole_cut(doc, body, rev)
+        if code is not None:
+            return rev, None, f"отверстие: {code}"
+        names = [row.get("name") for row in feature_rows(doc)
+                 if row.get("name") not in before and row.get("name")]
+        if len(names) != 1:
+            return rev, None, f"отверстие: новых признаков {len(names)}, ожидался один"
+        return rev, names[0], None
+
+    def body_ref_by_max_x(doc, max_x):
+        # INVARIANT: the body is addressed by its measured bounding box, never by list index.
+        for row in bodies(doc):
+            if (row.get("bbox") or {}).get("max_mm", [None])[0] == max_x:
+                return row.get("body_ref")
+        return None
+
     def layout_check():
         problems, notes = [], []
         override = os.environ.get("KOMPAS_MCP_INTEROPSCAN")
@@ -80229,6 +80266,279 @@ def part_body_remove_checks(client, rep, app_id, workdir):
                             and operation_count == 2 and same_body else "FAIL",
                             f"second={scode} bodies={after} min_x={min_x} same={same_body} "
                             f"operations={operation_count} message={message(senv)}")
+        finally:
+            close(doc)
+
+    # ── BR.22-BR.23: two bodies, THEN a fillet on the FIRST body ─────────────────────────────
+    doc, rev, err = new_doc("BR-fillet-late")
+    refused_row = ("BR.22.fillet_refused",
+                   "тела A и B, затем скругление на A: без подтверждения отказ, скругление "
+                   "названо, ревизия и тела те же")
+    confirmed_row = ("BR.23.fillet_confirmed",
+                     "то же с confirm_dependents=true: тело A удалено, B цело, скругление осталось "
+                     "и названо в ответе")
+    if err:
+        rep.add(*refused_row, "FAIL", err)
+        rep.add(*confirmed_row, "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            prep = []
+            if e0 or e1 or not a or not b:
+                prep.append(f"тела не построены: {e0}/{e1}")
+            fillet_name = None
+            if not prep:
+                rev, fillet_name, fillet_err = add_fillet_on_body(doc, rev, a)
+                if fillet_err:
+                    prep.append(fillet_err)
+            if prep:
+                text = "подготовка не выполнена: " + "; ".join(prep)
+                rep.add(*refused_row, "FAIL", text)
+                rep.add(*confirmed_row, "FAIL", text)
+            else:
+                before = body_signature(doc)
+                before_rev = current_rev(doc)
+                env, code, res = remove_call(doc, [a], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before and current_rev(doc) == before_rev
+                rep.add(*refused_row,
+                        "PASS" if code == "DEPENDENT_FEATURES" and fillet_name in candidates
+                        and unchanged and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} fillet={fillet_name} candidates={candidates} "
+                        f"unchanged={unchanged} rev={before_rev}->{current_rev(doc)} "
+                        f"bodies={body_values(doc)}")
+                env, code, res = remove_call(doc, [a], confirm=True)
+                after = body_values(doc)
+                features_after = {row.get("name") for row in feature_rows(doc)}
+                kept = fillet_name in features_after
+                named = fillet_name in (res.get("candidate_dependents") or [])
+                rep.add(*confirmed_row,
+                        "PASS" if code is None and len(after) == 1
+                        and near(after[0][1], 12000, 0.001) and after[0][2] == 6
+                        and res.get("body_count_after") == 1 and kept and named else "FAIL",
+                        f"err={code} bodies={after} kept={kept} named={named} "
+                        f"candidates={res.get('candidate_dependents')} message={message(env)}")
+        finally:
+            close(doc)
+
+    # ── BR.24-BR.25: two bodies, THEN a hole on the FIRST body ──────────────────────────────
+    doc, rev, err = new_doc("BR-hole-late")
+    refused_row = ("BR.24.hole_refused",
+                   "тела A и B, затем отверстие на A: без подтверждения отказ, отверстие названо, "
+                   "ревизия и тела те же")
+    confirmed_row = ("BR.25.hole_confirmed",
+                     "то же с confirm_dependents=true: тело A удалено, B цело, отверстие осталось "
+                     "и названо в ответе")
+    if err:
+        rep.add(*refused_row, "FAIL", err)
+        rep.add(*confirmed_row, "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            prep = []
+            if e0 or e1 or not a or not b:
+                prep.append(f"тела не построены: {e0}/{e1}")
+            hole_name = None
+            if not prep:
+                rev, hole_name, hole_err = add_hole_on_body(doc, rev, a)
+                if hole_err:
+                    prep.append(hole_err)
+            if prep:
+                text = "подготовка не выполнена: " + "; ".join(prep)
+                rep.add(*refused_row, "FAIL", text)
+                rep.add(*confirmed_row, "FAIL", text)
+            else:
+                before = body_signature(doc)
+                before_rev = current_rev(doc)
+                env, code, res = remove_call(doc, [a], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before and current_rev(doc) == before_rev
+                rep.add(*refused_row,
+                        "PASS" if code == "DEPENDENT_FEATURES" and hole_name in candidates
+                        and unchanged and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} hole={hole_name} candidates={candidates} "
+                        f"unchanged={unchanged} rev={before_rev}->{current_rev(doc)} "
+                        f"bodies={body_values(doc)}")
+                env, code, res = remove_call(doc, [a], confirm=True)
+                after = body_values(doc)
+                features_after = {row.get("name") for row in feature_rows(doc)}
+                kept = hole_name in features_after
+                named = hole_name in (res.get("candidate_dependents") or [])
+                rep.add(*confirmed_row,
+                        "PASS" if code is None and len(after) == 1
+                        and near(after[0][1], 12000, 0.001) and after[0][2] == 6
+                        and res.get("body_count_after") == 1 and kept and named else "FAIL",
+                        f"err={code} bodies={after} kept={kept} named={named} "
+                        f"candidates={res.get('candidate_dependents')} message={message(env)}")
+        finally:
+            close(doc)
+
+    # ── BR.26-BR.27: the same late fillet through kompas_update_feature ──────────────────────
+    doc, rev, err = new_doc("BR-update-late")
+    refused_row = ("BR.26.update_refused",
+                   "замена набора на A при телах A, B, C и скруглении на A, построенном после "
+                   "B и C: без подтверждения отказ, скругление названо, ревизия и тела те же")
+    confirmed_row = ("BR.27.update_confirmed",
+                     "та же замена с confirm_dependents=true: A удалено, B и C целы, набор "
+                     "прочитан обратно")
+    if err:
+        rep.add(*refused_row, "FAIL", err)
+        rep.add(*confirmed_row, "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            rev, _s2, c, e2 = remove_body(doc, rev, 100, 0, "BR-c")
+            prep = []
+            if e0 or e1 or e2 or not a or not b or not c:
+                prep.append(f"тела не построены: {e0}/{e1}/{e2}")
+            fillet_name = None
+            if not prep:
+                rev, fillet_name, fillet_err = add_fillet_on_body(doc, rev, a)
+                if fillet_err:
+                    prep.append(fillet_err)
+            fref = None
+            if not prep:
+                env, code, res = remove_call(doc, [c], confirm=True)
+                fref = ref_id(res.get("feature_ref"))
+                if code is not None or not fref:
+                    prep.append(f"операция удаления C не создана: {code}/{fref}")
+            if prep:
+                text = "подготовка не выполнена: " + "; ".join(prep)
+                rep.add(*refused_row, "FAIL", text)
+                rep.add(*confirmed_row, "FAIL", text)
+            else:
+                before = body_signature(doc)
+                before_rev = current_rev(doc)
+                uenv, ucode = call("kompas_update_feature", {
+                    "feature_ref": fref, "expected_revision": before_rev, "body_refs": [a]})
+                candidates = details(uenv).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before and current_rev(doc) == before_rev
+                rep.add(*refused_row,
+                        "PASS" if ucode == "DEPENDENT_FEATURES" and fillet_name in candidates
+                        and unchanged else "FAIL",
+                        f"err={ucode} fillet={fillet_name} candidates={candidates} "
+                        f"unchanged={unchanged} rev={before_rev}->{current_rev(doc)} "
+                        f"bodies={body_values(doc)} message={message(uenv)}")
+                uenv, ucode = call("kompas_update_feature", {
+                    "feature_ref": fref, "expected_revision": current_rev(doc),
+                    "body_refs": [a], "confirm_dependents": True})
+                after = body_values(doc)
+                read_back = (result(uenv) or {}).get("remove_body_read_back") or {}
+                rep.add(*confirmed_row,
+                        "PASS" if ucode is None and len(after) == 2
+                        and all(near(value, 12000, 0.001) and faces_count == 6
+                                for _ref, value, faces_count in after)
+                        and read_back.get("body_count") == 1 else "FAIL",
+                        f"err={ucode} bodies={after} read_back={read_back} "
+                        f"message={message(uenv)}")
+        finally:
+            close(doc)
+
+    # ── BR.28-BR.29: a fillet on B is named (extra candidate) when A is removed ──────────────
+    doc, rev, err = new_doc("BR-fillet-other")
+    refused_row = ("BR.28.other_body_fillet_refused",
+                   "тела A и B, скругление на B, удаляется A: без подтверждения отказ, скругление "
+                   "B названо лишним кандидатом, ревизия и тела те же")
+    confirmed_row = ("BR.29.other_body_fillet_confirmed",
+                     "то же с confirm_dependents=true: A удалено, B со скруглением цело")
+    if err:
+        rep.add(*refused_row, "FAIL", err)
+        rep.add(*confirmed_row, "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b, e1 = remove_body(doc, rev, 50, 0, "BR-b")
+            prep = []
+            if e0 or e1 or not a or not b:
+                prep.append(f"тела не построены: {e0}/{e1}")
+            fillet_name = None
+            if not prep:
+                rev, fillet_name, fillet_err = add_fillet_on_body(doc, rev, b)
+                if fillet_err:
+                    prep.append(fillet_err)
+            if prep:
+                text = "подготовка не выполнена: " + "; ".join(prep)
+                rep.add(*refused_row, "FAIL", text)
+                rep.add(*confirmed_row, "FAIL", text)
+            else:
+                before = body_signature(doc)
+                b_before = next((row for row in body_values(doc)
+                                 if row[0] == body_ref_by_max_x(doc, 90.0)), None)
+                before_rev = current_rev(doc)
+                env, code, res = remove_call(doc, [a], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before and current_rev(doc) == before_rev
+                rep.add(*refused_row,
+                        "PASS" if code == "DEPENDENT_FEATURES" and fillet_name in candidates
+                        and unchanged and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} fillet={fillet_name} candidates={candidates} "
+                        f"unchanged={unchanged} rev={before_rev}->{current_rev(doc)} "
+                        f"bodies={body_values(doc)}")
+                env, code, res = remove_call(doc, [a], confirm=True)
+                after = body_values(doc)
+                rep.add(*confirmed_row,
+                        "PASS" if code is None and b_before is not None and len(after) == 1
+                        and near(after[0][1], b_before[1], 0.001)
+                        and after[0][2] == b_before[2] else "FAIL",
+                        f"err={code} before_b={b_before} bodies={after} message={message(env)}")
+        finally:
+            close(doc)
+
+    # ── BR.30: a boolean result body, then a separate body and a fillet on the result ───────
+    doc, rev, err = new_doc("BR-boolean-late")
+    refused_row = ("BR.30.boolean_refused",
+                   "тело — результат объединения A и B; затем тело C и скругление на результате: "
+                   "без подтверждения отказ, скругление названо, ревизия и тела те же")
+    if err:
+        rep.add(*refused_row, "FAIL", err)
+    else:
+        try:
+            rev, _s0, a, e0 = remove_body(doc, rev, 0, 0, "BR-a")
+            rev, _s1, b, e1 = remove_body(doc, rev, 20, 0, "BR-b")
+            prep = []
+            if e0 or e1 or not a or not b:
+                prep.append(f"тела A и B не построены: {e0}/{e1}")
+            if not prep:
+                benv, bcode = call("kompas_boolean", {
+                    "document_id": doc, "expected_revision": rev,
+                    "target_body_ref": a, "tool_body_refs": [b],
+                    "operation": "union", "keep_tools": False,
+                    "expected_volume_mm3": 18000.0}, timeout=240)
+                rev = (benv or {}).get("revision_after") or rev
+                if bcode is not None or len(bodies(doc)) != 1:
+                    prep.append(f"объединение: err={bcode} тел={len(bodies(doc))}")
+            c = None
+            if not prep:
+                rev, _s2, c, e2 = remove_body(doc, rev, 100, 0, "BR-c")
+                if e2 or not c or len(bodies(doc)) != 2:
+                    prep.append(f"тело C не построено: {e2} тел={len(bodies(doc))}")
+            merged = None
+            if not prep:
+                merged = body_ref_by_max_x(doc, 60.0)
+                if not merged:
+                    prep.append("тело-результат объединения не опознано по габариту")
+            fillet_name = None
+            if not prep:
+                rev, fillet_name, fillet_err = add_fillet_on_body(doc, rev, merged)
+                if fillet_err:
+                    prep.append(fillet_err)
+            if prep:
+                rep.add(*refused_row, "FAIL", "подготовка не выполнена: " + "; ".join(prep))
+            else:
+                before = body_signature(doc)
+                before_rev = current_rev(doc)
+                env, code, res = remove_call(doc, [merged], confirm=False)
+                candidates = details(env).get("candidate_dependents") or []
+                unchanged = body_signature(doc) == before and current_rev(doc) == before_rev
+                rep.add(*refused_row,
+                        "PASS" if code == "DEPENDENT_FEATURES" and fillet_name in candidates
+                        and unchanged and len(bodies(doc)) == 2 else "FAIL",
+                        f"err={code} fillet={fillet_name} candidates={candidates} "
+                        f"unchanged={unchanged} rev={before_rev}->{current_rev(doc)} "
+                        f"bodies={body_values(doc)}")
         finally:
             close(doc)
 

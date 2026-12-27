@@ -106,6 +106,64 @@ public sealed class RemoveBodyTests
     }
 
     [Fact]
+    public void RemoveBody_FeatureDependents_WalkPastAnotherBody()
+    {
+        (string Name, int Type, IReadOnlyList<int>? Results)[] features =
+        [
+            ("A", KompasObjectTypes.BossExtrusion, [1]),
+            ("B", KompasObjectTypes.BossExtrusion, [2]),
+            ("remove", KompasObjectTypes.BodySurfaceRemover, []),
+            ("FilletOnB", KompasObjectTypes.Fillet, []),
+            ("FilletOnA", KompasObjectTypes.Fillet, []),
+        ];
+
+        var scan = Api5Session.RemoveBodyFeatureDependents(features, new HashSet<int> { 1 });
+
+        Assert.True(scan.Complete);
+        Assert.DoesNotContain("B", scan.Candidates);
+        Assert.DoesNotContain("remove", scan.Candidates);
+        Assert.Contains("FilletOnA", scan.Candidates);
+        Assert.Contains("FilletOnB", scan.Candidates);
+    }
+
+    [Fact]
+    public void RemoveBody_FeatureDependents_UnreadBodiesStayCandidatesAndIncomplete()
+    {
+        (string Name, int Type, IReadOnlyList<int>? Results)[] features =
+        [
+            ("A", KompasObjectTypes.BossExtrusion, [1]),
+            ("Unread", KompasObjectTypes.Fillet, null),
+            ("NoBody", KompasObjectTypes.Fillet, []),
+        ];
+
+        var scan = Api5Session.RemoveBodyFeatureDependents(features, new HashSet<int> { 1 });
+
+        Assert.False(scan.Complete);
+        Assert.Contains("Unread", scan.Candidates);
+        Assert.Contains("NoBody", scan.Candidates);
+    }
+
+    [Fact]
+    public void RemoveBody_FeatureDependents_EverySourceAndMissingTargetAreNamed()
+    {
+        (string Name, int Type, IReadOnlyList<int>? Results)[] features =
+        [
+            ("FirstSource", KompasObjectTypes.BossExtrusion, [1]),
+            ("SecondSource", KompasObjectTypes.BossExtrusion, [1]),
+            ("Fillet", KompasObjectTypes.Fillet, []),
+            ("OtherBody", KompasObjectTypes.BossExtrusion, [2]),
+        ];
+
+        var scan = Api5Session.RemoveBodyFeatureDependents(features, new HashSet<int> { 1 });
+        Assert.True(scan.Complete);
+        Assert.Equal(["Fillet"], scan.Candidates);
+
+        var missing = Api5Session.RemoveBodyFeatureDependents(features, new HashSet<int> { 9 });
+        Assert.False(missing.Complete);
+        Assert.Empty(missing.Candidates);
+    }
+
+    [Fact]
     public void RemoveBody_DependentRefusal_UsesClientRefsAndGrammar()
     {
         var scan = new Api5Session.RemoveBodyDependencyScan(

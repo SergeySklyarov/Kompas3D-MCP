@@ -731,7 +731,7 @@ public partial class Api5Session
         try
         {
             var tree = FeatureTreeElements(document);
-            var info = new List<(string Name, int Type, List<int>? Results)>(tree.Count);
+            var info = new List<(string Name, int Type, IReadOnlyList<int>? Results)>(tree.Count);
             foreach (var (_, entity, name) in tree)
             {
                 if (entity.type == KompasObjectTypes.BodySurfaceRemover)
@@ -765,58 +765,9 @@ public partial class Api5Session
                 info.Add((name, entity.type, readable ? references : null));
             }
 
-            foreach (var targetReference in targetReferences)
-            {
-                var sources = new List<int>();
-                for (var index = 0; index < info.Count; index++)
-                {
-                    if (info[index].Results is { } results && results.Contains(targetReference))
-                    {
-                        sources.Add(index);
-                    }
-                }
-
-                if (sources.Count == 0)
-                {
-                    complete = false;
-                    continue;
-                }
-
-                foreach (var source in sources)
-                {
-                    for (var index = source + 1; index < info.Count; index++)
-                    {
-                        var current = info[index];
-                        if (current.Type == KompasObjectTypes.BodySurfaceRemover)
-                        {
-                            continue;
-                        }
-
-                        if (current.Results is null)
-                        {
-                            complete = false;
-                            break;
-                        }
-
-                        if (current.Results.Count == 0)
-                        {
-                            if (!candidates.Contains(current.Name, StringComparer.Ordinal))
-                            {
-                                candidates.Add(current.Name);
-                            }
-
-                            continue;
-                        }
-
-                        if (current.Results.Contains(targetReference))
-                        {
-                            continue;
-                        }
-
-                        break;
-                    }
-                }
-            }
+            var scan = RemoveBodyFeatureDependents(info, targetReferences);
+            candidates.AddRange(scan.Candidates);
+            complete = scan.Complete;
 
             // A sketch placed ON a face of a removed body can carry a feature of ANOTHER body.
             var faceEntities = new List<object>();
@@ -880,6 +831,69 @@ public partial class Api5Session
             complete
                 ? "перечень построен; достоверной обратной связи «признак зависит от тела» в API нет"
                 : "часть связей не прочитана: перечень неполон");
+    }
+
+    /// <summary>Candidate dependents the feature tree names for the target bodies.</summary>
+    /// <remarks>INVARIANT: every feature after a source is examined, so a feature of another body does
+    /// not end the walk. DOC: <c>ksFeature.BodyCollection()</c> - <c>ksfeature_bodycollection.html</c>
+    /// in v25, linked by <c>ksfeature_methods.html</c> in v24. MEASURED: an extrusion reports its own
+    /// body there; a fillet, hole or cut reports none. A feature with its own OTHER body is proven to
+    /// stand on it; a feature with no own body or with unread bodies stays a candidate, and unread
+    /// bodies also make the list incomplete. History: docs/decisions/part-ops.md#remove-body</remarks>
+    internal static (List<string> Candidates, bool Complete) RemoveBodyFeatureDependents(
+        IReadOnlyList<(string Name, int Type, IReadOnlyList<int>? Results)> features,
+        IReadOnlySet<int> targetReferences)
+    {
+        var candidates = new List<string>();
+        var complete = true;
+        foreach (var targetReference in targetReferences)
+        {
+            var sources = new List<int>();
+            for (var index = 0; index < features.Count; index++)
+            {
+                if (features[index].Results is { } results && results.Contains(targetReference))
+                {
+                    sources.Add(index);
+                }
+            }
+
+            if (sources.Count == 0)
+            {
+                complete = false;
+                continue;
+            }
+
+            foreach (var source in sources)
+            {
+                for (var index = source + 1; index < features.Count; index++)
+                {
+                    var current = features[index];
+                    if (current.Type == KompasObjectTypes.BodySurfaceRemover)
+                    {
+                        continue;
+                    }
+
+                    if (current.Results is null)
+                    {
+                        complete = false;
+                        if (!candidates.Contains(current.Name, StringComparer.Ordinal))
+                        {
+                            candidates.Add(current.Name);
+                        }
+
+                        continue;
+                    }
+
+                    if (current.Results.Count == 0
+                        && !candidates.Contains(current.Name, StringComparer.Ordinal))
+                    {
+                        candidates.Add(current.Name);
+                    }
+                }
+            }
+        }
+
+        return (candidates, complete);
     }
 
     internal static KompasContractException DependentRefusal(

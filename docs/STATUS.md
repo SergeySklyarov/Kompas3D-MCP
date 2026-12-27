@@ -29,8 +29,11 @@
   (тесты 2722/2575); аудит API пересобран на поставке (находок 4). Клиентская приёмка `dsh web` -
   `ACCEPTED` (11 зачётных строк PASS, находок нет, `R3.session_end` - PASS техлида), проверка записи
   `verify-client-entry.py` - PASS 15 / FAIL 0; паспорт
-  `docs/acceptance/delivery-v0.25.0-176f81d/delivery-passport.json` - `PASS`, `fully_ready=true`;
-  публикация не разрешена заказчиком (стоп-доклад перед публикацией).
+  `docs/acceptance/delivery-v0.25.0-176f81d/delivery-passport.json` - `PASS`, `fully_ready=true`,
+  все четыре уровня пройдены, `delivery_matches_package=true`. Пробная упаковка
+  `artifacts/release-try-v0.25.0` - 359 записей ZIP: ZIP `4508e207…`, `.mcpb` `081fe18a…`, SBOM
+  `7ce8c1ec…` (42 компонента), пять файлов `EVProbe.*` в `skipped` и в ZIP и `.mcpb` отсутствуют.
+  Публикация не разрешена заказчиком (стоп-доклад перед публикацией).
 - **Выпуск 0.24.0 опубликован 25.12.2026** (наряд `RELEASE_0_24_0`, попытка 6): `main` и тег
   `v0.24.0` (`ef8d6a30`, аннотированный на `512ec9e6`) отправлены; CI: main `51778448067` - success,
   тег `51778451991` - success. Релиз -

@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-27T03:39:57+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-27T08:01:48+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 197, маршрутов 981.
-- Измеряемая сборка: `delivery`; поставка 0.25.0, коммит 034cd64 из штампа сборки; путь `artifacts/publish-v0.25.0-034cd64`; `KompasMcp.Host.dll` sha256 `834b80bdd5805e3b51b809234fb8f5f1a2fdfd87a3379d5979676efaf75d89eb`.
+- Измеряемая сборка: `delivery`; поставка 0.25.0, коммит 229cd73 из штампа сборки; путь `artifacts/publish-v0.25.0-229cd73`; `KompasMcp.Host.dll` sha256 `9ebe89c5c711ff222d9747058bdc74b9b2334df1e10ac01dd68215a15fa23279`.
 
 ## 2. Сверка полноты
 
@@ -32,14 +32,14 @@
 | object_type_constants_checked | 15 |
 | object_type_constants_mismatched | 1 |
 | rows_claiming_verified | 257 |
-| rows_verified_without_any_linked_row | 1 |
+| rows_verified_without_any_linked_row | 0 |
 | rows_verified_contradicted_by_fail | 0 |
-| rows_action_without_dedicated_row | 48 |
-| rows_actions_without_required_calls | 56 |
-| rows_status_lowered_by_unsupported_actions | 56 |
-| acceptance_rows | 2671 |
-| acceptance_calls_journal | 23708 |
-| acceptance_rows_with_call_window | 2671 |
+| rows_action_without_dedicated_row | 47 |
+| rows_actions_without_required_calls | 55 |
+| rows_status_lowered_by_unsupported_actions | 55 |
+| acceptance_rows | 2680 |
+| acceptance_calls_journal | 23940 |
+| acceptance_rows_with_call_window | 2680 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
@@ -1415,7 +1415,7 @@ COM-маршрутов по сборкам: {'api7': 673, 'api5': 308, 'adapter-
   - Замкнутая траектория, несколько несвязных кривых, разветвление и самопересечение отвергаются до изменения модели.
 - `SM-25.remove_body_surface.by_body`:
   - Поверхности не входят: DeletingObjects принимает только IBody7, замеров для поверхностей нет.
-  - Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью.
+  - Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью, в нём возможны лишние кандидаты без собственного тела.
   - Уже удалённое тело нельзя включить в новый набор kompas_update_feature: его body:-ссылка устарела. Чтобы удалить ещё одно тело, нужна отдельная операция kompas_remove_body.
   - На v24 сама операция сообщает object_error=54 при valid=true и применённом результате; на v25 ошибка 0. Прежние признаки ошибок не получают.
   - Сборки, импортированные компоненты, удаление компонента и разрушение массива не входят.
@@ -2462,27 +2462,19 @@ doc-блок константы называет идентификатор, о�
 
 Исправление: назвать документированное имя; значение при этом измерено и не меняется
 
-### F-05 - приписка (verified без связанной строки приёмки)
-
-Серьёзность: высокая.
-
-1 строк(и): SM-25.remove_body_surface.by_body
-
-Исправление: связать строку с приёмкой или понизить заявку
-
-### F-06 - заявка не подтверждена вызовами (отказ сторожа)
+### F-05 - заявка не подтверждена вызовами (отказ сторожа)
 
 Серьёзность: средняя.
 
-56 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
+55 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position
 
 Исправление: маршрут строки, посвящённая строка приёмки или понижение заявки
 
-### F-07 - пробел трассируемости (действие не названо строкой)
+### F-06 - пробел трассируемости (действие не названо строкой)
 
 Серьёзность: низкая.
 
-48 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text
+47 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text
 
 Исправление: назвать действие в имени строки или объявить маршрут строки
 

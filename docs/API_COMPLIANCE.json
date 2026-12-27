@@ -2,7 +2,7 @@
  "meta": {
   "artifact": "docs/API_COMPLIANCE.json",
   "audit": "соответствие MCP официальной документации КОМПАС",
-  "date": "2026-12-27T03:39:57+01:00, часы машины +01:00",
+  "date": "2026-12-27T08:01:48+01:00, часы машины +01:00",
   "target": {
    "product": "КОМПАС-3D v24",
    "build": "24.0.7.2919",
@@ -57,19 +57,19 @@
   },
   "delivery": {
    "kind": "delivery",
-   "dir": "artifacts/publish-v0.25.0-034cd64",
-   "host_path": "artifacts/publish-v0.25.0-034cd64/KompasMcp.Host.exe",
-   "host_sha256": "a5ce23fc9de255aa4820caa0a7fb9979e5f829c0b56be57daa8298820d1fd90c",
-   "host_dll_sha256": "834b80bdd5805e3b51b809234fb8f5f1a2fdfd87a3379d5979676efaf75d89eb",
-   "worker_path": "artifacts/publish-v0.25.0-034cd64/KompasMcp.Worker.exe",
-   "worker_sha256": "a2e292954ca7dfc5c94c1945ed1b413518ec92ff477f7641fd97afe52e2ab1d7",
-   "worker_dll_sha256": "348f0b94090a8c70bbbea7c2643a0538ba30ee41a2efbb4701e5b4b220e8141c",
-   "adapter_sha256": "4cbd87fb9a0793fb7c7c2f31472c6947ebdb232e04ae6298a4dd7d9f3da3efb4",
-   "source_commit": "034cd64",
+   "dir": "artifacts/publish-v0.25.0-229cd73",
+   "host_path": "artifacts/publish-v0.25.0-229cd73/KompasMcp.Host.exe",
+   "host_sha256": "feb475fe372f7f9790ad2a390fcb69aa738cc68d95c3aa454a2e76c4cd2530a9",
+   "host_dll_sha256": "9ebe89c5c711ff222d9747058bdc74b9b2334df1e10ac01dd68215a15fa23279",
+   "worker_path": "artifacts/publish-v0.25.0-229cd73/KompasMcp.Worker.exe",
+   "worker_sha256": "1bb21f075487fd3115de705500ff985bc14d67df0a33dc4627065d9409de24b1",
+   "worker_dll_sha256": "4d0c36f3e653de39fe9ffb7e77a277015145ab6509e8df293bc32cbb571f14ee",
+   "adapter_sha256": "8ed882ddd1623279018fc8a537badf92dcbe9048b260ee6a6d22dbc49fa1b976",
+   "source_commit": "229cd73",
    "version": "0.25.0",
-   "identity_source": "поставка 0.25.0, коммит 034cd64 из штампа сборки",
+   "identity_source": "поставка 0.25.0, коммит 229cd73 из штампа сборки",
    "tools_count": 14,
-   "rows_complete_run": 2671,
+   "rows_complete_run": 2680,
    "failed": null
   },
   "verdict_vocabulary": {
@@ -154,14 +154,14 @@
    "object_type_constants_checked": 15,
    "object_type_constants_mismatched": 1,
    "rows_claiming_verified": 257,
-   "rows_verified_without_any_linked_row": 1,
+   "rows_verified_without_any_linked_row": 0,
    "rows_verified_contradicted_by_fail": 0,
-   "rows_action_without_dedicated_row": 48,
-   "rows_actions_without_required_calls": 56,
-   "rows_status_lowered_by_unsupported_actions": 56,
-   "acceptance_rows": 2671,
-   "acceptance_calls_journal": 23708,
-   "acceptance_rows_with_call_window": 2671,
+   "rows_action_without_dedicated_row": 47,
+   "rows_actions_without_required_calls": 55,
+   "rows_status_lowered_by_unsupported_actions": 55,
+   "acceptance_rows": 2680,
+   "acceptance_calls_journal": 23940,
+   "acceptance_rows_with_call_window": 2680,
    "required_of_mismatches_matrix_vs_profile": 18,
    "dependency_verdict_control_proved": null
   }
@@ -40001,31 +40001,41 @@
     "geometry_validation": "verified"
    },
    "tests": [
-    "BR.01",
-    "BR.02",
-    "BR.03",
-    "BR.04",
-    "BR.05",
-    "BR.06",
-    "BR.07",
-    "BR.08",
-    "BR.09",
-    "BR.10",
-    "BR.11",
-    "BR.12",
-    "BR.13",
-    "BR.14",
-    "BR.15",
-    "BR.16",
-    "BR.17",
-    "BR.18",
-    "BR.19",
-    "BR.20",
-    "BR.21"
+    "BR.01.two.second",
+    "BR.02.two.first",
+    "BR.03.several",
+    "BR.04.read",
+    "BR.05.edit",
+    "BR.06.undo",
+    "BR.07.support_edit",
+    "BR.08.save_reopen",
+    "BR.09.dependent_refused",
+    "BR.09.dependent_confirmed",
+    "BR.10.all_bodies",
+    "BR.11.empty",
+    "BR.12.duplicate",
+    "BR.13.wrong_kind",
+    "BR.14.stale",
+    "BR.15.foreign",
+    "BR.16.assembly",
+    "BR.17.twin_layout",
+    "BR.18.other_body_feature_refused",
+    "BR.19.other_body_feature_confirmed",
+    "BR.20.add_removed_refused",
+    "BR.21.second_remove",
+    "BR.22.fillet_refused",
+    "BR.23.fillet_confirmed",
+    "BR.24.hole_refused",
+    "BR.25.hole_confirmed",
+    "BR.26.update_refused",
+    "BR.27.update_confirmed",
+    "BR.28.other_body_fillet_refused",
+    "BR.29.other_body_fillet_confirmed",
+    "BR.30.boolean_refused"
    ],
    "limitations": [
     "Поверхности не входят: DeletingObjects принимает только IBody7, замеров для поверхностей нет.",
-    "Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью.",
+    "Удаление тела не удаляет связанные признаки: скругление, отверстие, эскиз на грани, булева операция и массив остаются в дереве; перечень зависимых строится по дереву и не является доказанной граф-связью, в нём возможны лишние кандидаты без собственного тела.",
     "Уже удалённое тело нельзя включить в новый набор kompas_update_feature: его body:-ссылка устарела. Чтобы удалить ещё одно тело, нужна отдельная операция kompas_remove_body.",
     "На v24 сама операция сообщает object_error=54 при valid=true и применённом результате; на v25 ошибка 0. Прежние признаки ошибок не получают.",
     "Сборки, импортированные компоненты, удаление компонента и разрушение массива не входят."
@@ -41061,7 +41071,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Mate.cs:1981",
     "src/KompasMcp.Api5Adapter/Api5Session.MoveFaces.cs:659",
     "src/KompasMcp.Api5Adapter/Api5Session.Pattern.cs:965",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:831",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:782",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:888",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalUnfold.cs:397",
     "src/KompasMcp.Api5Adapter/Api7/Api7Bridge.cs:792"
@@ -42138,7 +42148,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:1062",
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:1095",
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:854",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:842",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:793",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:1017",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:493",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:992",
@@ -42205,7 +42215,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:1068",
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:1103",
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:857",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:845",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:796",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:1023",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:499",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:997",
@@ -42272,7 +42282,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:1071",
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:1105",
     "src/KompasMcp.Api5Adapter/Api5Session.Lifecycle.cs:860",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:847",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:798",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:1025",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:501",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:999",
@@ -43906,12 +43916,12 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Pipe.cs:1349",
     "src/KompasMcp.Api5Adapter/Api5Session.Pipe.cs:1363",
     "src/KompasMcp.Api5Adapter/Api5Session.Pipe.cs:1373",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1173",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1223",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1243",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1305",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1358",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:955",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1187",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1237",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1257",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1319",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1372",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:969",
     "src/KompasMcp.Api5Adapter/Api5Session.Rib.cs:310",
     "src/KompasMcp.Api5Adapter/Api5Session.Shell.cs:240",
     "src/KompasMcp.Api5Adapter/Api5Session.SketchPlane.cs:433",
@@ -48655,7 +48665,7 @@
     "src/KompasMcp.Api5Adapter/Api5Session.Mate.cs:1996",
     "src/KompasMcp.Api5Adapter/Api5Session.MoveFaces.cs:661",
     "src/KompasMcp.Api5Adapter/Api5Session.Pattern.cs:967",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:833",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:784",
     "src/KompasMcp.Api5Adapter/Api5Session.Rotated.cs:890",
     "src/KompasMcp.Api5Adapter/Api5Session.SheetMetalUnfold.cs:398",
     "src/KompasMcp.Api5Adapter/Api7/Api7Bridge.cs:794"
@@ -56491,7 +56501,7 @@
    "signature": "Void set_DeletingObjects(Object PVal)",
    "type": "Void",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1218",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1232",
     "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:382"
    ],
    "receivers": [
@@ -56516,7 +56526,7 @@
    "signature": "Boolean Update()",
    "type": "Boolean",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1219",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1233",
     "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:383"
    ],
    "receivers": [
@@ -56542,7 +56552,7 @@
    "type": "IBodySurfaceRemoversTwin",
    "sites": [
     "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:568",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:928"
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:942"
    ],
    "receivers": [
     "surfaces"
@@ -56566,11 +56576,11 @@
    "signature": "prop Int32 Reference",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1394",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1408",
     "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:629",
     "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:686",
     "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:756",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:975"
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:989"
    ],
    "receivers": [
     "body",
@@ -56623,7 +56633,7 @@
    "signature": "Object GetEntity()",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:834"
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:785"
    ],
    "receivers": [
     "face"
@@ -56649,8 +56659,8 @@
    "signature": "Int32 get_Count()",
    "type": "Int32",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1144",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:933"
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1158",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:947"
    ],
    "receivers": [
     "removers"
@@ -56674,7 +56684,7 @@
    "signature": "IBodySurfaceRemoverTwin get_BodySurfaceRemover(Object Index)",
    "type": "IBodySurfaceRemoverTwin",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:935"
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:949"
    ],
    "receivers": [
     "removers"
@@ -56698,8 +56708,8 @@
    "signature": "Object get_DeletingObjects()",
    "type": "Object",
    "sites": [
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1376",
-    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:964"
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:1390",
+    "src/KompasMcp.Api5Adapter/Api5Session.RemoveBody.cs:978"
    ],
    "receivers": [
     "remover"
@@ -69008,24 +69018,24 @@
   }
  ],
  "com_snapshot_check": {
-  "source": "docs/acceptance/evidence/20261227-api-audit-034cd647/routes.json",
+  "source": "docs/acceptance/evidence/20261227-api-audit-229cd73/routes.json",
   "scanner": "tools/KompasMcp.InteropScan/bin/x64/Release/net10.0-windows/KompasMcp.InteropScan.exe",
   "adapter_sources": "src/KompasMcp.Api5Adapter",
-  "fresh": false,
-  "lag_seconds": -245.1,
+  "fresh": true,
+  "lag_seconds": 8369.7,
   "newest_input": "src/KompasMcp.Api5Adapter/bin/x64/Release/net10.0-windows/KompasMcp.Api5Adapter.deps.json",
-  "reason": "измерение старше своего входа"
+  "reason": "свеж"
  },
  "inventory_check": {
-  "source": "docs/acceptance/evidence/20261227-api-audit-034cd647/wire.json",
+  "source": "docs/acceptance/evidence/20261227-api-audit-229cd73/wire.json",
   "inputs": [
    "coverage/solid-v24/matrix.json",
    "coverage/solid-v24/catalog.json",
    "schemas/"
   ],
   "fresh": true,
-  "lag_seconds": 20034.3,
-  "newest_input": "schemas/output/kompas_run.json",
+  "lag_seconds": 8786.9,
+  "newest_input": "coverage/solid-v24/catalog.json",
   "reason": "свеж"
  },
  "reflection_access": {
@@ -69046,14 +69056,14 @@
   "note": "обращения по ИМЕНИ через отражение: поиск по `.Член(` их не видит; попадание имени в другой интерфейс подтверждением не считается"
  },
  "receivers_without_type": {
-  "total": 13476,
+  "total": 13482,
   "by_kind": {
-   "foreign-receiver": 12389,
+   "foreign-receiver": 12395,
    "unknown": 936,
    "unknown-member": 151
   },
   "by_reason": {
-   "head-not-declared": 12389,
+   "head-not-declared": 12395,
    "head-type-not-established": 473,
    "head-type-not-com": 447,
    "member-not-on-interface": 151,
@@ -71214,11 +71224,9 @@
   "note": "пустой список - матрица и профили называют одних и тех же потребителей; null - профиль не прочитан, то есть проверки НЕ БЫЛО, а не «всё сходится»"
  },
  "claimed_actions_check": {
-  "source": "docs/acceptance/evidence/delivery-v0.25.0-034cd64/all-v24.json",
+  "source": "docs/acceptance/evidence/delivery-v0.25.0-229cd73/all-v24.json",
   "rows_claiming_verified": 257,
-  "rows_without_any_linked_row": [
-   "SM-25.remove_body_surface.by_body"
-  ],
+  "rows_without_any_linked_row": [],
   "rows_contradicted_by_fail": [],
   "rows_action_without_dedicated_row": [
    "ASM-11.nested.placement_set",
@@ -71250,7 +71258,6 @@
    "SM-14.rib.mode_side_positions",
    "SM-18.table",
    "SM-21.points.source.sketch_points",
-   "SM-25.remove_body_surface.by_body",
    "SMB-01.body.create",
    "SMB-02.body.read",
    "SMB-03.body.edit",
@@ -71306,7 +71313,6 @@
    "SM-14.rib.mode_side_positions",
    "SM-18.table",
    "SM-21.points.source.sketch_points",
-   "SM-25.remove_body_surface.by_body",
    "SMB-01.body.create",
    "SMB-02.body.read",
    "SMB-03.body.edit",
@@ -71457,32 +71463,22 @@
   },
   {
    "id": "F-05",
-   "class": "приписка (verified без связанной строки приёмки)",
-   "severity": "высокая",
-   "statement": "1 строк(и): SM-25.remove_body_surface.by_body",
-   "fix": "связать строку с приёмкой или понизить заявку",
+   "class": "заявка не подтверждена вызовами (отказ сторожа)",
+   "severity": "средняя",
+   "statement": "55 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position",
+   "fix": "маршрут строки, посвящённая строка приёмки или понижение заявки",
    "evidence": [
-    "docs/acceptance/evidence/delivery-v0.25.0-034cd64/all-v24.json"
+    "docs/acceptance/evidence/delivery-v0.25.0-229cd73/all-v24.json"
    ]
   },
   {
    "id": "F-06",
-   "class": "заявка не подтверждена вызовами (отказ сторожа)",
-   "severity": "средняя",
-   "statement": "56 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.geometry_validation, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position",
-   "fix": "маршрут строки, посвящённая строка приёмки или понижение заявки",
-   "evidence": [
-    "docs/acceptance/evidence/delivery-v0.25.0-034cd64/all-v24.json"
-   ]
-  },
-  {
-   "id": "F-07",
    "class": "пробел трассируемости (действие не названо строкой)",
    "severity": "низкая",
-   "statement": "48 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text",
+   "statement": "47 строк(и): ASM-11.nested.placement_set, ASM-12.nested.source_replace, BOM-01.bom.summary, BOM-02.bom.export, BOM-03.component.properties, BOM-04.specification.read, DRW-07.section_view.create.stepped, DRW-07.section_view.rebuild, DRW-08.sheet_format, DRW-09.dimension.angular, DRW-09.dimension.diametral_position, DRW-09.dimension.text",
    "fix": "назвать действие в имени строки или объявить маршрут строки",
    "evidence": [
-    "docs/acceptance/evidence/delivery-v0.25.0-034cd64/all-v24.json"
+    "docs/acceptance/evidence/delivery-v0.25.0-229cd73/all-v24.json"
    ]
   },
   {

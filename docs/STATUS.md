@@ -128,8 +128,7 @@
 - **Запись клиента:** `dsh web`, `~/.dsh/profiles/web/cordis.patch.yml`, запись `mcp-kompas` снова
   указывает на `%LOCALAPPDATA%\KompasMCP\current\KompasMcp.Host.exe` (установка 0.24.0: `current`
   -> `versions\v0.24.0`; запись на 0.25.0 будет переведена после публикации). Во время приёмки
-  временная запись вела на копию поставки вне дерева
-  `C:\Projects\KompasMCP-accept\publish-v0.25.0-176f81d`; `verify-client-entry.py` по ней - PASS 15 /
+  временная запись вела на копию поставки вне дерева; `verify-client-entry.py` по ней - PASS 15 /
   FAIL 0 (паспорт `delivery-v0.25.0-176f81d`), копия записи до приёмки -
   `docs/acceptance/evidence/delivery-v0.25.0-176f81d/cordis.patch.yml.before-0.25.0`.
   `verify-mcp-approval.py` PASS 3 / FAIL 0 (у `dsh` подтверждений записи нет, шаг `A03` не применим).

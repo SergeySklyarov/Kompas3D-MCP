@@ -30,10 +30,15 @@ public sealed partial class Api5Session
     /// cannot tell "no error" from "not reported" unless the number travels.
     /// History: docs/decisions/adapter-features.md#feature-error-refusal</remarks>
     private int? RequireNoFeatureError(
-        DocumentEntry document, ksEntity entity, string? featureRefId, string operation)
+        DocumentEntry document, ksEntity entity, string? featureRefId, string operation,
+        Func<IReadOnlyDictionary<string, object?>?>? extraDetails = null)
     {
         var objectError = ReadFeatureState(entity).ObjectError;
-        RefuseFeatureError(document, objectError, featureRefId, operation);
+        if (FeatureErrorRule.IsRefusal(objectError))
+        {
+            RefuseFeatureError(document, objectError, featureRefId, operation, extraDetails?.Invoke());
+        }
+
         return objectError;
     }
 

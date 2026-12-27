@@ -43,6 +43,295 @@ public partial class Api5Session
         }
     }
 
+    /// <summary>One shared retry for the ordinary fillet and both chamfer routes.</summary>
+    /// <remarks>INVARIANT: the retry happens only after a refusal that names the created feature and
+    /// carries the pre-call snapshot; the model is not touched when the snapshot cannot prove that every
+    /// requested edge is a straight, fully read segment. The second call uses edge references found anew.
+    /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
+    private TResult EdgeOperationWithRetry<TCommand, TResult>(
+        TCommand command,
+        Func<TCommand, TResult> once,
+        Func<TResult, string, TResult> appendWarning,
+        Func<TCommand, string[], long, TCommand> withRetryRefs,
+        int expectedEdgeCount,
+        string[] retryableCodes,
+        string operation,
+        string warningPrefix,
+        string notRestoredCode)
+    {
+        try
+        {
+            return once(command);
+        }
+        catch (KompasContractException first)
+        {
+            if (!TryReadEdgeRetryPlan(first, retryableCodes, expectedEdgeCount, out var plan))
+            {
+                throw;
+            }
+
+            if (!TryPrepareEdgeRetry(first, plan!, operation, notRestoredCode, out var edgeRefs,
+                    out var revision))
+            {
+                throw;
+            }
+
+            var retryCommand = withRetryRefs(command, edgeRefs, revision);
+            try
+            {
+                var result = once(retryCommand);
+                var warning = EdgeRetryWarning(warningPrefix, plan!.FirstCode, first.Message, "построено");
+                Warn?.Invoke(warning);
+                return appendWarning(result, warning);
+            }
+            catch (KompasContractException second)
+            {
+                throw WithSecondAttemptFailure(second, plan!.FirstCode, first.Message);
+            }
+        }
+    }
+
+    private static FilletResult AppendFilletWarning(FilletResult result, string warning) =>
+        result with { Warnings = AppendWarning(result.Warnings, warning) };
+
+    private static ChamferResult AppendChamferWarning(ChamferResult result, string warning) =>
+        result with { Warnings = AppendWarning(result.Warnings, warning) };
+
+    /// <summary>One requested edge as the pre-call snapshot carries it.</summary>
+    internal sealed record RequestedEdgeSnapshot(string Reference, double[] Start, double[] End, bool Straight);
+
+    /// <summary>What the first refusal permits: the feature to remove, the pre-call state and the edges.</summary>
+    internal sealed record EdgeRetryPlan(
+        string FeatureRef,
+        double VolumeBefore,
+        int FaceCountBefore,
+        int BodiesBefore,
+        IReadOnlyList<RequestedEdgeSnapshot> Edges,
+        string FirstCode);
+
+    /// <summary>Whether the refusal is one of the allowed codes and its snapshot carries a complete plan.</summary>
+    /// <remarks>LIMIT: a refusal without a named feature, without the pre-call state or with any curved
+    /// or unread requested edge is not retried; the first refusal stands and the model is not touched.</remarks>
+    internal static bool TryReadEdgeRetryPlan(
+        KompasContractException refusal,
+        string[] retryableCodes,
+        int expectedEdgeCount,
+        out EdgeRetryPlan? plan)
+    {
+        plan = null;
+        if (refusal.Code != ErrorCodes.GeometryFailed || expectedEdgeCount <= 0)
+        {
+            return false;
+        }
+
+        var details = refusal.Details;
+        var code = SnapshotString(details, "code");
+        if (code is null || retryableCodes is null
+            || !retryableCodes.Contains(code, StringComparer.Ordinal))
+        {
+            return false;
+        }
+
+        var snapshot = SnapshotOf(refusal);
+        if (snapshot is null)
+        {
+            return false;
+        }
+
+        // INVARIANT: only a created feature named by reference can be deleted and proved restored; a
+        // refusal that does not name it has nothing to remove.
+        var featureRef = SnapshotString(details, "feature_ref");
+        var volumeBefore = SnapshotDouble(snapshot, "volume_before_mm3");
+        var faceCountBefore = SnapshotInt(snapshot, "face_count_before");
+        var bodiesBefore = SnapshotInt(snapshot, "bodies_before");
+        var edges = SnapshotRequestedEdges(snapshot);
+        if (string.IsNullOrEmpty(featureRef) || volumeBefore is null || faceCountBefore is null
+            || bodiesBefore is null || edges is null || edges.Count != expectedEdgeCount
+            || edges.Any(edge => !edge.Straight))
+        {
+            return false;
+        }
+
+        plan = new EdgeRetryPlan(featureRef, volumeBefore.Value, faceCountBefore.Value,
+            bodiesBefore.Value, edges, code);
+        return true;
+    }
+
+    private static List<RequestedEdgeSnapshot>? SnapshotRequestedEdges(
+        IReadOnlyDictionary<string, object?> snapshot)
+    {
+        if (!snapshot.TryGetValue("requested_edges", out var raw) || raw is not IEnumerable<object?> rows)
+        {
+            return null;
+        }
+
+        var edges = new List<RequestedEdgeSnapshot>();
+        foreach (var row in rows)
+        {
+            if (row is not IReadOnlyDictionary<string, object?> map
+                || SnapshotString(map, "edge_ref") is not string reference
+                || SnapshotVector(map, "start_mm") is not { Length: 3 } start
+                || SnapshotVector(map, "end_mm") is not { Length: 3 } end
+                || !TrySnapshotBool(map, "straight", out var straight))
+            {
+                return null;
+            }
+
+            edges.Add(new RequestedEdgeSnapshot(reference, start, end, straight));
+        }
+
+        return edges;
+    }
+
+    private bool TryPrepareEdgeRetry(KompasContractException first, EdgeRetryPlan plan,
+        string operation, string notRestoredCode, out string[] edgeRefs, out long revision)
+    {
+        edgeRefs = Array.Empty<string>();
+        revision = 0;
+        if (!References.TryGet(plan.FeatureRef, out var anchor) || anchor is null
+            || !string.Equals(anchor.Kind, "feature", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var document = RequireDocument(anchor.DocumentId);
+        if (!TryDeleteAndProveRestored(document, first, plan.FeatureRef, plan.VolumeBefore,
+                plan.FaceCountBefore, plan.BodiesBefore, operation, notRestoredCode, out _))
+        {
+            return false;
+        }
+
+        var found = FindRequestedStraightEdges(document, plan.Edges);
+        if (found is null)
+        {
+            throw RetryNotRestored(first, operation, notRestoredCode,
+                "не каждое запрошенное ребро найдено однозначно по геометрии после возврата");
+        }
+
+        edgeRefs = found.Select(edge => References.Register("edge", document.Id, document.Revision, edge).Id)
+            .ToArray();
+        revision = document.Revision;
+        return true;
+    }
+
+    internal sealed record EdgeSegment(double[] Start, double[] End);
+
+    /// <summary>Indexes of the unique candidate for every requested segment, in the requested order;
+    /// null when any requested segment matches zero or several candidates.</summary>
+    internal static int[]? MatchUniqueEdges(
+        IReadOnlyList<EdgeSegment> candidates,
+        IReadOnlyList<EdgeSegment> requested)
+    {
+        var chosen = new int[requested.Count];
+        for (var i = 0; i < requested.Count; i++)
+        {
+            var matches = new List<int>();
+            for (var candidate = 0; candidate < candidates.Count; candidate++)
+            {
+                if (SameSegment(candidates[candidate], requested[i]))
+                {
+                    matches.Add(candidate);
+                }
+            }
+
+            if (matches.Count != 1)
+            {
+                return null;
+            }
+
+            chosen[i] = matches[0];
+        }
+
+        return chosen;
+    }
+
+    private static bool SameSegment(EdgeSegment left, EdgeSegment right) =>
+        (NearPoint(left.Start, right.Start) && NearPoint(left.End, right.End))
+        || (NearPoint(left.Start, right.End) && NearPoint(left.End, right.Start));
+
+    private static List<ksEdgeDefinition>? FindRequestedStraightEdges(
+        DocumentEntry document,
+        IReadOnlyList<RequestedEdgeSnapshot> requested)
+    {
+        var candidates = new List<ksEdgeDefinition>();
+        var segments = new List<EdgeSegment>();
+        foreach (var edge in BodyEdges(document))
+        {
+            if (!edge.IsLineSeg())
+            {
+                continue;
+            }
+
+            var (a, b) = EdgeEndpoints(edge);
+            if (a is null || b is null)
+            {
+                continue;
+            }
+
+            candidates.Add(edge);
+            segments.Add(new EdgeSegment(a, b));
+        }
+
+        var wanted = requested.Select(edge => new EdgeSegment(edge.Start, edge.End)).ToList();
+        var matching = MatchUniqueEdges(segments, wanted);
+        return matching is null
+            ? null
+            : matching.Select(index => candidates[index]).ToList();
+    }
+
+    /// <summary>The state read before Create(), kept for the refusal snapshot and the retry plan.</summary>
+    internal sealed record EdgeOperationSnapshot(
+        long Revision,
+        double? VolumeMm3,
+        int? FaceCount,
+        int? BodyCount,
+        IReadOnlyList<RequestedEdgeLine> Edges);
+
+    /// <summary>The refusal snapshot: pre-call state, current state and the requested edges.</summary>
+    /// <remarks>INVARIANT: every value marked "before" was read before Create(); the snapshot is built
+    /// at the refusal, after the rebuild, so the failure frequency is unchanged.
+    /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
+    private Dictionary<string, object?> EdgeFailureSnapshot(
+        string code,
+        string? featureRef,
+        string? featureName,
+        EdgeOperationSnapshot before,
+        DocumentEntry document,
+        IReadOnlyDictionary<string, object?>? extra = null)
+    {
+        var snapshot = new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["feature_ref"] = featureRef,
+            ["feature_name"] = featureName,
+            ["volume_before_mm3"] = before.VolumeMm3,
+            ["volume_after_mm3"] = ReadVolume(document),
+            ["face_count_before"] = before.FaceCount,
+            ["face_count_after"] = ReadBodyFaceOccurrences(document).Count,
+            ["bodies_before"] = before.BodyCount,
+            ["bodies_after"] = CountBodies(document),
+            ["requested_edges"] = before.Edges.Select(edge => (object?)new Dictionary<string, object?>
+            {
+                ["edge_ref"] = edge.Reference,
+                ["start_mm"] = edge.Start,
+                ["end_mm"] = edge.End,
+                ["straight"] = edge.Straight,
+            }).ToList(),
+            ["revision_before"] = before.Revision,
+            ["revision_after"] = document.Revision,
+            ["partial_effects"] = true,
+        };
+        if (extra is not null)
+        {
+            foreach (var pair in extra)
+            {
+                snapshot[pair.Key] = pair.Value;
+            }
+        }
+
+        return snapshot;
+    }
+
     private FilletResult FilletVariableRadiusWithRetry(FilletCommand command)
     {
         try
@@ -129,7 +418,8 @@ public partial class Api5Session
         // the first attempt; the feature reference survives it and names the document.
         var document = RequireDocument(featureAnchor.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
-                faceCountBefore.Value, bodiesBefore.Value, out _))
+                faceCountBefore.Value, bodiesBefore.Value, "Скругление", "fillet_retry_not_restored",
+                out _))
         {
             return false;
         }
@@ -137,7 +427,8 @@ public partial class Api5Session
         var edge = FindStraightEdge(document, start, end);
         if (edge is null)
         {
-            throw RetryNotRestored(first, "запрошенное ребро не найдено по геометрии после возврата");
+            throw RetryNotRestored(first, "Скругление", "fillet_retry_not_restored",
+                "запрошенное ребро не найдено по геометрии после возврата");
         }
 
         var edgeReference = References.Register("edge", document.Id, document.Revision, edge);
@@ -168,7 +459,8 @@ public partial class Api5Session
 
         var document = RequireDocument(command.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
-                faceCountBefore.Value, bodiesBefore.Value, out _))
+                faceCountBefore.Value, bodiesBefore.Value, "Полное скругление", "fillet_retry_not_restored",
+                out _))
         {
             return false;
         }
@@ -176,7 +468,8 @@ public partial class Api5Session
         var faces = FindRequestedFaces(document, planes);
         if (faces is null)
         {
-            throw RetryNotRestored(first, "запрошенные грани не найдены однозначно по плоскостям и площадям");
+            throw RetryNotRestored(first, "Полное скругление", "fillet_retry_not_restored",
+                "запрошенные грани не найдены однозначно по плоскостям и площадям");
         }
 
         var refs = faces.Select(face => References.Register("face", document.Id, document.Revision, face).Id)
@@ -193,7 +486,7 @@ public partial class Api5Session
 
     private bool TryDeleteAndProveRestored(DocumentEntry document, KompasContractException first,
         string featureRef, double volumeBefore, int faceCountBefore, int bodiesBefore,
-        out DeleteFeatureResult deleted)
+        string operation, string notRestoredCode, out DeleteFeatureResult deleted)
     {
         var treeBeforeDelete = FeatureTreeElements(document).Select(element => element.Name).ToList();
         try
@@ -220,16 +513,13 @@ public partial class Api5Session
         var volumeAfter = ReadVolume(document);
         var facesAfter = ReadBodyFaceOccurrences(document).Count;
         var bodiesAfter = CountBodies(document);
-        var volumeRestored = volumeAfter is double now
-                             && Math.Abs(now - volumeBefore) <= DeclaredExpectation.Tolerance(volumeBefore);
-        var restored = removedOne && treeRestored && volumeRestored && facesAfter == faceCountBefore
-                       && bodiesAfter == bodiesBefore;
-        if (restored)
+        if (IsRestorationProven(removedOne, treeRestored, volumeAfter, volumeBefore, facesAfter,
+                faceCountBefore, bodiesAfter, bodiesBefore))
         {
             return true;
         }
 
-        throw RetryNotRestored(first,
+        throw RetryNotRestored(first, operation, notRestoredCode,
             "после удаления признака модель не совпала с исходной: объём "
             + Formatted(volumeBefore) + "→" + Formatted(volumeAfter) + ", граней "
             + faceCountBefore.ToString(CultureInfo.InvariantCulture) + "→"
@@ -237,19 +527,36 @@ public partial class Api5Session
             + bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
             + bodiesAfter.ToString(CultureInfo.InvariantCulture) + ", удалено ["
             + string.Join(", ", deleted.RemovedObjects) + "], дерево восстановлено="
-            + treeRestored.ToString().ToLowerInvariant());
+            + treeRestored.ToString().ToLowerInvariant() + ", дерево после ["
+            + string.Join(", ", treeAfterDelete) + "]");
     }
 
-    private KompasContractException RetryNotRestored(KompasContractException first, string detail) =>
+    /// <summary>Whether the post-delete model is proven equal to the pre-call state.</summary>
+    internal static bool IsRestorationProven(
+        bool removedOne,
+        bool treeRestored,
+        double? volumeAfter,
+        double volumeBefore,
+        int facesAfter,
+        int faceCountBefore,
+        int bodiesAfter,
+        int bodiesBefore) =>
+        removedOne && treeRestored && volumeAfter is double now
+        && Math.Abs(now - volumeBefore) <= DeclaredExpectation.Tolerance(volumeBefore)
+        && facesAfter == faceCountBefore && bodiesAfter == bodiesBefore;
+
+    internal static KompasContractException RetryNotRestored(KompasContractException first,
+        string operation, string notRestoredCode, string detail) =>
         new(ErrorCodes.GeometryFailed,
-            "Скругление: первая попытка закончилась " + (SnapshotString(first.Details, "code") ?? first.Code)
+            operation + ": первая попытка закончилась "
+            + (SnapshotString(first.Details, "code") ?? first.Code)
             + ". Признак удалён, но возврат модели к исходному состоянию НЕ подтверждён: " + detail
             + ". Повторная попытка не выполнялась.",
             RetryPolicy.ReacquireContext,
             partialEffects: true,
             details: new Dictionary<string, object?>
             {
-                ["code"] = "fillet_retry_not_restored",
+                ["code"] = notRestoredCode,
                 ["attempts"] = 1,
                 ["first_attempt"] = new Dictionary<string, object?>
                 {
@@ -298,6 +605,11 @@ public partial class Api5Session
         "fillet_retry: попыток 2; первая попытка — " + firstCode + " (" + Shorten(firstMessage)
         + "); признак удалён, возврат модели подтверждён; вторая попытка — " + outcome + ".";
 
+    internal static string EdgeRetryWarning(string prefix, string firstCode, string firstMessage,
+        string outcome) =>
+        prefix + ": попыток две; первая попытка — " + firstCode + " (" + Shorten(firstMessage)
+        + "); признак удалён, возврат модели подтверждён; вторая попытка — " + outcome + ".";
+
     private static string Shorten(string message) =>
         message.Length <= 240 ? message : message[..240] + "…";
 
@@ -316,6 +628,21 @@ public partial class Api5Session
         snapshot.TryGetValue(key, out var raw)
             ? raw as int? ?? (raw is long value ? (int)value : null)
             : null;
+
+    private static bool TrySnapshotBool(
+        IReadOnlyDictionary<string, object?> snapshot,
+        string key,
+        out bool value)
+    {
+        value = false;
+        if (!snapshot.TryGetValue(key, out var raw) || raw is not bool flag)
+        {
+            return false;
+        }
+
+        value = flag;
+        return true;
+    }
 
     private static string[]? SnapshotStrings(IReadOnlyDictionary<string, object?> snapshot, string key) =>
         snapshot.TryGetValue(key, out var raw)

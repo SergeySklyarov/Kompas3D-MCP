@@ -2561,6 +2561,17 @@ def instrument_self_test():
     ])
     check("отказы FF.10-FF.12 считаются по refusal, вердикт строки не меняется",
           ff_refusals == [("FF.10", "feature_error")], str(ff_refusals))
+    retry_calls = [
+        {"seq": 0, "tool": "kompas_fillet", "result": {"structuredContent": {
+            "warnings": ["fillet_retry: попыток две; первая", "другое"]}}},
+        {"seq": 1, "tool": "kompas_fillet", "result": {"structuredContent": {"warnings": []}}},
+        {"seq": 2, "tool": "kompas_chamfer", "result": {"structuredContent": {
+            "warnings": ["chamfer_retry: попыток две; первая"]}}},
+    ]
+    check("повторы скругления считаются по предупреждению",
+          ordinary_retry_count(retry_calls, "kompas_fillet", "fillet_retry:") == 1)
+    check("повторы фаски считаются по предупреждению",
+          ordinary_retry_count(retry_calls, "kompas_chamfer", "chamfer_retry:") == 1)
     check("K повтора без флага выключен",
           nested_repeat_argument([]) == (0, None))
     check("K повтора принимает число", nested_repeat_argument(["--nested-repeat", "60"])
@@ -3529,6 +3540,22 @@ def fillet_ff_refusals(rows):
         if match and match.group(1) not in ("None", "null"):
             found.append((row["id"], match.group(1)))
     return found
+
+
+def ordinary_retry_count(calls, tool, prefix):
+    """Number of calls of `tool` whose result warnings carry the retry prefix `prefix`.
+
+    The retry is a product fact carried by the warning; the row verdicts do not change because of it.
+    """
+    count = 0
+    for call in calls:
+        if call.get("tool") != tool:
+            continue
+        envelope = ((call.get("result") or {}).get("structuredContent")) or {}
+        warnings = envelope.get("warnings") or []
+        count += sum(1 for warning in warnings
+                     if isinstance(warning, str) and warning.startswith(prefix))
+    return count
 
 
 def positive_int_argument(argv, flag):
@@ -40412,6 +40439,7 @@ def fillet_checks(client, rep, app_id, workdir):
     единственный опыт, отличающий адресацию от пересчёта, потому что объём при 1→1 не различает
     ничего).
     """
+    retry_start = len(CALL_LOG)
     plate = 100 * 80 * 10
     fillet_r = 3.0
     # 4·(1 − π/4)·r²·h — снято четырьмя скруглениями по рёбрам длиной 10 мм.
@@ -42259,6 +42287,11 @@ def fillet_checks(client, rep, app_id, workdir):
                     f"снято={None if got_c is None else cube_side ** 3 - got_c}")
         close(doc_c)
 
+    retried = ordinary_retry_count(
+        [call for call in CALL_FULL if call.get("seq", -1) >= retry_start],
+        "kompas_fillet", "fillet_retry:")
+    print("  повторов обычного скругления (по предупреждению): " + str(retried))
+
 
 def chamfer_checks(client, rep, app_id, workdir):
     """CH: фаска SM-11 через MCP — создание, чтение, правка, перестроение, reopen и второй способ.
@@ -42280,6 +42313,7 @@ def chamfer_checks(client, rep, app_id, workdir):
     Отрицательные строки сверяют не только код, но и сообщение: иначе отказ по причине
     «пустой список рёбер» выглядел бы как отказ по причине «устаревшая ревизия».
     """
+    retry_start = len(CALL_LOG)
     plate = 100 * 80 * 10
     corners = {(-50.0, -40.0), (-50.0, 40.0), (50.0, -40.0), (50.0, 40.0)}
 
@@ -43481,6 +43515,11 @@ def chamfer_checks(client, rep, app_id, workdir):
                     and abs(got_cc - ch_cube_v) <= max(0.01, 1e-6 * ch_cube_v) else "FAIL",
                     f"V={got_cc} ожидание={ch_cube_v:.6f} снято={ch_removed:.6f}")
         close(doc_cc)
+
+    retried = ordinary_retry_count(
+        [call for call in CALL_FULL if call.get("seq", -1) >= retry_start],
+        "kompas_chamfer", "chamfer_retry:")
+    print("  повторов фаски (по предупреждению): " + str(retried))
 
 
 # Keys every refused kompas_hole call must carry under details.failure_snapshot: the call's own

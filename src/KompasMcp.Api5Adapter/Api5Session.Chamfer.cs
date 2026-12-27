@@ -68,7 +68,8 @@ public partial class Api5Session
         double? volumeBefore,
         double? facesBefore,
         int bodiesBefore,
-        HashSet<string> unwrapRoutes)
+        HashSet<string> unwrapRoutes,
+        int faceOccurrencesBefore)
     {
         // The state the mutation starts from AND the requested edge lines, both read BEFORE the feature
         // exists: after it the requested edge may be gone, and the revision and edge count are past.
@@ -76,6 +77,8 @@ public partial class Api5Session
         var planesBefore = ReadSurfaceShapes(document);
         var edgesBefore = BodyEdgeCount(document);
         var requestedLines = EdgeLines(entities, command.EdgeRefs);
+        var before = new EdgeOperationSnapshot(
+            revisionBefore, volumeBefore, faceOccurrencesBefore, bodiesBefore, requestedLines);
 
         var bridge = BridgeFor(document);
         var container = bridge.ContainerFor(document.Document3D, document.Id, document.Revision);
@@ -125,9 +128,17 @@ public partial class Api5Session
 
         // The feature's OWN state decides, not "IChamfer was created": a chamfer can stay in the tree
         // carrying a kernel error. History: docs/decisions/adapter-features.md#feature-error-refusal
+        var featureReference = api5Feature is null
+            ? null
+            : ReferenceForObject("feature", document, api5Feature);
         if (api5Feature is not null)
         {
-            RequireNoFeatureError(document, api5Feature, null, "Фаска по углу");
+            RequireNoFeatureError(document, api5Feature, featureReference!.Id, "Фаска по углу",
+                extraDetails: () => new Dictionary<string, object?>
+                {
+                    ["failure_snapshot"] = EdgeFailureSnapshot(FeatureErrorRule.DetailCode, featureReference.Id,
+                        SafeString(() => api5Feature.name), before, document),
+                });
         }
         var readBack = Api7Chamfer.Count(container) is int count and > 0
             ? Api7Chamfer.Read(container, count - 1)
@@ -166,9 +177,7 @@ public partial class Api5Session
         // The second leg of this mode is DERIVED from the angle (MEASURED by probe F.10: the legs are
         // d and d·tg α), and it is that derived leg the placement is checked against.
         // History: docs/decisions/adapter-features.md#fillet-on-other-edge
-        var placementFeatureRef = api5Feature is null
-            ? null
-            : ReferenceForObject("feature", document, api5Feature).Id;
+        var placementFeatureRef = featureReference?.Id;
         var secondLeg = command.Distance1Mm * Math.Tan(angle * Math.PI / 180d);
         var placement = CheckChamferPlacement(
             document, requestedLines, command.Distance1Mm, secondLeg,
@@ -177,12 +186,18 @@ public partial class Api5Session
                 api5Feature is null ? null : SafeString(() => api5Feature.name)));
         if (placement.Refused)
         {
+            var placementDetails = new Dictionary<string, object?>(placement.Details)
+            {
+                ["failure_snapshot"] = EdgeFailureSnapshot(
+                    placement.Code ?? "chamfer_on_other_edge", placementFeatureRef,
+                    api5Feature is null ? null : SafeString(() => api5Feature.name), before, document),
+            };
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 placement.Message!,
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
-                details: placement.Details);
+                details: placementDetails);
         }
         // The declared delta is the geometry check of this tool: a mismatch is a REFUSAL, an unreadable
         // pair is a NAMED gap (docs/decisions/adapter-core.md#declared-expectation-rule).

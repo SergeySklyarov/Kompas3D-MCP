@@ -3338,6 +3338,24 @@ public sealed partial class Api5Session
             return FilletVariableRadiusWithRetry(command);
         }
 
+        return EdgeOperationWithRetry(
+            command,
+            FilletOnce,
+            AppendFilletWarning,
+            (original, edgeRefs, revision) => original with
+            {
+                EdgeRefs = edgeRefs,
+                ExpectedRevision = revision,
+            },
+            command.EdgeRefs.Count,
+            new[] { FeatureErrorRule.DetailCode, "fillet_on_other_edge" },
+            "Скругление",
+            "fillet_retry",
+            "fillet_retry_not_restored");
+    }
+
+    private FilletResult FilletOnce(FilletCommand command)
+    {
         var radiusMm = command.RadiusMm!.Value;
         if (command.EdgeRefs is not { Count: > 0 } edgeRefs)
         {
@@ -3355,9 +3373,11 @@ public sealed partial class Api5Session
         }
 
         var document = RequireDocument(anchor.DocumentId);
+        var revisionBefore = document.Revision;
         var volumeBefore = ReadVolume(document);
         var facesBefore = CountFaces(document);
         var bodiesBefore = CountBodies(document);
+        var faceOccurrencesBefore = ReadBodyFaceOccurrences(document).Count;
 
         var entities = new List<ksEntity>();
         var unwrapRoutes = new HashSet<string>(StringComparer.Ordinal);
@@ -3394,6 +3414,8 @@ public sealed partial class Api5Session
         // line is what the new cylinder must lie along. Taken here so that a later refusal can compare the
         // surface against the very edge that was presented.
         var requestedLines = EdgeLines(entities, edgeRefs);
+        var before = new EdgeOperationSnapshot(
+            revisionBefore, volumeBefore, faceOccurrencesBefore, bodiesBefore, requestedLines);
 
         definition.radius = radiusMm;
         definition.tangent = false;
@@ -3453,7 +3475,12 @@ public sealed partial class Api5Session
         // The feature's OWN state decides, not Create()=true: a fillet can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.
         // History: docs/decisions/adapter-features.md#feature-error-refusal
-        RequireNoFeatureError(document, feature, featureReference.Id, "Скругление");
+        RequireNoFeatureError(document, feature, featureReference.Id, "Скругление",
+            extraDetails: () => new Dictionary<string, object?>
+            {
+                ["failure_snapshot"] = EdgeFailureSnapshot(FeatureErrorRule.DetailCode, featureReference.Id,
+                    SafeString(() => feature.name), before, document),
+            });
 
         var volumeAfter = ReadVolume(document);
         var facesAfter = CountFaces(document);
@@ -3530,12 +3557,18 @@ public sealed partial class Api5Session
         var placement = CheckFilletPlacement(document, requestedLines, radiusMm, featureReference.Id);
         if (placement.Refused)
         {
+            var placementDetails = new Dictionary<string, object?>(placement.Details)
+            {
+                ["failure_snapshot"] = EdgeFailureSnapshot(
+                    placement.Code ?? "fillet_on_other_edge", featureReference.Id,
+                    SafeString(() => feature.name), before, document),
+            };
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 placement.Message!,
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
-                details: placement.Details);
+                details: placementDetails);
         }
 
         // The SIGN of the change is NOT asserted: a fillet REMOVES material on a convex edge and ADDS it on
@@ -3633,6 +3666,24 @@ public sealed partial class Api5Session
     /// History: docs/decisions/adapter-core.md#chamfer-route</remarks>
     public ChamferResult Chamfer(ChamferCommand command)
     {
+        return EdgeOperationWithRetry(
+            command,
+            ChamferOnce,
+            AppendChamferWarning,
+            (original, edgeRefs, revision) => original with
+            {
+                EdgeRefs = edgeRefs,
+                ExpectedRevision = revision,
+            },
+            command.EdgeRefs.Count,
+            new[] { FeatureErrorRule.DetailCode, "chamfer_on_other_edge" },
+            "Фаска",
+            "chamfer_retry",
+            "chamfer_retry_not_restored");
+    }
+
+    private ChamferResult ChamferOnce(ChamferCommand command)
+    {
         if (command.EdgeRefs is not { Count: > 0 } edgeRefs)
         {
             throw new KompasContractException(
@@ -3660,6 +3711,7 @@ public sealed partial class Api5Session
         var revisionBefore = document.Revision;
         var planesBefore = ReadSurfaceShapes(document);
         var edgesBefore = BodyEdgeCount(document);
+        var faceOccurrencesBefore = ReadBodyFaceOccurrences(document).Count;
 
         var entities = new List<ksEntity>();
         var unwrapRoutes = new HashSet<string>(StringComparer.Ordinal);
@@ -3687,7 +3739,8 @@ public sealed partial class Api5Session
             // ksChamferDefinition has no angle at all (MEASURED by probe F), so this mode goes by the only
             // known route — IChamfer.Angle in API7 of the same session.
             return ChamferByAngle(
-                document, entities, command, volumeBefore, facesBefore, bodiesBefore, unwrapRoutes);
+                document, entities, command, volumeBefore, facesBefore, bodiesBefore, unwrapRoutes,
+                faceOccurrencesBefore);
         }
 
         var feature = (ksEntity)document.PartNow().NewEntity(KompasObjectTypes.Of(KompasObjectTypes.Chamfer));
@@ -3745,6 +3798,8 @@ public sealed partial class Api5Session
         // The edge LINES, taken before the mutation: after the chamfer the edge itself is gone, and the line
         // is what the new plane must lie along. Same capture as on the fillet.
         var requestedLines = EdgeLines(entities, edgeRefs);
+        var before = new EdgeOperationSnapshot(
+            revisionBefore, volumeBefore, faceOccurrencesBefore, bodiesBefore, requestedLines);
 
         ClearKompasResult(document);
         if (!feature.Create())
@@ -3775,7 +3830,12 @@ public sealed partial class Api5Session
         // The feature's OWN state decides, not Create()=true: a chamfer can stay in the tree carrying a
         // kernel error. The reference is registered above, so the refusal names the feature to remove.
         // History: docs/decisions/adapter-features.md#feature-error-refusal
-        RequireNoFeatureError(document, feature, reference2.Id, "Фаска");
+        RequireNoFeatureError(document, feature, reference2.Id, "Фаска",
+            extraDetails: () => new Dictionary<string, object?>
+            {
+                ["failure_snapshot"] = EdgeFailureSnapshot(FeatureErrorRule.DetailCode, reference2.Id,
+                    SafeString(() => feature.name), before, document),
+            });
 
         var volumeAfter = ReadVolume(document);
         var facesAfter = CountFaces(document);
@@ -3869,12 +3929,18 @@ public sealed partial class Api5Session
                 SafeString(() => feature.name)));
         if (placement.Refused)
         {
+            var placementDetails = new Dictionary<string, object?>(placement.Details)
+            {
+                ["failure_snapshot"] = EdgeFailureSnapshot(
+                    placement.Code ?? "chamfer_on_other_edge", reference2.Id,
+                    SafeString(() => feature.name), before, document),
+            };
             throw new KompasContractException(
                 ErrorCodes.GeometryFailed,
                 placement.Message!,
                 RetryPolicy.ReacquireContext,
                 partialEffects: true,
-                details: placement.Details);
+                details: placementDetails);
         }
         // The declared delta is the geometry check of this tool: a mismatch is a REFUSAL, an unreadable
         // pair is a NAMED gap (docs/decisions/adapter-core.md#declared-expectation-rule).

@@ -22,7 +22,7 @@ public partial class Api5Session
 
     /// <summary>One edge the caller asked the operation to act on, reduced to a LINE before the mutation —
     /// after the fillet the edge itself is gone, and the line is what the new surface must lie along.</summary>
-    private sealed record RequestedEdgeLine(string Reference, double[] Start, double[] End, bool Straight);
+    internal sealed record RequestedEdgeLine(string Reference, double[] Start, double[] End, bool Straight);
 
     /// <summary>One face of the body, reduced to what the placement rule needs. <c>Cylinder</c> selects the
     /// meaning of <c>RadiusMm</c>; <c>Direction</c> is the axis of a cylinder and the normal of a plane.</summary>

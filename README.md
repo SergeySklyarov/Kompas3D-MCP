@@ -28,10 +28,11 @@
 > **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
 > попросите своего ИИ-агента «обнови KompasMCP до последней версии».
 
-> *English summary.* KompasMCP 0.24.0 is an MCP server that lets an AI agent drive a real, licensed
+> *English summary.* KompasMCP 0.25.0 is an MCP server that lets an AI agent drive a real, licensed
 > KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features (including
-> operation patterns by points and by table, a full fillet, a variable-radius fillet and a round pipe
-> element), assemblies and mates (including component patterns, a component pattern by sample and
+> operation patterns by points and by table, a full fillet, a variable-radius fillet, a round pipe
+> element, and removing selected bodies of a part while construction features stay in place),
+> assemblies and mates (including component patterns, a component pattern by sample and
 > nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
 > (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
@@ -56,7 +57,12 @@
 > table gabarits. The Study edition of v24 is found through the registered COM server: the process
 > name is read from `LocalServer32` (`kStudy.exe`), so attach, launch and attach by PID work, and
 > diagnostics name the process searched for and its source; the journal directory is created before
-> the first write. A geometry reference is stable within a revision: repeated reads of auxiliary
+> the first write. Removing bodies is a tree operation: the selected bodies disappear, the other
+> bodies keep their volume and bounds, and deleting the operation returns the removed bodies. A
+> fillet is retried once after an honest refusal, with a measured proof that the model was restored,
+> and the answer names both attempts. A feature reference from construction, `kompas_get_feature`
+> and `kompas_list_features` is one live identity; the `family` of a base extrusion is now
+> `boss_extrusion`. A geometry reference is stable within a revision: repeated reads of auxiliary
 > geometry and of edges or faces return the same id, and a mutation revokes it as stale; an edge
 > arc reports its radius and `radius_range_mm` filters arcs by it. Every tool publishes an
 > `outputSchema`; output schemas declare live result fields. Invalid arguments suggest the nearest
@@ -130,6 +136,18 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   разбирается до обращения к КОМПАС, ошибка называет строку); сборка копирует компоненты по
   образцу массива (`kompas_pattern_derived`). Отказ до изменения модели называет причину, отказ
   после создания признака - признак, ревизию и остаток.
+- **Удаление тел детали.** `kompas_remove_body` убирает выбранные тела операцией дерева:
+  построения остаются, прочие тела сохраняют объём и габарит. Набор той же операции меняется
+  `kompas_update_feature`, удаление операции возвращает тела, `kompas_get_feature` читает семейство
+  `remove_body`. Все тела детали и уже удалённое тело в новом наборе отвергаются; без
+  `confirm_dependents` отказ перечисляет кандидатов по дереву. На v24 применённая операция называет
+  `object_error=54` при верном результате.
+- **Скругление с повторной попыткой.** После честного отказа признак удаляется, возврат модели
+  доказывается измерением, и строится вторая попытка; ответ называет обе, при успехе второй -
+  предупреждение `fillet_retry`. Ложного успеха нет.
+- **Живая ссылка на признак.** Построение, `kompas_get_feature` и `kompas_list_features` дают одну
+  ссылку на признак; правка и перестроение её не меняют, удаление гасит. У базового выдавливания
+  `family` теперь `boss_extrusion` (было `base_extrusion`).
 - **Полное скругление, переменный радиус и труба.** Полное скругление убирает центральную грань и
   подтверждается прилеганием новой грани к трём запрошенным плоскостям; переменный радиус меняется
   вдоль одного ребра, концы сверяются с допуском 5% (не меньше 0,2 мм); круглый трубчатый элемент

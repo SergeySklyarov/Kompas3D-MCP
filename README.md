@@ -58,7 +58,9 @@
 > name is read from `LocalServer32` (`kStudy.exe`), so attach, launch and attach by PID work, and
 > diagnostics name the process searched for and its source; the journal directory is created before
 > the first write. Removing bodies is a tree operation: the selected bodies disappear, the other
-> bodies keep their volume and bounds, and deleting the operation returns the removed bodies. A
+> bodies keep their volume and bounds, and deleting the operation returns the removed bodies. Removing
+> a boolean result body succeeds after rebuild while the read-back reference of its base body is
+> reported in `verification.unverified_aspects` (`operation_set_renumbered`). A
 > fillet is retried once after an honest refusal, with a measured proof that the model was restored,
 > and the answer names both attempts. A feature reference from construction, `kompas_get_feature`
 > and `kompas_list_features` is one live identity; the `family` of a base extrusion is now
@@ -141,8 +143,11 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   `kompas_update_feature`, удаление операции возвращает тела, `kompas_get_feature` читает семейство
   `remove_body`. Все тела детали и уже удалённое тело в новом наборе отвергаются; без
   `confirm_dependents` отказ перечисляет кандидатов по дереву (перечень осматривает все признаки после
-  источника удаляемого тела и может содержать лишние кандидаты без собственного тела). На v24
-  применённая операция называет `object_error=54` при верном результате.
+  источника удаляемого тела и может содержать лишние кандидаты без собственного тела). У тела -
+  результата булевой операции `DeletingObjects` после перестроения отдаёт ссылку базового тела, а не
+  результата (измерено на v24 и v25): ответ успешен, расхождение названо в
+  `verification.unverified_aspects` (`operation_set_renumbered`). На v24 применённая операция
+  называет `object_error=54` при верном результате.
 - **Скругление с повторной попыткой.** После честного отказа признак удаляется, возврат модели
   доказывается измерением, и строится вторая попытка; ответ называет обе, при успехе второй -
   предупреждение `fillet_retry`. Ложного успеха нет.

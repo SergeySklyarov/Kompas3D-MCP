@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-27T08:01:48+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-27T11:46:31+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 197, маршрутов 981.
-- Измеряемая сборка: `delivery`; поставка 0.25.0, коммит 229cd73 из штампа сборки; путь `artifacts/publish-v0.25.0-229cd73`; `KompasMcp.Host.dll` sha256 `9ebe89c5c711ff222d9747058bdc74b9b2334df1e10ac01dd68215a15fa23279`.
+- Измеряемая сборка: `delivery`; поставка 0.25.0, коммит 176f81d из штампа сборки; путь `artifacts/publish-v0.25.0-176f81d`; `KompasMcp.Host.dll` sha256 `1a5839e514aa2767efb066a62e7f237c2823933a39422e9a1a99e76cadcde603`.
 
 ## 2. Сверка полноты
 
@@ -37,9 +37,9 @@
 | rows_action_without_dedicated_row | 47 |
 | rows_actions_without_required_calls | 55 |
 | rows_status_lowered_by_unsupported_actions | 55 |
-| acceptance_rows | 2680 |
-| acceptance_calls_journal | 23940 |
-| acceptance_rows_with_call_window | 2680 |
+| acceptance_rows | 2687 |
+| acceptance_calls_journal | 24130 |
+| acceptance_rows_with_call_window | 2687 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
 
@@ -1419,6 +1419,7 @@ COM-маршрутов по сборкам: {'api7': 673, 'api5': 308, 'adapter-
   - Уже удалённое тело нельзя включить в новый набор kompas_update_feature: его body:-ссылка устарела. Чтобы удалить ещё одно тело, нужна отдельная операция kompas_remove_body.
   - На v24 сама операция сообщает object_error=54 при valid=true и применённом результате; на v25 ошибка 0. Прежние признаки ошибок не получают.
   - Сборки, импортированные компоненты, удаление компонента и разрушение массива не входят.
+  - Ссылка DeletingObjects у тела - результата булевой операции после перестроения указывает на базовое тело, а не на результат (измерено v24 и v25): при доказанном составе тел это не отказ, расхождение названо в verification.unverified_aspects (operation_set_renumbered), а проверка operation_set_read_back имеет passed=false.
 
 ## 5. COM-маршруты адаптера
 

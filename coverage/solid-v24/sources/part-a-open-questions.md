@@ -16,10 +16,9 @@
 - Влияние: весь SM-04.base: либо единственный корень - API5 NewEntity(45), либо `IModelContainer.AddObject(45)`.
 - Проба: оба вызова на независимых моделях; критерий - ненулевой IEvolution/ksBaseEvolutionDefinition + валидное тело (V=профиль×путь).
 
-### OQ-A18. Как задать и прочитать набор сохраняемых тел при «Разрезать» (SM-16.split)?
-- `ISplitSolid` объявляет только `CutObjects`. UI выбирает части постфактум (`cm_choice_of_bodies.html`: «Изменение набора тел», исключённые тела скрыты, но остаются в файле). Без управления составом результат «несколько тел» нельзя ни воспроизвести, ни отредактировать (docs/05 §4.5).
-- Влияние: вся операция split и её lifecycle (edit/read).
-- Проба: split бруска плоскостью → изучить коллекцию тел (BodyParts/MultiBodyParts у IModelObject1), Hidden/Excluded у частей; найти, чем API фиксирует «оставленные»; при неудаче - blocked_api с минимальным примером.
+### OQ-A18. Как задать и прочитать набор сохраняемых тел при «Разрезать» (SM-16.split)? (ЗАКРЫТ 28.12.2026)
+**Ответ:** `ISplitSolid` содержит один содержательный член `CutObjects`; отдельного набора сохраняемых частей нет и не нужно - разделение сохраняет все части по построению (брусок 24 000 → тела 6 000 и 18 000). Управлять набором и исключать части инструмент не умеет. Доказательство: `coverage/solid-v24/matrix.json` (`SM-16.split.mode_keep_parts`, тесты B3.09/B3.36), `docs/decisions/adapter-api7.md#solid-split`.
+**Прежняя проверка:** split бруска плоскостью → изучить коллекцию тел (BodyParts/MultiBodyParts у IModelObject1), Hidden/Excluded у частей.
 
 ### OQ-A3. Есть ли API у «изменения формы сечения» кинематической операции (SM-04)?
 - UI: `Изменение формы` по законам/по значениям в точках траектории + «Разбивать на грани» (`section_shape_changes.html`). В `IEvolution`/`ksBaseEvolutionDefinition` - ни одногоrelated-члена.
@@ -46,17 +45,17 @@
 - **OQ-A10** - значения `StopChamferOffsetMode`: отдельного chamfer-enum нет, есть `ksFilletOffsetModeEnum{ByPersent,ByLength,ByAngle}` (скругление). Проба: перечислить допустимые 0..N на живом IChamfer с проверкой %/мм/° по объёму; без этого enum-поле в схеме инструмента недоказуемо.
 
 ### SM-12
-- **OQ-A11** - `IIncline.Plane`: принимает ли грань как «Основание» (UI позволяет). Проба: Set Plane=грань → Valid/объём.
+- **OQ-A11 (ЗАКРЫТ 28.12.2026)** - ответ: `IIncline.Plane` (указатель `IModelObject`, `iincline_plane.html`) принимает плоскую грань тела (`base_face_ref`, DR.02.one_face) и плоскость через `IIncline.Plane` (`base_plane`, DR.04.base_plane); формы взаимоисключающие, неплоская грань отвергается. Доказательство: `coverage/solid-v24/matrix.json` (`SM-12.incline.mode_base_face_or_plane`), `docs/acceptance/evidence/20261020-drafts-9da3fda/drafts-acceptance.json`.
 
 ### SM-13
 - **OQ-A12** - значения `ThinType`/`thinType` (Наружу/Внутрь): собственный enum в `ksConstants3D.tlb` не найден (кандидат `ksDirectionTypeEnum{dtNormal=0,dtReverse=1,...}`). Проба: обе величины на коробке SOL-SHELL - какая сторона растёт.
 - **OQ-A13** - `IMultiThicknessGroupsManager` (kAPI7.tlb) содержит точный набор members под переменную толщину оболочек (MultiThick/AddMultiThicknessGroup/Groups…{Arbitrary|Sets}Thicknesses), но не найден путь получения экземпляра из `IShell`/`IModelContainer` (в TLB нет владеющего свойства). Проба: QI объекта shell-признака на iid 4FB26621-…; просмотр Members живым объектом. Блокирует `SM-13.shell.mode_variable_thickness`.
 
 ### SM-14
-- **OQ-A14** - маппинг UI «Толщина/Симметричная толщина» на API5 `SetThinParam(thinType,normalThickness,reverseThickness)` и роль `IRib.Body`/отсутствие цели в API5. Проба: матрица Side(4)×thinType(2), эталон V треугольного ребра.
+- **OQ-A14 (ЗАКРЫТ 28.12.2026)** - ответ: маппинг измерен - `SetThinParam(2, t, t)` (`dtBoth`, `direction_type.html`) при `symmetric=true` и `SetThinParam(0, t, 0)` при `false`, обратное чтение даёт `thin_type=both` и обе толщины (R1-20/R1-38); целевое тело задаётся API7 `IRib.Body` ДО `Create()` (R1-28), после `Create()` ядро отказывает на двутельной детали; в API5-маршруте цели нет. Пределы: `SetThinParam(1, t, 0)` (`dtReverse`) на измеренной геометрии отказывает, положения Side 2/3 отвергаются. Доказательство: `coverage/solid-v24/matrix.json` (`SM-14.rib.mode_symmetric_thickness`, `SM-14.rib.mode_side_positions`).
 
 ### SM-15
-- **OQ-A15** - смысл `ksOperationNewBody=1` для булева (UI-кнопка «новое тело»?). Проба: BaseObject+Modify с BooleanType=1, проверка числа/состава тел.
+- **OQ-A15 (ЗАКРЫТ 28.12.2026)** - ответ: вопрос задан по неверному перечислению каталога; у `IBoolean.BooleanType` перечисление `ksBooleanType` (`ksIntersect=1`, `ksDifference=2`, `ksUnion=3`), а `ksOperationNewBody` принадлежит `ksOperationResultEnum` и к `IBoolean.BooleanType` не относится. Доказательство: `docs/04_KOMPAS_API_NOTES.md` §4.10.1, `coverage/solid-v24/matrix.json` (`SM-15.intersect`, `SM-15.union.explicit_target_and_tools`).
 - **OQ-A16** - касание/несвязность: разрешает ли ядро union касательных тел и что делает split по граничному касанию (docs/05 §9.3). Проба: два куба, грань-в-грань; измерение числа тел и предупреждений.
 - (Также: уточнить relationship `IBoolean.Bodies` vs `BaseObject/ModifyObjects` - три коллекции в одном интерфейсе; пробой.)
 

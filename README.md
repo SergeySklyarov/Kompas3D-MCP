@@ -35,8 +35,9 @@
 > assemblies and mates (including component patterns, a component pattern by sample and
 > nested components),
 > a bill of materials with CSV/JSON export, component properties, native model specification rows
-> (create, edit, delete) and specification documents (`.spw`: read, and create, edit or delete their
-> rows together with extra columns such as format, note and mass), drawings, sheet metal, direct face
+> (create, edit, delete) and specification documents (`.spw`: create from scratch, read, and create,
+> edit or delete their rows together with extra columns such as format, note and mass), drawings,
+> sheet metal, direct face
 > editing (move, delete, restore), stiffening ribs, counterbored, countersunk, spherical-bottom and
 > conical holes, STEP/DXF/IGES export, visibility control (a model snapshot without auxiliary
 > geometry, plus hiding and showing an assembly instance or a body) and colour and optical properties
@@ -189,7 +190,8 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   положение»; разнесённый вид, сечения, проверка пересечений и зазоров.
 - **Состав изделия (BOM) и спецификации.** Сводная ведомость сборки с деревом и количествами, её
   выгрузка в CSV и JSON, свойства компонента по ссылке; чтение родной спецификации модели и
-  документа-спецификации `.spw`, создание, правка и удаление строки спецификации модели и строки
+  документа-спецификации `.spw`, создание документа-спецификации с нуля (`kompas_create_document`,
+  `kind=specification`), создание, правка и удаление строки спецификации модели и строки
   документа-спецификации с дополнительными колонками (формат, зона, примечание, масса и др.).
   Документ-спецификация подключается к сборке или чертежу связью с пересчётом позиций или без него.
 - **Листовой металл.** Листовое тело, сгибы, отверстия и вырезы, развёртка и её выгрузка в DXF.

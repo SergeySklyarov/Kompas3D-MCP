@@ -1078,7 +1078,7 @@
      },
      "modes": [],
      "mcp_support": "kompas_boolean",
-     "next_step": "Пересечение подтверждено строкой SM-15.intersect (matrix.json); OQ-A15 остаётся открытым."
+     "next_step": "Пересечение подтверждено строкой SM-15.intersect (matrix.json); IBoolean.BooleanType - ksBooleanType (ksIntersect=1), а не ksOperationResultEnum."
     }
    ],
    "inventory_sources": [
@@ -2401,7 +2401,7 @@
        "id": "SM-12.incline.mode_base_face_or_plane",
        "name": "основание — плоскость или грань",
        "level": "mcp_verified",
-       "doc": "cm_make_draft.html «Основание»; в TLB поле называется Plane — совместимость грани как основания проверяется (OQ-A11)"
+       "doc": "cm_make_draft.html «Основание»; в TLB поле называется Plane, тип IModelObject (iincline_plane.html): base_face_ref - плоская грань тела (DR.02.one_face), base_plane - плоскость через IIncline.Plane (DR.04.base_plane), формы взаимоисключающие; предел - плоская грань, неплоская грань отвергается (matrix.json SM-12.incline.mode_base_face_or_plane)"
       },
       {
        "id": "SM-12.incline.mode_direction",
@@ -2705,7 +2705,7 @@
        "id": "SM-14.rib.mode_symmetric_thickness",
        "name": "симметричная толщина (I=суммарно / 0=на сторону)",
        "level": "mcp_verified",
-       "doc": "cm_make_rib.html; маппинг в thinType проверить (OQ-A14)"
+       "doc": "cm_make_rib.html; SetThinParam(2, t, t) (dtBoth) при symmetric=true и SetThinParam(0, t, 0) при false; thin_type читается both с обеими толщинами (R1-20/R1-38, matrix.json SM-14.rib.mode_symmetric_thickness)"
       },
       {
        "id": "SM-14.rib.mode_face_draft",
@@ -2934,7 +2934,7 @@
        "id": "SM-16.split.mode_keep_parts",
        "name": "сохранение/исключение частей из результата",
        "level": "mcp_verified",
-       "doc": "cm_choice_of_bodies.html; API-член для набора сохраняемых тел у ISplitSolid ОТСУТСТВУЕТ (только CutObjects) — путь управления составом не найден (OQ-A18, критичен для всей операции)",
+       "doc": "cm_choice_of_bodies.html; у ISplitSolid содержательный член один - CutObjects; разделение сохраняет ВСЕ части по построению (B3.09), управлять набором и исключать части инструмент не умеет (matrix.json SM-16.split.mode_keep_parts)",
        "note": "ЗАКРЫТО ПРИЁМКОЙ ПРОДУКТА через реальный MCP: scripts/mcp-smoke.py --b3-only, --b3l-only и --b3m-only — десять действий §7 на КАЖДОМ режиме отдельной строкой. Числа прогона приведены в B3_ACCEPTANCE_NUMBERS. ЗАКРЫТО ПРИЁМКОЙ ПРОДУКТА через реальный MCP (18.09.2026): scripts/mcp-smoke.py --b3-only (60 строк, PASS 60), --b3l-only (23 строки, PASS 23) и --b3m-only (129 строк, PASS 124, N/A 5, FAIL 0) — десять действий §7 на КАЖДОМ режиме отдельной строкой. ",
        "tests": [
         "B3.09",

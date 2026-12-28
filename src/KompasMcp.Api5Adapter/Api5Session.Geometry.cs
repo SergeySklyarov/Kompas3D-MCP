@@ -3377,6 +3377,9 @@ public sealed partial class Api5Session
         var volumeBefore = ReadVolume(document);
         var facesBefore = CountFaces(document);
         var bodiesBefore = CountBodies(document);
+        // INVARIANT: with several bodies the pre-call state is every body's own volume and face count;
+        // one body keeps the attempt-1 reads unchanged.
+        var bodyStatesBefore = bodiesBefore > 1 ? ReadEdgeBodyStates(document) : null;
 
         var entities = new List<ksEntity>();
         var unwrapRoutes = new HashSet<string>(StringComparer.Ordinal);
@@ -3414,7 +3417,8 @@ public sealed partial class Api5Session
         // surface against the very edge that was presented.
         var requestedLines = EdgeLines(entities, edgeRefs);
         var before = new EdgeOperationSnapshot(
-            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines);
+            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines,
+            bodyStatesBefore);
 
         definition.radius = radiusMm;
         definition.tangent = false;
@@ -3706,6 +3710,9 @@ public sealed partial class Api5Session
         var volumeBefore = ReadVolume(document);
         var facesBefore = CountFaces(document);
         var bodiesBefore = CountBodies(document);
+        // INVARIANT: with several bodies the pre-call state is every body's own volume and face count;
+        // one body keeps the attempt-1 reads unchanged.
+        var bodyStatesBefore = bodiesBefore > 1 ? ReadEdgeBodyStates(document) : null;
 
         // The state the mutation starts from, read BEFORE the feature exists: a refusal must name the
         // revision and the edge count it began with, and neither is recoverable after the mutation.
@@ -3739,7 +3746,8 @@ public sealed partial class Api5Session
             // ksChamferDefinition has no angle at all (MEASURED by probe F), so this mode goes by the only
             // known route — IChamfer.Angle in API7 of the same session.
             return ChamferByAngle(
-                document, entities, command, volumeBefore, facesBefore, bodiesBefore, unwrapRoutes);
+                document, entities, command, volumeBefore, facesBefore, bodiesBefore, unwrapRoutes,
+                bodyStatesBefore);
         }
 
         var feature = (ksEntity)document.PartNow().NewEntity(KompasObjectTypes.Of(KompasObjectTypes.Chamfer));
@@ -3798,7 +3806,8 @@ public sealed partial class Api5Session
         // is what the new plane must lie along. Same capture as on the fillet.
         var requestedLines = EdgeLines(entities, edgeRefs);
         var before = new EdgeOperationSnapshot(
-            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines);
+            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines,
+            bodyStatesBefore);
 
         ClearKompasResult(document);
         if (!feature.Create())

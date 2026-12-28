@@ -68,7 +68,8 @@ public partial class Api5Session
         double? volumeBefore,
         double? facesBefore,
         int bodiesBefore,
-        HashSet<string> unwrapRoutes)
+        HashSet<string> unwrapRoutes,
+        IReadOnlyList<EdgeBodyState>? bodyStatesBefore)
     {
         // The state the mutation starts from AND the requested edge lines, both read BEFORE the feature
         // exists: after it the requested edge may be gone, and the revision and edge count are past.
@@ -77,7 +78,8 @@ public partial class Api5Session
         var edgesBefore = BodyEdgeCount(document);
         var requestedLines = EdgeLines(entities, command.EdgeRefs);
         var before = new EdgeOperationSnapshot(
-            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines);
+            revisionBefore, volumeBefore, (int?)facesBefore, bodiesBefore, requestedLines,
+            bodyStatesBefore);
 
         var bridge = BridgeFor(document);
         var container = bridge.ContainerFor(document.Document3D, document.Id, document.Revision);

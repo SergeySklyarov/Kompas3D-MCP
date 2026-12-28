@@ -100,6 +100,12 @@ public partial class Api5Session
     /// <summary>One requested edge as the pre-call snapshot carries it.</summary>
     internal sealed record RequestedEdgeSnapshot(string Reference, double[] Start, double[] End, bool Straight);
 
+    /// <summary>One body's volume and face count as one snapshot read them.</summary>
+    /// <remarks>INVARIANT: a body states its own volume and face count; an unread value stays null and
+    /// blocks the retry instead of borrowing the main body's numbers.
+    /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
+    internal sealed record EdgeBodyState(int Index, double? VolumeMm3, int? FaceCount);
+
     /// <summary>What the first refusal permits: the feature to remove, the pre-call state and the edges.</summary>
     internal sealed record EdgeRetryPlan(
         string FeatureRef,
@@ -107,7 +113,8 @@ public partial class Api5Session
         int FaceCountBefore,
         int BodiesBefore,
         IReadOnlyList<RequestedEdgeSnapshot> Edges,
-        string FirstCode);
+        string FirstCode,
+        IReadOnlyList<EdgeBodyState>? BodyStates = null);
 
     /// <summary>Whether the refusal is one of the allowed codes and its snapshot carries a complete plan.</summary>
     /// <remarks>LIMIT: a refusal without a named feature, without the pre-call state or with any curved
@@ -146,15 +153,151 @@ public partial class Api5Session
         var bodiesBefore = SnapshotInt(snapshot, "bodies_before");
         var edges = SnapshotRequestedEdges(snapshot);
         if (string.IsNullOrEmpty(featureRef) || volumeBefore is null || faceCountBefore is null
-            || bodiesBefore is null || edges is null || edges.Count != expectedEdgeCount
-            || edges.Any(edge => !edge.Straight))
+            || bodiesBefore is null || bodiesBefore <= 0 || edges is null
+            || edges.Count != expectedEdgeCount || edges.Any(edge => !edge.Straight))
         {
             return false;
         }
 
+        // INVARIANT: with more than one body the plan needs every body's own volume and face count; an
+        // unread body leaves the first refusal in place and the model untouched.
+        IReadOnlyList<EdgeBodyState>? bodyStates = null;
+        if (bodiesBefore > 1)
+        {
+            bodyStates = SnapshotBodyStates(snapshot);
+            if (bodyStates is null || !BodyStatesComplete(bodyStates, bodiesBefore.Value))
+            {
+                return false;
+            }
+        }
+
         plan = new EdgeRetryPlan(featureRef, volumeBefore.Value, faceCountBefore.Value,
-            bodiesBefore.Value, edges, code);
+            bodiesBefore.Value, edges, code, bodyStates);
         return true;
+    }
+
+    /// <summary>The per-body rows of a refusal snapshot; before and after come from one reader.</summary>
+    internal static List<object?> BodySnapshotRows(
+        IReadOnlyList<EdgeBodyState> before,
+        IReadOnlyList<EdgeBodyState>? after)
+    {
+        var afterByIndex = new Dictionary<int, EdgeBodyState>();
+        foreach (var state in after ?? Array.Empty<EdgeBodyState>())
+        {
+            afterByIndex[state.Index] = state;
+        }
+
+        var rows = new List<object?>();
+        foreach (var state in before)
+        {
+            afterByIndex.TryGetValue(state.Index, out var now);
+            rows.Add(BodySnapshotRow(state.Index, state.VolumeMm3, state.FaceCount,
+                now?.VolumeMm3, now?.FaceCount));
+        }
+
+        foreach (var state in after ?? Array.Empty<EdgeBodyState>())
+        {
+            if (before.All(b => b.Index != state.Index))
+            {
+                rows.Add(BodySnapshotRow(state.Index, null, null, state.VolumeMm3, state.FaceCount));
+            }
+        }
+
+        return rows;
+    }
+
+    private static object BodySnapshotRow(int index, double? volumeBefore, int? facesBefore,
+        double? volumeAfter, int? facesAfter) =>
+        new Dictionary<string, object?>
+        {
+            ["body_index"] = index,
+            ["volume_before_mm3"] = volumeBefore,
+            ["volume_after_mm3"] = volumeAfter,
+            ["face_count_before"] = facesBefore,
+            ["face_count_after"] = facesAfter,
+        };
+
+    private static List<EdgeBodyState>? SnapshotBodyStates(
+        IReadOnlyDictionary<string, object?> snapshot)
+    {
+        if (!snapshot.TryGetValue("bodies", out var raw) || raw is not IEnumerable<object?> rows)
+        {
+            return null;
+        }
+
+        var states = new List<EdgeBodyState>();
+        foreach (var row in rows)
+        {
+            if (row is not IReadOnlyDictionary<string, object?> map
+                || SnapshotInt(map, "body_index") is not int index)
+            {
+                return null;
+            }
+
+            states.Add(new EdgeBodyState(index,
+                SnapshotDouble(map, "volume_before_mm3"),
+                SnapshotInt(map, "face_count_before")));
+        }
+
+        return states;
+    }
+
+    /// <summary>Every body is present once by index and carries both of its numbers.</summary>
+    internal static bool BodyStatesComplete(IReadOnlyList<EdgeBodyState> states, int expectedCount)
+    {
+        if (states.Count != expectedCount || expectedCount <= 0)
+        {
+            return false;
+        }
+
+        var seen = new bool[expectedCount];
+        foreach (var state in states)
+        {
+            if (state.Index < 0 || state.Index >= expectedCount || seen[state.Index]
+                || state.VolumeMm3 is null || state.FaceCount is null)
+            {
+                return false;
+            }
+
+            seen[state.Index] = true;
+        }
+
+        return true;
+    }
+
+    /// <summary>Reads the volume and face count of every body through one reader.</summary>
+    private static List<EdgeBodyState>? ReadEdgeBodyStates(DocumentEntry document)
+    {
+        try
+        {
+            if (document.Kind != DocumentKind.Part
+                || document.PartNow().BodyCollection() is not ksBodyCollection bodies)
+            {
+                return null;
+            }
+
+            bodies.refresh();
+            var states = new List<EdgeBodyState>(bodies.GetCount());
+            for (var i = 0; i < bodies.GetCount(); i++)
+            {
+                var body = AsInterface<ksBody>(bodies.GetByIndex(i));
+                if (body is null)
+                {
+                    states.Add(new EdgeBodyState(i, null, null));
+                    continue;
+                }
+
+                var volume = MassProperties(body, (uint)KompasUnits.MassMmKg)?.v;
+                var faceCount = FaceCountOf(body);
+                states.Add(new EdgeBodyState(i, volume, faceCount < 0 ? null : faceCount));
+            }
+
+            return states;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            return null;
+        }
     }
 
     private static List<RequestedEdgeSnapshot>? SnapshotRequestedEdges(
@@ -197,7 +340,7 @@ public partial class Api5Session
         var document = RequireDocument(anchor.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, plan.FeatureRef, plan.VolumeBefore,
                 plan.FaceCountBefore, plan.BodiesBefore, operation, notRestoredCode, mainBodyFaces: true,
-                out _))
+                plan.BodyStates, out _))
         {
             return false;
         }
@@ -256,7 +399,7 @@ public partial class Api5Session
     {
         var candidates = new List<ksEdgeDefinition>();
         var segments = new List<EdgeSegment>();
-        foreach (var edge in BodyEdges(document))
+        foreach (var edge in AllBodyEdges(document))
         {
             if (!edge.IsLineSeg())
             {
@@ -280,17 +423,93 @@ public partial class Api5Session
             : matching.Select(index => candidates[index]).ToList();
     }
 
+    /// <summary>Every edge of every body once, deduplicated by COM identity.</summary>
+    /// <remarks>INVARIANT: matching a requested edge looks at all bodies, so an edge of a non-main body
+    /// is found; coincident edges of two bodies stay two candidates and are refused as ambiguous.
+    /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
+    private static List<ksEdgeDefinition> AllBodyEdges(DocumentEntry document)
+    {
+        var edges = new List<ksEdgeDefinition>();
+        if (document.Kind != DocumentKind.Part)
+        {
+            return edges;
+        }
+
+        try
+        {
+            if (document.PartNow().BodyCollection() is not ksBodyCollection bodies)
+            {
+                return edges;
+            }
+
+            bodies.refresh();
+            var seen = new HashSet<IntPtr>();
+            for (var b = 0; b < bodies.GetCount(); b++)
+            {
+                if (AsInterface<ksBody>(bodies.GetByIndex(b)) is not ksBody body
+                    || body.FaceCollection() is not ksFaceCollection faces)
+                {
+                    continue;
+                }
+
+                for (var f = 0; f < faces.GetCount(); f++)
+                {
+                    try
+                    {
+                        if (AsInterface<ksFaceDefinition>(faces.GetByIndex(f)) is not ksFaceDefinition face
+                            || face.EdgeCollection() is not ksEdgeCollection collection)
+                        {
+                            continue;
+                        }
+
+                        for (var e = 0; e < collection.GetCount(); e++)
+                        {
+                            if (AsInterface<ksEdgeDefinition>(collection.GetByIndex(e))
+                                is not ksEdgeDefinition edge)
+                            {
+                                continue;
+                            }
+
+                            var pointer = Marshal.GetIUnknownForObject(edge);
+                            var alreadySeen = !seen.Add(pointer);
+                            Marshal.Release(pointer);
+                            if (!alreadySeen)
+                            {
+                                edges.Add(edge);
+                            }
+                        }
+                    }
+                    catch (Exception ex) when (ex is COMException or InvalidCastException)
+                    {
+                        // A face whose edge collection did not read contributes nothing.
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        {
+            // A body collection that did not read leaves the edges already found.
+        }
+
+        return edges;
+    }
+
     /// <summary>The state read before Create(), kept for the refusal snapshot and the retry plan.</summary>
+    /// <remarks><c>Bodies</c> is null when the snapshot read only the main body; with more than one body
+    /// it carries every body's own volume and face count.
+    /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
     internal sealed record EdgeOperationSnapshot(
         long Revision,
         double? VolumeMm3,
         int? FaceCount,
         int? BodyCount,
-        IReadOnlyList<RequestedEdgeLine> Edges);
+        IReadOnlyList<RequestedEdgeLine> Edges,
+        IReadOnlyList<EdgeBodyState>? Bodies = null);
 
     /// <summary>The refusal snapshot: pre-call state, current state and the requested edges.</summary>
     /// <remarks>INVARIANT: every value marked "before" was read before Create(); the snapshot is built
-    /// at the refusal, after the rebuild, so the failure frequency is unchanged.
+    /// at the refusal, after the rebuild, so the failure frequency is unchanged. Before and after use
+    /// the SAME reader and the SAME set of bodies: one body keeps the main-body count on both sides.
     /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
     private Dictionary<string, object?> EdgeFailureSnapshot(
         string code,
@@ -300,17 +519,21 @@ public partial class Api5Session
         DocumentEntry document,
         IReadOnlyDictionary<string, object?>? extra = null)
     {
+        var volumeAfter = ReadVolume(document);
+        var faceCountAfter = CountFaces(document);
+        var bodiesAfter = CountBodies(document);
+        var bodyStatesAfter = before.BodyCount > 1 ? ReadEdgeBodyStates(document) : null;
         var snapshot = new Dictionary<string, object?>
         {
             ["code"] = code,
             ["feature_ref"] = featureRef,
             ["feature_name"] = featureName,
             ["volume_before_mm3"] = before.VolumeMm3,
-            ["volume_after_mm3"] = ReadVolume(document),
+            ["volume_after_mm3"] = volumeAfter,
             ["face_count_before"] = before.FaceCount,
-            ["face_count_after"] = ReadBodyFaceOccurrences(document).Count,
+            ["face_count_after"] = faceCountAfter,
             ["bodies_before"] = before.BodyCount,
-            ["bodies_after"] = CountBodies(document),
+            ["bodies_after"] = bodiesAfter,
             ["requested_edges"] = before.Edges.Select(edge => (object?)new Dictionary<string, object?>
             {
                 ["edge_ref"] = edge.Reference,
@@ -322,6 +545,11 @@ public partial class Api5Session
             ["revision_after"] = document.Revision,
             ["partial_effects"] = true,
         };
+        if (before.BodyCount > 1)
+        {
+            snapshot["bodies"] = BodySnapshotRows(
+                before.Bodies ?? Array.Empty<EdgeBodyState>(), bodyStatesAfter);
+        }
         if (extra is not null)
         {
             foreach (var pair in extra)
@@ -420,7 +648,7 @@ public partial class Api5Session
         var document = RequireDocument(featureAnchor.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
                 faceCountBefore.Value, bodiesBefore.Value, "Скругление", "fillet_retry_not_restored",
-                mainBodyFaces: false, out _))
+                mainBodyFaces: false, null, out _))
         {
             return false;
         }
@@ -461,7 +689,7 @@ public partial class Api5Session
         var document = RequireDocument(command.DocumentId);
         if (!TryDeleteAndProveRestored(document, first, featureRef, volumeBefore.Value,
                 faceCountBefore.Value, bodiesBefore.Value, "Полное скругление", "fillet_retry_not_restored",
-                mainBodyFaces: false, out _))
+                mainBodyFaces: false, null, out _))
         {
             return false;
         }
@@ -487,7 +715,8 @@ public partial class Api5Session
 
     private bool TryDeleteAndProveRestored(DocumentEntry document, KompasContractException first,
         string featureRef, double volumeBefore, int faceCountBefore, int bodiesBefore,
-        string operation, string notRestoredCode, bool mainBodyFaces, out DeleteFeatureResult deleted)
+        string operation, string notRestoredCode, bool mainBodyFaces,
+        IReadOnlyList<EdgeBodyState>? bodyStatesBefore, out DeleteFeatureResult deleted)
     {
         var treeBeforeDelete = FeatureTreeElements(document).Select(element => element.Name).ToList();
         try
@@ -516,23 +745,95 @@ public partial class Api5Session
             ? (int?)CountFaces(document)
             : ReadBodyFaceOccurrences(document).Count;
         var bodiesAfter = CountBodies(document);
-        if (IsRestorationProven(removedOne, treeRestored, volumeAfter, volumeBefore, facesAfter,
-                faceCountBefore, bodiesAfter, bodiesBefore))
+        // INVARIANT: with several bodies the restoration proof covers every body, not only the main
+        // one; the after values come from the same reader as the before ones.
+        var bodyStatesAfter = bodyStatesBefore is null ? null : ReadEdgeBodyStates(document);
+        var bodyDetail = string.Empty;
+        var multiBodyRestored = bodyStatesBefore is not null
+            && BodyStatesRestored(bodyStatesBefore, bodyStatesAfter, out bodyDetail);
+        var restored = bodyStatesBefore is null
+            ? IsRestorationProven(removedOne, treeRestored, volumeAfter, volumeBefore, facesAfter,
+                faceCountBefore, bodiesAfter, bodiesBefore)
+            : removedOne && treeRestored && bodiesAfter == bodyStatesBefore.Count && multiBodyRestored;
+        if (restored)
         {
             return true;
         }
 
-        throw RetryNotRestored(first, operation, notRestoredCode,
-            "после удаления признака модель не совпала с исходной: объём "
+        var detail = "после удаления признака модель не совпала с исходной: объём "
             + Formatted(volumeBefore) + "→" + Formatted(volumeAfter) + ", граней "
             + faceCountBefore.ToString(CultureInfo.InvariantCulture) + "→"
             + (facesAfter?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано") + ", тел "
             + bodiesBefore.ToString(CultureInfo.InvariantCulture) + "→"
-            + bodiesAfter.ToString(CultureInfo.InvariantCulture) + ", удалено ["
-            + string.Join(", ", deleted.RemovedObjects) + "], дерево восстановлено="
-            + treeRestored.ToString().ToLowerInvariant() + ", дерево после ["
-            + string.Join(", ", treeAfterDelete) + "]");
+            + bodiesAfter.ToString(CultureInfo.InvariantCulture);
+        if (bodyStatesBefore is not null)
+        {
+            detail += ", по телам: " + (bodyDetail.Length > 0 ? bodyDetail : "не прочитано");
+        }
+
+        throw RetryNotRestored(first, operation, notRestoredCode,
+            detail + ", удалено [" + string.Join(", ", deleted.RemovedObjects)
+            + "], дерево восстановлено=" + treeRestored.ToString().ToLowerInvariant()
+            + ", дерево после [" + string.Join(", ", treeAfterDelete) + "]");
     }
+
+    /// <summary>Every body kept its own volume (within the shared tolerance) and face count.</summary>
+    internal static bool BodyStatesRestored(
+        IReadOnlyList<EdgeBodyState> before,
+        IReadOnlyList<EdgeBodyState>? after,
+        out string detail)
+    {
+        detail = string.Empty;
+        if (before.Count == 0)
+        {
+            detail = "тел до операции не прочитано";
+            return false;
+        }
+
+        var afterByIndex = new Dictionary<int, EdgeBodyState>();
+        foreach (var state in after ?? Array.Empty<EdgeBodyState>())
+        {
+            if (!afterByIndex.TryAdd(state.Index, state))
+            {
+                detail = "тело №" + state.Index + " прочитано дважды";
+                return false;
+            }
+        }
+
+        var restored = after is not null && after.Count == before.Count;
+        var parts = new List<string>();
+        foreach (var state in before)
+        {
+            if (!afterByIndex.TryGetValue(state.Index, out var now))
+            {
+                detail = "тело №" + state.Index + " после удаления признака не найдено";
+                return false;
+            }
+
+            var volumeOk = state.VolumeMm3 is double was && now.VolumeMm3 is double isNow
+                && Math.Abs(isNow - was) <= DeclaredExpectation.Tolerance(was);
+            var facesOk = state.FaceCount is int faces && now.FaceCount == faces;
+            restored &= volumeOk && facesOk;
+            parts.Add("№" + state.Index + " объём " + Formatted(state.VolumeMm3) + "→"
+                + Formatted(now.VolumeMm3) + ", граней " + FacesText(state.FaceCount) + "→"
+                + FacesText(now.FaceCount));
+        }
+
+        foreach (var state in after ?? Array.Empty<EdgeBodyState>())
+        {
+            if (before.All(body => body.Index != state.Index))
+            {
+                restored = false;
+                parts.Add("№" + state.Index + " появилось после удаления");
+            }
+        }
+
+        detail = string.Join("; ", parts);
+        return restored;
+    }
+
+    private static string FacesText(int? value) =>
+        value?.ToString(CultureInfo.InvariantCulture) ?? "не прочитано";
 
     /// <summary>Whether the post-delete model is proven equal to the pre-call state.</summary>
     internal static bool IsRestorationProven(

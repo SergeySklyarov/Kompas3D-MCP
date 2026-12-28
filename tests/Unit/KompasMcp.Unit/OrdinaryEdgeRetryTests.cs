@@ -37,6 +37,24 @@ public class OrdinaryEdgeRetryTests
         ["requested_edges"] = edges.ToList(),
     };
 
+    private static Dictionary<string, object?> BodyRow(
+        int index,
+        double? volumeBefore,
+        int? facesBefore) => new()
+    {
+        ["body_index"] = index,
+        ["volume_before_mm3"] = volumeBefore,
+        ["face_count_before"] = facesBefore,
+    };
+
+    private static Dictionary<string, object?> SnapshotWithBodies(params Dictionary<string, object?>[] bodies)
+    {
+        var snapshot = Snapshot(Edge("edge:a", 0, 10));
+        snapshot["bodies_before"] = bodies.Length;
+        snapshot["bodies"] = bodies.ToList();
+        return snapshot;
+    }
+
     private static KompasContractException Refusal(
         string code,
         object? snapshot,
@@ -171,5 +189,76 @@ public class OrdinaryEdgeRetryTests
             "chamfer_retry", "chamfer_on_other_edge", "первая", "построено");
         Assert.StartsWith("chamfer_retry:", warning, StringComparison.Ordinal);
         Assert.Contains("две", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Retry_MultiBodyPlanNeedsEveryBodysOwnValues()
+    {
+        var complete = SnapshotWithBodies(BodyRow(0, 1000d, 6), BodyRow(1, 2000d, 8));
+        Assert.True(Api5Session.TryReadEdgeRetryPlan(
+            Refusal("feature_error", complete), FilletCodes, 1, out var plan));
+        Assert.NotNull(plan);
+        Assert.Equal(2, plan.BodyStates!.Count);
+        Assert.True(Api5Session.BodyStatesComplete(plan.BodyStates, 2));
+
+        var missing = Snapshot(Edge("edge:a", 0, 10));
+        missing["bodies_before"] = 2;
+        Assert.False(Api5Session.TryReadEdgeRetryPlan(
+            Refusal("feature_error", missing), FilletCodes, 1, out _));
+
+        var unread = SnapshotWithBodies(BodyRow(0, 1000d, 6), BodyRow(1, 2000d, null));
+        Assert.False(Api5Session.TryReadEdgeRetryPlan(
+            Refusal("feature_error", unread), FilletCodes, 1, out _));
+
+        var duplicate = SnapshotWithBodies(BodyRow(0, 1000d, 6), BodyRow(0, 2000d, 8));
+        Assert.False(Api5Session.TryReadEdgeRetryPlan(
+            Refusal("feature_error", duplicate), FilletCodes, 1, out _));
+    }
+
+    [Fact]
+    public void Retry_RestorationProvesEveryBodyNotOnlyTheMainOne()
+    {
+        var before = new[]
+        {
+            new Api5Session.EdgeBodyState(0, 1000d, 6),
+            new Api5Session.EdgeBodyState(1, 2000d, 8),
+        };
+
+        Assert.True(Api5Session.BodyStatesRestored(before, before, out _));
+        Assert.False(Api5Session.BodyStatesRestored(
+            before, [before[0], new Api5Session.EdgeBodyState(1, 2010d, 8)], out var volume));
+        Assert.Contains("№1", volume, StringComparison.Ordinal);
+        Assert.False(Api5Session.BodyStatesRestored(
+            before, [new Api5Session.EdgeBodyState(0, 1000d, 6), new Api5Session.EdgeBodyState(1, 2000d, 9)],
+            out _));
+        Assert.False(Api5Session.BodyStatesRestored(
+            before, [before[0], new Api5Session.EdgeBodyState(1, null, 8)], out _));
+        Assert.False(Api5Session.BodyStatesRestored(
+            [before[0], new Api5Session.EdgeBodyState(1, null, 8)], before, out _));
+        Assert.False(Api5Session.BodyStatesRestored(before, null, out _));
+    }
+
+    [Fact]
+    public void Retry_SnapshotBodyRowsPairBeforeAndAfterByBodyIndex()
+    {
+        var before = new[]
+        {
+            new Api5Session.EdgeBodyState(0, 1000d, 6),
+            new Api5Session.EdgeBodyState(1, 2000d, 8),
+        };
+        var after = new[]
+        {
+            new Api5Session.EdgeBodyState(0, 1000d, 6),
+            new Api5Session.EdgeBodyState(1, 2010d, 9),
+        };
+
+        var rows = Api5Session.BodySnapshotRows(before, after);
+        Assert.Equal(2, rows.Count);
+        var second = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(rows[1]);
+        Assert.Equal(1, second["body_index"]);
+        Assert.Equal(2000d, second["volume_before_mm3"]);
+        Assert.Equal(2010d, second["volume_after_mm3"]);
+        Assert.Equal(8, second["face_count_before"]);
+        Assert.Equal(9, second["face_count_after"]);
     }
 }

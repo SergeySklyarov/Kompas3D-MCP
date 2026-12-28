@@ -2,13 +2,13 @@
 
 Артефакт: `docs/API_COMPLIANCE.json` (машинный) и этот файл, ПОРОЖДЁННЫЙ из него. Вручную не правится: правится источник, потом перегенерируется.
 
-Дата сборки аудита: 2026-12-27T11:46:31+01:00, часы машины +01:00.
+Дата сборки аудита: 2026-12-28T18:58:25+01:00, часы машины +01:00.
 
 ## 1. Что измерено
 
 - Целевая версия: КОМПАС-3D v24, сборка 24.0.7.2919 (версия файла зарегистрированной установки); версия из отчёта приёмки: 24.0.7.0 (поле `kompas_version` отчёта приёмки); `KOMPAS.Exe` sha256 `13e9913bc8115828914abca3353060279a41043e3543354dbabf964f7fce6756`.
 - Документация: https://help.ascon.ru/KOMPAS_SDK/24/ru-RU/, прочитано по проводу; интерфейсов 197, маршрутов 981.
-- Измеряемая сборка: `delivery`; поставка 0.25.0, коммит 176f81d из штампа сборки; путь `artifacts/publish-v0.25.0-176f81d`; `KompasMcp.Host.dll` sha256 `1a5839e514aa2767efb066a62e7f237c2823933a39422e9a1a99e76cadcde603`.
+- Измеряемая сборка: `delivery`; поставка 0.25.1, коммит 41172c7 из штампа сборки; путь `artifacts/publish-v0.25.1-41172c7`; `KompasMcp.Host.dll` sha256 `c54c1f5f826e59ffb33c808326b0341a4411a90ff3a47d9244f29ba59d2a0af6`.
 
 ## 2. Сверка полноты
 
@@ -38,7 +38,7 @@
 | rows_actions_without_required_calls | 55 |
 | rows_status_lowered_by_unsupported_actions | 55 |
 | acceptance_rows | 2687 |
-| acceptance_calls_journal | 24130 |
+| acceptance_calls_journal | 24131 |
 | acceptance_rows_with_call_window | 2687 |
 | required_of_mismatches_matrix_vs_profile | 18 |
 | dependency_verdict_control_proved | None |
@@ -1437,10 +1437,10 @@ COM-маршрутов по сборкам: {'api7': 673, 'api5': 308, 'adapter-
 | `ksPart.excluded` | api5 | property | `prop Boolean excluded` | 4 | Подтверждено | перечень интерфейса |
 | `IPart7.GetSummMatrix` | api7 | method | `Object GetSummMatrix(Part7 Part)` | 1 | Подтверждено | перечень интерфейса |
 | `IPart7.InstanceCount` | api7 | property | `prop Int32 InstanceCount` | 1 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 20 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 19 | Подтверждено | перечень интерфейса |
-| `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 22 | Подтверждено | перечень интерфейса |
-| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 29 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.GetCount` | api5 | method | `Int32 GetCount()` | 23 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 21 | Подтверждено | перечень интерфейса |
+| `ksBody.FaceCollection` | api5 | method | `Object FaceCollection()` | 23 | Подтверждено | перечень интерфейса |
+| `ksFaceCollection.GetCount` | api5 | method | `Int32 GetCount()` | 30 | Подтверждено | перечень интерфейса |
 | `ksPlacement.GetMatrix3D` | api5 | method | `Boolean GetMatrix3D(Object& Result)` | 3 | Подтверждено | named_name_mismatch |
 | `ksDocument3D.PartCollection` | api5 | method | `Object PartCollection(Boolean refresh)` | 2 | Подтверждено | перечень интерфейса |
 | `ksPartCollection.GetCount` | api5 | method | `Int32 GetCount()` | 2 | Подтверждено | перечень интерфейса |
@@ -1505,8 +1505,8 @@ COM-маршрутов по сборкам: {'api7': 673, 'api5': 308, 'adapter-
 | `ICopyGeometry.ByCollectionGeometry` | api7 | property | `prop Boolean ByCollectionGeometry` | 1 | Подтверждено | перечень интерфейса |
 | `ICopyGeometry.Synhronise` | api7 | method | `Boolean Synhronise()` | 1 | Подтверждено | перечень интерфейса |
 | `ksDocument3D.GetPart` | api5 | method | `Object GetPart(Int32 type)` | 5 | Подтверждено | перечень интерфейса |
-| `ksPart.BodyCollection` | api5 | method | `Object BodyCollection()` | 13 | Подтверждено | перечень интерфейса |
-| `ksBodyCollection.refresh` | api5 | method | `Boolean refresh()` | 10 | Подтверждено | перечень интерфейса |
+| `ksPart.BodyCollection` | api5 | method | `Object BodyCollection()` | 15 | Подтверждено | перечень интерфейса |
+| `ksBodyCollection.refresh` | api5 | method | `Boolean refresh()` | 12 | Подтверждено | перечень интерфейса |
 | `ISurfaceContainer.FaceRemovers` | api7 | property | `prop FaceRemovers FaceRemovers` | 1 | Подтверждено | перечень интерфейса |
 | `IFaceRemover.Faces` | api7 | property | `prop Object Faces` | 1 | Подтверждено | перечень интерфейса |
 | `IFaceRemover.SaveBody` | api7 | property | `prop Boolean SaveBody` | 1 | Подтверждено | перечень интерфейса |
@@ -1531,7 +1531,7 @@ COM-маршрутов по сборкам: {'api7': 673, 'api5': 308, 'adapter-
 | `IDraftFromEdges.Angle` | api7 | property | `prop Double Angle` | 4 | Подтверждено | перечень интерфейса |
 | `IDraftFromEdges.Reverse` | api7 | property | `prop Boolean Reverse` | 4 | Подтверждено | перечень интерфейса |
 | `ksPart.GetMainBody` | api5 | method | `Object GetMainBody()` | 28 | Подтверждено | перечень интерфейса |
-| `ksEntity.name` | api5 | property | `prop String name` | 38 | Подтверждено | перечень интерфейса |
+| `ksEntity.name` | api5 | property | `prop String name` | 44 | Подтверждено | перечень интерфейса |
 | `ISymbols2DContainer.Roughs` | api7 | property | `prop Roughs Roughs` | 1 | Подтверждено | перечень интерфейса |
 | `IRoughParams.SignType` | api7 | property | `prop ksRoughSignEnum SignType` | 2 | Подтверждено | перечень интерфейса |
 | `IRoughParams.RoughParamText` | api7 | property | `prop Text RoughParamText` | 2 | Подтверждено | перечень интерфейса |
@@ -1698,10 +1698,10 @@ COM-маршрутов по сборкам: {'api7': 673, 'api5': 308, 'adapter-
 | `ksEdgeDefinition.GetVertex` | api5 | method | `Object GetVertex(Boolean start)` | 8 | Подтверждено | перечень интерфейса |
 | `ksVertexDefinition.GetPoint` | api5 | method | `Boolean GetPoint(Double& x, Double& y, Double& z)` | 5 | Подтверждено | перечень интерфейса |
 | `ksEdgeDefinition.IsStraight` | api5 | method | `Boolean IsStraight()` | 3 | Подтверждено | перечень интерфейса |
-| `ksFaceCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 20 | Подтверждено | перечень интерфейса |
-| `ksFaceDefinition.EdgeCollection` | api5 | method | `Object EdgeCollection()` | 5 | Подтверждено | перечень интерфейса |
-| `ksEdgeCollection.GetCount` | api5 | method | `Int32 GetCount()` | 9 | Подтверждено | перечень интерфейса |
-| `ksEdgeCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 9 | Подтверждено | перечень интерфейса |
+| `ksFaceCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 21 | Подтверждено | перечень интерфейса |
+| `ksFaceDefinition.EdgeCollection` | api5 | method | `Object EdgeCollection()` | 6 | Подтверждено | перечень интерфейса |
+| `ksEdgeCollection.GetCount` | api5 | method | `Int32 GetCount()` | 10 | Подтверждено | перечень интерфейса |
+| `ksEdgeCollection.GetByIndex` | api5 | method | `Object GetByIndex(Int32 index)` | 10 | Подтверждено | перечень интерфейса |
 | `ksFaceDefinition.GetSurface` | api5 | method | `Object GetSurface()` | 13 | Подтверждено | перечень интерфейса |
 | `ksSurface.GetSurfaceParam` | api5 | method | `Object GetSurfaceParam()` | 12 | Подтверждено | перечень интерфейса |
 | `ksCylinderParam.GetPlacement` | api5 | method | `Object GetPlacement()` | 5 | Подтверждено | перечень интерфейса |

@@ -80,7 +80,8 @@ public partial class Api5Session
             try
             {
                 var result = once(retryCommand);
-                var warning = EdgeRetryWarning(warningPrefix, plan!.FirstCode, first.Message, "построено");
+                var warning = EdgeRetryWarning(warningPrefix, plan!.FirstCode, first.Message, "построено",
+                    BodySnapshotSummary(first));
                 Warn?.Invoke(warning);
                 return appendWarning(result, warning);
             }
@@ -910,9 +911,42 @@ public partial class Api5Session
         + "); признак удалён, возврат модели подтверждён; вторая попытка — " + outcome + ".";
 
     internal static string EdgeRetryWarning(string prefix, string firstCode, string firstMessage,
-        string outcome) =>
+        string outcome, string? snapshotSummary = null) =>
         prefix + ": попыток две; первая попытка — " + firstCode + " (" + Shorten(firstMessage)
-        + "); признак удалён, возврат модели подтверждён; вторая попытка — " + outcome + ".";
+        + "); признак удалён, возврат модели подтверждён; вторая попытка — " + outcome
+        + (snapshotSummary is null ? "" : "; снимок первой попытки: " + snapshotSummary) + ".";
+
+    /// <summary>Per-body rows of the first refusal as one line for the success warning.</summary>
+    /// <remarks>INVARIANT: the summary comes from the same snapshot the retry plan read; a single-body
+    /// refusal has no per-body rows and adds nothing.
+    /// History: docs/decisions/adapter-features.md#ordinary-ops-rebuild-stage</remarks>
+    internal static string? BodySnapshotSummary(KompasContractException first)
+    {
+        var snapshot = SnapshotOf(first);
+        if (snapshot is null || !snapshot.TryGetValue("bodies", out var raw)
+            || raw is not IEnumerable<object?> rows)
+        {
+            return null;
+        }
+
+        var parts = new List<string>();
+        foreach (var row in rows)
+        {
+            if (row is not IReadOnlyDictionary<string, object?> map)
+            {
+                continue;
+            }
+
+            var index = SnapshotInt(map, "body_index");
+            parts.Add("№" + (index?.ToString(CultureInfo.InvariantCulture) ?? "?") + ": объём "
+                + Formatted(SnapshotDouble(map, "volume_before_mm3")) + "→"
+                + Formatted(SnapshotDouble(map, "volume_after_mm3")) + ", граней "
+                + FacesText(SnapshotInt(map, "face_count_before")) + "→"
+                + FacesText(SnapshotInt(map, "face_count_after")));
+        }
+
+        return parts.Count == 0 ? null : string.Join("; ", parts);
+    }
 
     private static string Shorten(string message) =>
         message.Length <= 240 ? message : message[..240] + "…";

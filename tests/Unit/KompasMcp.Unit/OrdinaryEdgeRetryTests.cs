@@ -239,6 +239,31 @@ public class OrdinaryEdgeRetryTests
     }
 
     [Fact]
+    public void Retry_MultiBodySuccessWarningShowsBothBodiesFromFirstSnapshot()
+    {
+        var snapshot = SnapshotWithBodies(BodyRow(0, 68000d, 8), BodyRow(1, 4000d, 6));
+        var rows = (System.Collections.IList)snapshot["bodies"]!;
+        ((Dictionary<string, object?>)rows[0]!)["volume_after_mm3"] = 68000d;
+        ((Dictionary<string, object?>)rows[0]!)["face_count_after"] = 8;
+        ((Dictionary<string, object?>)rows[1]!)["volume_after_mm3"] = 3980d;
+        ((Dictionary<string, object?>)rows[1]!)["face_count_after"] = 7;
+
+        var summary = Api5Session.BodySnapshotSummary(Refusal("feature_error", snapshot));
+        Assert.NotNull(summary);
+        Assert.Contains("№0", summary, StringComparison.Ordinal);
+        Assert.Contains("№1", summary, StringComparison.Ordinal);
+        Assert.Contains("68000", summary, StringComparison.Ordinal);
+        Assert.Contains("3980", summary, StringComparison.Ordinal);
+        Assert.Contains("8→8", summary, StringComparison.Ordinal);
+        Assert.Contains("6→7", summary, StringComparison.Ordinal);
+
+        var warning = Api5Session.EdgeRetryWarning(
+            "chamfer_retry", "feature_error", "первая", "построено", summary);
+        Assert.Contains("снимок первой попытки", warning, StringComparison.Ordinal);
+        Assert.Null(Api5Session.BodySnapshotSummary(Refusal("feature_error", Snapshot(Edge("edge:a", 0, 10)))));
+    }
+
+    [Fact]
     public void Retry_SnapshotBodyRowsPairBeforeAndAfterByBodyIndex()
     {
         var before = new[]

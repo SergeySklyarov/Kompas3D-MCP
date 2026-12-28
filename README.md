@@ -28,7 +28,7 @@
 > **Новые версии - в Telegram-канале [@kompas3d_mcp](https://t.me/kompas3d_mcp).** Чтобы обновиться,
 > попросите своего ИИ-агента «обнови KompasMCP до последней версии».
 
-> *English summary.* KompasMCP 0.25.0 is an MCP server that lets an AI agent drive a real, licensed
+> *English summary.* KompasMCP 0.25.1 is an MCP server that lets an AI agent drive a real, licensed
 > KOMPAS-3D v24 or v25, or the Study edition of v24 (x64): parts, sketches, features (including
 > operation patterns by points and by table, a full fillet, a variable-radius fillet, a round pipe
 > element, and removing selected bodies of a part while construction features stay in place),
@@ -63,7 +63,9 @@
 > a boolean result body succeeds after rebuild while the read-back reference of its base body is
 > reported in `verification.unverified_aspects` (`operation_set_renumbered`). A
 > fillet is retried once after an honest refusal, with a measured proof that the model was restored,
-> and the answer names both attempts. A feature reference from construction, `kompas_get_feature`
+> and the answer names both attempts; an ordinary fillet and both chamfer kinds get the same single
+> retry with a per-body proof (`fillet_retry` / `chamfer_retry` on success, `*_retry_not_restored` when
+> the restore is not proven). A feature reference from construction, `kompas_get_feature`
 > and `kompas_list_features` is one live identity; the `family` of a base extrusion is now
 > `boss_extrusion`. A geometry reference is stable within a revision: repeated reads of auxiliary
 > geometry and of edges or faces return the same id, and a mutation revokes it as stale; an edge
@@ -149,9 +151,12 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
   результата (измерено на v24 и v25): ответ успешен, расхождение названо в
   `verification.unverified_aspects` (`operation_set_renumbered`). На v24 применённая операция
   называет `object_error=54` при верном результате.
-- **Скругление с повторной попыткой.** После честного отказа признак удаляется, возврат модели
-  доказывается измерением, и строится вторая попытка; ответ называет обе, при успехе второй -
-  предупреждение `fillet_retry`. Ложного успеха нет.
+- **Скругление и фаски с повторной попыткой.** Обычное скругление и обе фаски (по двум катетам и по
+  углу) после честного отказа удаляют признак, доказывают возврат модели по каждому телу (объём и
+  число граней), заново находят рёбра и строят вторую попытку; ответ называет обе. При успехе второй -
+  предупреждение `fillet_retry` или `chamfer_retry`, при отказе - обе попытки и снимок, при
+  неподтверждённом возврате - `*_retry_not_restored` с `partial_effects=true` и без второй попытки.
+  Ложного успеха нет.
 - **Живая ссылка на признак.** Построение, `kompas_get_feature` и `kompas_list_features` дают одну
   ссылку на признак; правка и перестроение её не меняют, удаление гасит. У базового выдавливания
   `family` теперь `boss_extrusion` (было `base_extrusion`).
@@ -227,9 +232,8 @@ SOLIDWORKS). В центре дерево построения в КОМПАС-3
 подтверждается живым прогоном. Числа на картинке - состояние на дату снимка, и от действующих они
 отстают; действующие числа - в [состоянии и планах](docs/project-status.md).*
 
-Приёмка выпуска 0.25.0 проведена по файлам поставки: полные прогоны на v24 и v25 без FAIL,
-клиентская приёмка `dsh web` - `ACCEPTED`, паспорт поставки - `PASS` и `fully_ready=true`. Подробности -
-в [состоянии и планах](docs/project-status.md).
+Приёмка выпуска 0.25.1 идёт по файлам поставки: полные прогоны на v24 и v25 и клиентская приёмка
+`dsh web` - по отчёту выпуска; итог и числа - в [состоянии и планах](docs/project-status.md).
 
 Чего пока нет и что в работе: [состояние и планы](docs/project-status.md).
 

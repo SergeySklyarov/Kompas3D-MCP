@@ -205,8 +205,9 @@
   в отчёте выпуска.
 - Проверка установщика `Install-KompasMcp.ps1` на машине владельца - за владельцем.
 - **Действующая очередь нарядов** - `coverage/solid-v24/implementation-plan.md`: разбор `DEBT_REVIEW_0_25_0`
-  выполнен 27.12.2026; наряд `ORDINARY_FILLET_CHAMFER_RETRY_0_26` закрыл строку 178; открыты строки 97 и 176-177
-  (документы), бюджет цикла 0.26 - не больше 1; следующий наряд - `DEBT_DOCS_SYNC_0_26` (поправка плана 195).
+  выполнен 27.12.2026; наряды `ORDINARY_FILLET_CHAMFER_RETRY_0_26` и `DEBT_DOCS_SYNC_0_26` закрыли строки
+  176-178 (документы), открыта строка 97, бюджет цикла 0.26 - не больше 1; следующий - выпуск по решению
+  техлида, затем `DEBT_REVIEW_0_26_0`.
 - **Выполнен обязательный пункт разбора `DEBT_REVIEW_0_24_0`: `SR.mania20` на v25.** Серия K=20:
   `SR.mania20.repeat` FAIL, 19 из 20 восстановлено, отказ на i=8; `kompas_hole` вернул `GEOMETRY_FAILED`
   с кодом КОМПАС 130 (`blind_flat` Ø14×60, снимок, ревизия 14 -> 14), `session_seconds=130,88`,
@@ -314,6 +315,26 @@ v24 и v25 по 100 `CH29` и 100 фаски по углу - 0 отказов п
 `GetMainBody` на двух телах вернул сумму обоих тел (72000→71980), поэтому ложного `*_not_applied` на
 ребре второго тела не измерено; строка долга не предложена. `dotnet test` Release - 2733 passed;
 `contract-diff.py` - 0; стражи - 0; полный `--all` Release v24 и v25 - 0 FAIL (см. отчёт).
+
+**28.12.2026 - записи против факта (`DEBT_DOCS_SYNC_0_26`, коммит `13c4a5ca`).**
+
+`SM-12.incline.mode_base_face_or_plane`: `doc` каталога вместо «проверяется (OQ-A11)» называет измеренное -
+`base_face_ref` (плоская грань тела, DR.02.one_face), `base_plane` (плоскость через `IIncline.Plane`,
+DR.04.base_plane), формы взаимоисключающие, предел - плоская грань (неплоская отвергается). `OQ-A11`
+закрыт с ответом и доказательством в `sources/part-a-open-questions.md`; `sources/part-a-entries.json` -
+исторический черновик, не тронут. Той же болезнью: `doc` `SM-14.rib.mode_symmetric_thickness` и
+`SM-16.split.mode_keep_parts`, `next_step` `SM-15.intersect` приведены к строкам `matrix.json`; закрыты
+`OQ-A14`, `OQ-A15`, `OQ-A18`; прочие найденные 9 режимов оставлены - их «проба/не проверено» подтверждены
+`matrix.json` или относятся к режимам без строк. `docs/project-status.md`: из «Чего нет» убран пункт
+«создания `.spw` с нуля», создание документа названо (`kind=specification`, `SPEC-10`) с пределами
+`bom.md#spec-create`; `README.md` (русский и English) называет создание `.spw`. Абзац «Попытка 2 того же
+наряда» в `STATUS.md` разбит на строки обычной длины без смены смысла и чисел.
+
+Проверки: `sync-matrix-rows.py --dry-run` - 0, `emit-coverage-matrix.py` - целостность OK, `--self-test`
+16/0, `acceptance-levels.py` - COMPLETE 159/159 и 82/82 (число обязательных не изменилось); стражи
+`lint-dashes.py`, `check-evidence-links.py`, `check-history-anchors.py` - 0. `git diff --stat` - без
+`src/` и `scripts/`. `--all` не нужен: менялись только записи. Строки 176 и 177 закрыты; открыта одна -
+97; бюджет цикла 0.26 (не больше 1) соблюдён. Отчёт - `DEBT_DOCS_SYNC_0_26_REPORT_20261228.md`.
 
 ## Архив журнала
 
